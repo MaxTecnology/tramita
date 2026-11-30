@@ -78,7 +78,7 @@ export function wrapEmailHtml(subject: string, bodyText: string, ctaUrl?: string
                 Não responda este email.
               </p>
               <p style="margin:8px 0 0;font-size:12px;color:#d1d5db;">
-                © ${new Date().getFullYear()} AutoHubs · tramita.autohubs.com.br
+                © ${new Date().getFullYear()} AutoHubs · app.tramita.autohubs.com.br
               </p>
             </td>
           </tr>

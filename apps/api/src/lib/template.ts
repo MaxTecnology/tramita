@@ -34,7 +34,7 @@ export const PREVIEW_VARS: TemplateVars = {
   fromColumn: 'Documentação Pendente',
   toColumn: 'Em Revisão',
   dueDate: '30/06/2026',
-  portalUrl: 'https://tramita.autohubs.com.br/portal',
+  portalUrl: 'https://app.tramita.autohubs.com.br/portal',
   commentText: 'Documento recebido, obrigado!',
   commentAuthorName: 'Dr. Carlos Mendes',
   documentName: 'Extrato bancário',

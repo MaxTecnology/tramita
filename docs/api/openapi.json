@@ -11300,7 +11300,7 @@
   },
   "servers": [
     {
-      "url": "https://tramitaapi.autohubs.com.br",
+      "url": "https://api.tramita.autohubs.com.br",
       "description": "Produção"
     },
     {

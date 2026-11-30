@@ -96,7 +96,7 @@ interface TemplateVars {
   taskTitle: string        // Título da tarefa/processo
   fromColumn?: string      // Etapa anterior (task.moved)
   toColumn?: string        // Nova etapa (task.moved)
-  portalUrl: string        // https://tramita.autohubs.com.br/portal
+  portalUrl: string        // https://app.tramita.autohubs.com.br/portal
   commentText?: string     // Texto do comentário (comment_added)
   commentAuthorName?: string
 }
@@ -212,7 +212,7 @@ B2_ENDPOINT=https://s3.us-west-004.backblazeb2.com
 # App
 PORT=3000
 NODE_ENV=development
-APP_URL=https://tramita.autohubs.com.br
+APP_URL=https://app.tramita.autohubs.com.br   # endereço do app: links de aviso e única origem aceita pela API em produção
 # Rotas internas (usadas para montar links em emails/WhatsApp)
 APP_PORTAL_PATH=/portal
 APP_MASTER_PATH=/master
@@ -353,5 +353,5 @@ Seguir **TASKS.md** fase por fase sem pular etapas.
 | WhatsApp | MaximizeBot API | Documentação fornecida, token por org |
 | Email | SMTP configurável por org | Escritório usa o próprio domínio de email |
 | Auth cliente final | email + senha própria | Não tem conta Microsoft ou Google obrigatória |
-| Domínio | `tramita.autohubs.com.br` único | Um TLS, zero CORS, branding AutoHubs, roteamento por role no frontend |
+| Domínios | `tramita.` (site), `app.tramita.` (sistema), `api.tramita.` (API), `docs.tramita.` (ajuda), todos em `autohubs.com.br` | Um subdomínio por serviço: o Traefik não conhece rotas do app; CORS só para `APP_URL` em produção; roteamento por role no app |
 | SSE vs WebSocket | SSE | Unidirecional, sem lib extra, suficiente para o caso |

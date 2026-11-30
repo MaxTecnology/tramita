@@ -4,6 +4,7 @@ import { ProtectedRoute } from '@/components/ProtectedRoute'
 import AppLayout from '@/components/AppLayout'
 import Login from '@/pages/Login'
 import NotFound from '@/pages/NotFound'
+import RootRedirect from '@/pages/RootRedirect'
 import Register from '@/pages/Register'
 import MasterLayout from '@/pages/master/Layout'
 import MasterDashboard from '@/pages/master/Dashboard'
@@ -61,6 +62,7 @@ const MANAGER_ROLES = ['ORG_ADMIN', 'ORG_MANAGER']
 const ADMIN_ROLES = ['ORG_ADMIN']
 
 export const router = createBrowserRouter([
+  { path: '/', element: <RootRedirect /> },
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
   {

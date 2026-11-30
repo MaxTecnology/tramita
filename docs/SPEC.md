@@ -2,7 +2,7 @@
 
 ## Base URL
 
-Rotas na raiz da API, sem prefixo de versão: produção `https://tramitaapi.autohubs.com.br`,
+Rotas na raiz da API, sem prefixo de versão: produção `https://api.tramita.autohubs.com.br`,
 local `http://localhost:3000`.
 
 ## Documentação da API (2026-11-17)
@@ -650,7 +650,7 @@ Renderiza prévia do template com dados fictícios.
 **Response:**
 ```json
 {
-  "rendered": "Olá, João Silva! Seu processo *Abertura de LTDA* avançou para *Aguardando Assinatura*.\n\nAcompanhe: https://tramita.autohubs.com.br/portal"
+  "rendered": "Olá, João Silva! Seu processo *Abertura de LTDA* avançou para *Aguardando Assinatura*.\n\nAcompanhe: https://app.tramita.autohubs.com.br/portal"
 }
 ```
 

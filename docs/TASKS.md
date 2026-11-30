@@ -199,8 +199,9 @@ browser headless completo), em sessão futura.
 - [x] Dockerfiles multi-stage (api + web)
 - [x] `.env.example` completo
 - [x] Dokploy + Traefik
-  - [x] `tramita.autohubs.com.br` → web (todas as rotas: landing, /login, /master, /app, /portal)
-  - [x] `tramitaapi.autohubs.com.br` → api Fastify
+  - [ ] `app.tramita.autohubs.com.br` → web (/login, /master, /app, /portal) — antes em `tramita.`
+  - [ ] `api.tramita.autohubs.com.br` → api Fastify — antes em `tramitaapi.`
+  - [ ] `tramita.autohubs.com.br` → site do produto; `docs.tramita.autohubs.com.br` → ajuda (Starlight)
   - [x] TLS automático (Let's Encrypt via Traefik, gerenciado pelo Dokploy)
 - [x] Healthchecks nos containers
 - [x] Script de seed: planos padrão (`prisma/seed.ts`, placeholder Starter/Pro/Enterprise — editar valores reais pelo painel Master) + usuário MASTER, verificado idempotente rodando duas vezes contra o banco de teste. Org G2A como primeiro cliente fica isolada em `prisma/e2e-seed.ts` (self-contained via upsert, só roda em banco de teste/E2E, nunca em produção)

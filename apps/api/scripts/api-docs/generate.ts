@@ -11,7 +11,7 @@ import { withRoles, type Probe, type Spec } from '@/api-docs/roles'
 import { ROUTE_DOCS } from '@/api-docs/catalog'
 
 // The committed file must not depend on who generated it
-const PUBLIC_API_URL = 'https://tramitaapi.autohubs.com.br'
+const PUBLIC_API_URL = 'https://api.tramita.autohubs.com.br'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const probePath = resolve(here, '../route-audit/out/probe.json')

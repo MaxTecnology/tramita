@@ -226,7 +226,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 
 ## Servers
 
-- **URL:** `https://tramitaapi.autohubs.com.br`
+- **URL:** `https://api.tramita.autohubs.com.br`
   - **Description:** Produção
 - **URL:** `http://localhost:3000`
   - **Description:** Local
@@ -1870,7 +1870,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-11-25T22:12:06.419Z"
+  "dueDate": "2026-11-30T23:11:36.985Z"
 }
 ```
 
@@ -1944,7 +1944,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-11-25T22:12:06.421Z"
+  "dueDate": "2026-11-30T23:11:36.988Z"
 }
 ```
 
@@ -2034,7 +2034,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-11-25T22:12:06.424Z",
+  "dueDate": "2026-11-30T23:11:36.990Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2309,14 +2309,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-11-25T22:12:06.432Z",
+  "dueDate": "2026-11-30T23:11:37.003Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-11-25T22:12:06.432Z",
-  "competence": "2026-11-25T22:12:06.432Z",
+  "targetDate": "2026-11-30T23:11:37.003Z",
+  "competence": "2026-11-30T23:11:37.003Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4395,7 +4395,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-11-25T22:12:06.481Z",
+  "dueDate": "2026-11-30T23:11:37.065Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5402,7 +5402,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-11-25T22:12:06.506Z"
+  "dueDate": "2026-11-30T23:11:37.094Z"
 }
 ```
 
@@ -5459,7 +5459,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-11-25T22:12:06.507Z",
+  "dueDate": "2026-11-30T23:11:37.094Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6243,7 +6243,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-11-25T22:12:06.523Z",
+  "dueMonth": "2026-11-30T23:11:37.114Z",
   "assignmentIds": [
     ""
   ]
@@ -6295,7 +6295,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-11-25T22:12:06.524Z",
+  "dueMonth": "2026-11-30T23:11:37.115Z",
   "assignmentIds": [
     ""
   ]
@@ -6338,7 +6338,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-11-25T22:12:06.525Z"
+  "dueMonth": "2026-11-30T23:11:37.116Z"
 }
 ```
 

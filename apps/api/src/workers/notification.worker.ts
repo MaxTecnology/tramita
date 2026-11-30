@@ -3,6 +3,7 @@ import { Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { appUrl } from '@/lib/app-url'
 import { renderTemplate, getTemplate, type TemplateVars } from '@/lib/template'
 import { sendWhatsApp } from '@/lib/maximizebot'
 import { sendEmail } from '@/lib/mailer'
@@ -189,22 +190,22 @@ function clientPortalUrl(
   event: string,
   task: { id: string; competence: Date | null; column: { board: { id: string; type: 'PROCESS' | 'RECURRING_SYSTEM' | 'SERVICE_SYSTEM' } } } | null,
 ): string {
-  const appUrl = process.env.APP_URL ?? 'https://tramita.autohubs.com.br'
-  if (!task || !TASK_DEEP_LINK_EVENTS.has(event)) return `${appUrl}/portal`
-  return `${appUrl}${clientTaskLink({ id: task.id, competence: task.competence, boardId: task.column.board.id, boardType: task.column.board.type })}`
+  const appBase = appUrl()
+  if (!task || !TASK_DEEP_LINK_EVENTS.has(event)) return `${appBase}/portal`
+  return `${appBase}${clientTaskLink({ id: task.id, competence: task.competence, boardId: task.column.board.id, boardType: task.column.board.type })}`
 }
 
 // Events about one task open that task in the panel; requests open Requests; the rest the panel home
 const STAFF_TASK_EVENTS = new Set(['TASK_COMMENT_ADDED', 'TASK_ASSUMED', 'APPROVAL_CHANGES_REQUESTED'])
 
-async function staffPortalUrl(appUrl: string, event: string, taskId?: string): Promise<string> {
+async function staffPortalUrl(base: string, event: string, taskId?: string): Promise<string> {
   if (STAFF_TASK_EVENTS.has(event)) {
     const task = taskId
       ? await prisma.task.findUnique({ where: { id: taskId }, select: { id: true, column: { select: { board: { select: { id: true, type: true } } } } } })
       : null
-    return task ? `${appUrl}${staffTaskLink({ id: task.id, boardId: task.column.board.id, boardType: task.column.board.type })}` : `${appUrl}/app`
+    return task ? `${base}${staffTaskLink({ id: task.id, boardId: task.column.board.id, boardType: task.column.board.type })}` : `${base}/app`
   }
-  return event === 'SLA_DIGEST' ? `${appUrl}/app` : `${appUrl}/app/requests`
+  return event === 'SLA_DIGEST' ? `${base}/app` : `${base}/app/requests`
 }
 
 async function processUserNotification(
@@ -230,7 +231,7 @@ async function processUserNotification(
   // ainda esteja como assignee de tasks antigas (desatribuir é responsabilidade de outro fluxo).
   if (!user.isActive) return
 
-  const appUrl = process.env.APP_URL ?? 'https://tramita.autohubs.com.br'
+  const appBase = appUrl()
   const vars: TemplateVars = {
     clientName: metadata.clientName ?? '',
     orgName: org.name,
@@ -245,7 +246,7 @@ async function processUserNotification(
     approvalTitle: metadata.approvalTitle,
     templateTitle: metadata.templateTitle,
     errorMessage: metadata.errorMessage,
-    portalUrl: await staffPortalUrl(appUrl, event, taskId),
+    portalUrl: await staffPortalUrl(appBase, event, taskId),
   }
 
   const availableChannels: MessageChannel[] = []

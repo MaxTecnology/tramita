@@ -276,20 +276,29 @@ Para múltiplas instâncias: Redis Pub/Sub como broker de eventos SSE.
 
 ---
 
-## Domínio
+## Domínios
 
-Produto acessado em domínio único: **`tramita.autohubs.com.br`**
-Não há white-label — identidade visual única do Tramita/AutoHubs.
+Tudo sob `autohubs.com.br`, um subdomínio por serviço (decidido em 2026-11-30):
 
-Todas as rotas vivem no mesmo domínio e bundle. O roteamento pós-login é feito pelo frontend com base no `role` do JWT — o usuário nunca precisa conhecer URLs internas.
+| Endereço | Serviço |
+|---|---|
+| `tramita.autohubs.com.br` | Site do produto (página inicial, planos, links "Entrar" e "Ajuda") |
+| `app.tramita.autohubs.com.br` | O sistema (SPA): `/login`, `/register`, `/master`, `/app`, `/portal` |
+| `api.tramita.autohubs.com.br` | API Fastify (inclui `/webhooks/asaas`) |
+| `docs.tramita.autohubs.com.br` | Ajuda de uso (Starlight) |
 
-| URL                                        | Destino                                        |
-|--------------------------------------------|------------------------------------------------|
-| `tramita.autohubs.com.br/`                 | Landing page + cadastro público                |
-| `tramita.autohubs.com.br/login`            | Login único (todos os perfis)                  |
-| `tramita.autohubs.com.br/master`           | Painel AutoHubs — `role: MASTER`               |
-| `tramita.autohubs.com.br/app`              | Painel do escritório — `role: ORG_*`           |
-| `tramita.autohubs.com.br/portal`           | Portal do cliente final — `role: CLIENT`       |
+Não há white-label — identidade visual única do Tramita/AutoHubs. O app e o site são separados: o
+Traefik não precisa conhecer rotas do app. A API só aceita do navegador a origem `APP_URL` em
+produção (`plugins/cors.ts`); o login usa token no navegador (não cookie), então não há
+compartilhamento de sessão entre subdomínios. O roteamento pós-login é feito pelo app com base no
+`role` do JWT.
+
+| URL (app) | Destino |
+|---|---|
+| `/login` | Login único (todos os perfis) |
+| `/master` | Painel AutoHubs — `role: MASTER` |
+| `/app` | Painel do escritório — `role: ORG_*` |
+| `/portal` | Portal do cliente final — `role: CLIENT` |
 
 ### Lógica de redirect pós-login
 

@@ -9,7 +9,7 @@ const BASE_VARS: TemplateVars = {
   clientName: 'João Silva',
   orgName: 'Escritório G2A',
   taskTitle: 'Abertura de LTDA',
-  portalUrl: 'https://tramita.autohubs.com.br/portal',
+  portalUrl: 'https://app.tramita.autohubs.com.br/portal',
 }
 
 describe('renderTemplate', () => {
