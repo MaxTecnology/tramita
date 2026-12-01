@@ -38,7 +38,7 @@ Em **Clientes › Novo cliente**, cadastre cada empresa ou pessoa. O cadastro te
 [Mais sobre clientes](/escritorio/clientes/).
 
 ## 8. Vincular as obrigações aos clientes
-Em cada tarefa recorrente, **Vínculos e geração** liga os clientes que têm aquela obrigação. A partir daí as tarefas nascem sozinhas a cada período. [Como vincular](/configuracoes/tarefas-recorrentes/#vinculos-e-geracao).
+Em cada tarefa recorrente, **Vínculos e geração** liga os clientes que têm aquela obrigação. A partir daí as tarefas nascem sozinhas a cada período. [Como vincular](/configuracoes/tarefas-recorrentes/#vínculos-e-geração).
 
 ## 9. Robô de documentos (opcional)
 Em **Configurações › Modelos de documento**, ensine o robô a reconhecer as guias que vocês emitem. Ele passa a conferir CNPJ, competência, valor e vencimento de cada PDF antes de chegar ao cliente. [Mais sobre o robô](/escritorio/leitura-de-documentos/).
