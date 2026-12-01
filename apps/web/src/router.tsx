@@ -6,6 +6,8 @@ import Login from '@/pages/Login'
 import NotFound from '@/pages/NotFound'
 import RootRedirect from '@/pages/RootRedirect'
 import Register from '@/pages/Register'
+import ForgotPassword from '@/pages/ForgotPassword'
+import SetPassword from '@/pages/SetPassword'
 import MasterLayout from '@/pages/master/Layout'
 import MasterDashboard from '@/pages/master/Dashboard'
 import MasterPlans from '@/pages/master/Plans'
@@ -65,6 +67,8 @@ export const router = createBrowserRouter([
   { path: '/', element: <RootRedirect /> },
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
+  { path: '/esqueci-senha', element: <ForgotPassword /> },
+  { path: '/senha', element: <SetPassword /> },
   {
     path: '/master',
     element: <MasterLayout />,

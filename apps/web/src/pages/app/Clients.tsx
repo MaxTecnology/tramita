@@ -14,27 +14,13 @@ import { formatDocument, digitsOf } from '@/lib/documents'
 import type { Client } from '@/types'
 import { toast } from 'sonner'
 import { ClientForm } from './clients/ClientForm'
-import { EMPTY_COMPANY, type ClientFormState, type CompanyForm } from './clients/clientFormStatus'
+import { clientPayload, EMPTY_COMPANY, type ClientFormState, type CompanyForm } from './clients/clientFormStatus'
 import { askConfirm } from '@/components/ui/app-dialogs'
 
 const EMPTY_FORM: ClientFormState = { company: EMPTY_COMPANY, departments: [], clientUsers: [] }
 
 interface AssignmentRow { departmentId: string; userId: string }
 interface ClientUserLinkRow { existingId: string; name: string; email: string; phone: string | null; isActive: boolean; departmentIds: string[] }
-
-function toPayload(state: ClientFormState) {
-  // The city name is not sent: the server takes it from the IBGE code
-  const { cidade: _cidade, ...company } = state.company
-  return {
-    ...company,
-    departments: state.departments,
-    clientUsers: state.clientUsers.map((u) =>
-      u.existingId
-        ? { existingId: u.existingId, departmentIds: u.departmentIds }
-        : { name: u.name, email: u.email, password: u.password, phone: u.phone || undefined, departmentIds: u.departmentIds },
-    ),
-  }
-}
 
 function companyFromClient(client: Client): CompanyForm {
   return {
@@ -96,7 +82,7 @@ export default function Clients() {
   }, [clients, search, typeFilter])
 
   const createMutation = useMutation({
-    mutationFn: (state: ClientFormState) => api.post('/clients', toPayload(state)).then((r) => r.data),
+    mutationFn: (state: ClientFormState) => api.post('/clients', clientPayload(state)).then((r) => r.data),
     onSuccess: () => {
       toast.success('Cliente cadastrado com sucesso')
       queryClient.invalidateQueries({ queryKey: ['clients'] })
@@ -109,7 +95,7 @@ export default function Clients() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, state }: { id: string; state: ClientFormState }) =>
-      api.patch(`/clients/${id}`, toPayload(state)).then((r) => r.data),
+      api.patch(`/clients/${id}`, clientPayload(state)).then((r) => r.data),
     onSuccess: () => {
       toast.success('Cliente atualizado')
       queryClient.invalidateQueries({ queryKey: ['clients'] })

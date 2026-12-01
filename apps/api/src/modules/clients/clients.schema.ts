@@ -1,3 +1,4 @@
+import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
 import { cnpjValido, cpfValido, soDigitos } from '@/lib/documento'
 import { UFS } from '@/lib/uf'
@@ -92,8 +93,9 @@ const clientUserLinkSchema = z.union([
   }),
   z.object({
     name: z.string().trim().min(2, 'Informe o nome do usuário'),
-    email: z.string().trim().email('E-mail inválido'),
-    password: z.string().min(8, 'A senha precisa ter pelo menos 8 caracteres'),
+    email: z.string().trim().toLowerCase().email('E-mail inválido'),
+    // Without a password the person gets an invite to create theirs
+    password: newPasswordSchema.optional(),
     phone: z.string().optional(),
     departmentIds: departmentIdsSchema,
   }),

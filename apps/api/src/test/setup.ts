@@ -11,6 +11,7 @@ process.env.ENCRYPTION_KEY = '0'.repeat(64)
 process.env.RATE_LIMIT_MAX = '100000'
 process.env.RATE_LIMIT_USER_MAX = '100000'
 process.env.RATE_LIMIT_LOGIN_MAX = '100000'
+process.env.RATE_LIMIT_PASSWORD_MAX = '100000'
 
 // Dummy key — Resend real API is never called in tests (mocked via vi.spyOn on Resend.prototype.post)
 process.env.RESEND_API_KEY = process.env.RESEND_API_KEY ?? 're_test_dummy_key'

@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ActionMenu } from '@/components/ui/action-menu'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { cn, mensagemDeErro } from '@/lib/utils'
-import type { User } from '@/types'
+import type { InviteDelivery, User } from '@/types'
+import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
 import { UserFormPanel, EMPTY_USER_FORM, type UserFormValues } from './users/UserFormPanel'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 
@@ -39,6 +40,7 @@ function toForm(user: User): UserFormValues {
     role: user.role === 'ORG_MANAGER' ? 'ORG_MANAGER' : 'ORG_MEMBER',
     departmentIds: (user.departments ?? []).map((d) => d.id),
     seesDepartmentWork: user.seesDepartmentWork ?? true,
+    access: 'invite',
   }
 }
 
@@ -52,6 +54,7 @@ export default function Users() {
   const [departmentFilter, setDepartmentFilter] = useState('all')
   const [panel, setPanel] = useState<{ mode: 'create' } | { mode: 'edit'; user: User } | null>(null)
   const [password, setPassword] = useState<{ title: string; who: string; value: string } | null>(null)
+  const [invite, setInvite] = useState<InviteResult | null>(null)
 
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ['users', status],
@@ -76,15 +79,19 @@ export default function Users() {
   // Create or edit travels with the call: the answer is handled the same even if the page changed
   const saveMutation = useMutation({
     mutationFn: ({ target, values }: { target: { mode: 'create' } | { mode: 'edit'; id: string }; values: UserFormValues }) => {
-      const body = { ...values, phone: values.phone.trim() || (target.mode === 'edit' ? null : undefined) }
+      const { access, ...rest } = values
+      const body = { ...rest, phone: values.phone.trim() || (target.mode === 'edit' ? null : undefined) }
+      type Created = User & { temporaryPassword?: string; invite?: InviteDelivery }
       return target.mode === 'edit'
-        ? api.patch(`/users/${target.id}`, body).then((r) => r.data as User & { temporaryPassword?: string })
-        : api.post('/users', body).then((r) => r.data as User & { temporaryPassword?: string })
+        ? api.patch(`/users/${target.id}`, body).then((r) => r.data as Created)
+        : api.post('/users', { ...body, access }).then((r) => r.data as Created)
     },
     onSuccess: (data, { target }) => {
       refresh()
       if (target.mode === 'create' && data.temporaryPassword) {
         setPassword({ title: 'Usuário cadastrado', who: data.name, value: data.temporaryPassword })
+      } else if (target.mode === 'create' && data.invite) {
+        setInvite({ email: data.email, delivery: data.invite })
       } else {
         toast.success('Alterações salvas')
       }
@@ -95,8 +102,15 @@ export default function Users() {
 
   const resetMutation = useMutation({
     mutationFn: (user: User) => api.post(`/users/${user.id}/reset-password`).then((r) => ({ user, ...(r.data as { temporaryPassword: string }) })),
-    onSuccess: ({ user, temporaryPassword }) => setPassword({ title: 'Senha redefinida', who: user.name, value: temporaryPassword }),
+    // The reset also closes a pending invite: the list drops the mark
+    onSuccess: ({ user, temporaryPassword }) => { refresh(); setPassword({ title: 'Senha redefinida', who: user.name, value: temporaryPassword }) },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível redefinir a senha')),
+  })
+
+  const resendMutation = useMutation({
+    mutationFn: (user: User) => api.post<InviteDelivery>(`/users/${user.id}/invite`).then((r) => ({ email: user.email, delivery: r.data })),
+    onSuccess: (result) => { setInvite(result); refresh() },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível reenviar o convite')),
   })
 
   const deactivateMutation = useMutation({
@@ -261,7 +275,12 @@ export default function Users() {
                       {initials(user.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className={cn('truncate text-sm font-medium', status === 'inactive' ? 'text-muted-foreground' : 'text-foreground')}>{user.name}</p>
+                      <p className="flex min-w-0 items-center gap-2">
+                        <span className={cn('truncate text-sm font-medium', status === 'inactive' ? 'text-muted-foreground' : 'text-foreground')}>{user.name}</span>
+                        {user.invitePending && status === 'active' && (
+                          <span className="flex-shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning-text">Convite pendente</span>
+                        )}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                       {user.phone && <p className="truncate text-xs text-muted-foreground">{user.phone}</p>}
                     </div>
@@ -285,6 +304,7 @@ export default function Users() {
                           items={isAdmin
                             ? [{ label: 'Transferir responsabilidades', onSelect: () => navigate(`/app/users/${user.id}/transfer`) }]
                             : [
+                              ...(user.invitePending ? [{ label: 'Reenviar convite', onSelect: () => resendMutation.mutate(user), disabled: resendMutation.isPending }] : []),
                               { label: 'Redefinir senha', onSelect: () => void resetPassword(user), disabled: resetMutation.isPending },
                               { label: 'Transferir responsabilidades', onSelect: () => navigate(`/app/users/${user.id}/transfer`) },
                               { label: 'Desativar', onSelect: () => void deactivate(user), danger: true, separated: true },
@@ -343,6 +363,8 @@ export default function Users() {
         onClose={() => setPanel(null)}
         onSubmit={(values) => saveMutation.mutate({ target: panel?.mode === 'edit' ? { mode: 'edit', id: panel.user.id } : { mode: 'create' }, values })}
       />
+
+      <InviteSentDialog result={invite} onClose={() => setInvite(null)} />
 
       <Dialog open={!!password} onOpenChange={(open) => { if (!open) closePassword() }}>
         <DialogContent className="sm:max-w-md" aria-describedby={undefined}>

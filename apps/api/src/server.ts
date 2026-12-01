@@ -9,6 +9,7 @@ import { masterRoutes } from '@/modules/master/index'
 import { publicOrgRoutes, orgRoutes } from '@/modules/organizations/organizations.routes'
 import { webhooksRoutes } from '@/modules/webhooks/webhooks.routes'
 import { usersRoutes } from '@/modules/users/users.routes'
+import { passwordLinksRoutes } from '@/modules/password-links/password-links.routes'
 import { clientsRoutes } from '@/modules/clients/clients.routes'
 import { boardsRoutes } from '@/modules/boards/boards.routes'
 import { tasksRoutes } from '@/modules/tasks/tasks.routes'
@@ -60,6 +61,7 @@ export function buildApp() {
   app.register(publicOrgRoutes, { prefix: '/organizations' })
   app.register(orgRoutes, { prefix: '/org' })
   app.register(webhooksRoutes, { prefix: '/webhooks' })
+  app.register(passwordLinksRoutes, { prefix: '/auth/password' })
   app.register(usersRoutes, { prefix: '/users' })
   app.register(clientsRoutes, { prefix: '/clients' })
   app.register(boardsRoutes, { prefix: '/boards' })

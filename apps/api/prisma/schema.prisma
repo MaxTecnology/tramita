@@ -126,6 +126,7 @@ model User {
   clientAssignments            ClientAssignment[]
   departments                  UserDepartment[]
   notifications                InAppNotification[]
+  passwordLinks                PasswordLink[]
   approvalsRequested           TaskApproval[]            @relation("ApprovalRequestedBy")
   approvalsDecided             TaskApproval[]            @relation("ApprovalDecidedByUser")
   // ORG_MEMBER only: sees the work of department colleagues (spec visibilidade-por-departamento)
@@ -230,6 +231,7 @@ model ClientUser {
   notifications    InAppNotification[]
   approvalsDecided TaskApproval[]      @relation("ApprovalDecidedByClientUser")
   paidProtocols    Protocol[]
+  passwordLinks    PasswordLink[]
 
   @@unique([email, organizationId])
   @@map("client_users")
@@ -1495,4 +1497,29 @@ model Municipality {
 
   @@index([uf])
   @@map("municipalities")
+}
+
+// Link to create (invite) or reset a password, sent by e-mail/WhatsApp. Only the SHA-256 of the link
+// is stored. Exactly one of userId / clientUserId (CHECK in the migration). Single use: usedAt.
+model PasswordLink {
+  id           String           @id @default(cuid())
+  kind         PasswordLinkKind
+  tokenHash    String           @unique
+  userId       String?
+  clientUserId String?
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime         @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientUser ClientUser? @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([clientUserId])
+  @@map("password_links")
+}
+
+enum PasswordLinkKind {
+  INVITE
+  RESET
 }

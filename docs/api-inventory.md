@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **212**
-- Públicas (sem login): **6** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
+- Rotas: **217**
+- Públicas (sem login): **9** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
 - Sem uso no web nem chamador externo conhecido: **2**
-- Sem teste de rota: **51**
+- Sem teste de rota: **55**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -54,6 +54,9 @@
 | POST | `/auth/logout` | **público** | web | sim |
 | GET | `/auth/me` | Admin, Gerente, Membro, Cliente, Master | web | **não** |
 | PATCH | `/auth/me` | Admin, Gerente, Membro, Cliente, Master | web | **não** |
+| POST | `/auth/password/forgot` | **público** | web | sim |
+| POST | `/auth/password/token` | **público** | web | **não** |
+| POST | `/auth/password/token/inspect` | **público** | web | **não** |
 | POST | `/auth/refresh` | **público** | web (auth-refresh, fetch direto) | sim |
 
 ### /boards
@@ -79,6 +82,7 @@
 | DELETE | `/client-users/:id` | Admin, Gerente | web | sim |
 | GET | `/client-users/:id` | Admin, Gerente | web | **não** |
 | PATCH | `/client-users/:id` | Admin, Gerente | web | sim |
+| POST | `/client-users/:id/invite` | Admin, Gerente | web | **não** |
 
 ### /clients
 
@@ -387,6 +391,7 @@
 | POST | `/users` | Admin | web | sim |
 | DELETE | `/users/:id` | Admin | web | **não** |
 | PATCH | `/users/:id` | Admin | web | sim |
+| POST | `/users/:id/invite` | Admin | web | **não** |
 | GET | `/users/:id/portfolio` | Admin | web | sim |
 | POST | `/users/:id/reactivate` | Admin | web | sim |
 | POST | `/users/:id/reset-password` | Admin | web | sim |

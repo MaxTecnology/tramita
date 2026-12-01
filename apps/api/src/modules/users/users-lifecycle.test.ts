@@ -1,7 +1,12 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as mailer from '@/lib/mailer'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { createTestPlan, createTestOrg, createTestUser, createTestDepartment, getAuthHeader } from '@/test/helpers'
+
+// Creating someone by invite sends an e-mail: never a real one in tests
+beforeEach(() => { vi.spyOn(mailer, 'sendEmail').mockResolvedValue() })
+afterEach(() => { vi.restoreAllMocks() })
 
 async function setup() {
   const org = await createTestOrg((await createTestPlan()).id)
@@ -20,7 +25,7 @@ const create = (c: Ctx, extra: object = {}) => app.inject({
 describe('cadastro com senha gerada pelo sistema', () => {
   it('the server creates the password and shows it once; the person signs in with it', async () => {
     const c = await setup()
-    const res = await create(c)
+    const res = await create(c, { access: 'password' })
     expect(res.statusCode).toBe(201)
     const body = res.json() as { email: string; temporaryPassword: string }
     expect(body.temporaryPassword).toMatch(/^.{12,}$/)

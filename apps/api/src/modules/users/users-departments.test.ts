@@ -1,10 +1,15 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as mailer from '@/lib/mailer'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient,
   serveClientDepartment, getAuthHeader,
 } from '@/test/helpers'
+
+// Creating someone by invite sends an e-mail: never a real one in tests
+beforeEach(() => { vi.spyOn(mailer, 'sendEmail').mockResolvedValue() })
+afterEach(() => { vi.restoreAllMocks() })
 
 async function setup() {
   const org = await createTestOrg((await createTestPlan()).id)

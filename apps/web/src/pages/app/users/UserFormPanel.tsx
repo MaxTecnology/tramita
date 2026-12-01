@@ -6,6 +6,7 @@ import { SidePanel } from '@/components/ui/side-panel'
 import { cn } from '@/lib/utils'
 
 export type EditableRole = 'ORG_MEMBER' | 'ORG_MANAGER'
+export type AccessMode = 'invite' | 'password'
 
 export interface UserFormValues {
   name: string
@@ -14,11 +15,26 @@ export interface UserFormValues {
   role: EditableRole
   departmentIds: string[]
   seesDepartmentWork: boolean
+  // Only when creating: how the person gets in
+  access: AccessMode
 }
 
 export const EMPTY_USER_FORM: UserFormValues = {
-  name: '', email: '', phone: '', role: 'ORG_MEMBER', departmentIds: [], seesDepartmentWork: true,
+  name: '', email: '', phone: '', role: 'ORG_MEMBER', departmentIds: [], seesDepartmentWork: true, access: 'invite',
 }
+
+const ACCESS_OPTIONS: { value: AccessMode; label: string; description: string }[] = [
+  {
+    value: 'invite',
+    label: 'Enviar convite',
+    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado o telefone e ligado no escritório) e cria a própria senha. Vale por 48 horas.',
+  },
+  {
+    value: 'password',
+    label: 'Gerar senha agora',
+    description: 'O sistema cria uma senha provisória e mostra uma única vez para você repassar.',
+  },
+]
 
 const ROLE_OPTIONS: { value: EditableRole; label: string; description: string }[] = [
   {
@@ -62,7 +78,7 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
       // While saving it stays open: the answer may carry the new password, shown only once
       onOpenChange={(v) => { if (!v && !saving) onClose() }}
       title={mode === 'create' ? 'Novo usuário' : 'Editar usuário'}
-      description={mode === 'create' ? 'A senha de acesso é gerada pelo sistema e mostrada ao cadastrar.' : undefined}
+      description={mode === 'create' ? 'A pessoa entra com o e-mail e uma senha: por convite ou com uma senha gerada agora.' : undefined}
       footer={(
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
@@ -165,6 +181,39 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
             </label>
           )}
         </section>
+
+        {mode === 'create' && (
+          <section className="space-y-3">
+            <h3 id="uf-access-title" className={sectionTitle}>Acesso</h3>
+            <div role="radiogroup" aria-labelledby="uf-access-title" className="grid gap-2">
+              {ACCESS_OPTIONS.map((o) => {
+                const selected = form.access === o.value
+                return (
+                  <label
+                    key={o.value}
+                    className={cn(
+                      'flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors',
+                      selected ? 'border-accent bg-info-bg/40' : 'border-border hover:bg-neutral-bg',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="uf-access"
+                      value={o.value}
+                      checked={selected}
+                      onChange={() => set('access', o.value)}
+                      className="mt-1 accent-[var(--color-accent)]"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                      <span className="block text-xs text-muted-foreground">{o.description}</span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </section>
+        )}
       </form>
     </SidePanel>
   )

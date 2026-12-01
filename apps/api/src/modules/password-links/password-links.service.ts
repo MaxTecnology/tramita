@@ -1,0 +1,274 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { isAxiosError } from 'axios'
+import type { PasswordLinkKind, Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { redis } from '@/lib/redis'
+import { logger } from '@/lib/logger'
+import { appUrl } from '@/lib/app-url'
+import { sendEmail } from '@/lib/mailer'
+import { sendWhatsApp } from '@/lib/maximizebot'
+import { wrapEmailHtml } from '@/lib/email-template'
+import { normalizarTelefoneBr } from '@/lib/phone'
+import { AppError } from '@/errors/AppError'
+import { buildSession, clearLoginAttempts, hashPassword, revokeSessions } from '@/modules/auth/auth.service'
+import type { LoginResponse, Role } from '@/modules/auth/auth.types'
+
+// Who a link sets the password of: a staff member (User) or a portal user (ClientUser)
+export type LinkSubject = { userId: string } | { clientUserId: string }
+export interface Delivery { email: boolean; whatsapp: boolean }
+const NOT_SENT: Delivery = { email: false, whatsapp: false }
+
+const EXPIRED_MESSAGE = 'Este link não vale mais: ele expirou, já foi usado ou foi trocado por um mais novo. Peça um novo link.'
+
+function positiveEnv(name: string, fallback: number): number {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? value : fallback
+}
+// An invite can be resent from the platform, so it does not need to live long; a reset is used right away
+const inviteTtlHours = () => positiveEnv('INVITE_LINK_TTL_HOURS', 48)
+const resetTtlMinutes = () => positiveEnv('RESET_LINK_TTL_MINUTES', 60)
+const FORGOT_WINDOW_SECONDS = 60 * 60
+// "Forgot my password": per e-mail and address asking (someone else asking cannot use up yours) and a
+// wider ceiling per e-mail (no flooding an inbox from many addresses)
+const forgotBudgetPerAddress = () => positiveEnv('PASSWORD_FORGOT_PER_EMAIL_IP_MAX', 3)
+const forgotBudgetPerEmail = () => positiveEnv('PASSWORD_FORGOT_PER_EMAIL_MAX', 10)
+const RESEND_COOLDOWN_SECONDS = 60
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+// Only the hash is stored: someone reading the database cannot use an open link
+const hashToken = sha256
+const subjectWhere = (s: LinkSubject): { userId: string } | { clientUserId: string } =>
+  'userId' in s ? { userId: s.userId } : { clientUserId: s.clientUserId }
+const subjectId = (s: LinkSubject) => ('userId' in s ? s.userId : s.clientUserId)
+
+// What a failed send leaves in the log: never the error itself, whose request carries the link and
+// the office's WhatsApp token
+function failure(err: unknown) {
+  if (isAxiosError(err)) return { status: err.response?.status, code: err.code }
+  return { error: err instanceof Error ? err.name : 'unknown' }
+}
+
+// A password nobody knows, for someone who will create theirs through the invite
+export async function unusablePasswordHash(): Promise<string> {
+  return hashPassword(randomBytes(32).toString('hex'))
+}
+
+// Open invites and resets stop working (a password was set some other way, or the e-mail changed)
+export async function closeOpenLinks(subject: LinkSubject, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
+  await db.passwordLink.deleteMany({ where: { ...subjectWhere(subject), usedAt: null } })
+}
+
+async function hasOpenInvite(subject: LinkSubject): Promise<boolean> {
+  return (await prisma.passwordLink.count({ where: { ...subjectWhere(subject), kind: 'INVITE', usedAt: null } })) > 0
+}
+
+async function issue(subject: LinkSubject, kind: PasswordLinkKind): Promise<string> {
+  const token = randomBytes(32).toString('base64url')
+  const expiresAt = new Date(Date.now() + (kind === 'INVITE' ? inviteTtlHours() * 3_600_000 : resetTtlMinutes() * 60_000))
+  const create = prisma.passwordLink.create({ data: { ...subjectWhere(subject), kind, tokenHash: hashToken(token), expiresAt } })
+  // A new invite replaces the open one: only the last message sent works. Resets are not replaced, so
+  // nobody can kill the link you just received by asking again with your e-mail (they expire soon).
+  if (kind === 'INVITE') {
+    await prisma.$transaction([prisma.passwordLink.deleteMany({ where: { ...subjectWhere(subject), kind, usedAt: null } }), create])
+  } else {
+    await create
+  }
+  return token
+}
+
+interface Recipient { name: string; email: string; phone: string | null; organizationId: string | null }
+
+async function recipientOf(subject: LinkSubject): Promise<Recipient | null> {
+  const select = { name: true, email: true, phone: true, organizationId: true, isActive: true }
+  const row = 'userId' in subject
+    ? await prisma.user.findUnique({ where: { id: subject.userId }, select })
+    : await prisma.clientUser.findUnique({ where: { id: subject.clientUserId }, select })
+  return row && row.isActive ? row : null
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+
+function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null, link: string, portal: boolean) {
+  const where = orgName ? ` de ${orgName}` : ''
+  if (kind === 'INVITE') {
+    return {
+      subject: 'Crie sua senha no Tramita',
+      text: [
+        `Olá, ${firstName(name)}!`,
+        portal
+          ? `Você recebeu acesso ao portal${where} no Tramita, onde acompanha seus processos, envia documentos e vê as guias.`
+          : `Você foi convidado para a equipe${where} no Tramita.`,
+        `Para entrar, crie sua senha neste link: ${link}`,
+        `O link vale por ${inviteTtlHours()} horas e só pode ser usado uma vez. Se ele expirar, peça um novo ao escritório.`,
+      ].join('\n'),
+      cta: 'Criar minha senha',
+    }
+  }
+  return {
+    subject: 'Redefina sua senha no Tramita',
+    text: [
+      `Olá, ${firstName(name)}!`,
+      `Recebemos um pedido para criar uma nova senha no Tramita${where}.`,
+      `Crie a nova senha neste link: ${link}`,
+      `O link vale por ${resetTtlMinutes()} minutos e só pode ser usado uma vez. Se não foi você quem pediu, ignore esta mensagem: sua senha continua a mesma.`,
+    ].join('\n'),
+    cta: 'Criar nova senha',
+  }
+}
+
+// Sends the link by e-mail and, for an invite, also by WhatsApp when the office has it on and the
+// person has a phone. A channel that fails is logged and reported, never thrown.
+async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: string, who: Recipient): Promise<Delivery> {
+  const link = `${appUrl()}/senha?token=${token}`
+  const org = who.organizationId
+    ? await prisma.organization.findUnique({
+      where: { id: who.organizationId },
+      select: { name: true, notificationConfig: { select: { whatsappEnabled: true, maximizebotToken: true } } },
+    })
+    : null
+  const msg = messageFor(kind, who.name, org?.name ?? null, link, 'clientUserId' in subject)
+  const result: Delivery = { email: false, whatsapp: false }
+
+  try {
+    await sendEmail(who.email, msg.subject, msg.text, wrapEmailHtml(msg.subject, msg.text, link, msg.cta))
+    result.email = true
+  } catch (err) {
+    logger.error({ kind, subject, ...failure(err) }, 'password link e-mail failed')
+  }
+
+  const config = org?.notificationConfig
+  if (kind === 'INVITE' && who.phone && config?.whatsappEnabled && config.maximizebotToken) {
+    try {
+      // Staff phones are stored as typed: the WhatsApp API wants digits with the country code
+      await sendWhatsApp(config.maximizebotToken, { number: normalizarTelefoneBr(who.phone), body: `*${msg.subject}*\n\n${msg.text}` })
+      result.whatsapp = true
+    } catch (err) {
+      logger.error({ kind, subject, ...failure(err) }, 'password link WhatsApp failed')
+    }
+  }
+  return result
+}
+
+// Invite right after creating someone: the person is saved already, so nothing here may fail the
+// request — whatever goes wrong comes back as "not sent" and the office resends
+export async function sendInvite(subject: LinkSubject): Promise<Delivery> {
+  try {
+    const who = await recipientOf(subject)
+    if (!who) return NOT_SENT
+    return await deliver(subject, 'INVITE', await issue(subject, 'INVITE'), who)
+  } catch (err) {
+    logger.error({ subject, ...failure(err) }, 'invite failed')
+    return NOT_SENT
+  }
+}
+
+// Someone created deactivated: the invite waits (shown as pending) and goes when they are reactivated
+export async function holdInvite(subject: LinkSubject): Promise<void> {
+  await issue(subject, 'INVITE')
+}
+
+// Resend from the office: only to an active person of the office who has not created the password
+// yet, at most once a minute (staff resend is the admin's; the route checks the role)
+async function resend(subject: LinkSubject): Promise<Delivery> {
+  if (!(await hasOpenInvite(subject))) throw new AppError(409, 'Esta pessoa já criou a senha. Para trocar, use "Redefinir senha".')
+  const fresh = await redis.set(`invite-resend:${subjectId(subject)}`, '1', 'EX', RESEND_COOLDOWN_SECONDS, 'NX')
+  if (fresh !== 'OK') throw new AppError(429, 'Aguarde um minuto para reenviar o convite.')
+  return sendInvite(subject)
+}
+
+export async function resendUserInvite(userId: string, organizationId: string): Promise<Delivery> {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, organizationId, isActive: true, role: { in: ['ORG_MANAGER', 'ORG_MEMBER'] } },
+    select: { id: true },
+  })
+  if (!user) throw new AppError(404, 'Usuário não encontrado')
+  return resend({ userId })
+}
+
+export async function resendClientUserInvite(clientUserId: string, organizationId: string): Promise<Delivery> {
+  const clientUser = await prisma.clientUser.findFirst({ where: { id: clientUserId, organizationId, isActive: true }, select: { id: true } })
+  if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
+  return resend({ clientUserId })
+}
+
+// Counts one request in a window; the key starts with its expiry in the same step (a crash between
+// counting and expiring would block the e-mail for good)
+async function countInWindow(key: string): Promise<number> {
+  const res = await redis.multi().set(key, '0', 'EX', FORGOT_WINDOW_SECONDS, 'NX').incr(key).exec()
+  return Number(res?.[1]?.[1] ?? 0)
+}
+
+// "Forgot my password": counts the request now (same cost whether the e-mail exists or not) and
+// returns the delivery work, which the route runs after answering — so neither the answer nor its
+// timing says whether the e-mail is registered.
+export async function requestPasswordReset(email: string, ip: string): Promise<(() => Promise<void>) | null> {
+  const emailKey = sha256(email)
+  const perAddress = await countInWindow(`password-forgot:${emailKey}:${sha256(ip)}`)
+  const perEmail = await countInWindow(`password-forgot:${emailKey}`)
+  if (perAddress > forgotBudgetPerAddress() || perEmail > forgotBudgetPerEmail()) return null
+
+  return async () => {
+    const match = { email: { equals: email, mode: 'insensitive' as const }, isActive: true }
+    const [users, clientUsers] = await Promise.all([
+      prisma.user.findMany({ where: match, select: { id: true } }),
+      prisma.clientUser.findMany({ where: match, select: { id: true } }),
+    ])
+    const subjects: LinkSubject[] = [
+      ...users.map((u) => ({ userId: u.id })),
+      ...clientUsers.map((c) => ({ clientUserId: c.id })),
+    ]
+    for (const subject of subjects) {
+      const who = await recipientOf(subject)
+      if (who) await deliver(subject, 'RESET', await issue(subject, 'RESET'), who)
+    }
+  }
+}
+
+async function openLink(token: string) {
+  const link = await prisma.passwordLink.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: {
+      user: { select: { id: true, name: true, email: true, role: true, isActive: true, organizationId: true, organization: { select: { name: true } } } },
+      clientUser: { select: { id: true, name: true, email: true, isActive: true, organizationId: true, organization: { select: { name: true } } } },
+    },
+  })
+  const person = link?.user ?? link?.clientUser
+  if (!link || !person || link.usedAt || link.expiresAt <= new Date() || !person.isActive) {
+    throw new AppError(410, EXPIRED_MESSAGE)
+  }
+  return { link, person }
+}
+
+export async function inspectPasswordLink(token: string): Promise<{ kind: PasswordLinkKind; firstName: string }> {
+  const { link, person } = await openLink(token)
+  return { kind: link.kind, firstName: firstName(person.name) }
+}
+
+// Sets the password through the link and signs the person in. The link works once: two tabs
+// submitting together — only the first marks it used.
+export async function usePasswordLink(token: string, password: string): Promise<LoginResponse> {
+  const { link, person } = await openLink(token)
+  const subject: LinkSubject = link.userId ? { userId: link.userId } : { clientUserId: link.clientUserId! }
+  const passwordHash = await hashPassword(password)
+
+  await prisma.$transaction(async (tx) => {
+    const taken = await tx.passwordLink.updateMany({
+      where: { id: link.id, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    })
+    if (taken.count !== 1) throw new AppError(410, EXPIRED_MESSAGE)
+    // Still active now (someone may have deactivated the person while the page was open)
+    const where = { id: subjectId(subject), isActive: true }
+    const saved = 'userId' in subject
+      ? await tx.user.updateMany({ where, data: { passwordHash } })
+      : await tx.clientUser.updateMany({ where, data: { passwordHash } })
+    if (saved.count !== 1) throw new AppError(410, EXPIRED_MESSAGE)
+    await closeOpenLinks(subject, tx)
+  })
+
+  // A new password ends the sessions opened with the old one
+  await revokeSessions(person.id)
+  await clearLoginAttempts(person.email)
+  const role: Role = link.user ? (link.user.role as Role) : 'CLIENT'
+  return buildSession(person.id, person.name, role, person.organizationId, person.organization?.name ?? null)
+}

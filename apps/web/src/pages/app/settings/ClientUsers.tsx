@@ -11,7 +11,8 @@ import { EditLink, ListTable, StatusTag } from '@/components/ui/list-table'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { SearchField } from '@/components/ui/search-field'
 import { askConfirm } from '@/components/ui/app-dialogs'
-import type { ClientUser } from '@/types'
+import type { ClientUser, InviteDelivery } from '@/types'
+import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
 
 // The accesses of a contact grouped by company: "ACME — Fiscal, Pessoal"
 function byCompany(u: ClientUser): { id: string; name: string; departments: string[] }[] {
@@ -29,6 +30,7 @@ export default function ClientUsers() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const [invite, setInvite] = useState<InviteResult | null>(null)
 
   const { data: clientUsers = [], isLoading } = useQuery<ClientUser[]>({
     queryKey: ['client-users'],
@@ -40,6 +42,12 @@ export default function ClientUsers() {
     return clientUsers.filter((u) =>
       u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.accesses.some((a) => a.client.name.toLowerCase().includes(q)))
   }, [clientUsers, search])
+
+  const resendMutation = useMutation({
+    mutationFn: (u: ClientUser) => api.post<InviteDelivery>(`/client-users/${u.id}/invite`).then((r) => ({ email: u.email, delivery: r.data })),
+    onSuccess: (result) => { setInvite(result); qc.invalidateQueries({ queryKey: ['client-users'] }) },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível reenviar o convite')),
+  })
 
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/client-users/${id}`),
@@ -75,6 +83,7 @@ export default function ClientUsers() {
                 <span className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-foreground">{u.name}</span>
                   {!u.isActive && <StatusTag>Inativo</StatusTag>}
+                  {u.isActive && u.invitePending && <span className="flex-shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning-text">Convite pendente</span>}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
                 {u.phone && <span className="block truncate text-xs text-muted-foreground">{u.phone}</span>}
@@ -98,7 +107,10 @@ export default function ClientUsers() {
         actions={(u) => (
           <>
             <EditLink to={`/app/settings/client-users/${u.id}/edit`} name={u.name} />
-            <ActionMenu label={`Mais ações de ${u.name}`} items={u.isActive ? [{ label: 'Desativar', onSelect: () => void deactivate(u), danger: true }] : []} />
+            <ActionMenu label={`Mais ações de ${u.name}`} items={u.isActive ? [
+              ...(u.invitePending ? [{ label: 'Reenviar convite', onSelect: () => resendMutation.mutate(u), disabled: resendMutation.isPending }] : []),
+              { label: 'Desativar', onSelect: () => void deactivate(u), danger: true, separated: !!u.invitePending },
+            ] : []} />
           </>
         )}
         empty={search ? <p className="text-sm text-muted-foreground">Ninguém encontrado com essa busca.</p> : (
@@ -109,6 +121,7 @@ export default function ClientUsers() {
           </div>
         )}
       />
+      <InviteSentDialog result={invite} onClose={() => setInvite(null)} />
     </div>
   )
 }
