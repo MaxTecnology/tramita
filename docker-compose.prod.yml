@@ -60,7 +60,9 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_URL: https://api.tramita.autohubs.com.br
+        # Public address of the API, baked into the build (Vite): set it in the environment.
+        # Missing it stops the build instead of shipping an app that calls localhost.
+        VITE_API_URL: ${VITE_API_URL:?Defina VITE_API_URL com o endereço público da API (ex. https://api.tramita.autohubs.com.br)}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80"]
       interval: 30s

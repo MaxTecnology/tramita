@@ -213,6 +213,7 @@ B2_ENDPOINT=https://s3.us-west-004.backblazeb2.com
 PORT=3000
 NODE_ENV=development
 APP_URL=https://app.tramita.autohubs.com.br   # endereço do app: links de aviso e única origem aceita pela API em produção
+VITE_API_URL=https://api.tramita.autohubs.com.br   # endereço da API, entra na compilação do web (obrigatório no build de produção)
 # Rotas internas (usadas para montar links em emails/WhatsApp)
 APP_PORTAL_PATH=/portal
 APP_MASTER_PATH=/master
