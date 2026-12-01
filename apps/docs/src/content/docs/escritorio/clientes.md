@@ -1,0 +1,46 @@
+---
+title: Clientes
+description: Cadastrar empresas (PJ) e pessoas (PF) — busca de CNPJ, cidade, departamentos com responsável, acesso ao portal com convite — e desativar ou reativar.
+sidebar:
+  order: 7
+---
+
+**Clientes** (menu à esquerda) lista as empresas e pessoas que o escritório atende, com os departamentos e quem acompanha pelo portal. Busca por **nome, código, CPF ou CNPJ** (com ou sem pontuação) e filtro **Empresas (PJ) · Pessoas (PF)**. **Mostrar desativados** traz também os desativados, marcados como **Desativado**.
+
+## Novo cliente
+**Novo cliente** abre o cadastro em três abas. Cada aba mostra se está completa, e **Salvar** só libera com as três prontas.
+
+### Empresa
+- **Pessoa Jurídica** ou **Pessoa Física**.
+- **Código (ERP)** — o código do cliente no seu sistema contábil. Obrigatório e único no escritório.
+- PJ: **CNPJ** com **Buscar CNPJ**, que preenche razão social, endereço e contato a partir da Receita (conferir antes de salvar). Também **Razão social**, **Inscrição Estadual**, **CEP**, **bairro**, **logradouro** e **número** (obrigatórios) e **complemento**.
+- PF: **CPF** (válido).
+- **Estado** e **Cidade** — obrigatórios para PF e PJ. Definem os vencimentos estaduais e municipais das [tarefas recorrentes](/configuracoes/tarefas-recorrentes/).
+- **WhatsApp da empresa (contato)**, **Telefone fixo** e **Observações internas** (visíveis só para o escritório).
+
+### Departamentos
+Marque os departamentos que atendem o cliente e, para cada um, o **responsável** — a pessoa da equipe que cuida daquele cliente naquele departamento. Os departamentos vêm de [Configurações › Departamentos](/configuracoes/departamentos/).
+
+### Acesso ao portal
+Quem, do lado do cliente, acompanha pelo portal. Pelo menos uma pessoa por departamento atendido.
+
+- **Criar novo** — nome, e-mail e WhatsApp (opcional). Sem marcar **Definir a senha agora**, a pessoa **recebe um convite ao salvar** para criar a própria senha ([como funciona](/portal/entrar/#como-o-acesso-chega)). Marcando, você digita a senha seguindo as [regras](/escritorio/usuarios/#regras-da-senha).
+- **Buscar existente** — reaproveita alguém já cadastrado em outro cliente (um sócio de duas empresas).
+
+Cada pessoa entra com todos os departamentos atendidos marcados; clique nos departamentos para tirar ou pôr.
+
+**Cobertura por departamento** resume, departamento a departamento:
+
+| Aviso | Significa |
+|---|---|
+| **Nenhum usuário do cliente — obrigatório** | Ninguém recebe os pedidos desse departamento. Não salva. |
+| **N usuário(s) — ninguém aqui recebe por WhatsApp** | Salva, mas os avisos desse departamento só vão por e-mail. |
+| **N usuário(s), N com WhatsApp** | Tudo certo. |
+
+## Editar, desativar e reativar
+Clicar no nome abre o cliente para editar — inclusive um desativado, para corrigir algo antes de reativar. Em **⋯**:
+
+- **Desativar** — o cliente sai das listas e o portal dele é bloqueado. O histórico continua registrado.
+- **Reativar** — o portal reabre e as tarefas recorrentes voltam a ser geradas **a partir das próximas competências**. Os meses em que ficou desativado não são gerados.
+
+Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/comeco/implantacao/)).

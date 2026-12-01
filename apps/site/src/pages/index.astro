@@ -1,0 +1,318 @@
+---
+import '@fontsource-variable/plus-jakarta-sans'
+import '@fontsource-variable/inter'
+import Logo from '../components/Logo.astro'
+import Tramitacao from '../components/Tramitacao.astro'
+
+const APP = 'https://app.tramita.autohubs.com.br'
+const DOCS = 'https://docs.tramita.autohubs.com.br'
+const CONTACT = 'mailto:contato@autohubs.com.br?subject=Quero%20conhecer%20o%20Tramita'
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tramita — o trabalho do escritório contábil, do prazo à guia paga</title>
+    <meta name="description" content="O Tramita organiza tarefas, obrigações e processos do escritório contábil e mostra ao cliente o andamento de tudo, com robô que confere as guias e avisos por WhatsApp e e-mail." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="Tramita — do prazo à guia paga" />
+    <meta property="og:description" content="Tarefas, obrigações e processos do escritório contábil, com o cliente acompanhando tudo pelo portal." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0B1F3F" />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+    <header class="top">
+      <div class="wrap top-row">
+        <a href="/" class="brand" aria-label="Tramita, página inicial"><Logo /></a>
+        <nav aria-label="Principal" class="nav">
+          <a href="#como-funciona">Como funciona</a>
+          <a href="#cliente">Para o cliente</a>
+          <a href="#planos">Planos</a>
+          <a href={DOCS}>Ajuda</a>
+        </nav>
+        <a class="btn btn-ghost-light" href={`${APP}/login`}>Entrar</a>
+      </div>
+    </header>
+
+    <main id="conteudo">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="grid-bg" aria-hidden="true"></div>
+        <div class="wrap hero-row">
+          <div class="hero-copy">
+            <h1 id="hero-title">Cada obrigação do seu cliente, do prazo à guia paga.</h1>
+            <p class="lead">
+              O Tramita organiza o trabalho do escritório contábil e mostra ao cliente o andamento de tudo.
+              A equipe sabe o que vence, o robô confere cada guia e o cliente recebe no portal, avisado por
+              WhatsApp. Sem ligação perguntando “e a minha guia?”.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href={CONTACT}>Quero conhecer</a>
+              <a class="btn btn-ghost-light" href={`${APP}/login`}>Já sou cliente</a>
+            </div>
+          </div>
+          <Tramitacao />
+        </div>
+      </section>
+
+      <section id="como-funciona" class="section" aria-labelledby="como-title">
+        <div class="wrap">
+          <h2 id="como-title" class="section-title">Como o trabalho anda</h2>
+          <p class="section-lead">Quatro passos, os mesmos para a DAS de uma padaria ou para a abertura de uma empresa.</p>
+          <ol class="steps">
+            <li>
+              <h3>Você configura uma vez</h3>
+              <p>Cada obrigação vira uma tarefa recorrente, com o dia de vencimento do estado ou da cidade de cada cliente. Todo mês ela nasce sozinha, no departamento certo.</p>
+            </li>
+            <li>
+              <h3>A equipe trabalha no que vence</h3>
+              <p>Lista, Kanban e calendário por pessoa e por departamento, com prazo interno em dias úteis que pausa enquanto o escritório espera o cliente.</p>
+            </li>
+            <li>
+              <h3>O robô confere antes do cliente ver</h3>
+              <p>Cada PDF é lido: CNPJ, competência, valor e vencimento. Guia de outro cliente é barrada; mês trocado vira aviso para a pessoa decidir.</p>
+            </li>
+            <li>
+              <h3>O cliente acompanha e responde</h3>
+              <p>No portal ele vê o andamento, baixa as guias, marca como paga, envia os documentos pedidos e aprova o que precisa de aprovação.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="prazo-title">
+        <div class="wrap feature">
+          <div class="feature-copy">
+            <h2 id="prazo-title" class="section-title">Prazo de verdade, por estado e por cidade</h2>
+            <p>O ICMS de Sergipe não vence no mesmo dia que o de Alagoas. No Tramita cada obrigação tem o dia padrão e as exceções por estado ou município, e cada cliente recebe a data do lugar dele.</p>
+            <p>Além do vencimento legal, o escritório define o prazo interno de cada serviço. Quando falta um documento do cliente, o relógio para e a tela diz há quantos dias o escritório está esperando.</p>
+          </div>
+          <figure class="mock mock-rules" aria-label="Exemplo de vencimento por estado">
+            <figcaption class="mock-head">ICMS mensal · vence dia 20</figcaption>
+            <table>
+              <thead><tr><th scope="col">Local</th><th scope="col">Vencimento</th><th scope="col">Clientes</th></tr></thead>
+              <tbody>
+                <tr><td>Padrão</td><td>dia 20</td><td>38</td></tr>
+                <tr><td>Alagoas</td><td>dia 15</td><td>12</td></tr>
+                <tr><td>Pernambuco</td><td>dia 15, antecipa se não for dia útil</td><td>7</td></tr>
+                <tr><td>Aracaju (SE)</td><td>dia 10</td><td>4</td></tr>
+              </tbody>
+            </table>
+            <div class="mock-chips">
+              <span class="chip chip-ok">faltam 3 dias úteis</span>
+              <span class="chip chip-warn">vence hoje</span>
+              <span class="chip chip-wait">aguardando cliente há 2 dias</span>
+              <span class="chip chip-late">atrasada há 1 dia útil</span>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section id="cliente" class="section" aria-labelledby="cliente-title">
+        <div class="wrap feature feature-rev">
+          <div class="feature-copy">
+            <h2 id="cliente-title" class="section-title">Um portal que o cliente entende</h2>
+            <p>O cliente entra com o e-mail dele e vê só o que é da empresa dele e dos departamentos que acompanha. Na primeira tela, o que pede ação: guias para pagar, documentos para enviar, aprovações.</p>
+            <p>Cada pessoa da empresa recebe os avisos do assunto dela: o financeiro recebe a guia, o RH recebe a folha.</p>
+          </div>
+          <figure class="mock mock-portal" aria-label="Exemplo do início do portal do cliente">
+            <figcaption class="mock-head">Início · Padaria Pão Quente</figcaption>
+            <ul class="portal-cards">
+              <li><strong>2</strong> guias para pagar <span class="chip chip-warn">1 vence esta semana</span></li>
+              <li><strong>1</strong> documento para enviar <span class="sub">Extrato de outubro</span></li>
+              <li><strong>1</strong> aprovação pendente <span class="sub">Prévia da folha de novembro</span></li>
+              <li><strong>3</strong> processos em andamento <span class="sub">Alteração contratual na etapa 2 de 4</span></li>
+            </ul>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="avisos-title">
+        <div class="wrap feature">
+          <div class="feature-copy">
+            <h2 id="avisos-title" class="section-title">Avisos no canal certo, com o texto do escritório</h2>
+            <p>Tarefa criada, etapa concluída, documento recusado, guia nova: o cliente recebe por WhatsApp e por e-mail, com a mensagem que o escritório escreveu e o link direto para o que mudou.</p>
+            <p>A equipe recebe o resumo diário do que está para vencer e o aviso quando um colega assume uma tarefa dela.</p>
+          </div>
+          <figure class="mock mock-chat" aria-label="Exemplo de aviso por WhatsApp">
+            <figcaption class="mock-head">WhatsApp · Escritório Exemplo</figcaption>
+            <p class="bubble">Olá, Padaria Pão Quente! A guia do <strong>DAS de outubro</strong> está no portal.<br />Valor: R$ 1.234,56 · vencimento 20/11/2026<br /><span class="link">app.tramita.autohubs.com.br/portal</span></p>
+            <p class="bubble bubble-me">Pago! Já marquei lá ✔</p>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="equipe-title">
+        <div class="wrap">
+          <h2 id="equipe-title" class="section-title">Feito para a equipe inteira</h2>
+          <dl class="facts">
+            <div><dt>Departamentos</dt><dd>Fiscal, Pessoal, Legalização: cada pessoa vê o trabalho do seu departamento, e o gestor vê o da equipe.</dd></div>
+            <div><dt>Ordens de serviço e processos</dt><dd>Serviços avulsos e processos em etapas, com OS que esperam outra terminar e o tempo de cada etapa.</dd></div>
+            <div><dt>Cobertura de férias</dt><dd>Um colega assume as tarefas abertas de quem faltou, e quem saiu da empresa passa a carteira em lotes.</dd></div>
+            <div><dt>Histórico de tudo</dt><dd>Quem mudou o quê e quando, com o motivo de cada atraso registrado no fechamento.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section id="planos" class="section plans" aria-labelledby="planos-title">
+        <div class="wrap plans-row">
+          <div>
+            <h2 id="planos-title" class="section-title">Planos pelo tamanho da sua carteira</h2>
+            <p>O valor acompanha quantos clientes o escritório atende. A implantação inclui a configuração das obrigações e o cadastro dos clientes com a nossa equipe.</p>
+          </div>
+          <div class="plans-cta">
+            <a class="btn btn-primary" href={CONTACT}>Falar com a AutoHubs</a>
+            <a class="btn btn-ghost" href={DOCS}>Ver a ajuda do sistema</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <span>Tramita é um produto da AutoHubs.</span>
+        <nav aria-label="Rodapé" class="foot-nav">
+          <a href={`${APP}/login`}>Entrar</a>
+          <a href={DOCS}>Ajuda</a>
+          <a href="mailto:contato@autohubs.com.br">contato@autohubs.com.br</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --navy: #0B1F3F;
+    --blue: #0B57A4;
+    --accent: #1A73D9;
+    --muted: #4A5D78;
+    --muted-on-dark: #B8C4D6;
+    --paper: #F6F8FB;
+    --surface: #FFFFFF;
+    --line: #D5DEEA;
+    --ink: #0B1F3F;
+    --ok: #0D9488; --ok-bg: #E6F6F4;
+    --warn: #B45309; --warn-bg: #FEF3C7;
+    --late: #DC2626; --late-bg: #FEE2E2;
+    --wait: #1D4ED8; --wait-bg: #DBEAFE;
+    --display: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+    --body: 'Inter Variable', system-ui, sans-serif;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0B1220;
+      --surface: #131B2E;
+      --line: #263449;
+      --ink: #F1F5F9;
+      --muted: #94A3B8;
+      --ok-bg: #0F2E2A; --ok: #2DD4BF;
+      --warn-bg: #452C0A; --warn: #FBBF24;
+      --late-bg: #450A0A; --late: #F87171;
+      --wait-bg: #172554; --wait: #93C5FD;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); color: var(--ink); padding: 8px 12px; z-index: 10; }
+  .skip:focus { left: 8px; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 8px; font: 600 0.95rem/1 var(--body); text-decoration: none; transition: background-color .15s, border-color .15s, color .15s; }
+  .btn-primary { background: var(--blue); color: #fff; }
+  .btn-primary:hover { background: var(--accent); }
+  .btn-ghost-light { color: #fff; border: 1px solid rgba(184, 196, 214, .45); }
+  .btn-ghost-light:hover { border-color: #fff; }
+  .btn-ghost { color: var(--ink); border: 1px solid var(--line); }
+  .btn-ghost:hover { border-color: var(--accent); }
+
+  .top { position: sticky; top: 0; z-index: 5; background: rgba(11, 31, 63, .92); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(184, 196, 214, .15); }
+  .top-row { display: flex; align-items: center; gap: 24px; min-height: 64px; }
+  .brand { color: #fff; display: inline-flex; }
+  .brand svg { height: 30px; width: auto; }
+  .nav { display: flex; gap: 22px; margin-left: auto; }
+  .nav a { color: var(--muted-on-dark); text-decoration: none; font-size: .95rem; }
+  .nav a:hover { color: #fff; }
+  @media (max-width: 760px) { .nav { display: none; } .top-row .btn { margin-left: auto; } }
+
+  .hero { position: relative; overflow: hidden; background: var(--navy); color: #fff; padding: 72px 0 88px; }
+  .grid-bg { position: absolute; inset: 0; background-image: linear-gradient(rgba(184, 196, 214, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(184, 196, 214, .07) 1px, transparent 1px); background-size: 32px 32px; mask-image: radial-gradient(ellipse at 70% 40%, #000 30%, transparent 75%); }
+  .hero-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
+  @media (max-width: 960px) { .hero-row { grid-template-columns: 1fr; gap: 40px; } }
+  .hero h1 { font: 800 clamp(2.1rem, 4.6vw, 3.4rem)/1.1 var(--display); letter-spacing: -0.01em; margin: 0 0 20px; max-width: 16ch; }
+  .lead { color: var(--muted-on-dark); font-size: 1.1rem; max-width: 52ch; margin: 0 0 28px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .section { padding: 88px 0; }
+  .section-alt { background: var(--surface); border-block: 1px solid var(--line); }
+  .section-title { font: 800 clamp(1.6rem, 3vw, 2.2rem)/1.15 var(--display); letter-spacing: -0.005em; margin: 0 0 12px; max-width: 24ch; }
+  .section-lead { color: var(--muted); margin: 0 0 40px; max-width: 60ch; }
+
+  .steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--line); }
+  .steps li { counter-increment: step; padding: 24px 24px 0 0; position: relative; }
+  .steps li::before { content: counter(step); position: absolute; top: -15px; left: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--blue); color: #fff; font: 700 .85rem/28px var(--display); text-align: center; }
+  .steps h3 { font: 700 1.1rem/1.3 var(--display); margin: 12px 0 8px; }
+  .steps p { color: var(--muted); margin: 0; font-size: .95rem; }
+  @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr; row-gap: 40px; } }
+  @media (max-width: 560px) { .steps { grid-template-columns: 1fr; border-top: 0; border-left: 2px solid var(--line); padding-left: 24px; } .steps li { padding: 0; } .steps li::before { left: -39px; top: 0; } .steps h3 { margin-top: 2px; } }
+
+  .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+  .feature-rev .feature-copy { order: 2; }
+  @media (max-width: 900px) { .feature { grid-template-columns: 1fr; gap: 32px; } .feature-rev .feature-copy { order: 0; } }
+  .feature-copy p { color: var(--muted); margin: 0 0 14px; max-width: 58ch; }
+
+  .mock { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: 0 24px 48px -28px rgba(11, 31, 63, .45); }
+  .section-alt .mock { background: var(--paper); }
+  .mock-head { font: 600 .85rem/1.3 var(--body); color: var(--muted); margin-bottom: 14px; }
+  .mock table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .mock th { text-align: left; font-weight: 600; color: var(--muted); font-size: .8rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .mock td { padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  .mock tr:last-child td { border-bottom: 0; }
+  .mock-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip { display: inline-block; border-radius: 999px; padding: 3px 10px; font: 600 .78rem/1.5 var(--body); white-space: nowrap; }
+  .chip-ok { background: var(--ok-bg); color: var(--ok); }
+  .chip-warn { background: var(--warn-bg); color: var(--warn); }
+  .chip-late { background: var(--late-bg); color: var(--late); }
+  .chip-wait { background: var(--wait-bg); color: var(--wait); }
+
+  .portal-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .portal-cards li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .portal-cards strong { font: 800 1.35rem/1 var(--display); color: var(--blue); }
+  .portal-cards .sub { flex-basis: 100%; color: var(--muted); font-size: .85rem; }
+  @media (prefers-color-scheme: dark) { .portal-cards strong { color: #7FB2F0; } }
+
+  .mock-chat { background: #0E1A2B; border-color: #1E2D44; }
+  .section-alt .mock-chat { background: #0E1A2B; }
+  .mock-chat .mock-head { color: #8FA3BF; }
+  .bubble { margin: 0 0 10px; padding: 10px 14px; max-width: 88%; border-radius: 12px 12px 12px 4px; background: #1F2C34; color: #E9EDEF; font-size: .92rem; line-height: 1.5; }
+  .bubble-me { margin-left: auto; border-radius: 12px 12px 4px 12px; background: #005C4B; }
+  .bubble .link { color: #53BDEB; }
+
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; margin: 32px 0 0; }
+  .facts div { border-left: 3px solid var(--accent); padding-left: 16px; }
+  .facts dt { font: 700 1.05rem/1.3 var(--display); margin-bottom: 6px; }
+  .facts dd { margin: 0; color: var(--muted); }
+  @media (max-width: 760px) { .facts { grid-template-columns: 1fr; } }
+
+  .plans { background: var(--navy); color: #fff; }
+  .plans p { color: var(--muted-on-dark); max-width: 58ch; margin: 0; }
+  .plans-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px; }
+  .plans-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .plans .btn-ghost { color: #fff; border-color: rgba(184, 196, 214, .45); }
+
+  .foot { padding: 28px 0; color: var(--muted); font-size: .9rem; }
+  .foot-row { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+  .foot-nav { display: flex; flex-wrap: wrap; gap: 20px; }
+  .foot a { text-decoration: none; }
+  .foot a:hover { color: var(--accent); }
+</style>
