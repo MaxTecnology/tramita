@@ -76,6 +76,14 @@ export interface User {
   createdAt: string
   departments?: { id: string; name: string }[]
   seesDepartmentWork?: boolean
+  // Invited and has not created the password yet
+  invitePending?: boolean
+}
+
+// Where an invite went out (a channel that failed or does not apply is false)
+export interface InviteDelivery {
+  email: boolean
+  whatsapp: boolean
 }
 
 export interface Client {
@@ -375,6 +383,7 @@ export interface ClientUser {
   email: string
   phone: string | null
   isActive: boolean
+  invitePending?: boolean
   createdAt: string
   accesses: ClientUserAccessItem[]
 }

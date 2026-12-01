@@ -31,7 +31,9 @@ describe('OS avulsa no portal', () => {
     const c = await setup()
     const task = await prisma.task.findUniqueOrThrow({ where: { id: c.os.id }, include: { column: { include: { board: true } } } })
     const month = task.competence?.toISOString().slice(0, 7)
-    expect(month).toBe(new Date().toISOString().slice(0, 7))
+    // The opening month is the office's (Brasília), not UTC: they differ from 21h on the last day of a month
+    const brtMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date())
+    expect(month).toBe(brtMonth)
     expect(task.title).toBe('Certidão')
     const res = await app.inject({ method: 'GET', url: `/portal/document-requests?clientId=${c.client.id}&competence=${month}`, headers: { authorization: c.portal } })
     expect(JSON.stringify(JSON.parse(res.body))).toContain('Contrato social')

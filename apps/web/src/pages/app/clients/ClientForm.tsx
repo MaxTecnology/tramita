@@ -1,3 +1,6 @@
+import { PasswordField } from '@/components/auth/PasswordField'
+import { PasswordRules } from '@/components/auth/PasswordRules'
+import { passwordOk } from '@/lib/password-policy'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -439,8 +442,9 @@ function PortalAccessTab({
   }
 
   function addNew() {
-    onChange([...clientUsers, { ...draft, phone: draft.phone || null, departmentIds: allServedIds }])
+    onChange([...clientUsers, { ...draft, password: setPasswordNow ? draft.password : '', phone: draft.phone || null, departmentIds: allServedIds }])
     setDraft({ name: '', email: '', password: '', phone: '' })
+    setSetPasswordNow(false)
   }
 
   function toggleAccess(index: number, departmentId: string) {
@@ -451,7 +455,8 @@ function PortalAccessTab({
     }))
   }
 
-  const draftValid = draft.name.trim().length >= 2 && /\S+@\S+\.\S+/.test(draft.email) && draft.password.length >= 8
+  const [setPasswordNow, setSetPasswordNow] = useState(false)
+  const draftValid = draft.name.trim().length >= 2 && /\S+@\S+\.\S+/.test(draft.email) && (!setPasswordNow || passwordOk(draft.password))
 
   return (
     <div className="space-y-4">
@@ -483,8 +488,22 @@ function PortalAccessTab({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Input aria-label="Nome do usuário" placeholder="Nome" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             <Input aria-label="E-mail do usuário" placeholder="E-mail" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
-            <Input aria-label="Senha do usuário" placeholder="Senha (mín. 8 caracteres)" type="password" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
             <Input aria-label="WhatsApp do usuário" placeholder="WhatsApp (opcional)" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+            <label className="flex items-start gap-2 text-sm text-foreground sm:col-span-2">
+              <input type="checkbox" checked={setPasswordNow} onChange={(e) => { setSetPasswordNow(e.target.checked); setDraft({ ...draft, password: '' }) }} className="mt-1 accent-[var(--color-accent)]" />
+              <span>
+                Definir a senha agora
+                <span className="block text-xs text-muted-foreground">
+                  {setPasswordNow ? 'Você repassa a senha para a pessoa.' : 'Sem senha, a pessoa recebe ao salvar um convite por e-mail (e WhatsApp, se informado) para criar a própria senha.'}
+                </span>
+              </span>
+            </label>
+            {setPasswordNow && (
+              <div className="space-y-2 sm:col-span-2">
+                <PasswordField aria-label="Senha do usuário" placeholder="Senha" autoComplete="new-password" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
+                <PasswordRules password={draft.password} />
+              </div>
+            )}
             <Button type="button" variant="outline" className="sm:col-span-2" disabled={!draftValid} onClick={addNew}>
               Adicionar usuário
             </Button>
@@ -499,6 +518,7 @@ function PortalAccessTab({
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="text-foreground">
                   {u.name} <span className="text-muted-foreground">— {u.email}{u.phone ? ` · ${u.phone}` : ' · sem WhatsApp'}</span>
+                  {!u.existingId && !u.password && <span className="ml-1 text-xs text-info-text">(recebe convite ao salvar)</span>}
                   {u.isActive === false && <span className="ml-1 text-xs text-danger-text">(inativo — não conta na cobertura)</span>}
                 </span>
                 <button type="button" aria-label={`Remover ${u.name}`} onClick={() => onChange(clientUsers.filter((_, idx) => idx !== i))}

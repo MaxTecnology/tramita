@@ -33,6 +33,7 @@ test('cadastra cliente completo pelas três abas', async ({ orgAdminPage: page }
   await page.getByRole('button', { name: 'Acesso ao portal' }).click()
   await page.getByLabel('Nome do usuário').fill('Financeiro Cadastro')
   await page.getByLabel('E-mail do usuário').fill('cadastro-e2e@g2a.com.br')
+  await page.getByRole('checkbox', { name: /Definir a senha agora/ }).check()
   await page.getByLabel('Senha do usuário').fill('Cliente@2025')
   await page.getByRole('button', { name: 'Adicionar usuário' }).click()
 

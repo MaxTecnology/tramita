@@ -63,11 +63,13 @@ describe('createUser', () => {
       email: `novo-${Date.now()}@test.com`,
       role: 'ORG_MEMBER',
       departmentIds: [fiscal.id],
+      access: 'password',
     })
 
     expect(result.role).toBe('ORG_MEMBER')
     const stored = await prisma.user.findUnique({ where: { id: result.id } })
     expect(stored?.organizationId).toBe(org.id)
+    if (!('temporaryPassword' in result)) throw new Error('expected a temporary password')
     expect(stored?.passwordHash).not.toBe(result.temporaryPassword)
   })
 
@@ -78,7 +80,7 @@ describe('createUser', () => {
     await createTestUser(org.id, { email })
 
     await expect(
-      createUser(org.id, { name: 'Outro', email, role: 'ORG_MEMBER' }),
+      createUser(org.id, { name: 'Outro', email, role: 'ORG_MEMBER', access: 'password' }),
     ).rejects.toMatchObject({ statusCode: 409 })
   })
 })

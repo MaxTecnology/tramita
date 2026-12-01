@@ -30,7 +30,7 @@ const TAG_BY_SEGMENT: Record<string, string> = {
 }
 
 // Routes that do not take the bearer token
-const PUBLIC = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/organizations/plans', '/organizations/signup-status', '/organizations/register', '/health'])
+const PUBLIC = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/password/forgot', '/auth/password/token/inspect', '/auth/password/token', '/organizations/plans', '/organizations/signup-status', '/organizations/register', '/health'])
 
 function tagFor(url: string): string {
   const segment = url.split('/')[1] ?? ''

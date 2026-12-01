@@ -31,6 +31,9 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /org/subscription](#scalar-operation-get-orgsubscription)
 - [POST /org/subscription/change-plan](#scalar-operation-post-orgsubscriptionchange-plan)
 - [POST /webhooks/asaas](#scalar-operation-post-webhooksasaas)
+- [POST /auth/password/forgot](#scalar-operation-post-authpasswordforgot)
+- [POST /auth/password/token/inspect](#scalar-operation-post-authpasswordtokeninspect)
+- [POST /auth/password/token](#scalar-operation-post-authpasswordtoken)
 - [GET /users/me](#scalar-operation-get-usersme)
 - [PATCH /users/me](#scalar-operation-patch-usersme)
 - [GET /users/options](#scalar-operation-get-usersoptions)
@@ -40,6 +43,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [DELETE /users/{id}](#scalar-operation-delete-usersid)
 - [PATCH /users/{id}](#scalar-operation-patch-usersid)
 - [POST /users/{id}/reset-password](#scalar-operation-post-usersidreset-password)
+- [POST /users/{id}/invite](#scalar-operation-post-usersidinvite)
 - [GET /users/{id}/portfolio](#scalar-operation-get-usersidportfolio)
 - [POST /users/{id}/transfer](#scalar-operation-post-usersidtransfer)
 - [GET /clients](#scalar-operation-get-clients)
@@ -183,6 +187,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /client-users/{id}](#scalar-operation-get-client-usersid)
 - [PATCH /client-users/{id}](#scalar-operation-patch-client-usersid)
 - [DELETE /client-users/{id}](#scalar-operation-delete-client-usersid)
+- [POST /client-users/{id}/invite](#scalar-operation-post-client-usersidinvite)
 - [GET /process-templates](#scalar-operation-get-process-templates)
 - [POST /process-templates](#scalar-operation-post-process-templates)
 - [GET /process-templates/{id}](#scalar-operation-get-process-templatesid)
@@ -388,7 +393,7 @@ Encerra as outras sessões do usuário.
 no additional properties
 
 - **`currentPassword` (required)**: `string`, minLength: `1`
-- **`newPassword` (required)**: `string`, minLength: `8`
+- **`newPassword` (required)**: `string`
 - **`keepRefreshToken`**: `string`, format: `uuid`
 
 <a id="scalar-example-4"></a>
@@ -881,7 +886,7 @@ No authentication required.
 no additional properties
 
 - **`adminName` (required)**: `string`, minLength: `2`
-- **`adminPassword` (required)**: `string`, minLength: `8`
+- **`adminPassword` (required)**: `string`
 - **`email` (required)**: `string`, format: `email`
 - **`name` (required)**: `string`, minLength: `2`
 - **`planId` (required)**: `string`, minLength: `1`
@@ -990,6 +995,134 @@ Chamado pelo Asaas com o token no header `asaas-access-token`. Atualiza a situa�
 
 ##### 200 Default Response
 
+<a id="scalar-operation-post-authpasswordforgot"></a>
+
+### Esqueci minha senha
+
+- **Method:** `POST`
+- **Path:** `/auth/password/forgot`
+- **Tags:** Autenticação
+
+Sempre responde 202 com a mesma mensagem, exista o e-mail ou não. Se existir (equipe ou portal, ativo), envia por e-mail um link para criar nova senha, válido por 60 minutos (`RESET_LINK_TTL_MINUTES`). No máximo 3 pedidos por e-mail e endereço IP por hora, e 10 por e-mail (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`, `PASSWORD_FORGOT_PER_EMAIL_MAX`); um pedido novo não invalida o link de redefinição já enviado.
+
+**Quem pode:** público
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+No authentication required.
+
+#### Request body
+
+**Required:** `true`
+
+**Content type:** `application/json`
+
+no additional properties
+
+- **`email` (required)**: `string`, format: `email`, maxLength: `254`
+
+<a id="scalar-example-12"></a>
+
+**Generated example:**
+
+```json
+{
+  "email": "hello@example.com"
+}
+```
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-post-authpasswordtokeninspect"></a>
+
+### Conferir um link de senha
+
+- **Method:** `POST`
+- **Path:** `/auth/password/token/inspect`
+- **Tags:** Autenticação
+
+Devolve `kind` (`INVITE` ou `RESET`) e o primeiro nome da pessoa, para a página de criar senha. O token vai no corpo, nunca no caminho (logs e proxy guardam caminhos). 410 se o link expirou, já foi usado, foi trocado por um mais novo ou a pessoa foi desativada.
+
+**Quem pode:** público
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+No authentication required.
+
+#### Request body
+
+**Required:** `true`
+
+**Content type:** `application/json`
+
+no additional properties
+
+- **`token` (required)**: `string`, minLength: `1`, maxLength: `200`
+
+<a id="scalar-example-13"></a>
+
+**Generated example:**
+
+```json
+{
+  "token": ""
+}
+```
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-post-authpasswordtoken"></a>
+
+### Criar a senha pelo link
+
+- **Method:** `POST`
+- **Path:** `/auth/password/token`
+- **Tags:** Autenticação
+
+Grava a senha (8 caracteres ou mais, até 72 bytes, com letra, número e caractere especial), encerra as sessões antigas e devolve uma sessão nova, como o login. O link vale uma única vez; 410 se não vale mais.
+
+**Quem pode:** público
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+No authentication required.
+
+#### Request body
+
+**Required:** `true`
+
+**Content type:** `application/json`
+
+no additional properties
+
+- **`password` (required)**: `string`
+- **`token` (required)**: `string`, minLength: `1`, maxLength: `200`
+
+<a id="scalar-example-14"></a>
+
+**Generated example:**
+
+```json
+{
+  "token": "",
+  "password": ""
+}
+```
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-get-usersme"></a>
 
 ### Meu usuário
@@ -1039,7 +1172,7 @@ no additional properties
 - **`name`**: `string`, minLength: `2`, maxLength: `120`
 - **`phone`**: `string | null`, maxLength: `30`
 
-<a id="scalar-example-12"></a>
+<a id="scalar-example-15"></a>
 
 **Generated example:**
 
@@ -1114,7 +1247,7 @@ Ativos por padrão; `status=inactive` lista os desativados (para reativar).
 - **Path:** `/users`
 - **Tags:** Usuários
 
-A senha é gerada pelo servidor e volta uma única vez em `temporaryPassword`.
+`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.
 
 **Quem pode:** Admin
 
@@ -1135,6 +1268,7 @@ no additional properties
 - **`email` (required)**: `string`, format: `email`, maxLength: `254`
 - **`name` (required)**: `string`, minLength: `2`, maxLength: `120`
 - **`role` (required)**: `string`, possible values: `"ORG_MANAGER", "ORG_MEMBER"`
+- **`access`**: `string`, possible values: `"invite", "password"`, default: `"invite"`
 - **`departmentIds`**: `array`
 
   **Items:**
@@ -1143,7 +1277,7 @@ no additional properties
 - **`phone`**: `string`, maxLength: `30`
 - **`seesDepartmentWork`**: `boolean`
 
-<a id="scalar-example-13"></a>
+<a id="scalar-example-16"></a>
 
 **Generated example:**
 
@@ -1151,6 +1285,7 @@ no additional properties
 {
   "name": "",
   "email": "hello@example.com",
+  "access": "invite",
   "role": "ORG_MANAGER",
   "phone": "",
   "departmentIds": [
@@ -1255,7 +1390,7 @@ no additional properties
 - **`role`**: `string`, possible values: `"ORG_MANAGER", "ORG_MEMBER"`
 - **`seesDepartmentWork`**: `boolean`
 
-<a id="scalar-example-14"></a>
+<a id="scalar-example-17"></a>
 
 **Generated example:**
 
@@ -1283,6 +1418,32 @@ no additional properties
 - **Method:** `POST`
 - **Path:** `/users/{id}/reset-password`
 - **Tags:** Usuários
+
+**Quem pode:** Admin
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-post-usersidinvite"></a>
+
+### Reenviar convite
+
+- **Method:** `POST`
+- **Path:** `/users/{id}/invite`
+- **Tags:** Usuários
+
+Envia um novo link para criar a senha; o anterior deixa de valer. Devolve por quais canais saiu (`{ email, whatsapp }`). 404 fora do escritório; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.
 
 **Quem pode:** Admin
 
@@ -1368,7 +1529,7 @@ no additional properties
 - **`includeBoards`**: `boolean`, default: `true`
 - **`includeTasks`**: `boolean`, default: `true`
 
-<a id="scalar-example-15"></a>
+<a id="scalar-example-18"></a>
 
 **Generated example:**
 
@@ -1454,7 +1615,7 @@ no additional properties
       `string`, pattern: `^[cC][^\s-]{8,}$`
     - **`email` (required)**: `string`, format: `email`
     - **`name` (required)**: `string`, minLength: `2`
-    - **`password` (required)**: `string`, minLength: `8`
+    - **`password`**: `string`
     - **`phone`**: `string`
 - **`codigo` (required)**: `string`, minLength: `1`
 - **`departments` (required)**: `array`, minItems: `1`
@@ -1482,7 +1643,7 @@ no additional properties
 - **`phone`**: `string | null`
 - **`whatsapp`**: `string | null`
 
-<a id="scalar-example-16"></a>
+<a id="scalar-example-19"></a>
 
 **Generated example:**
 
@@ -1647,7 +1808,7 @@ no additional properties
       `string`, pattern: `^[cC][^\s-]{8,}$`
     - **`email` (required)**: `string`, format: `email`
     - **`name` (required)**: `string`, minLength: `2`
-    - **`password` (required)**: `string`, minLength: `8`
+    - **`password`**: `string`
     - **`phone`**: `string`
 - **`codigo` (required)**: `string`, minLength: `1`
 - **`departments` (required)**: `array`, minItems: `1`
@@ -1675,7 +1836,7 @@ no additional properties
 - **`phone`**: `string | null`
 - **`whatsapp`**: `string | null`
 
-<a id="scalar-example-17"></a>
+<a id="scalar-example-20"></a>
 
 **Generated example:**
 
@@ -1858,7 +2019,7 @@ no additional properties
 - **`processTemplateId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`responsibleUserId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-18"></a>
+<a id="scalar-example-21"></a>
 
 **Generated example:**
 
@@ -1870,7 +2031,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-11-30T23:11:36.985Z"
+  "dueDate": "2026-12-01T01:36:30.282Z"
 }
 ```
 
@@ -1935,7 +2096,7 @@ no additional properties
 - **`responsibleUserId`**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
 - **`title`**: `string`, minLength: `1`
 
-<a id="scalar-example-19"></a>
+<a id="scalar-example-22"></a>
 
 **Generated example:**
 
@@ -1944,7 +2105,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-11-30T23:11:36.988Z"
+  "dueDate": "2026-12-01T01:36:30.285Z"
 }
 ```
 
@@ -2024,7 +2185,7 @@ no additional properties
 - **`priority`**: `string`, possible values: `"LOW", "MEDIUM", "HIGH", "URGENT"`, default: `"MEDIUM"`
 - **`tags`**: `array of string`, default: `[]`
 
-<a id="scalar-example-20"></a>
+<a id="scalar-example-23"></a>
 
 **Generated example:**
 
@@ -2034,7 +2195,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-11-30T23:11:36.990Z",
+  "dueDate": "2026-12-01T01:36:30.288Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2111,7 +2272,7 @@ no additional properties
 - **`fromUserId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`departmentId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-21"></a>
+<a id="scalar-example-24"></a>
 
 **Generated example:**
 
@@ -2158,7 +2319,7 @@ no additional properties
 
 - **`expectedAssigneeId` (required)**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-22"></a>
+<a id="scalar-example-25"></a>
 
 **Generated example:**
 
@@ -2209,7 +2370,7 @@ no additional properties
 - **`processDelayNote`**: `string`, maxLength: `500`
 - **`processDelayReasonId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-23"></a>
+<a id="scalar-example-26"></a>
 
 **Generated example:**
 
@@ -2298,7 +2459,7 @@ no additional properties
 - **`title`**: `string`, minLength: `1`
 - **`visibleToClient`**: `boolean`
 
-<a id="scalar-example-24"></a>
+<a id="scalar-example-27"></a>
 
 **Generated example:**
 
@@ -2309,14 +2470,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-11-30T23:11:37.003Z",
+  "dueDate": "2026-12-01T01:36:30.296Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-11-30T23:11:37.003Z",
-  "competence": "2026-11-30T23:11:37.003Z",
+  "targetDate": "2026-12-01T01:36:30.296Z",
+  "competence": "2026-12-01T01:36:30.296Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -2437,7 +2598,7 @@ no additional properties
 - **`content` (required)**: `string`, minLength: `1`, maxLength: `4000`
 - **`isInternal`**: `boolean`
 
-<a id="scalar-example-25"></a>
+<a id="scalar-example-28"></a>
 
 **Generated example:**
 
@@ -2550,7 +2711,7 @@ no additional properties
 - **`taskMoved`**: `boolean`
 - **`whatsappEnabled`**: `boolean`
 
-<a id="scalar-example-26"></a>
+<a id="scalar-example-29"></a>
 
 **Generated example:**
 
@@ -2616,7 +2777,7 @@ no additional properties
 
 - **`number` (required)**: `string`, minLength: `10`
 
-<a id="scalar-example-27"></a>
+<a id="scalar-example-30"></a>
 
 **Generated example:**
 
@@ -2656,7 +2817,7 @@ no additional properties
 
 - **`to` (required)**: `string`, format: `email`
 
-<a id="scalar-example-28"></a>
+<a id="scalar-example-31"></a>
 
 **Generated example:**
 
@@ -2698,7 +2859,7 @@ no additional properties
 - **`event` (required)**: `string`, possible values: `"TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "TASK_COMMENT_ADDED", "TASK_BLOCKED", "REQUEST_CREATED", "REQUEST_APPROVED", "REQUEST_REJECTED", "RECURRING_GENERATION_FAILED", "DOCUMENT_REJECTED", "SLA_DIGEST", "REQUEST_NEEDS_INFO", "REQUEST_COMMENT_ADDED", "REQUEST_CANCELLED", "PROTOCOL_CREATED", "TASK_ASSUMED", "APPROVAL_REQUESTED", "APPROVAL_CHANGES_REQUESTED"`
 - **`body`**: `string`
 
-<a id="scalar-example-29"></a>
+<a id="scalar-example-32"></a>
 
 **Generated example:**
 
@@ -2773,7 +2934,7 @@ no additional properties
 - **`body` (required)**: `string`, minLength: `1`
 - **`subject`**: `string`
 
-<a id="scalar-example-30"></a>
+<a id="scalar-example-33"></a>
 
 **Generated example:**
 
@@ -2839,7 +3000,7 @@ no additional properties
 
   MP3 ou WAV de até 500 KB.
 
-<a id="scalar-example-31"></a>
+<a id="scalar-example-34"></a>
 
 **Generated example:**
 
@@ -3003,7 +3164,7 @@ Só os eventos que fazem sentido para o cliente.
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-32"></a>
+<a id="scalar-example-35"></a>
 
 **Generated example:**
 
@@ -3089,7 +3250,7 @@ no additional properties
 - **`osModelId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`processTemplateId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-33"></a>
+<a id="scalar-example-36"></a>
 
 **Generated example:**
 
@@ -3207,7 +3368,7 @@ no additional properties
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-34"></a>
+<a id="scalar-example-37"></a>
 
 **Generated example:**
 
@@ -3409,7 +3570,7 @@ no additional properties
 
 - **`amount` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-35"></a>
+<a id="scalar-example-38"></a>
 
 **Generated example:**
 
@@ -3605,7 +3766,7 @@ PDF, imagem e documentos de escritório; o conteúdo precisa bater com a extens�
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-36"></a>
+<a id="scalar-example-39"></a>
 
 **Generated example:**
 
@@ -3724,7 +3885,7 @@ no additional properties
 
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-37"></a>
+<a id="scalar-example-40"></a>
 
 **Generated example:**
 
@@ -3769,7 +3930,7 @@ no additional properties
 - **`name` (required)**: `string`, minLength: `1`
 - **`requiresPayment`**: `boolean`, default: `false`
 
-<a id="scalar-example-38"></a>
+<a id="scalar-example-41"></a>
 
 **Generated example:**
 
@@ -3816,7 +3977,7 @@ no additional properties
 - **`decision` (required)**: `string`, possible values: `"APPROVED", "REJECTED"`
 - **`rejectionReason`**: `string`, minLength: `1`
 
-<a id="scalar-example-39"></a>
+<a id="scalar-example-42"></a>
 
 **Generated example:**
 
@@ -3862,7 +4023,7 @@ no additional properties
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-40"></a>
+<a id="scalar-example-43"></a>
 
 **Generated example:**
 
@@ -3909,7 +4070,7 @@ Lê o arquivo e avisa se não parece ser o documento esperado; não salva nada.
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-41"></a>
+<a id="scalar-example-44"></a>
 
 **Generated example:**
 
@@ -3954,7 +4115,7 @@ Lê o arquivo e avisa se não parece ser o documento esperado; não salva nada.
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-42"></a>
+<a id="scalar-example-45"></a>
 
 **Generated example:**
 
@@ -4107,7 +4268,7 @@ Abre o processo ou a OS do serviço pedido.
   - **`mode` (required)**: `string`, possible values: `"OS"`
   - **`osModelId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-43"></a>
+<a id="scalar-example-46"></a>
 
 **Generated example:**
 
@@ -4157,7 +4318,7 @@ no additional properties
 
 - **`reason`**: `string`
 
-<a id="scalar-example-44"></a>
+<a id="scalar-example-47"></a>
 
 **Generated example:**
 
@@ -4201,7 +4362,7 @@ no additional properties
 
 - **`comment` (required)**: `string`, minLength: `1`, maxLength: `4000`
 
-<a id="scalar-example-45"></a>
+<a id="scalar-example-48"></a>
 
 **Generated example:**
 
@@ -4245,7 +4406,7 @@ no additional properties
 
 - **`reason` (required)**: `string`, minLength: `1`, maxLength: `4000`
 
-<a id="scalar-example-46"></a>
+<a id="scalar-example-49"></a>
 
 **Generated example:**
 
@@ -4313,7 +4474,7 @@ no additional properties
 
 - **`content` (required)**: `string`, minLength: `1`, maxLength: `4000`
 
-<a id="scalar-example-47"></a>
+<a id="scalar-example-50"></a>
 
 **Generated example:**
 
@@ -4388,14 +4549,14 @@ no additional properties
 - **`dueDate`**: `string`, format: `date-time`
 - **`requiresPayment`**: `boolean`, default: `false`
 
-<a id="scalar-example-48"></a>
+<a id="scalar-example-51"></a>
 
 **Generated example:**
 
 ```json
 {
   "title": "",
-  "dueDate": "2026-11-30T23:11:37.065Z",
+  "dueDate": "2026-12-01T01:36:30.350Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -4580,7 +4741,7 @@ no additional properties
 
   Um arquivo de até 20 MB: PDF, imagem (JPG, PNG, GIF, WebP), Word, Excel, TXT, CSV, XML, OFX ou ZIP. O conteúdo precisa bater com a extensão.
 
-<a id="scalar-example-49"></a>
+<a id="scalar-example-52"></a>
 
 **Generated example:**
 
@@ -4625,7 +4786,7 @@ no additional properties
 - **`amount`**: `string`
 - **`dueDate`**: `string`
 
-<a id="scalar-example-50"></a>
+<a id="scalar-example-53"></a>
 
 **Generated example:**
 
@@ -4670,7 +4831,7 @@ no additional properties
 
 - **`reason` (required)**: `string`, minLength: `3`
 
-<a id="scalar-example-51"></a>
+<a id="scalar-example-54"></a>
 
 **Generated example:**
 
@@ -4828,7 +4989,7 @@ no additional properties
 
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-52"></a>
+<a id="scalar-example-55"></a>
 
 **Generated example:**
 
@@ -4872,7 +5033,7 @@ no additional properties
 
 - **`name`**: `string`, minLength: `1`
 
-<a id="scalar-example-53"></a>
+<a id="scalar-example-56"></a>
 
 **Generated example:**
 
@@ -4963,7 +5124,7 @@ no additional properties
 - **`date` (required)**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`name` (required)**: `string`, minLength: `2`, maxLength: `80`
 
-<a id="scalar-example-54"></a>
+<a id="scalar-example-57"></a>
 
 **Generated example:**
 
@@ -5129,7 +5290,7 @@ no additional properties
 - **`usableStandalone`**: `boolean`, default: `true`
 - **`visibleToClient`**: `boolean`, default: `true`
 
-<a id="scalar-example-55"></a>
+<a id="scalar-example-58"></a>
 
 **Generated example:**
 
@@ -5257,7 +5418,7 @@ no additional properties
 - **`usableStandalone`**: `boolean`, default: `true`
 - **`visibleToClient`**: `boolean`, default: `true`
 
-<a id="scalar-example-56"></a>
+<a id="scalar-example-59"></a>
 
 **Generated example:**
 
@@ -5392,7 +5553,7 @@ no additional properties
 - **`competence`**: `string`, pattern: `^\d{4}-(0[1-9]|1[0-2])$`
 - **`dueDate`**: `string`, format: `date-time`
 
-<a id="scalar-example-57"></a>
+<a id="scalar-example-60"></a>
 
 **Generated example:**
 
@@ -5402,7 +5563,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-11-30T23:11:37.094Z"
+  "dueDate": "2026-12-01T01:36:30.375Z"
 }
 ```
 
@@ -5449,7 +5610,7 @@ no additional properties
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`dueDate`**: `string`, format: `date-time`
 
-<a id="scalar-example-58"></a>
+<a id="scalar-example-61"></a>
 
 **Generated example:**
 
@@ -5459,7 +5620,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-11-30T23:11:37.094Z",
+  "dueDate": "2026-12-01T01:36:30.376Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -5500,7 +5661,7 @@ no additional properties
 
 - **`reason` (required)**: `string`, minLength: `3`, maxLength: `500`
 
-<a id="scalar-example-59"></a>
+<a id="scalar-example-62"></a>
 
 **Generated example:**
 
@@ -5561,7 +5722,7 @@ no additional properties
 - **`name` (required)**: `string`, minLength: `2`, maxLength: `80`
 - **`requiresNote`**: `boolean`, default: `false`
 
-<a id="scalar-example-60"></a>
+<a id="scalar-example-63"></a>
 
 **Generated example:**
 
@@ -5608,7 +5769,7 @@ no additional properties
 - **`name`**: `string`, minLength: `2`, maxLength: `80`
 - **`requiresNote`**: `boolean`
 
-<a id="scalar-example-61"></a>
+<a id="scalar-example-64"></a>
 
 **Generated example:**
 
@@ -5679,7 +5840,7 @@ no additional properties
 - **`delayReasonId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`delayNote`**: `string`, maxLength: `500`
 
-<a id="scalar-example-62"></a>
+<a id="scalar-example-65"></a>
 
 **Generated example:**
 
@@ -5725,7 +5886,7 @@ no additional properties
 - **`delayReasonId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`delayNote`**: `string`, maxLength: `500`
 
-<a id="scalar-example-63"></a>
+<a id="scalar-example-66"></a>
 
 **Generated example:**
 
@@ -5828,7 +5989,7 @@ no additional properties
 - **`targetOffsetDays`**: `integer`, default: `0`
 - **`visibleToClient`**: `boolean`, default: `true`
 
-<a id="scalar-example-64"></a>
+<a id="scalar-example-67"></a>
 
 **Generated example:**
 
@@ -6004,7 +6165,7 @@ no additional properties
 - **`title`**: `string`, minLength: `1`
 - **`visibleToClient`**: `boolean`, default: `true`
 
-<a id="scalar-example-65"></a>
+<a id="scalar-example-68"></a>
 
 **Generated example:**
 
@@ -6094,7 +6255,7 @@ no additional properties
 
 - **`clientId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-66"></a>
+<a id="scalar-example-69"></a>
 
 **Generated example:**
 
@@ -6163,7 +6324,7 @@ no additional properties
 
 - **`isActive`**: `boolean`
 
-<a id="scalar-example-67"></a>
+<a id="scalar-example-70"></a>
 
 **Generated example:**
 
@@ -6237,13 +6398,13 @@ no additional properties
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`dueMonth` (required)**: `string`, format: `date-time`
 
-<a id="scalar-example-68"></a>
+<a id="scalar-example-71"></a>
 
 **Generated example:**
 
 ```json
 {
-  "dueMonth": "2026-11-30T23:11:37.114Z",
+  "dueMonth": "2026-12-01T01:36:30.393Z",
   "assignmentIds": [
     ""
   ]
@@ -6289,13 +6450,13 @@ no additional properties
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`dueMonth` (required)**: `string`, format: `date-time`
 
-<a id="scalar-example-69"></a>
+<a id="scalar-example-72"></a>
 
 **Generated example:**
 
 ```json
 {
-  "dueMonth": "2026-11-30T23:11:37.115Z",
+  "dueMonth": "2026-12-01T01:36:30.394Z",
   "assignmentIds": [
     ""
   ]
@@ -6332,13 +6493,13 @@ no additional properties
 
 - **`dueMonth` (required)**: `string`, format: `date-time`
 
-<a id="scalar-example-70"></a>
+<a id="scalar-example-73"></a>
 
 **Generated example:**
 
 ```json
 {
-  "dueMonth": "2026-11-30T23:11:37.116Z"
+  "dueMonth": "2026-12-01T01:36:30.395Z"
 }
 ```
 
@@ -6374,7 +6535,7 @@ no additional properties
 - **Path:** `/client-users`
 - **Tags:** Usuários do portal
 
-Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento.
+Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais.
 
 **Quem pode:** Admin, Gerente
 
@@ -6401,11 +6562,11 @@ no additional properties
   - **`departmentId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`email` (required)**: `string`, format: `email`
 - **`name` (required)**: `string`, minLength: `2`
-- **`password` (required)**: `string`, minLength: `8`
 - **`isActive`**: `boolean`, default: `true`
+- **`password`**: `string`
 - **`phone`**: `string`
 
-<a id="scalar-example-71"></a>
+<a id="scalar-example-74"></a>
 
 **Generated example:**
 
@@ -6491,10 +6652,10 @@ no additional properties
 - **`email`**: `string`, format: `email`
 - **`isActive`**: `boolean`
 - **`name`**: `string`, minLength: `2`
-- **`password`**: `string`, minLength: `8`
+- **`password`**: `string`
 - **`phone`**: `string | null`
 
-<a id="scalar-example-72"></a>
+<a id="scalar-example-75"></a>
 
 **Generated example:**
 
@@ -6525,6 +6686,32 @@ no additional properties
 - **Method:** `DELETE`
 - **Path:** `/client-users/{id}`
 - **Tags:** Usuários do portal
+
+**Quem pode:** Admin, Gerente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-post-client-usersidinvite"></a>
+
+### Reenviar convite do portal
+
+- **Method:** `POST`
+- **Path:** `/client-users/{id}/invite`
+- **Tags:** Usuários do portal
+
+Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.
 
 **Quem pode:** Admin, Gerente
 
@@ -6621,7 +6808,7 @@ no additional properties
 
     `integer`, minimum: `0`
 
-<a id="scalar-example-73"></a>
+<a id="scalar-example-76"></a>
 
 **Generated example:**
 
@@ -6764,7 +6951,7 @@ no additional properties
     `integer`, minimum: `0`
 - **`name`**: `string`, minLength: `1`
 
-<a id="scalar-example-74"></a>
+<a id="scalar-example-77"></a>
 
 **Generated example:**
 
@@ -6887,7 +7074,7 @@ no additional properties
 - **`targetWarningSound`**: `string`, possible values: `"CHIME", "BELL", "SOFT_PING", "MUTE", "ORG_CUSTOM"`
 - **`targetWarningVolume`**: `integer`, minimum: `0`, maximum: `100`
 
-<a id="scalar-example-75"></a>
+<a id="scalar-example-78"></a>
 
 **Generated example:**
 
@@ -6932,7 +7119,7 @@ O robô identifica cliente, obrigação e competência e sugere a tarefa.
 
   PDF de até 20 MB.
 
-<a id="scalar-example-76"></a>
+<a id="scalar-example-79"></a>
 
 **Generated example:**
 
@@ -7061,7 +7248,7 @@ no additional properties
 - **`code` (required)**: `string`, minLength: `1`
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-77"></a>
+<a id="scalar-example-80"></a>
 
 **Generated example:**
 
@@ -7126,7 +7313,7 @@ no additional properties
 
   `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-78"></a>
+<a id="scalar-example-81"></a>
 
 **Generated example:**
 
@@ -7174,7 +7361,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-79"></a>
+<a id="scalar-example-82"></a>
 
 **Generated example:**
 
@@ -7223,7 +7410,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-80"></a>
+<a id="scalar-example-83"></a>
 
 **Generated example:**
 
@@ -7385,7 +7572,7 @@ no additional properties
 
 - **`taskId` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-81"></a>
+<a id="scalar-example-84"></a>
 
 **Generated example:**
 
@@ -7509,7 +7696,7 @@ O arquivo a aprovar vai depois dos campos.
 
   O que o cliente deve aprovar (até 200 caracteres)
 
-<a id="scalar-example-82"></a>
+<a id="scalar-example-85"></a>
 
 **Generated example:**
 
@@ -7558,7 +7745,7 @@ no additional properties
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 - **`reason` (required)**: `string`, possible values: `"APPROVED_OUTSIDE", "NO_RESPONSE"`
 
-<a id="scalar-example-83"></a>
+<a id="scalar-example-86"></a>
 
 **Generated example:**
 
@@ -7603,7 +7790,7 @@ no additional properties
 
 - **`note`**: `string`, maxLength: `2000`
 
-<a id="scalar-example-84"></a>
+<a id="scalar-example-87"></a>
 
 **Generated example:**
 
@@ -7647,7 +7834,7 @@ no additional properties
 
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 
-<a id="scalar-example-85"></a>
+<a id="scalar-example-88"></a>
 
 **Generated example:**
 
@@ -7687,7 +7874,7 @@ no additional properties
 
   PDF de até 20 MB.
 
-<a id="scalar-example-86"></a>
+<a id="scalar-example-89"></a>
 
 **Generated example:**
 
@@ -7770,7 +7957,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-87"></a>
+<a id="scalar-example-90"></a>
 
 **Generated example:**
 
@@ -7858,7 +8045,7 @@ no additional properties
   - **`largura`**: `number`
 - **`excluirModeloId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-88"></a>
+<a id="scalar-example-91"></a>
 
 **Generated example:**
 
@@ -7949,7 +8136,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-89"></a>
+<a id="scalar-example-92"></a>
 
 **Generated example:**
 

@@ -4,6 +4,7 @@ import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createClientUserSchema, updateClientUserSchema } from './client-users.schema'
+import { resendClientUserInvite } from '@/modules/password-links/password-links.service'
 import { listClientUsers, getClientUserById, createClientUser, updateClientUser, deleteClientUser } from './client-users.service'
 
 export async function clientUsersRoutes(app: FastifyInstance) {
@@ -30,6 +31,12 @@ export async function clientUsersRoutes(app: FastifyInstance) {
     const result = updateClientUserSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(await updateClientUser(id, request.user.organizationId!, result.data))
+  })
+
+  // Sends a new invite link (the previous one stops working)
+  app.post('/:id/invite', { preHandler: [checkSubscription] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return reply.send(await resendClientUserInvite(id, request.user.organizationId!))
   })
 
   app.delete('/:id', { preHandler: [checkSubscription] }, async (request, reply) => {

@@ -1,3 +1,4 @@
+import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
 import { cnpjValido, soDigitos } from '@/lib/documento'
 
@@ -20,7 +21,7 @@ export const registerOrgSchema = z.object({
   email: z.string().email('E-mail inválido'),
   phone: z.string().optional(),
   adminName: z.string().min(2, 'Nome do admin obrigatório'),
-  adminPassword: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres'),
+  adminPassword: newPasswordSchema,
   planId: z.string().min(1, 'Plano obrigatório'),
 }).superRefine((data, ctx) => {
   if (!data.cnpj) {

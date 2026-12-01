@@ -108,3 +108,24 @@ export function computeClientFormStatus(form: ClientFormState, departmentNames: 
 
   return { empresa, departamentos, acesso, canSave: empresa && departamentos && acesso, coverage }
 }
+
+// What the form sends to POST/PATCH /clients. The city name stays behind (the server takes it from
+// the IBGE code); a new portal user without a password gets an invite from the server.
+export function clientPayload(state: ClientFormState) {
+  const { cidade: _cidade, ...company } = state.company
+  return {
+    ...company,
+    departments: state.departments,
+    clientUsers: state.clientUsers.map((u) =>
+      u.existingId
+        ? { existingId: u.existingId, departmentIds: u.departmentIds }
+        : {
+          name: u.name,
+          email: u.email,
+          ...(u.password ? { password: u.password } : {}),
+          ...(u.phone ? { phone: u.phone } : {}),
+          departmentIds: u.departmentIds,
+        },
+    ),
+  }
+}

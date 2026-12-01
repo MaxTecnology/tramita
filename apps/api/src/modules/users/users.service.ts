@@ -2,11 +2,14 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword, revokeSessions } from '@/modules/auth/auth.service'
+import { closeOpenLinks, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateUserBody, UpdateUserBody, UpdateMyProfileBody } from './users.schema'
 
 const SELECT = {
   id: true, name: true, email: true, role: true, phone: true, isActive: true, createdAt: true,
   seesDepartmentWork: true,
+  // An invite not used yet: the person never created a password
+  passwordLinks: { where: { kind: 'INVITE', usedAt: null }, select: { id: true }, take: 1 },
   departments: { select: { department: { select: { id: true, name: true } } }, orderBy: { department: { name: 'asc' } } },
 } satisfies Prisma.UserSelect
 
@@ -14,8 +17,8 @@ type UserRow = Prisma.UserGetPayload<{ select: typeof SELECT }>
 
 // API shape: departments as a flat { id, name } list
 function present(user: UserRow) {
-  const { departments, ...rest } = user
-  return { ...rest, departments: departments.map((d) => d.department) }
+  const { departments, passwordLinks, ...rest } = user
+  return { ...rest, invitePending: passwordLinks.length > 0, departments: departments.map((d) => d.department) }
 }
 
 async function assertDepartmentsOfOrg(db: Prisma.TransactionClient | typeof prisma, organizationId: string, departmentIds: string[]) {
@@ -64,13 +67,13 @@ export async function createUser(organizationId: string, data: CreateUserBody) {
   if (!data.departmentIds?.length) throw new AppError(400, 'Selecione pelo menos um departamento')
   const departmentIds = await assertDepartmentsOfOrg(prisma, organizationId, data.departmentIds)
 
-  // Shown once in the answer, never stored in clear nor listed again
-  const temporaryPassword = generateRandomPassword()
+  // Temporary password: shown once in the answer, never stored in clear nor listed again
+  const temporaryPassword = data.access === 'password' ? generateRandomPassword() : null
   const created = present(await prisma.user.create({
     data: {
       name: data.name,
       email: data.email,
-      passwordHash: await hashPassword(temporaryPassword),
+      passwordHash: temporaryPassword ? await hashPassword(temporaryPassword) : await unusablePasswordHash(),
       role: data.role,
       phone: data.phone,
       seesDepartmentWork: data.seesDepartmentWork ?? true,
@@ -79,7 +82,9 @@ export async function createUser(organizationId: string, data: CreateUserBody) {
     },
     select: SELECT,
   }).catch(rethrowEmailTaken))
-  return { ...created, temporaryPassword }
+  if (temporaryPassword) return { ...created, temporaryPassword }
+  const invite = await sendInvite({ userId: created.id }) // never throws: a failure comes back as not sent
+  return { ...created, invitePending: true, invite }
 }
 
 // Brings back a deactivated team member, with the departments they had
@@ -93,6 +98,8 @@ export async function reactivateUser(id: string, organizationId: string) {
 export async function updateUser(id: string, organizationId: string, data: UpdateUserBody) {
   const user = await prisma.user.findFirst({ where: { id, organizationId, isActive: true } })
   if (!user) throw new AppError(404, 'Usuário não encontrado')
+  const emailChanged = data.email !== undefined && data.email !== user.email
+  const invitePending = emailChanged && (await prisma.passwordLink.count({ where: { userId: id, kind: 'INVITE', usedAt: null } })) > 0
   const { departmentIds, ...fields } = data
 
   const updated = present(await prisma.$transaction(async (tx) => {
@@ -113,10 +120,17 @@ export async function updateUser(id: string, organizationId: string, data: Updat
       await tx.userDepartment.deleteMany({ where: { userId: id, departmentId: { notIn: next } } })
       await tx.userDepartment.createMany({ data: next.map((departmentId) => ({ userId: id, departmentId })), skipDuplicates: true })
     }
+    // A link sent to the old address must not set the password of the account now at the new one
+    if (emailChanged) await closeOpenLinks({ userId: id }, tx)
     return tx.user.update({ where: { id }, data: fields, select: SELECT })
   }).catch(rethrowEmailTaken))
-  // A new role takes effect now: the sessions issued with the old one end
-  if (fields.role && fields.role !== user.role) await revokeSessions(id)
+  // A new role or e-mail takes effect now: the sessions issued before end
+  if ((fields.role && fields.role !== user.role) || emailChanged) await revokeSessions(id)
+  // The invite still waiting goes again, to the new address
+  if (invitePending) {
+    const invite = await sendInvite({ userId: id })
+    return { ...updated, invitePending: true, invite }
+  }
   return updated
 }
 
@@ -167,9 +181,11 @@ export async function resetUserPassword(id: string, organizationId?: string) {
   if (!user) throw new AppError(404, 'Usuário não encontrado')
 
   const temporaryPassword = generateRandomPassword()
-  await prisma.user.update({
-    where: { id },
-    data: { passwordHash: await hashPassword(temporaryPassword) },
+  const passwordHash = await hashPassword(temporaryPassword)
+  // Together: a link used at this same moment cannot overwrite the password the admin is about to pass on
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id }, data: { passwordHash } })
+    await closeOpenLinks({ userId: id }, tx)
   })
   await revokeSessions(id)
   return { id: user.id, name: user.name, email: user.email, temporaryPassword }

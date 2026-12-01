@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeClientFormStatus, EMPTY_COMPANY, type ClientFormState } from './clientFormStatus'
+import { computeClientFormStatus, clientPayload, EMPTY_COMPANY, type ClientFormState } from './clientFormStatus'
 
 const names = new Map([['fiscal', 'Fiscal'], ['folha', 'Folha']])
 
@@ -75,5 +75,21 @@ describe('computeClientFormStatus', () => {
     )
     expect(status.coverage[0].status).toBe('sem_usuario')
     expect(status.canSave).toBe(false)
+  })
+})
+
+describe('clientPayload', () => {
+  it('a new portal user without a password goes without one (the server sends an invite)', () => {
+    const payload = clientPayload(form({ clientUsers: [{ name: 'Ana', email: 'a@a.com', password: '', phone: '', departmentIds: ['fiscal'] }] }))
+    expect(payload.clientUsers).toEqual([{ name: 'Ana', email: 'a@a.com', departmentIds: ['fiscal'] }])
+    expect(payload).not.toHaveProperty('cidade')
+  })
+
+  it('an existing user travels by id; a typed password goes along', () => {
+    const payload = clientPayload(form({ clientUsers: [{ existingId: 'x1', name: 'Bia', departmentIds: ['fiscal'] }, { name: 'Ana', email: 'a@a.com', password: 'Senha@1234', phone: '82999991234', departmentIds: ['fiscal'] }] }))
+    expect(payload.clientUsers).toEqual([
+      { existingId: 'x1', departmentIds: ['fiscal'] },
+      { name: 'Ana', email: 'a@a.com', password: 'Senha@1234', phone: '82999991234', departmentIds: ['fiscal'] },
+    ])
   })
 })

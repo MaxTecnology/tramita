@@ -165,8 +165,7 @@
                     "minLength": 1
                   },
                   "newPassword": {
-                    "type": "string",
-                    "minLength": 8
+                    "type": "string"
                   },
                   "keepRefreshToken": {
                     "type": "string",
@@ -765,8 +764,7 @@
                     "minLength": 2
                   },
                   "adminPassword": {
-                    "type": "string",
-                    "minLength": 8
+                    "type": "string"
                   },
                   "planId": {
                     "type": "string",
@@ -878,6 +876,127 @@
           }
         },
         "x-roles": []
+      }
+    },
+    "/auth/password/forgot": {
+      "post": {
+        "summary": "Esqueci minha senha",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Sempre responde 202 com a mesma mensagem, exista o e-mail ou não. Se existir (equipe ou portal, ativo), envia por e-mail um link para criar nova senha, válido por 60 minutos (`RESET_LINK_TTL_MINUTES`). No máximo 3 pedidos por e-mail e endereço IP por hora, e 10 por e-mail (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`, `PASSWORD_FORGOT_PER_EMAIL_MAX`); um pedido novo não invalida o link de redefinição já enviado.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/password/token/inspect": {
+      "post": {
+        "summary": "Conferir um link de senha",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Devolve `kind` (`INVITE` ou `RESET`) e o primeiro nome da pessoa, para a página de criar senha. O token vai no corpo, nunca no caminho (logs e proxy guardam caminhos). 410 se o link expirou, já foi usado, foi trocado por um mais novo ou a pessoa foi desativada.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/password/token": {
+      "post": {
+        "summary": "Criar a senha pelo link",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Grava a senha (8 caracteres ou mais, até 72 bytes, com letra, número e caractere especial), encerra as sessões antigas e devolve uma sessão nova, como o login. O link vale uma única vez; 410 se não vale mais.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
       }
     },
     "/users/me": {
@@ -1035,7 +1154,7 @@
         "tags": [
           "Usuários"
         ],
-        "description": "A senha é gerada pelo servidor e volta uma única vez em `temporaryPassword`.\n\n**Quem pode:** Admin",
+        "description": "`access: \"invite\"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: \"password\"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -1052,6 +1171,14 @@
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "invite",
+                      "password"
+                    ],
+                    "default": "invite"
                   },
                   "role": {
                     "type": "string",
@@ -1276,6 +1403,38 @@
           "Admin"
         ],
         "description": "**Quem pode:** Admin"
+      }
+    },
+    "/users/{id}/invite": {
+      "post": {
+        "summary": "Reenviar convite",
+        "tags": [
+          "Usuários"
+        ],
+        "description": "Envia um novo link para criar a senha; o anterior deixa de valer. Devolve por quais canais saiu (`{ email, whatsapp }`). 404 fora do escritório; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
       }
     },
     "/users/{id}/portfolio": {
@@ -1619,8 +1778,7 @@
                               "format": "email"
                             },
                             "password": {
-                              "type": "string",
-                              "minLength": 8
+                              "type": "string"
                             },
                             "phone": {
                               "type": "string"
@@ -1637,7 +1795,6 @@
                           "required": [
                             "name",
                             "email",
-                            "password",
                             "departmentIds"
                           ],
                           "additionalProperties": false
@@ -1936,8 +2093,7 @@
                               "format": "email"
                             },
                             "password": {
-                              "type": "string",
-                              "minLength": 8
+                              "type": "string"
                             },
                             "phone": {
                               "type": "string"
@@ -1954,7 +2110,6 @@
                           "required": [
                             "name",
                             "email",
-                            "password",
                             "departmentIds"
                           ],
                           "additionalProperties": false
@@ -8982,7 +9137,7 @@
         "tags": [
           "Usuários do portal"
         ],
-        "description": "Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {
@@ -8999,8 +9154,7 @@
                     "format": "email"
                   },
                   "password": {
-                    "type": "string",
-                    "minLength": 8
+                    "type": "string"
                   },
                   "phone": {
                     "type": "string"
@@ -9035,7 +9189,6 @@
                 "required": [
                   "name",
                   "email",
-                  "password",
                   "accesses"
                 ],
                 "additionalProperties": false
@@ -9112,8 +9265,7 @@
                     "format": "email"
                   },
                   "password": {
-                    "type": "string",
-                    "minLength": 8
+                    "type": "string"
                   },
                   "phone": {
                     "type": [
@@ -9208,6 +9360,39 @@
           "Gerente"
         ],
         "description": "**Quem pode:** Admin, Gerente"
+      }
+    },
+    "/client-users/{id}/invite": {
+      "post": {
+        "summary": "Reenviar convite do portal",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
       }
     },
     "/process-templates": {

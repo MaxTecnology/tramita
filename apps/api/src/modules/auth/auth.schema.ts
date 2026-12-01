@@ -1,3 +1,4 @@
+import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
 
 export const loginBodySchema = z.object({
@@ -15,7 +16,7 @@ export const logoutBodySchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Senha atual obrigatória'),
-  newPassword: z.string().min(8, 'Nova senha deve ter no mínimo 8 caracteres'),
+  newPassword: newPasswordSchema,
   // The session in use: kept when the other ones are ended
   keepRefreshToken: z.string().uuid().optional(),
 })

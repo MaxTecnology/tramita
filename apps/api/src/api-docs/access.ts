@@ -5,6 +5,7 @@ import { createPlanSchema, updatePlanSchema } from '@/modules/plans/plans.schema
 import { createUserSchema, listUsersQuerySchema, updateMyProfileSchema, updateUserSchema, userOptionsQuerySchema } from '@/modules/users/users.schema'
 import { portfolioQuerySchema, transferSchema } from '@/modules/users/responsibility-transfer.schema'
 import { createClientUserSchema, updateClientUserSchema } from '@/modules/client-users/client-users.schema'
+import { forgotPasswordSchema, inspectLinkSchema, usePasswordLinkSchema } from '@/modules/password-links/password-links.schema'
 import { updateSlaPreferenceSchema } from '@/modules/sla/sla.schema'
 
 // Login, accounts, the office subscription and the AutoHubs master panel
@@ -13,6 +14,9 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /auth/refresh': { summary: 'Renovar a sessão', description: 'Troca o `refreshToken` por um novo par de tokens. Recusa a sessão de usuário desativado ou com papel alterado.', body: refreshBodySchema },
   'POST /auth/logout': { summary: 'Sair', description: 'Invalida o `refreshToken` informado.', body: logoutBodySchema },
   'POST /auth/change-password': { summary: 'Trocar a própria senha', description: 'Encerra as outras sessões do usuário.', body: changePasswordSchema },
+  'POST /auth/password/forgot': { summary: 'Esqueci minha senha', description: 'Sempre responde 202 com a mesma mensagem, exista o e-mail ou não. Se existir (equipe ou portal, ativo), envia por e-mail um link para criar nova senha, válido por 60 minutos (`RESET_LINK_TTL_MINUTES`). No máximo 3 pedidos por e-mail e endereço IP por hora, e 10 por e-mail (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`, `PASSWORD_FORGOT_PER_EMAIL_MAX`); um pedido novo não invalida o link de redefinição já enviado.', body: forgotPasswordSchema },
+  'POST /auth/password/token/inspect': { summary: 'Conferir um link de senha', description: 'Devolve `kind` (`INVITE` ou `RESET`) e o primeiro nome da pessoa, para a página de criar senha. O token vai no corpo, nunca no caminho (logs e proxy guardam caminhos). 410 se o link expirou, já foi usado, foi trocado por um mais novo ou a pessoa foi desativada.', body: inspectLinkSchema },
+  'POST /auth/password/token': { summary: 'Criar a senha pelo link', description: 'Grava a senha (8 caracteres ou mais, até 72 bytes, com letra, número e caractere especial), encerra as sessões antigas e devolve uma sessão nova, como o login. O link vale uma única vez; 410 se não vale mais.', body: usePasswordLinkSchema },
   'GET /auth/me': { summary: 'Perfil de quem está logado' },
   'PATCH /auth/me': { summary: 'Atualizar o próprio perfil', body: updateProfileSchema },
 
@@ -39,7 +43,8 @@ export const ACCESS_DOCS: RouteDocs = {
   'PATCH /users/me': { summary: 'Atualizar meu usuário', body: updateMyProfileSchema },
   'GET /users/options': { summary: 'Pessoas para escolher como responsável', description: 'Nome e departamentos de cada pessoa ativa da equipe.', querystring: userOptionsQuerySchema },
   'GET /users': { summary: 'Listar a equipe', description: 'Ativos por padrão; `status=inactive` lista os desativados (para reativar).', querystring: listUsersQuerySchema },
-  'POST /users': { summary: 'Cadastrar pessoa da equipe', description: 'A senha é gerada pelo servidor e volta uma única vez em `temporaryPassword`.', body: createUserSchema },
+  'POST /users': { summary: 'Cadastrar pessoa da equipe', description: '`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.', body: createUserSchema },
+  'POST /users/:id/invite': { summary: 'Reenviar convite', description: 'Envia um novo link para criar a senha; o anterior deixa de valer. Devolve por quais canais saiu (`{ email, whatsapp }`). 404 fora do escritório; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.' },
   'POST /users/:id/reactivate': { summary: 'Reativar pessoa desativada', description: 'Volta com os mesmos departamentos. 409 se já estiver ativa.' },
   'PATCH /users/:id': { summary: 'Alterar pessoa da equipe', description: 'Mudar papel ou desativar encerra as sessões dela.', body: updateUserSchema },
   'DELETE /users/:id': { summary: 'Remover pessoa da equipe' },
@@ -49,7 +54,8 @@ export const ACCESS_DOCS: RouteDocs = {
 
   'GET /client-users': { summary: 'Listar usuários do portal' },
   'GET /client-users/:id': { summary: 'Detalhe do usuário do portal' },
-  'POST /client-users': { summary: 'Cadastrar usuário do portal', description: 'Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento.', body: createClientUserSchema },
+  'POST /client-users': { summary: 'Cadastrar usuário do portal', description: 'Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais.', body: createClientUserSchema },
+  'POST /client-users/:id/invite': { summary: 'Reenviar convite do portal', description: 'Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.' },
   'PATCH /client-users/:id': { summary: 'Alterar usuário do portal', body: updateClientUserSchema },
   'DELETE /client-users/:id': { summary: 'Remover usuário do portal' },
 

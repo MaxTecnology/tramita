@@ -50,8 +50,11 @@ beforeEach(() => {
     http.post(`${API}/users`, async ({ request }) => {
       const body = await request.json()
       calls.push({ method: 'POST', url: '/users', body })
-      return HttpResponse.json({ id: 'u4', name: 'Nova Pessoa', email: 'nova@x.com', role: 'ORG_MEMBER', isActive: true, temporaryPassword: 'Tmp-9f2k-ab7Q' }, { status: 201 })
+      return HttpResponse.json((body as { access?: string }).access === 'password'
+        ? { id: 'u4', name: 'Nova Pessoa', email: 'nova@x.com', role: 'ORG_MEMBER', isActive: true, temporaryPassword: 'Tmp-9f2k-ab7Q' }
+        : { id: 'u4', name: 'Nova Pessoa', email: 'nova@x.com', role: 'ORG_MEMBER', isActive: true, invitePending: true, invite: { email: true, whatsapp: true } }, { status: 201 })
     }),
+    http.post(`${API}/users/:id/invite`, ({ params }) => { calls.push({ method: 'POST', url: `/users/${params.id}/invite` }); return HttpResponse.json({ email: true, whatsapp: false }) }),
     http.patch(`${API}/users/:id`, async ({ request, params }) => { calls.push({ method: 'PATCH', url: `/users/${params.id}`, body: await request.json() }); return HttpResponse.json({}) }),
     http.delete(`${API}/users/:id`, ({ params }) => { calls.push({ method: 'DELETE', url: `/users/${params.id}` }); return HttpResponse.json({}) }),
     http.post(`${API}/users/:id/reactivate`, ({ params }) => { calls.push({ method: 'POST', url: `/users/${params.id}/reactivate` }); return HttpResponse.json({}) }),
@@ -103,7 +106,7 @@ describe('tela de usuários', () => {
     expect(await screen.findByText('tela de transferência')).toBeInTheDocument()
   })
 
-  it('new person: no password field, profile chosen in cards; the generated password is shown once', async () => {
+  it('new person: no password field, profile chosen in cards; by default an invite goes out and says where', async () => {
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário' }))
     const panel = screen.getByRole('dialog', { name: 'Novo usuário' })
@@ -112,11 +115,40 @@ describe('tela de usuários', () => {
     await userEvent.type(within(panel).getByLabelText('E-mail'), 'nova@x.com')
     await userEvent.click(within(panel).getByRole('radio', { name: /Gerente/ }))
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Fiscal' }))
+    expect(within(panel).getByRole('radio', { name: /Enviar convite/ })).toBeChecked()
     await userEvent.click(within(panel).getByRole('button', { name: 'Cadastrar' }))
-    await waitFor(() => expect(calls[0]?.body).toMatchObject({ name: 'Nova Pessoa', email: 'nova@x.com', role: 'ORG_MANAGER', departmentIds: ['fiscal'] }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ name: 'Nova Pessoa', email: 'nova@x.com', role: 'ORG_MANAGER', departmentIds: ['fiscal'], access: 'invite' }))
     expect(calls[0]?.body).not.toHaveProperty('password')
+    const done = await screen.findByRole('dialog', { name: 'Convite enviado' })
+    expect(done).toHaveTextContent(/nova@x.com.*e-mail e WhatsApp/s)
+    expect(done).toHaveTextContent('48 horas')
+  })
+
+  it('…or a password generated now, shown once', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário' }))
+    const panel = screen.getByRole('dialog', { name: 'Novo usuário' })
+    await userEvent.type(within(panel).getByLabelText('Nome'), 'Nova Pessoa')
+    await userEvent.type(within(panel).getByLabelText('E-mail'), 'nova@x.com')
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Fiscal' }))
+    await userEvent.click(within(panel).getByRole('radio', { name: /Gerar senha agora/ }))
+    await userEvent.click(within(panel).getByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ access: 'password' }))
     const done = await screen.findByRole('dialog', { name: 'Usuário cadastrado' })
     expect(within(done).getByText('Tmp-9f2k-ab7Q')).toBeInTheDocument()
+  })
+
+  it('a pending invite is marked in the list and can be resent from the menu', async () => {
+    server.use(http.get(`${API}/users`, () => HttpResponse.json([ACTIVE[0], { ...ACTIVE[1], invitePending: true }, ACTIVE[2]])))
+    renderPage()
+    const bruno = (await screen.findByText('Bruno Lima')).closest('[data-user-row]') as HTMLElement
+    expect(within(bruno).getByText('Convite pendente')).toBeInTheDocument()
+    const carla = (await screen.findByText('Carla Dias')).closest('[data-user-row]') as HTMLElement
+    expect(within(carla).queryByText('Convite pendente')).not.toBeInTheDocument()
+    await userEvent.click(within(bruno).getByRole('button', { name: 'Mais ações de Bruno Lima' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reenviar convite' }))
+    await waitFor(() => expect(calls).toContainEqual({ method: 'POST', url: '/users/u2/invite' }))
+    expect(await screen.findByRole('dialog', { name: 'Convite enviado' })).toHaveTextContent(/bruno@x.com.*e-mail/s)
   })
 
   it('editing opens the same panel with the person data', async () => {
@@ -207,6 +239,7 @@ describe('tela de usuários', () => {
     await userEvent.type(within(panel).getByLabelText('Nome'), 'Nova Pessoa')
     await userEvent.type(within(panel).getByLabelText('E-mail'), 'nova@x.com')
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Fiscal' }))
+    await userEvent.click(within(panel).getByRole('radio', { name: /Gerar senha agora/ }))
     await userEvent.click(within(panel).getByRole('button', { name: 'Cadastrar' }))
     expect(within(panel).getByRole('button', { name: 'Cancelar' })).toBeDisabled()
     await userEvent.keyboard('{Escape}')
