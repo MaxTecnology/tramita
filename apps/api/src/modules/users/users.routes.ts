@@ -5,6 +5,7 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createUserSchema, updateUserSchema, updateMyProfileSchema, userOptionsQuerySchema, listUsersQuerySchema } from './users.schema'
 import { listUsers, listUserOptions, createUser, updateUser, deleteUser, reactivateUser, resetUserPassword, getMyProfile, updateMyProfile } from './users.service'
+import { resendUserInvite } from '@/modules/password-links/password-links.service'
 import { getPortfolio, transferResponsibilities } from './responsibility-transfer.service'
 import { portfolioQuerySchema, transferSchema } from './responsibility-transfer.schema'
 
@@ -74,6 +75,12 @@ export async function usersRoutes(app: FastifyInstance) {
   app.post('/:id/reset-password', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
     const { id } = request.params as { id: string }
     return reply.send(await resetUserPassword(id, request.user.organizationId!))
+  })
+
+  // Sends a new invite link (the previous one stops working)
+  app.post('/:id/invite', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return reply.send(await resendUserInvite(id, request.user.organizationId!))
   })
 
   app.get('/:id/portfolio', { preHandler: adminOnly }, async (request, reply) => {

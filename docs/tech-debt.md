@@ -1,5 +1,18 @@
 # Débito Técnico — Tramita
 
+## Convite e redefinição de senha — pendências (2026-11-30)
+
+- **Limpeza de `password_links`:** os links abertos ficam em ~1 por pessoa/tipo (um novo apaga o anterior), mas os usados e expirados nunca saem. Rotina periódica (BullMQ repeatable) com `deleteMany` de `expiresAt < agora − 7d` ou `usedAt < agora − 30d`. Sem urgência: cresce devagar.
+- **"Convite pendente" inclui convite expirado** — de propósito: é exatamente quem precisa de "Reenviar convite". Se um dia a tela quiser distinguir "expirado", filtrar `expiresAt` no select.
+- **Admin do escritório cadastrado pelo Master** continua recebendo senha provisória (`POST /master/organizations`), sem convite. Avaliar convite também ali.
+- **Textos "48 horas" / "60 minutos" na web** são fixos; a API lê `INVITE_LINK_TTL_HOURS`/`RESET_LINK_TTL_MINUTES`. Se mudar a env, ajustar os textos (ou expor a validade na resposta).
+- **Estado "nunca criou senha" derivado do link** (`invitePending` = convite não usado). Mais robusto: coluna `passwordSetAt` em `User`/`ClientUser` gravada em todo caminho que define senha. Hoje todos os caminhos (link, reset do admin, senha do escritório, troca no perfil) fecham os links.
+- **Envio do "esqueci minha senha" em `setImmediate`** (fora da fila): um reinício no meio perde o e-mail; a pessoa pede de novo. Mover para BullMQ com retry.
+- **Regras de senha duplicadas** em `apps/api/src/lib/password-policy.ts` e `apps/web/src/lib/password-policy.ts` (com testes iguais dos dois lados). Mover para `packages/shared` quando existir.
+- **Remetente oficial com nome do escritório no texto:** um escritório controla `orgName` e o nome da pessoa no e-mail de convite (HTML escapado; risco é conteúdo/phishing). Hoje só o Master cria escritórios; se o cadastro público voltar, sanitizar URLs/`@` desses campos e pôr teto diário de convites por escritório.
+- **`passwordChangedAt`** para recusar access tokens emitidos antes de uma troca de senha (hoje valem até 15 min; refresh já cai).
+- **CHECK `password_links_one_subject_check`** só existe na migration (o Prisma não modela CHECK): não usar `prisma db push` neste banco.
+
 ## Auditoria de segurança de 2026-11-16 ✅ (lotes 1, 2 e 3 resolvidos em 2026-11-17)
 
 Resolvido no lote 1: usuário desativado não loga e o refresh recarrega papel/ativo do banco, com sessões indexadas e revogadas ao desativar, rebaixar, redefinir senha ou trocar a própria senha (ALTO-1, MÉDIO-2); histórico do portal com lista de ações permitidas e sem `actorId` (ALTO-2); stream do board só com o nome do evento para o CLIENT (ALTO-3); responsável de tarefa/OS/processo precisa ser da equipe ativa do mesmo escritório (MÉDIO-1).

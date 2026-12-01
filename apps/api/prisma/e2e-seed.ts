@@ -1,9 +1,12 @@
 // apps/api/prisma/e2e-seed.ts
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { createHash, randomBytes } from 'node:crypto'
 
 const dbUrl = process.env.DATABASE_URL ?? ''
-if (!dbUrl.includes('_test') || process.env.NODE_ENV === 'production') {
+// The database name itself must end in _test (a host, user or password containing "_test" does not count)
+const dbName = (() => { try { return new URL(dbUrl).pathname.replace(/^\//, '') } catch { return '' } })()
+if (!dbName.endsWith('_test') || process.env.NODE_ENV === 'production') {
   throw new Error(
     'e2e-seed.ts só pode rodar contra um banco de teste (DATABASE_URL precisa apontar para um banco cujo nome contenha "_test", e NODE_ENV não pode ser "production"). ' +
     `DATABASE_URL atual: ${dbUrl.replace(/:[^:@]+@/, ':***@')}`,
@@ -125,6 +128,28 @@ async function main() {
     },
     update: {},
     create: { clientUserId: clientUser.id, clientId: client.id, departmentId: department.id },
+  })
+
+  // Someone invited to the portal who has not created the password yet: the e2e opens the invite
+  // link with this known token (each run starts with the invite open again)
+  const invited = await prisma.clientUser.upsert({
+    where: { email_organizationId: { email: 'convite-e2e@g2a.com.br', organizationId: org.id } },
+    update: { isActive: true, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10) },
+    create: { name: 'Convidada E2E', email: 'convite-e2e@g2a.com.br', passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10), organizationId: org.id },
+  })
+  await prisma.clientUserAccess.upsert({
+    where: { clientUserId_clientId_departmentId: { clientUserId: invited.id, clientId: client.id, departmentId: department.id } },
+    update: {},
+    create: { clientUserId: invited.id, clientId: client.id, departmentId: department.id },
+  })
+  await prisma.passwordLink.deleteMany({ where: { clientUserId: invited.id } })
+  await prisma.passwordLink.create({
+    data: {
+      kind: 'INVITE',
+      clientUserId: invited.id,
+      tokenHash: createHash('sha256').update('e2e-convite-token').digest('hex'),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    },
   })
 
   // Create board with 3 columns and 2 tasks in the first column

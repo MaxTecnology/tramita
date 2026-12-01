@@ -1,3 +1,4 @@
+import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
 
 const accessSchema = z.object({
@@ -7,8 +8,10 @@ const accessSchema = z.object({
 
 export const createClientUserSchema = z.object({
   name: z.string().min(2),
-  email: z.string().email(),
-  password: z.string().min(8),
+  email: z.string().trim().toLowerCase().email('E-mail inválido'),
+  // Without a password the person gets an invite to create theirs (e-mail, and WhatsApp when the
+  // office has it on)
+  password: newPasswordSchema.optional(),
   phone: z.string().optional(),
   isActive: z.boolean().default(true),
   accesses: z.array(accessSchema).min(1, 'Selecione pelo menos um cliente e departamento'),
@@ -16,8 +19,8 @@ export const createClientUserSchema = z.object({
 
 export const updateClientUserSchema = z.object({
   name: z.string().min(2).optional(),
-  email: z.string().email().optional(),
-  password: z.string().min(8).optional(),
+  email: z.string().trim().toLowerCase().email('E-mail inválido').optional(),
+  password: newPasswordSchema.optional(),
   phone: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   accesses: z.array(accessSchema).min(1, 'Selecione pelo menos um cliente e departamento').optional(),

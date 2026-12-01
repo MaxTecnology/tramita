@@ -12,12 +12,21 @@ const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
 const sessionsKey = (sub: string) => `sessions:${sub}`
 const PASSWORD_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%'
 
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz'
+const DIGITS = '23456789'
+const SPECIALS = '!@#$%'
+
+// Temporary password: always one letter, one digit and one special character (the password rule),
+// the rest from the full set, shuffled
 export function generateRandomPassword(length = 12): string {
-  let password = ''
-  for (let i = 0; i < length; i++) {
-    password += PASSWORD_CHARS[randomInt(PASSWORD_CHARS.length)]
+  const pick = (set: string) => set[randomInt(set.length)]
+  const chars = [pick(LETTERS), pick(DIGITS), pick(SPECIALS)]
+  while (chars.length < length) chars.push(pick(PASSWORD_CHARS))
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[chars[i], chars[j]] = [chars[j], chars[i]]
   }
-  return password
+  return chars.join('')
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -35,6 +44,9 @@ const loginAttemptsKey = (email: string) => `login-attempts:${email.trim().toLow
 function loginBudget(): number {
   const value = Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 10)
   return Number.isInteger(value) && value > 0 ? value : 10
+}
+export async function clearLoginAttempts(email: string): Promise<void> {
+  await redis.del(loginAttemptsKey(email))
 }
 // Compared when the e-mail does not exist, so the answer takes as long as for a real account
 const DUMMY_HASH = bcrypt.hashSync('tramita-dummy-password', 10)
@@ -94,7 +106,7 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
   throw new AppError(401, 'Credenciais inválidas')
 }
 
-async function buildSession(
+export async function buildSession(
   id: string,
   name: string,
   role: Role,
@@ -220,14 +232,23 @@ export async function changePassword(
     if (!(await verifyPassword(currentPassword, clientUser.passwordHash))) {
       throw new AppError(400, 'Senha atual incorreta')
     }
-    await prisma.clientUser.update({ where: { id: sub }, data: { passwordHash: await hashPassword(newPassword) } })
+    const passwordHash = await hashPassword(newPassword)
+    // A reset or invite link still open would overwrite the new password: it goes with it
+    await prisma.$transaction([
+      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash } }),
+      prisma.passwordLink.deleteMany({ where: { clientUserId: sub, usedAt: null } }),
+    ])
   } else {
     const user = await prisma.user.findUnique({ where: { id: sub } })
     if (!user) throw new AppError(404, 'Usuário não encontrado')
     if (!(await verifyPassword(currentPassword, user.passwordHash))) {
       throw new AppError(400, 'Senha atual incorreta')
     }
-    await prisma.user.update({ where: { id: sub }, data: { passwordHash: await hashPassword(newPassword) } })
+    const passwordHash = await hashPassword(newPassword)
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: sub }, data: { passwordHash } }),
+      prisma.passwordLink.deleteMany({ where: { userId: sub, usedAt: null } }),
+    ])
   }
   // A new password ends the other sessions (a stolen one included); the current one stays only when
   // the token sent is really this person's

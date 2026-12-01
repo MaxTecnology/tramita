@@ -1,3 +1,6 @@
+import { PasswordField } from '@/components/auth/PasswordField'
+import { PasswordRules } from '@/components/auth/PasswordRules'
+import { passwordOk } from '@/lib/password-policy'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -59,6 +62,10 @@ export default function PortalProfile() {
   })
 
   function handleChangePw() {
+    if (!passwordOk(pwForm.newPassword)) {
+      setPwError('A nova senha ainda não cumpre todas as regras.')
+      return
+    }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
       setPwError('As senhas não coincidem.')
       return
@@ -152,13 +159,14 @@ export default function PortalProfile() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="pw-new">Nova senha</Label>
-            <Input id="pw-new" type="password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} placeholder="Mínimo 8 caracteres" />
+            <PasswordField id="pw-new" autoComplete="new-password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} aria-describedby={pwForm.newPassword ? 'pw-rules' : undefined} />
+            {pwForm.newPassword && <PasswordRules id="pw-rules" password={pwForm.newPassword} />}
           </div>
           <div className="space-y-1">
             <Label htmlFor="pw-confirm">Confirmar nova senha</Label>
             <Input id="pw-confirm" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} />
           </div>
-          {pwError && <p className="text-sm text-danger-text">{pwError}</p>}
+          {pwError && <p role="alert" className="text-sm text-danger-text">{pwError}</p>}
           <div className="flex justify-end pt-1">
             <Button
               onClick={handleChangePw}

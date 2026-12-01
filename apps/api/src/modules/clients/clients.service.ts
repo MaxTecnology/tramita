@@ -11,6 +11,7 @@ import { hashPassword } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import type { ClientBody } from './clients.schema'
 import { assertCanUnserveDepartments, assertClientSlot, assertPayloadCoverage, lockClients, lockUsersForShare } from './client-coverage'
+import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 
 const SELECT = {
   id: true, name: true, codigo: true, clientType: true, cnpj: true, cpf: true,
@@ -47,6 +48,8 @@ async function upsertClientUserLinks(
   clientId: string,
   organizationId: string,
   links: ClientBody['clientUsers'],
+  // Out: people created here without a password, to invite once the transaction commits
+  invitees: string[] = [],
 ): Promise<ClientUserAccessPair[]> {
   const resolvedPairs: ClientUserAccessPair[] = []
 
@@ -64,11 +67,12 @@ async function upsertClientUserLinks(
           name: link.name,
           email: link.email,
           phone: link.phone ? normalizarTelefoneBr(link.phone) : null,
-          passwordHash: await hashPassword(link.password),
+          passwordHash: link.password ? await hashPassword(link.password) : await unusablePasswordHash(),
           organizationId,
         },
       })
       clientUserId = created.id
+      if (!link.password) invitees.push(created.id)
     }
 
     const departments = await tx.department.findMany({ where: { id: { in: link.departmentIds }, organizationId } })
@@ -190,10 +194,17 @@ async function resolveClientCity(estado: string, ibgeCityCode: number): Promise<
   return city.name
 }
 
+// The client is saved already: sendInvite never throws (a failure is logged and comes back as not
+// sent) and the office resends it from the portal access list
+async function inviteAll(clientUserIds: string[]): Promise<void> {
+  for (const clientUserId of clientUserIds) await sendInvite({ clientUserId })
+}
+
 export async function createClient(organizationId: string, data: ClientBody) {
   const cidade = await resolveClientCity(data.estado, data.ibgeCityCode)
+  const invitees: string[] = []
   try {
-    return await prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
       await assertClientSlot(tx, organizationId)
       const departmentNames = await resolveDepartmentNames(tx, organizationId, data)
       await assertResponsiblesValid(tx, organizationId, data.departments, departmentNames)
@@ -204,10 +215,12 @@ export async function createClient(organizationId: string, data: ClientBody) {
 
       const client = await tx.client.create({ data: { ...companyData(data, cidade), organizationId } })
       await syncServedDepartments(tx, client.id, data.departments)
-      await upsertClientUserLinks(tx, client.id, organizationId, data.clientUsers)
+      await upsertClientUserLinks(tx, client.id, organizationId, data.clientUsers, invitees)
 
       return tx.client.findUniqueOrThrow({ where: { id: client.id }, select: SELECT })
     })
+    await inviteAll(invitees)
+    return created
   } catch (err) {
     const message = duplicateMessage(err)
     if (message) throw new AppError(409, message)
@@ -217,8 +230,9 @@ export async function createClient(organizationId: string, data: ClientBody) {
 
 export async function updateClient(id: string, organizationId: string, data: ClientBody) {
   const cidade = await resolveClientCity(data.estado, data.ibgeCityCode)
+  const invitees: string[] = []
   try {
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       await lockClients(tx, [id]) // serializes with task creation and client-user changes of this client
       // A deactivated client may be edited too (e.g. to swap a deactivated responsible before reactivating)
       const client = await tx.client.findFirst({ where: { id, organizationId } })
@@ -239,7 +253,7 @@ export async function updateClient(id: string, organizationId: string, data: Cli
       const updated = await tx.client.update({ where: { id }, data: companyData(data, cidade), select: SELECT })
       await syncServedDepartments(tx, id, data.departments)
 
-      const resolvedPairs = await upsertClientUserLinks(tx, id, organizationId, data.clientUsers)
+      const resolvedPairs = await upsertClientUserLinks(tx, id, organizationId, data.clientUsers, invitees)
       await tx.clientUserAccess.deleteMany({
         where: {
           clientId: id,
@@ -249,6 +263,8 @@ export async function updateClient(id: string, organizationId: string, data: Cli
 
       return updated
     })
+    await inviteAll(invitees)
+    return result
   } catch (err) {
     const message = duplicateMessage(err)
     if (message) throw new AppError(409, message)

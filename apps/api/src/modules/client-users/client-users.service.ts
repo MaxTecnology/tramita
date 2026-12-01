@@ -3,11 +3,13 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, revokeSessions } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
+import { closeOpenLinks, holdInvite, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateClientUserBody, UpdateClientUserBody } from './client-users.schema'
 import { assertAccessesServed, assertClientUserChangeKeepsCoverage, lockClients } from '@/modules/clients/client-coverage'
 
 const SELECT = {
   id: true, name: true, email: true, phone: true, isActive: true, createdAt: true,
+  passwordLinks: { where: { kind: 'INVITE' as const, usedAt: null }, select: { id: true }, take: 1 },
   accesses: {
     select: {
       id: true,
@@ -17,6 +19,13 @@ const SELECT = {
       department: { select: { id: true, name: true } },
     },
   },
+}
+
+type ClientUserRow = Prisma.ClientUserGetPayload<{ select: typeof SELECT }>
+// An invite not used yet: the person never created a password
+function present(row: ClientUserRow) {
+  const { passwordLinks, ...rest } = row
+  return { ...rest, invitePending: passwordLinks.length > 0 }
 }
 
 async function assertAccessesBelongToOrg(accesses: { clientId: string; departmentId: string }[], organizationId: string) {
@@ -33,17 +42,18 @@ async function assertAccessesBelongToOrg(accesses: { clientId: string; departmen
 }
 
 export async function listClientUsers(organizationId: string) {
-  return prisma.clientUser.findMany({
+  const rows = await prisma.clientUser.findMany({
     where: { organizationId },
     select: SELECT,
     orderBy: { name: 'asc' },
   })
+  return rows.map(present)
 }
 
 export async function getClientUserById(id: string, organizationId: string) {
   const clientUser = await prisma.clientUser.findFirst({ where: { id, organizationId }, select: SELECT })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
-  return clientUser
+  return present(clientUser)
 }
 
 export async function createClientUser(organizationId: string, data: CreateClientUserBody) {
@@ -51,9 +61,9 @@ export async function createClientUser(organizationId: string, data: CreateClien
   if (existing) throw new AppError(409, 'E-mail já cadastrado nesta organização')
 
   await assertAccessesBelongToOrg(data.accesses, organizationId)
-  const passwordHash = await hashPassword(data.password)
+  const passwordHash = data.password ? await hashPassword(data.password) : await unusablePasswordHash()
 
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     await lockClients(tx, data.accesses.map((a) => a.clientId))
     await assertAccessesServed(tx, data.accesses)
     return tx.clientUser.create({
@@ -69,13 +79,25 @@ export async function createClientUser(organizationId: string, data: CreateClien
       select: SELECT,
     })
   })
+  // No password typed: invite to create one. Someone created deactivated keeps it waiting (pending in
+  // the list) and gets it when reactivated.
+  if (data.password) return present(created)
+  if (!created.isActive) {
+    await holdInvite({ clientUserId: created.id })
+    return { ...present(created), invitePending: true }
+  }
+  const invite = await sendInvite({ clientUserId: created.id })
+  return { ...present(created), invite }
 }
 
 export async function updateClientUser(id: string, organizationId: string, data: UpdateClientUserBody) {
   const clientUser = await prisma.clientUser.findFirst({ where: { id, organizationId } })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
 
-  if (data.email && data.email !== clientUser.email) {
+  const emailChanged = !!data.email && data.email !== clientUser.email
+  const reactivated = data.isActive === true && !clientUser.isActive
+  const invitePending = (emailChanged || reactivated) && (await prisma.passwordLink.count({ where: { clientUserId: id, kind: 'INVITE', usedAt: null } })) > 0
+  if (emailChanged) {
     const existing = await prisma.clientUser.findFirst({ where: { email: data.email, organizationId } })
     if (existing) throw new AppError(409, 'E-mail já cadastrado nesta organização')
   }
@@ -108,11 +130,20 @@ export async function updateClientUser(id: string, organizationId: string, data:
       await tx.clientUserAccess.createMany({ data: data.accesses.map((a) => ({ clientUserId: id, ...a })) })
     }
 
+    // A password set by the office closes the invite still open; a link sent to the old address must
+    // not set the password of the account now at the new one
+    if (data.password || emailChanged) await closeOpenLinks({ clientUserId: id }, tx)
     return tx.clientUser.findUniqueOrThrow({ where: { id }, select: SELECT })
   })
   // A new password or a deactivation set by the office ends the sessions open in the portal
-  if (data.password || data.isActive === false) await revokeSessions(id)
-  return updated
+  if (data.password || data.isActive === false || emailChanged) await revokeSessions(id)
+  // The invite still waiting goes (again) to the new address or to someone just reactivated, unless a
+  // password was just set
+  if (invitePending && !data.password && updated.isActive) {
+    const invite = await sendInvite({ clientUserId: id })
+    return { ...present(updated), invitePending: true, invite }
+  }
+  return present(updated)
 }
 
 // Companies whose coverage a change of this client user can affect: the ones they access today plus

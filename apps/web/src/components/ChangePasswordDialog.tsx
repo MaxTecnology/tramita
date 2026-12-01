@@ -1,3 +1,6 @@
+import { PasswordField } from '@/components/auth/PasswordField'
+import { PasswordRules } from '@/components/auth/PasswordRules'
+import { passwordOk } from '@/lib/password-policy'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +37,10 @@ export function ChangePasswordDialog({ triggerClassName }: Props) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    if (!passwordOk(newPassword)) {
+      setError('A nova senha ainda não cumpre todas as regras.')
+      return
+    }
     if (newPassword !== confirm) {
       setError('As senhas não conferem')
       return
@@ -69,6 +76,7 @@ export function ChangePasswordDialog({ triggerClassName }: Props) {
             <Input
               id="cp-current"
               type="password"
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="••••••••"
@@ -77,28 +85,29 @@ export function ChangePasswordDialog({ triggerClassName }: Props) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-new">Nova senha</Label>
-            <Input
+            <PasswordField
               id="cp-new"
-              type="password"
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="••••••••"
+              aria-describedby={newPassword ? 'cp-rules' : undefined}
               required
-              minLength={8}
             />
+            {newPassword && <PasswordRules id="cp-rules" password={newPassword} />}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-confirm">Confirmar nova senha</Label>
             <Input
               id="cp-confirm"
               type="password"
+              autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="••••••••"
               required
             />
           </div>
-          {error && <p className="text-sm text-danger-text">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
           <Button type="submit" disabled={loading} className="w-full">
             {loading ? 'Salvando...' : 'Salvar'}
           </Button>

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as mailer from '@/lib/mailer'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { createTestPlan, createTestOrg, createTestUser, createTestDepartment, getAuthHeader } from '@/test/helpers'
+
+// Creating someone by invite sends an e-mail: never a real one in tests
+beforeEach(() => { vi.spyOn(mailer, 'sendEmail').mockResolvedValue() })
+afterEach(() => { vi.restoreAllMocks() })
 
 async function setup() {
   const org = await createTestOrg((await createTestPlan()).id)
@@ -14,7 +19,7 @@ const create = (auth: string, body: Record<string, unknown>) => app.inject({ met
 describe('cadastro de pessoas — entrada', () => {
   it('stores the e-mail in lower case, and the person signs in typing it either way', async () => {
     const s = await setup()
-    const res = await create(s.auth, { name: 'Ana Souza', email: '  Ana.Souza@G2A.com.br ', role: 'ORG_MEMBER', departmentIds: [s.dept.id] })
+    const res = await create(s.auth, { name: 'Ana Souza', email: '  Ana.Souza@G2A.com.br ', role: 'ORG_MEMBER', departmentIds: [s.dept.id], access: 'password' })
     expect(res.statusCode).toBe(201)
     const { temporaryPassword } = res.json() as { temporaryPassword: string }
     expect((await prisma.user.findFirstOrThrow({ where: { organizationId: s.org.id, name: 'Ana Souza' } })).email).toBe('ana.souza@g2a.com.br')

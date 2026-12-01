@@ -9,7 +9,9 @@ const phone = z.string().trim().max(30, 'Telefone muito longo')
 export const createUserSchema = z.object({
   name,
   email,
-  // No password: the server generates a temporary one and shows it once (like the reset)
+  // How the person gets in: 'invite' sends a link to create the password (e-mail, and WhatsApp
+  // when the office has it on); 'password' generates a temporary one shown once (like the reset)
+  access: z.enum(['invite', 'password'], { errorMap: () => ({ message: 'Forma de acesso inválida' }) }).default('invite'),
   role: z.enum(['ORG_MANAGER', 'ORG_MEMBER']),
   phone: phone.optional(),
   // Required for managers and members (checked with a pt-BR message below the schema)

@@ -97,6 +97,23 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 ### POST `/auth/change-password` — `{ currentPassword, newPassword, keepRefreshToken? }`
 → Encerra as outras sessões da pessoa; mantém a do `keepRefreshToken` quando ele é dela.
 
+**Regra de senha (2026-11-30)** — vale para toda senha nova (troca, link, senha definida pelo escritório, cadastro do escritório): mínimo 8 caracteres, com pelo menos uma letra, um número e um caractere especial (qualquer símbolo que não seja letra, número ou espaço); máximo 72 bytes (o bcrypt ignora o resto). A mensagem de erro diz a primeira regra que falta. A web mostra as regras ao vivo (`apps/web/src/lib/password-policy.ts`, espelho de `apps/api/src/lib/password-policy.ts`). Senhas geradas pelo servidor sempre cumprem a regra.
+
+### Links de senha (convite e redefinição) — públicos, rate limit por IP (`RATE_LIMIT_PASSWORD_MAX`, padrão 10/min)
+Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientUser`). O token (32 bytes, base64url) só vai na mensagem; o banco guarda o sha256. Link: `${APP_URL}/senha?token=…`.
+- Convite: 48h (`INVITE_LINK_TTL_HOURS`), por e-mail e também por WhatsApp quando o escritório tem WhatsApp ligado com token e a pessoa tem telefone. Redefinição: 60 min (`RESET_LINK_TTL_MINUTES`), só por e-mail.
+- Convite novo apaga o convite aberto anterior (só a mensagem mais recente vale); redefinição **não** apaga a anterior (ninguém invalida o seu link pedindo de novo com o seu e-mail — elas expiram em 60 min). Uso único. Trocar o e-mail da pessoa fecha os links abertos, encerra as sessões e, se havia convite pendente, reenvia para o e-mail novo. Trocar a própria senha também fecha os links abertos. Definir a senha por outro caminho (redefinição pelo admin, senha digitada pelo escritório, link de outro tipo) apaga os links abertos da pessoa.
+- Falha de envio não desfaz o cadastro: é registrada no log e a resposta diz por quais canais saiu (`invite: { email, whatsapp }`); o escritório reenvia.
+
+#### POST `/auth/password/forgot` — `{ email }` → sempre **202** `{ message }`, igual para e-mail existente ou não
+→ Conta o pedido antes de responder — 3 por hora por e-mail+IP (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`) e 10 por hora por e-mail (`PASSWORD_FORGOT_PER_EMAIL_MAX`), chaves com o e-mail em hash; acima disso a resposta é a mesma e nada sai; a busca e o envio acontecem depois da resposta (o tempo não revela se o e-mail existe). Envia um link de redefinição para cada `User`/`ClientUser` **ativo** com esse e-mail (sem diferenciar maiúsculas).
+#### POST `/auth/password/token/inspect` — `{ token }` → `{ kind: 'INVITE'|'RESET', firstName }` (token no corpo, nunca no caminho: logs e proxy guardam caminhos)
+→ **410** `'Este link não vale mais: …'` se não existe, expirou, já foi usado, foi trocado por outro ou a pessoa foi desativada.
+#### POST `/auth/password/token` — `{ token, password }` → mesma resposta do login
+→ Senha fora da regra: 400 com a regra que falta. Link inválido: 410. Marca o link usado com `updateMany` guardado (dois envios ao mesmo tempo: só um passa), grava a senha só se a pessoa continua ativa (na mesma transação), apaga os outros links abertos da pessoa, encerra as sessões antigas, zera as tentativas de login e devolve uma sessão nova.
+
+**Web:** `/senha?token=` (tira o token da barra de endereço ao abrir; olho para mostrar a senha, regras acendendo ao digitar, confirmação, "Este link não vale mais" com "Pedir um novo link") e `/esqueci-senha` (link "Esqueci minha senha" no login).
+
 **Web:** a sessão só é encerrada quando a API recusa a renovação (401/400); API fora do ar por um instante (deploy, rede, 5xx, 429) mantém a pessoa logada e as telas/streams tentam de novo.
 
 **Sessões:** cada refresh token fica indexado por pessoa (`sessions:<id>` no Redis). Desativar alguém, mudar o papel de um usuário da equipe, o admin redefinir a senha (equipe), ou o escritório desativar/trocar a senha de um usuário do portal encerra todas as sessões abertas dele. Um access token já emitido vale até expirar (15 min).
@@ -195,14 +212,16 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### GET `/users` _(ORG_ADMIN)_ — lista usuários da org (ativos); `?status=inactive` lista os desativados
 ### POST `/users` _(ORG_ADMIN)_
 ```json
-{ "name": "string", "email": "string", "role": "ORG_MANAGER|ORG_MEMBER", "phone": "string?", "departmentIds": ["string"], "seesDepartmentWork": true }
+{ "name": "string", "email": "string", "role": "ORG_MANAGER|ORG_MEMBER", "phone": "string?", "departmentIds": ["string"], "seesDepartmentWork": true, "access": "invite|password" }
 ```
-→ Sem senha no corpo (2026-11-18): o servidor gera a senha temporária e devolve `temporaryPassword` só nesta resposta (mesmo modelo da redefinição); senha enviada é ignorada
+→ `access: "invite"` (padrão, 2026-11-30): a pessoa é criada com uma senha que ninguém conhece e recebe o convite (ver **Links de senha**); resposta traz `invitePending: true` e `invite: { email, whatsapp }`. `access: "password"`: o servidor gera a senha temporária e devolve `temporaryPassword` só nesta resposta. Senha enviada no corpo é ignorada.
+→ `GET /users` traz `invitePending` (convite ainda não usado).
+### POST `/users/:id/invite` _(ORG_ADMIN)_ — reenvia o convite (Gerente/Colaborador ativo da própria org; 404 fora disso; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 min) → `{ email, whatsapp }`
 ### POST `/users/:id/reactivate` _(ORG_ADMIN)_ — reativa Gerente/Colaborador desativado da própria org, com os departamentos que tinha; 409 `'Usuário já está ativo'`
 ### PATCH `/users/:id` _(ORG_ADMIN)_
 ### DELETE `/users/:id` _(ORG_ADMIN)_ — soft delete
 ### POST `/users/:id/reset-password` _(ORG_ADMIN)_ — redefine a senha de `ORG_MANAGER`/`ORG_MEMBER` da própria org
-→ Senha gerada pelo servidor, retorna `{ id, name, email, temporaryPassword }` em texto puro só nesta resposta
+→ Senha gerada pelo servidor, retorna `{ id, name, email, temporaryPassword }` em texto puro só nesta resposta; apaga links de convite/redefinição abertos da pessoa
 → Não permite redefinir senha de outro `ORG_ADMIN` (escopado por `role` no backend, não só escondido na UI)
 
 ---
@@ -262,11 +281,14 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### POST `/client-users` _(ORG_ADMIN | ORG_MANAGER)_
 ```json
 {
-  "name": "string", "email": "string", "password": "string", "phone": "string?", "isActive": true,
+  "name": "string", "email": "string", "password": "string?", "phone": "string?", "isActive": true,
   "accesses": [{ "clientId": "string", "departmentId": "string" }]
 }
 ```
 → `accesses` obrigatório (mínimo 1) — cada entrada é um par cliente+departamento que esse usuário pode ver no portal
+→ Sem `password` (2026-11-30): a pessoa recebe convite para criar a senha (ver **Links de senha**) e a resposta traz `invite: { email, whatsapp }`; criada inativa, fica com o convite pendente e o recebe ao ser reativada. E-mail do portal gravado em minúsculas. Com `password`: segue a regra de senha. Vale também para o usuário novo criado no formulário do cliente (`POST/PATCH /clients`, convite depois de salvar).
+→ Listagem e detalhe trazem `invitePending`.
+### POST `/client-users/:id/invite` _(ORG_ADMIN | ORG_MANAGER)_ — reenvia o convite (ativo, da própria org; 404 fora disso; 409 se já criou a senha; 429 se reenviado há menos de 1 min) → `{ email, whatsapp }`
 
 ### PATCH `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — mesmo payload, todos os campos opcionais; `accesses` quando enviado substitui os vínculos existentes
 ### DELETE `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — soft delete

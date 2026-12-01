@@ -13,15 +13,18 @@ vi.mock('@/components/ui/app-dialogs', () => ({ askConfirm: (o: unknown) => conf
 
 const access = (clientId: string, client: string, department: string) => ({ client: { id: clientId, name: client }, department: { id: department, name: department } })
 let deleted: string | null = null
+let invited: string | null = null
 beforeEach(() => {
   deleted = null
+  invited = null
   confirmMock.mockReset().mockResolvedValue(true)
   server.use(
     http.get(`${API}/client-users`, () => HttpResponse.json([
-      { id: 'c1', name: 'Carlos Lima', email: 'carlos@acme.com', phone: null, isActive: true, accesses: [access('k1', 'ACME', 'Fiscal'), access('k1', 'ACME', 'Pessoal'), access('k2', 'Padaria Boa', 'Fiscal')] },
+      { id: 'c1', name: 'Carlos Lima', email: 'carlos@acme.com', phone: null, isActive: true, invitePending: true, accesses: [access('k1', 'ACME', 'Fiscal'), access('k1', 'ACME', 'Pessoal'), access('k2', 'Padaria Boa', 'Fiscal')] },
       { id: 'c2', name: 'Diana Rocha', email: 'diana@x.com', phone: null, isActive: false, accesses: [access('k3', 'Mercado Sul', 'Fiscal')] },
     ])),
     http.delete(`${API}/client-users/:id`, ({ params }) => { deleted = String(params.id); return HttpResponse.json({}) }),
+    http.post(`${API}/client-users/:id/invite`, ({ params }) => { invited = String(params.id); return HttpResponse.json({ email: true, whatsapp: true }) }),
   )
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ClientUsers /></MemoryRouter></QueryClientProvider>)
 })
@@ -48,4 +51,14 @@ it('deactivating is in the menu and asks first; an inactive contact has nothing 
   await userEvent.click(screen.getByRole('menuitem', { name: 'Desativar' }))
   await waitFor(() => expect(deleted).toBe('c1'))
   expect(within(await row('Diana Rocha')).queryByRole('button', { name: /Mais ações/ })).not.toBeInTheDocument()
+})
+
+it('a pending invite is marked and can be resent; the answer says where it went', async () => {
+  const carlos = await row('Carlos Lima')
+  expect(within(carlos).getByText('Convite pendente')).toBeInTheDocument()
+  expect(within(await row('Diana Rocha')).queryByText('Convite pendente')).not.toBeInTheDocument()
+  await userEvent.click(within(carlos).getByRole('button', { name: 'Mais ações de Carlos Lima' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Reenviar convite' }))
+  await waitFor(() => expect(invited).toBe('c1'))
+  expect(await screen.findByRole('dialog', { name: 'Convite enviado' })).toHaveTextContent(/carlos@acme.com.*e-mail e WhatsApp/s)
 })

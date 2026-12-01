@@ -7,21 +7,42 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ArrowLeft, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ClientUser, Client, Department } from '@/types'
+import type { ClientUser, Client, Department, InviteDelivery } from '@/types'
+import { PasswordField } from '@/components/auth/PasswordField'
+import { PasswordRules } from '@/components/auth/PasswordRules'
+import { passwordOk } from '@/lib/password-policy'
+import { cn, mensagemDeErro } from '@/lib/utils'
+import { inviteChannelsLabel } from '@/components/InviteSentDialog'
 import { useServedDepartments } from '@/hooks/useServedDepartments'
 
 interface AccessRow { clientId: string; departmentId: string }
 
+type AccessMode = 'invite' | 'password'
+
+const ACCESS_OPTIONS: { value: AccessMode; label: string; description: string }[] = [
+  {
+    value: 'invite',
+    label: 'Enviar convite',
+    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado e ligado no escritório) e cria a própria senha. Vale por 48 horas.',
+  },
+  {
+    value: 'password',
+    label: 'Definir senha agora',
+    description: 'Você cria a senha aqui e repassa para a pessoa.',
+  },
+]
+
 interface FormState {
   name: string
   email: string
+  access: AccessMode
   password: string
   phone: string
   isActive: boolean
   accesses: AccessRow[]
 }
 
-const EMPTY_FORM: FormState = { name: '', email: '', password: '', phone: '', isActive: true, accesses: [] }
+const EMPTY_FORM: FormState = { name: '', email: '', access: 'invite', password: '', phone: '', isActive: true, accesses: [] }
 
 export default function ClientUserForm() {
   const { id } = useParams<{ id: string }>()
@@ -53,35 +74,44 @@ export default function ClientUserForm() {
   useEffect(() => {
     if (!clientUser) return
     setForm({
-      name: clientUser.name, email: clientUser.email, password: '', phone: clientUser.phone ?? '',
+      name: clientUser.name, email: clientUser.email, access: 'password', password: '', phone: clientUser.phone ?? '',
       isActive: clientUser.isActive,
       accesses: clientUser.accesses.map((a) => ({ clientId: a.clientId, departmentId: a.departmentId })),
     })
   }, [clientUser])
+
+  // Creating by invite sends no password; editing sends one only when typed
+  const sendsPassword = form.access === 'password' && form.password.length > 0
+  const passwordInvalid = sendsPassword && !passwordOk(form.password)
 
   const saveMutation = useMutation({
     mutationFn: () => {
       const payload = {
         name: form.name, email: form.email, isActive: form.isActive,
         accesses: form.accesses,
-        ...(form.password ? { password: form.password } : {}),
+        ...(sendsPassword ? { password: form.password } : {}),
       }
       // No PATCH (edição), campo vazio precisa virar `null` pra realmente limpar o telefone no
       // banco — `undefined` faz o Prisma ignorar o campo, mantendo o valor antigo. No POST
       // (criação) não há nada a limpar, então `undefined` (omitir do payload) é o correto.
       return isEditing
-        ? api.patch(`/client-users/${id}`, { ...payload, phone: form.phone || null }).then((r) => r.data)
-        : api.post('/client-users', { ...payload, phone: form.phone || undefined, password: form.password }).then((r) => r.data)
+        ? api.patch<ClientUser & { invite?: InviteDelivery }>(`/client-users/${id}`, { ...payload, phone: form.phone || null }).then((r) => r.data)
+        : api.post('/client-users', { ...payload, phone: form.phone || undefined }).then((r) => r.data as ClientUser & { invite?: InviteDelivery })
     },
-    onSuccess: () => {
-      toast.success(isEditing ? 'Usuário atualizado' : 'Usuário criado')
+    onSuccess: (data: { invite?: InviteDelivery }) => {
+      const invite = data.invite
+      if (invite && (invite.email || invite.whatsapp)) {
+        toast.success(`Convite enviado para ${form.email} por ${inviteChannelsLabel(invite)}`)
+      } else if (invite) {
+        toast.warning('Acesso criado, mas o convite não saiu agora. Use “Reenviar convite” na lista.')
+      } else {
+        toast.success(isEditing ? 'Usuário atualizado' : 'Usuário criado')
+      }
       qc.invalidateQueries({ queryKey: ['client-users'] })
+      qc.invalidateQueries({ queryKey: ['client-user', id] })
       navigate('/app/settings/client-users')
     },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message ?? 'Erro ao salvar usuário')
-    },
+    onError: (err: unknown) => toast.error(mensagemDeErro(err, 'Erro ao salvar usuário')),
   })
 
   function addAccessRow() {
@@ -117,14 +147,40 @@ export default function ClientUserForm() {
             <Input id="cu-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="cu-password">{isEditing ? 'Nova senha (deixe em branco pra manter)' : 'Senha'}</Label>
-            <Input id="cu-password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!isEditing} />
-          </div>
-          <div className="space-y-1.5">
             <Label htmlFor="cu-phone">WhatsApp</Label>
             <Input id="cu-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(82) 99999-9999" />
           </div>
         </div>
+
+        {!isEditing && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium text-foreground">Como a pessoa vai entrar</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ACCESS_OPTIONS.map((o) => {
+                const selected = form.access === o.value
+                return (
+                  <label key={o.value} className={cn('flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors', selected ? 'border-accent bg-info-bg/40' : 'border-border hover:bg-neutral-bg')}>
+                    <input type="radio" name="cu-access" value={o.value} checked={selected} onChange={() => setForm({ ...form, access: o.value, password: '' })} className="mt-1 accent-[var(--color-accent)]" />
+                    <span>
+                      <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                      <span className="block text-xs text-muted-foreground">{o.description}</span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {form.access === 'password' && (
+          <div className="space-y-2">
+            <div className="space-y-1.5 sm:max-w-sm">
+              <Label htmlFor="cu-password">{isEditing ? 'Nova senha (deixe em branco para manter)' : 'Senha'}</Label>
+              <PasswordField id="cu-password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} aria-describedby="cu-password-rules" />
+            </div>
+            {(!isEditing || form.password) && <div className="sm:max-w-sm"><PasswordRules id="cu-password-rules" password={form.password} /></div>}
+          </div>
+        )}
 
         <label className="flex items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
@@ -134,15 +190,15 @@ export default function ClientUserForm() {
         <div className="pt-2 border-t border-border space-y-2">
           <Label>Clientes e departamentos com acesso</Label>
           <div className="flex gap-2">
-            <select value={draftClientId} onChange={(e) => { setDraftClientId(e.target.value); setDraftDepartmentId('') }} className="h-9 flex-1 rounded-md border border-border bg-surface text-foreground px-2 text-sm">
+            <select aria-label="Cliente" value={draftClientId} onChange={(e) => { setDraftClientId(e.target.value); setDraftDepartmentId('') }} className="h-9 flex-1 rounded-md border border-border bg-surface text-foreground px-2 text-sm">
               <option value="">Cliente</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <select value={draftDepartmentId} onChange={(e) => setDraftDepartmentId(e.target.value)} className="h-9 flex-1 rounded-md border border-border bg-surface text-foreground px-2 text-sm">
+            <select aria-label="Departamento" value={draftDepartmentId} onChange={(e) => setDraftDepartmentId(e.target.value)} className="h-9 flex-1 rounded-md border border-border bg-surface text-foreground px-2 text-sm">
               <option value="">{draftClientId ? 'Departamento' : 'Escolha o cliente primeiro'}</option>
               {servedDepartments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
-            <Button type="button" variant="outline" onClick={addAccessRow} disabled={!draftClientId || !draftDepartmentId}>Adicionar</Button>
+            <Button type="button" variant="outline" onClick={addAccessRow} disabled={!draftClientId || !draftDepartmentId} aria-label="Adicionar acesso">Adicionar</Button>
           </div>
 
           {form.accesses.length === 0 ? (
@@ -152,8 +208,8 @@ export default function ClientUserForm() {
               {form.accesses.map((a, i) => (
                 <li key={`${a.clientId}-${a.departmentId}`} className="flex items-center justify-between text-sm bg-neutral-bg rounded px-2 py-1.5">
                   <span>{clientName(a.clientId)} — {departmentName(a.departmentId)}</span>
-                  <button type="button" onClick={() => setForm((f) => ({ ...f, accesses: f.accesses.filter((_, idx) => idx !== i) }))} className="text-muted-foreground hover:text-danger-text">
-                    <Trash2 size={12} />
+                  <button type="button" aria-label={`Remover ${clientName(a.clientId)} — ${departmentName(a.departmentId)}`} onClick={() => setForm((f) => ({ ...f, accesses: f.accesses.filter((_, idx) => idx !== i) }))} className="text-muted-foreground hover:text-danger-text">
+                    <Trash2 size={12} aria-hidden />
                   </button>
                 </li>
               ))}
@@ -163,7 +219,7 @@ export default function ClientUserForm() {
 
         <div className="flex justify-end gap-2 pt-4 border-t border-border">
           <Button type="button" variant="outline" onClick={() => navigate('/app/settings/client-users')}>Cancelar</Button>
-          <Button type="submit" disabled={saveMutation.isPending || !form.name || !form.email || (!isEditing && !form.password) || form.accesses.length === 0}>
+          <Button type="submit" disabled={saveMutation.isPending || !form.name || !form.email || (!isEditing && form.access === 'password' && !passwordOk(form.password)) || passwordInvalid || form.accesses.length === 0}>
             {saveMutation.isPending ? 'Salvando...' : 'Salvar'}
           </Button>
         </div>
