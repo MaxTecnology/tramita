@@ -1,0 +1,13 @@
+/* Brand of the Tramita (apps/web/public/brand/BRAND.md) on Starlight */
+:root {
+  --sl-font: 'Inter Variable', system-ui, sans-serif;
+  --sl-color-accent-low: #0B1F3F;
+  --sl-color-accent: #1A73D9;
+  --sl-color-accent-high: #B8D4F5;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #DCE9FA;
+  --sl-color-accent: #0B57A4;
+  --sl-color-accent-high: #0B1F3F;
+}
+h1, h2, h3, .sl-markdown-content h2, .sl-markdown-content h3 { font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif; letter-spacing: -0.005em; }
