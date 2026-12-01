@@ -9,7 +9,7 @@ Esta é a ordem que evita retrabalho: cada passo usa o que o anterior criou. Tud
 Em **Configurações › Departamentos**, crie as áreas que atendem os clientes — por exemplo Fiscal, Pessoal, Contábil e Legalização. É por elas que o Tramita decide quem vê o quê. [Mais sobre departamentos](/configuracoes/departamentos/).
 
 ## 2. A equipe
-Em **Usuários**, cadastre cada pessoa com o perfil (Gerente ou Colaborador) e os departamentos dela. O Tramita gera uma senha temporária e mostra **uma vez**: repasse à pessoa junto com o endereço de acesso. Ela pode trocar a senha em **Meu Perfil**. [Mais sobre usuários](/escritorio/usuarios/).
+Em **Usuários**, cadastre cada pessoa com o perfil (Gerente ou Colaborador) e os departamentos dela. O padrão é **Enviar convite**: a pessoa recebe um link por e-mail (e WhatsApp, se configurado) e cria a própria senha. Se preferir, **Gerar senha agora** mostra uma senha provisória **uma vez** para você repassar. [Mais sobre usuários](/escritorio/usuarios/).
 
 ## 3. Feriados do escritório
 Em **Configurações › Feriados**, cadastre os feriados locais do escritório. Eles contam nos prazos em dias úteis e na antecipação de vencimentos. [Mais sobre feriados](/configuracoes/feriados/).
@@ -44,5 +44,5 @@ Em cada tarefa recorrente, **Vínculos e geração** liga os clientes que têm a
 Em **Configurações › Modelos de documento**, ensine o robô a reconhecer as guias que vocês emitem. Ele passa a conferir CNPJ, competência, valor e vencimento de cada PDF antes de chegar ao cliente. [Mais sobre o robô](/escritorio/leitura-de-documentos/).
 
 :::tip[Pronto]
-Com isso o escritório trabalha pela tela **Tarefas**, e o cliente acompanha pelo portal. Passe a cada pessoa do cliente o endereço [app.tramita.autohubs.com.br](https://app.tramita.autohubs.com.br/login), o e-mail e a senha cadastrados para ela — o Tramita não envia esse acesso sozinho.
+Com isso o escritório trabalha pela tela **Tarefas**, e o cliente acompanha pelo portal. Cada pessoa do cliente cadastrada por convite recebe um e-mail (e WhatsApp, se configurado) com o link para criar a senha — veja [Entrar no portal](/portal/entrar/). Se você definiu a senha no cadastro, repasse o endereço [app.tramita.autohubs.com.br](https://app.tramita.autohubs.com.br/login), o e-mail e a senha.
 :::

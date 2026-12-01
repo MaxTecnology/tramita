@@ -1,0 +1,19 @@
+---
+title: Processos e aprovações
+description: Acompanhar os processos da empresa, as tarefas de cada um, comentar e aprovar arquivos enviados pelo escritório.
+sidebar:
+  order: 5
+---
+
+**Processos** lista os processos que o escritório abriu para a empresa (abertura de empresa, alteração contratual, regularização…), com o andamento de cada um. Sem nenhum: *"Seu escritório ainda não abriu processos para você."*
+
+## Dentro de um processo
+O processo mostra as etapas e as tarefas visíveis ao cliente, com busca por título. Clicar numa tarefa abre os detalhes: situação, prazos, documentos pedidos e a conversa com o escritório.
+
+## Aprovar um arquivo
+Quando o escritório precisa do "de acordo" do cliente (um contrato, uma minuta), a tarefa mostra **Aguardando sua aprovação** com o arquivo:
+
+- **Aprovar** — confirma.
+- **Pedir ajuste** — escreva **o que precisa ser ajustado** e envie; o escritório recebe o pedido.
+
+Se o escritório encerrar a tarefa antes, aparece *"A tarefa foi encerrada pelo escritório — não é mais preciso responder."*
