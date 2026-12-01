@@ -59,3 +59,7 @@ apps/api/prisma/*.d.ts.map
 
 # Snapshots/console logs de sessões de QA manual via Playwright MCP
 .playwright-mcp/
+apps/site/dist
+apps/site/.astro
+apps/docs/dist
+apps/docs/.astro

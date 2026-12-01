@@ -72,6 +72,20 @@ services:
       - dokploy-network
     restart: unless-stopped
 
+  # Product site (tramita.autohubs.com.br) — static, no environment
+  site:
+    build:
+      context: .
+      dockerfile: apps/site/Dockerfile
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+    restart: unless-stopped
+
 networks:
   dokploy-network:
     external: true
