@@ -127,9 +127,9 @@ export async function listAttachments(
   await verifyTaskBelongsToOrg(taskId, organizationId, clientUserId)
 
   const attachments = await prisma.attachment.findMany({
-    // A file the client took back (maybe another company's) is not shown to the company again; the
-    // office keeps seeing it, marked as removed
-    where: { taskId, ...(clientUserId ? { OR: [{ reviewStatus: null }, { reviewStatus: { not: 'REMOVED_BY_CLIENT' } }] } : {}) },
+    // A file the client took back or replaced (maybe another company's) is not shown to the company
+    // again; the office keeps seeing it, marked as removed/replaced
+    where: { taskId, ...(clientUserId ? { OR: [{ reviewStatus: null }, { reviewStatus: { notIn: ['REMOVED_BY_CLIENT', 'REPLACED'] } }] } : {}) },
     orderBy: { createdAt: 'asc' },
     include: {
       uploader: { select: { name: true } },

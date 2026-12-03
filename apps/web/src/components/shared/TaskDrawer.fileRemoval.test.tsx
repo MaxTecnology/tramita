@@ -70,7 +70,7 @@ it('in a process task the client gets the same file card, with Remover', async (
   open('CLIENT')
   await userEvent.click(await screen.findByRole('tab', { name: 'Documentos' }))
   expect(await screen.findByText('xml-entradas.zip')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+  await userEvent.click(screen.getByRole('button', { name: /Remover o arquivo/ }))
   await waitFor(() => expect(calls).toContainEqual({ method: 'DELETE', url: 'file' }))
 })
 

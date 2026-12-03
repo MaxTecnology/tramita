@@ -2032,7 +2032,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-03T20:40:56.016Z"
+  "dueDate": "2026-12-03T22:02:25.561Z"
 }
 ```
 
@@ -2106,7 +2106,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-03T20:40:56.021Z"
+  "dueDate": "2026-12-03T22:02:25.565Z"
 }
 ```
 
@@ -2196,7 +2196,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-03T20:40:56.025Z",
+  "dueDate": "2026-12-03T22:02:25.567Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2471,14 +2471,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-03T20:40:56.038Z",
+  "dueDate": "2026-12-03T22:02:25.576Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-03T20:40:56.038Z",
-  "competence": "2026-12-03T20:40:56.038Z",
+  "targetDate": "2026-12-03T22:02:25.576Z",
+  "competence": "2026-12-03T22:02:25.577Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4588,7 +4588,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-03T20:40:56.126Z",
+  "dueDate": "2026-12-03T22:02:25.647Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5595,7 +5595,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-03T20:40:56.169Z"
+  "dueDate": "2026-12-03T22:02:25.676Z"
 }
 ```
 
@@ -5652,7 +5652,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-03T20:40:56.171Z",
+  "dueDate": "2026-12-03T22:02:25.677Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6436,7 +6436,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T20:40:56.200Z",
+  "dueMonth": "2026-12-03T22:02:25.696Z",
   "assignmentIds": [
     ""
   ]
@@ -6488,7 +6488,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T20:40:56.201Z",
+  "dueMonth": "2026-12-03T22:02:25.697Z",
   "assignmentIds": [
     ""
   ]
@@ -6531,7 +6531,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T20:40:56.203Z"
+  "dueMonth": "2026-12-03T22:02:25.698Z"
 }
 ```
 
@@ -7526,7 +7526,7 @@ no additional properties
 #### Query parameters
 
 - **`status`**: `string`, possible values: `"all", "read", "unread"`
-- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS"`
+- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS"`
 - **`clientId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`from`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`to`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`

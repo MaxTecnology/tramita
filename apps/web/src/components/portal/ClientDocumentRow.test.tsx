@@ -35,9 +35,9 @@ describe('documento pedido, visto pelo cliente', () => {
     const h = renderRow(sent)
     expect(screen.getByText('xml-entradas.zip')).toBeInTheDocument()
     expect(screen.getByText(/2,1 MB/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Abrir xml-entradas.zip' })).toHaveAttribute('href', 'https://f/x.zip')
-    expect(screen.getByRole('button', { name: 'Trocar arquivo' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+    expect(screen.getByRole('link', { name: 'Abrir xml-entradas.zip (abre em nova aba)' })).toHaveAttribute('href', 'https://f/x.zip')
+    expect(screen.getByRole('button', { name: 'Trocar o arquivo de "XML DE ENTRADAS"' })).toHaveTextContent('Trocar arquivo')
+    await userEvent.click(screen.getByRole('button', { name: 'Remover o arquivo de "XML DE ENTRADAS"' }))
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Remover o arquivo "xml-entradas.zip"?' }))
     expect(h.onRemove).toHaveBeenCalled()
   })
@@ -45,14 +45,14 @@ describe('documento pedido, visto pelo cliente', () => {
   it('removing asks first: cancelling keeps the file', async () => {
     confirmMock.mockResolvedValue(false)
     const h = renderRow(sent)
-    await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+    await userEvent.click(screen.getByRole('button', { name: /Remover o arquivo/ }))
     expect(h.onRemove).not.toHaveBeenCalled()
   })
 
   it('the office started: no buttons, and says how to change it', () => {
     renderRow({ ...sent, clientCanChange: false })
-    expect(screen.queryByRole('button', { name: 'Remover' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Trocar arquivo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remover/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Trocar/ })).not.toBeInTheDocument()
     expect(screen.getByText('O escritório já está conferindo. Para trocar o arquivo, fale na conversa.')).toBeInTheDocument()
   })
 
@@ -68,4 +68,12 @@ describe('documento pedido, visto pelo cliente', () => {
     expect(screen.getByText('Não precisa mais enviar')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
+})
+
+it('after removing, the focus goes to the row "Enviar arquivo" (not lost on the page)', async () => {
+  const props = { closed: false, busy: false, onUpload: vi.fn(), onRemove: vi.fn(), onNotApplicable: vi.fn() }
+  const { rerender } = render(<ClientDocumentRow doc={sent} {...props} />)
+  await userEvent.click(screen.getByRole('button', { name: /Remover o arquivo/ }))
+  rerender(<ClientDocumentRow doc={{ ...base }} {...props} />)
+  expect(screen.getByRole('button', { name: 'Enviar arquivo' })).toHaveFocus()
 })

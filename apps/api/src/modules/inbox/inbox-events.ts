@@ -182,11 +182,11 @@ export function onDocumentUploaded(taskId: string, actor: Actor, documentName: s
 }
 
 export function onDocumentRemoved(taskId: string, actor: Actor, documentName: string) {
-  return safe('DOCUMENT_UPLOADED', async () => {
+  return safe('DOCUMENT_REMOVED', async () => {
     const t = await taskContext(taskId)
     if (!t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: 'DOCUMENT_UPLOADED', title: `${t.clientName} removeu o arquivo de "${documentName}"`,
+      organizationId: t.organizationId, type: 'DOCUMENT_REMOVED', title: `${t.clientName} removeu o arquivo de "${documentName}"`,
       body: t.title, link: staffTaskLink(t), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, actorName: actor.name,
       to: { userIds: await taskOwners(t) },
     })

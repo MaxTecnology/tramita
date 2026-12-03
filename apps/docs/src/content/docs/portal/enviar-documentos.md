@@ -32,7 +32,7 @@ Enquanto o escritório ainda não começou a conferir, o cartão mostra:
 - **Trocar arquivo** — escolha o certo; ele substitui o anterior.
 - **Remover** — pede confirmação e o documento volta para **Pendente**. Depois é só enviar o certo.
 
-O escritório vê no histórico da tarefa que o arquivo foi removido, e continua com acesso ao arquivo removido.
+O escritório vê no histórico da tarefa que o arquivo foi removido, e continua com acesso a ele; no portal, o arquivo removido (ou substituído) some. Um arquivo que o **escritório** anexou no seu lugar só pode ser trocado pelo escritório.
 
 Quando o escritório começa a conferir — aprova o documento, muda a tarefa para **Iniciado** ou alguém da equipe assume a tarefa —, o cartão mostra *"O escritório já está conferindo. Para trocar o arquivo, fale na conversa."* A partir daí, peça a troca pela **Conversa**. Um documento **recusado** sempre aceita um arquivo novo (**Enviar outro arquivo**).
 

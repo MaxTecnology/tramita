@@ -234,7 +234,10 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                             uploadedAt: r.uploadedAt ?? null, clientCanChange: !!r.clientCanChange,
                           }}
                           closed={!!g.closed}
-                          busy={uploadMutation.isPending || removeMutation.isPending || notApplicableMutation.isPending}
+                          // Only the row being changed waits; the others stay usable
+                          busy={(uploadMutation.isPending && uploadMutation.variables?.r.id === r.id)
+                            || (removeMutation.isPending && removeMutation.variables?.id === r.id)
+                            || (notApplicableMutation.isPending && notApplicableMutation.variables?.r.id === r.id)}
                           onUpload={(file) => uploadMutation.mutate({ r, file })}
                           onRemove={() => removeMutation.mutate(r)}
                           onNotApplicable={(value) => notApplicableMutation.mutate({ r, value })}

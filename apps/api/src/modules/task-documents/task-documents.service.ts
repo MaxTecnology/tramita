@@ -79,10 +79,30 @@ export const CLIENT_FILE_LOCKED = 'O escritório já está conferindo. Para troc
 const FILE_CHANGED_UNDER_REVIEW = 'O cliente trocou ou removeu o arquivo enquanto você conferia. Abra o arquivo atual.'
 const OFFICE_STARTED: TaskStatus[] = ['STARTED', 'DONE', 'DISREGARDED']
 
-// The client may take back or replace a file under review until the office starts on it: the document
-// is approved, the task is "Iniciado" (or closed), or someone took the task over ("assumir")
-export function clientCanChangeFile(requirementStatus: DocumentRequirementStatus, taskStatus: TaskStatus, assumed: boolean): boolean {
-  return requirementStatus === 'UPLOADED' && !OFFICE_STARTED.includes(taskStatus) && !assumed
+const OFFICE_FILE = 'Este arquivo foi anexado pelo escritório. Para trocar, fale na conversa.'
+const REMOVE_ONLY_UNDER_REVIEW = 'Só dá para remover um arquivo que ainda está em conferência. Envie o arquivo certo no lugar do recusado.'
+const CHANGED_MEANWHILE = 'Este documento mudou enquanto você fazia a alteração. Atualize a página e tente de novo.'
+
+// The client may take back or replace a file under review that they sent, until the office starts on
+// it: the document is approved, the task is "Iniciado" (or closed), or someone took the task over
+// ("assumir"). A file the office attached for the client stays with the office.
+export function clientCanChangeFile(requirementStatus: DocumentRequirementStatus, taskStatus: TaskStatus, assumed: boolean, sentByClient: boolean): boolean {
+  return requirementStatus === 'UPLOADED' && sentByClient && !OFFICE_STARTED.includes(taskStatus) && !assumed
+}
+
+// The same lock, as a condition of the write itself (the office may start at the very same instant)
+const officeNotStarted = { status: { notIn: OFFICE_STARTED }, history: { none: { action: 'assumed' } } } as const
+
+async function clientSentFile(attachmentId: string | null): Promise<boolean> {
+  if (!attachmentId) return false
+  const a = await prisma.attachment.findUnique({ where: { id: attachmentId }, select: { uploadedByClientUserId: true } })
+  return !!a?.uploadedByClientUserId
+}
+
+// Read again after a refused write, to tell the client why
+async function officeStarted(taskId: string): Promise<boolean> {
+  const t = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true } })
+  return (!!t && OFFICE_STARTED.includes(t.status)) || (await wasAssumed(taskId))
 }
 
 export async function wasAssumed(taskId: string): Promise<boolean> {
@@ -97,7 +117,7 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
   const assumed = clientUserId ? await wasAssumed(taskId) : false
 
   const [requirements, deliverables] = await Promise.all([
-    prisma.taskDocumentRequirement.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: ATTACHMENT_FILE } } }),
+    prisma.taskDocumentRequirement.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: { ...ATTACHMENT_FILE, uploadedByClientUserId: true } } } }),
     prisma.taskDeliverable.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: ATTACHMENT_FILE } } }),
   ])
   // The storage key only signs the link: it never leaves the API
@@ -108,11 +128,16 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
   }
 
   return {
-    requirements: await Promise.all(requirements.map(async (r) => ({
-      ...(await present(r)),
-      // For the portal: whether the client may still replace or take back the file
-      ...(clientUserId ? { clientCanChange: clientCanChangeFile(r.status, task.status, assumed) } : {}),
-    }))),
+    requirements: await Promise.all(requirements.map(async (r) => {
+      // Who sent the file only decides the portal flag: uploader ids never leave the API
+      const sentByClient = !!r.attachment?.uploadedByClientUserId
+      const attachment = r.attachment ? (({ uploadedByClientUserId: _u, ...file }) => file)(r.attachment) : null
+      return {
+        ...(await present({ ...r, attachment })),
+        // For the portal: whether the client may still replace or take back the file
+        ...(clientUserId ? { clientCanChange: clientCanChangeFile(r.status, task.status, assumed, sentByClient) } : {}),
+      }
+    })),
     deliverables: await Promise.all(deliverables.map(present)),
   }
 }
@@ -153,8 +178,9 @@ export async function uploadForRequirement(
     if (requirement.status === 'APPROVED') throw new AppError(409, 'Este documento já foi aprovado pelo escritório')
     if (task.status === 'DONE' || task.status === 'DISREGARDED') throw new AppError(409, 'A tarefa já foi encerrada pelo escritório')
     // Replacing a file under review: only until the office starts on it (pending/refused always open)
-    if (requirement.status === 'UPLOADED' && !clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId))) {
-      throw new AppError(409, CLIENT_FILE_LOCKED)
+    if (requirement.status === 'UPLOADED') {
+      if (!(await clientSentFile(requirement.attachmentId))) throw new AppError(409, OFFICE_FILE)
+      if (!clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId), true)) throw new AppError(409, CLIENT_FILE_LOCKED)
     }
   }
 
@@ -182,7 +208,12 @@ export async function uploadForRequirement(
   // upload keeps replacing whatever is there.
   const landed = await prisma.$transaction(async (tx) => {
     const { count } = await tx.taskDocumentRequirement.updateMany({
-      where: { id: requirementId, ...(actor.type === 'client' ? { status: requirement.status, attachmentId: requirement.attachmentId } : {}) },
+      where: {
+        id: requirementId,
+        ...(actor.type === 'client'
+          ? { status: requirement.status, attachmentId: requirement.attachmentId, ...(requirement.status === 'UPLOADED' ? { task: officeNotStarted } : {}) }
+          : {}),
+      },
       data: { status: 'UPLOADED', attachmentId: attachment.id, rejectionReason: null },
     })
     if (count === 0) return false
@@ -195,9 +226,7 @@ export async function uploadForRequirement(
   if (!landed) {
     await discardUploadedAttachment(attachment.id)
     const now = await prisma.taskDocumentRequirement.findUnique({ where: { id: requirementId }, select: { status: true } })
-    throw new AppError(409, now?.status === 'APPROVED'
-      ? CLIENT_FILE_LOCKED
-      : 'Este documento mudou enquanto o arquivo subia. Atualize a página e tente de novo.')
+    throw new AppError(409, now?.status === 'APPROVED' || (await officeStarted(taskId)) ? CLIENT_FILE_LOCKED : CHANGED_MEANWHILE)
   }
   await trail(taskId, 'document_uploaded', actor.type === 'client' && clientUserId ? { type: 'client', clientUserId } : { type: 'user', id: actor.id }, requirement.name, payload.filename)
 
@@ -214,23 +243,31 @@ export async function uploadForRequirement(
 export async function removeClientFile(taskId: string, requirementId: string, organizationId: string, clientUserId: string) {
   const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
   const requirement = await prisma.taskDocumentRequirement.findFirst({
-    where: { id: requirementId, taskId }, include: { attachment: { select: { id: true, filename: true } } },
+    where: { id: requirementId, taskId }, include: { attachment: { select: { id: true, filename: true, uploadedByClientUserId: true } } },
   })
   if (!requirement) throw new AppError(404, 'Documento não encontrado')
   if (requirement.status === 'APPROVED') throw new AppError(409, CLIENT_FILE_LOCKED)
+  if (requirement.status === 'REJECTED') throw new AppError(409, REMOVE_ONLY_UNDER_REVIEW)
   if (requirement.status !== 'UPLOADED' || !requirement.attachment) throw new AppError(409, 'Não há arquivo enviado para remover')
-  if (!clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId))) throw new AppError(409, CLIENT_FILE_LOCKED)
+  if (!requirement.attachment.uploadedByClientUserId) throw new AppError(409, OFFICE_FILE)
+  if (!clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId), true)) throw new AppError(409, CLIENT_FILE_LOCKED)
   const file = requirement.attachment
 
-  await prisma.$transaction(async (tx) => {
-    // Guarded: if the office approved (or the file changed) meanwhile, nothing is removed
+  const removed = await prisma.$transaction(async (tx) => {
+    // Guarded: the file is still the one read and the office has not started (approved, "Iniciado",
+    // closed or assumed) — checked in the write itself, not only before it
     const { count } = await tx.taskDocumentRequirement.updateMany({
-      where: { id: requirementId, status: 'UPLOADED', attachmentId: file.id },
+      where: { id: requirementId, status: 'UPLOADED', attachmentId: file.id, task: officeNotStarted },
       data: { status: 'PENDING', attachmentId: null },
     })
-    if (count === 0) throw new AppError(409, CLIENT_FILE_LOCKED)
+    if (count === 0) return false
     await tx.attachment.updateMany({ where: { id: file.id, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REMOVED_BY_CLIENT' } })
+    return true
   })
+  if (!removed) {
+    const now = await prisma.taskDocumentRequirement.findUnique({ where: { id: requirementId }, select: { status: true } })
+    throw new AppError(409, now?.status === 'APPROVED' || (await officeStarted(taskId)) ? CLIENT_FILE_LOCKED : CHANGED_MEANWHILE)
+  }
   await trail(taskId, 'document_removed', { type: 'client', clientUserId }, requirement.name, file.filename)
   // Back to waiting for the client — without telling the client their own task is now blocked
   await recalculateTaskStatus(taskId, { silentToClient: true })

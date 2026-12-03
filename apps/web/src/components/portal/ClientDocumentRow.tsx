@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { ExternalLink, FileText, Lock, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { askConfirm } from '@/components/ui/app-dialogs'
@@ -51,12 +51,22 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
   onNotApplicable: (value: boolean) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const sendButton = useRef<HTMLButtonElement>(null)
+  // After a removal the buttons that had the focus disappear: it goes to this row's "Enviar arquivo"
+  const focusSendNext = useRef(false)
   const waiting = doc.status === 'PENDING' || doc.status === 'REJECTED'
   const st = closed && waiting ? NO_LONGER_ASKED : STATUS[doc.status]
   const canSend = waiting && !closed
   const canChange = doc.status === 'UPLOADED' && doc.clientCanChange && !closed
   const showFile = !!doc.fileName && doc.status !== 'NOT_APPLICABLE'
   const pick = () => input.current?.click()
+
+  useEffect(() => {
+    if (focusSendNext.current && canSend) {
+      focusSendNext.current = false
+      sendButton.current?.focus()
+    }
+  }, [canSend])
 
   async function remove() {
     const ok = await askConfirm({
@@ -65,7 +75,10 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
       confirmLabel: 'Remover',
       danger: true,
     })
-    if (ok) onRemove()
+    if (ok) {
+      focusSendNext.current = true
+      onRemove()
+    }
   }
 
   return (
@@ -101,7 +114,7 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
               href={doc.fileUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`Abrir ${doc.fileName}`}
+              aria-label={`Abrir ${doc.fileName} (abre em nova aba)`}
               className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium text-accent-hover hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ExternalLink size={12} aria-hidden /> Abrir
@@ -126,7 +139,7 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
 
       {canSend && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={pick} disabled={busy} className="gap-1.5">
+          <Button ref={sendButton} type="button" size="sm" onClick={pick} disabled={busy} className="gap-1.5">
             <Upload size={13} aria-hidden /> {doc.status === 'REJECTED' && showFile ? 'Enviar outro arquivo' : 'Enviar arquivo'}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => onNotApplicable(true)} disabled={busy}>
@@ -137,10 +150,10 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
 
       {canChange && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={pick} disabled={busy} className="gap-1.5">
+          <Button type="button" size="sm" variant="outline" onClick={pick} disabled={busy} className="gap-1.5" aria-label={`Trocar o arquivo de "${doc.name}"`}>
             <RefreshCw size={13} aria-hidden /> Trocar arquivo
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => void remove()} disabled={busy} className="gap-1.5 text-danger-text hover:text-danger-text">
+          <Button type="button" size="sm" variant="outline" onClick={() => void remove()} disabled={busy} className="gap-1.5 text-danger-text hover:text-danger-text" aria-label={`Remover o arquivo de "${doc.name}"`}>
             <Trash2 size={13} aria-hidden /> Remover
           </Button>
         </div>

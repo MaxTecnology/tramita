@@ -217,3 +217,63 @@ describe('revisão final', () => {
     expect(JSON.stringify(office.json())).toContain('de-outra-empresa.pdf')
   })
 })
+
+describe('débitos da revisão', () => {
+  it('the lock is part of the write: the office starting at the same instant wins', async () => {
+    const c = await setup()
+    await c.send('v1.pdf')
+    // The office moves the task to "Iniciado" right after the removal read the task
+    const delegate = prisma.taskDocumentRequirement as unknown as { findFirst: (a: unknown) => Promise<unknown> }
+    const original = delegate.findFirst
+    let once = true
+    delegate.findFirst = async (args: unknown) => {
+      const r = await original.call(delegate, args)
+      if (once) { once = false; await prisma.task.update({ where: { id: c.task.id }, data: { status: 'STARTED' } }) }
+      return r
+    }
+    let res
+    try { res = await c.remove() } finally { delegate.findFirst = original }
+    expect(res.statusCode).toBe(409)
+    expect(res.json().message).toBe(LOCKED)
+    expect((await c.req()).status).toBe('UPLOADED')
+  })
+
+  it('removing a refused file says what is possible', async () => {
+    const c = await setup()
+    await c.send('v1.pdf')
+    await reviewDocumentRequirement(c.task.id, c.requirement.id, c.org.id, c.admin.id, 'REJECTED', 'Ilegível')
+    const res = await c.remove()
+    expect(res.statusCode).toBe(409)
+    expect(res.json().message).toBe('Só dá para remover um arquivo que ainda está em conferência. Envie o arquivo certo no lugar do recusado.')
+  })
+
+  it('a file the office attached for the client stays with the office', async () => {
+    const c = await setup()
+    await uploadForRequirement(c.task.id, c.requirement.id, c.org.id, { id: c.admin.id, type: 'user' }, undefined, { filename: 'do-escritorio.pdf', mimeType: 'application/pdf', size: 1, buffer: Buffer.from('x') })
+    const res = await c.remove()
+    expect(res.statusCode).toBe(409)
+    expect(res.json().message).toBe('Este arquivo foi anexado pelo escritório. Para trocar, fale na conversa.')
+    await expect(c.send('meu.pdf')).rejects.toMatchObject({ statusCode: 409 })
+    const competence = (await prisma.task.findUniqueOrThrow({ where: { id: c.task.id } })).competence!.toISOString().slice(0, 7)
+    const list = (await app.inject({ method: 'GET', url: `/portal/document-requests?clientId=${c.client.id}&competence=${competence}`, headers: { authorization: c.portal } })).json()
+    expect(list.tasks[0].requests[0].clientCanChange).toBe(false)
+  })
+
+  it('the team notice has its own type', async () => {
+    const c = await setup()
+    await c.send('v1.pdf')
+    await c.remove()
+    const n = await prisma.inAppNotification.findFirst({ where: { recipientUserId: c.admin.id, title: { contains: 'removeu' } } })
+    expect(n?.type).toBe('DOCUMENT_REMOVED')
+  })
+
+  it('a replaced file does not show to the client either (the office keeps it)', async () => {
+    const c = await setup()
+    await c.send('primeiro-errado.pdf')
+    await c.send('certo.pdf')
+    const portal = await app.inject({ method: 'GET', url: `/tasks/${c.task.id}/attachments`, headers: { authorization: c.portal } })
+    const names = JSON.stringify(portal.json())
+    expect(names).not.toContain('primeiro-errado.pdf')
+    expect(names).toContain('certo.pdf')
+  })
+})

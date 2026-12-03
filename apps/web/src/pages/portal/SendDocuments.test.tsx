@@ -144,7 +144,7 @@ it('a notification for another month, clicked while already on the page, switche
 
 it('a refused document shows the file the client sent, so they can check it', async () => {
   setup()
-  const link = await screen.findByRole('link', { name: 'Abrir extrato.pdf' })
+  const link = await screen.findByRole('link', { name: 'Abrir extrato.pdf (abre em nova aba)' })
   expect(link).toHaveAttribute('href', 'https://f/extrato.pdf')
   expect(screen.getByText(/Arquivo recusado/)).toBeInTheDocument()
 })
@@ -173,6 +173,21 @@ it('the client takes back a file sent by mistake (asks first)', async () => {
   const sentTask = { ...TASKS[0], requests: [{ ...TASKS[0].requests[1], status: 'UPLOADED', fileName: 'notas-erradas.pdf', fileUrl: 'https://f/n.pdf', fileSize: 1024, uploadedAt: '2026-12-03T18:40:00.000Z', clientCanChange: true }] }
   setup('/portal/send', [sentTask])
   expect(await screen.findByText('notas-erradas.pdf')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+  await userEvent.click(screen.getByRole('button', { name: /Remover o arquivo/ }))
   await waitFor(() => expect(removed).toEqual(['r2']))
+})
+
+it('sending one file does not freeze the other documents', async () => {
+  let release: () => void = () => {}
+  server.use(http.post(`${API}/portal/tasks/:taskId/documents/requests/:reqId/upload`, async () => {
+    await new Promise<void>((r) => { release = r })
+    return HttpResponse.json({})
+  }))
+  setup()
+  await screen.findByText('Notas fiscais')
+  const inputs = document.querySelectorAll('input[type="file"]')
+  await userEvent.upload(inputs[1] as HTMLInputElement, new File(['x'], 'notas.pdf', { type: 'application/pdf' }))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enviar arquivo' })[0]).toBeDisabled())
+  expect(screen.getByRole('button', { name: 'Enviar outro arquivo' })).toBeEnabled()
+  release()
 })

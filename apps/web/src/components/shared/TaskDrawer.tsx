@@ -842,7 +842,9 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                           uploadedAt: r.attachment?.createdAt ?? null, clientCanChange: !!r.clientCanChange,
                         }}
                         closed={task.status === 'DONE' || task.status === 'DISREGARDED'}
-                        busy={uploadRequirementMutation.isPending || removeClientFileMutation.isPending || notApplicableMutation.isPending}
+                        busy={(uploadRequirementMutation.isPending && uploadRequirementMutation.variables?.reqId === r.id)
+                          || (removeClientFileMutation.isPending && removeClientFileMutation.variables === r.id)
+                          || (notApplicableMutation.isPending && notApplicableMutation.variables?.reqId === r.id)}
                         onUpload={(file) => uploadRequirementMutation.mutate({ reqId: r.id, file })}
                         onRemove={() => removeClientFileMutation.mutate(r.id)}
                         onNotApplicable={(value) => notApplicableMutation.mutate({ reqId: r.id, value })}

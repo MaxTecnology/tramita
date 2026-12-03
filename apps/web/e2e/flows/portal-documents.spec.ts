@@ -61,7 +61,7 @@ test.describe.serial('Portal de documentos', () => {
     await expect(row).toContainText('Enviado — em conferência', { timeout: 10_000 })
     await expect(row).toContainText('das-outro-cliente.pdf')
 
-    await row.getByRole('button', { name: 'Remover' }).click()
+    await row.getByRole('button', { name: /Remover o arquivo/ }).click()
     await page.getByRole('dialog', { name: /Remover o arquivo/ }).getByRole('button', { name: 'Remover' }).click()
     await expect(row).toContainText('Pendente', { timeout: 10_000 })
     await expect(row).not.toContainText('das-outro-cliente.pdf')

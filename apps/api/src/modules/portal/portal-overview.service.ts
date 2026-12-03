@@ -165,7 +165,7 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
       id: true, title: true, status: true,
       department: { select: { name: true } },
       documentRequirements: {
-        select: { id: true, name: true, status: true, rejectionReason: true, attachment: { select: { filename: true, storageKey: true, size: true, createdAt: true } } },
+        select: { id: true, name: true, status: true, rejectionReason: true, attachment: { select: { filename: true, storageKey: true, size: true, createdAt: true, uploadedByClientUserId: true } } },
         orderBy: { position: 'asc' },
       },
       approvals: { include: approvalInclude, orderBy: { requestedAt: 'desc' } },
@@ -191,7 +191,7 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
         fileUrl: attachment ? await getSignedDownloadUrl(attachment.storageKey) : null,
         fileSize: attachment?.size ?? null,
         uploadedAt: attachment?.createdAt.toISOString() ?? null,
-        clientCanChange: clientCanChangeFile(r.status, t.status, t.history.length > 0),
+        clientCanChange: clientCanChangeFile(r.status, t.status, t.history.length > 0, !!attachment?.uploadedByClientUserId),
       }))),
       approvals: await Promise.all(t.approvals.map(presentApproval)),
       unreadMessages: unread.get(t.id) ?? 0,

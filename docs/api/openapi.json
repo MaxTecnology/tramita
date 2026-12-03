@@ -10482,6 +10482,7 @@
                 "REQUEST_CREATED",
                 "REQUEST_COMMENT",
                 "DOCUMENT_UPLOADED",
+                "DOCUMENT_REMOVED",
                 "APPROVAL_REQUESTED",
                 "APPROVAL_DECIDED",
                 "TASK_ASSUMED",
