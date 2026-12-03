@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Link } from 'react-router-dom'
@@ -26,13 +26,13 @@ const TASKS = [
   },
 ]
 
-function setup(initialEntry = '/portal/send') {
+function setup(initialEntry = '/portal/send', tasks: unknown[] = TASKS) {
   const posted: string[] = []
   const readByTask: string[] = []
   server.use(
     http.get(`${API}/portal/document-requests/months`, () => HttpResponse.json([{ competence: '2026-10', pending: 2, total: 2 }])),
     http.get(`${API}/portal/home`, () => HttpResponse.json({ documentsToSendInProcesses: 1 })),
-    http.get(`${API}/portal/document-requests`, () => HttpResponse.json({ competence: '2026-10', tasks: TASKS })),
+    http.get(`${API}/portal/document-requests`, () => HttpResponse.json({ competence: '2026-10', tasks })),
     http.get(`${API}/tasks/:taskId/comments`, () => HttpResponse.json([
       { id: 'c1', content: 'Confere a prévia, por favor', authorType: 'USER', createdAt: '2026-11-10T12:00:00.000Z', user: { id: 'u1', name: 'Dani' }, client: null, deletedAt: null },
     ])),
@@ -146,4 +146,19 @@ it('a refused document shows the file the client sent, so they can check it', as
   const link = await screen.findByRole('link', { name: 'extrato.pdf' })
   expect(link).toHaveAttribute('href', 'https://f/extrato.pdf')
   expect(screen.getByText(/Arquivo recusado/)).toBeInTheDocument()
+})
+
+it('a task the office concluded shows as closed: what was still pending is no longer asked, with no actions', async () => {
+  setup('/portal/send', [{ ...TASKS[0], closed: true }])
+  const group = (await screen.findByRole('heading', { name: 'Apuração — Fiscal' })).closest('section') as HTMLElement
+  expect(within(group).getByText('Encerrada pelo escritório')).toBeInTheDocument()
+  expect(within(group).getAllByText('Não precisa mais enviar')).toHaveLength(2)
+  expect(within(group).queryByText('Anexar')).not.toBeInTheDocument()
+  expect(within(group).queryByRole('button', { name: 'Nada a enviar' })).not.toBeInTheDocument()
+})
+
+it('a link to a month with nothing asked (e.g. the task was disregarded) says so, and the picker shows that month', async () => {
+  setup('/portal/send?competence=2026-09', [])
+  expect(await screen.findByText('Nada pedido pelo escritório neste mês.')).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Mês' })).toHaveDisplayValue('setembro/2026 — nada pedido')
 })

@@ -20,6 +20,8 @@ O cliente envia pelo portal, em [Enviar documentos](/portal/enviar-documentos/).
 | **Recusado** | O cliente vê o **motivo da rejeição** e envia de novo. A tarefa volta a ficar **Com Impedimento** até lá. |
 | **Nada a enviar** | O cliente disse que não há esse documento no mês. Conta como resolvido; dá para rejeitar se o documento for necessário. |
 
+Ao marcar a tarefa como **Desconsiderado** ou **Concluído**, o cliente deixa de ser cobrado pelo que ainda estava pendente: a tarefa desconsiderada some de Enviar documentos e a concluída aparece como encerrada, sem pedir nada. Uma tarefa desconsiderada continua assim mesmo que um documento fique pendente — para reabrir, mude a situação.
+
 **Rejeitar documento** pede o motivo (ex.: arquivo ilegível, falta a página 2). O escritório também pode enviar o arquivo em nome do cliente (**Enviar arquivo**), por exemplo quando ele mandou por e-mail.
 
 ## A entregar ao cliente

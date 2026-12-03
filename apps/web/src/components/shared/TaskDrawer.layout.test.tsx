@@ -52,7 +52,7 @@ describe('gaveta da tarefa', () => {
     expect(within(fields).getByText('Prioridade')).toBeInTheDocument()
     expect(within(fields).getByText('Média')).toBeInTheDocument()
     expect(within(fields).getByText('Prazo')).toBeInTheDocument()
-    expect(within(fields).getByText('30/11/2026')).toBeInTheDocument()
+    expect(within(fields).getByText(/30\/11\/2026/)).toBeInTheDocument()
     expect(screen.queryAllByRole('combobox')).toHaveLength(0)
   })
 

@@ -103,6 +103,36 @@ describe('portal — início e enviar documentos', () => {
     expect(JSON.parse(months.body)).toEqual([{ competence, pending: 1, total: 1 }])
   })
 
+  it('a disregarded task stops asking: out of "Enviar documentos", the counts and the week list', async () => {
+    const { client, fiscalTask, osTask, fiscalAuth } = await setup()
+    await prisma.task.update({ where: { id: fiscalTask.id }, data: { status: 'DISREGARDED' } })
+    await prisma.task.update({ where: { id: osTask.id }, data: { status: 'DISREGARDED', dueDate: new Date() } })
+    const competence = fiscalTask.competence!.toISOString().slice(0, 7)
+
+    const home = JSON.parse((await app.inject({ method: 'GET', url: `/portal/home?clientId=${client.id}`, headers: { authorization: fiscalAuth } })).body)
+    expect(home.documentsToSend).toBe(0)
+    expect(home.documentsToSendInProcesses).toBe(0)
+    expect(home.dueThisWeek.filter((i: { kind: string }) => i.kind !== 'guide')).toEqual([])
+
+    const list = JSON.parse((await app.inject({ method: 'GET', url: `/portal/document-requests?clientId=${client.id}&competence=${competence}`, headers: { authorization: fiscalAuth } })).body)
+    expect(list.tasks).toEqual([])
+    const months = JSON.parse((await app.inject({ method: 'GET', url: `/portal/document-requests/months?clientId=${client.id}`, headers: { authorization: fiscalAuth } })).body)
+    expect(months).toEqual([])
+  })
+
+  it('a task the office concluded stays listed as closed, but its pending documents are no longer charged', async () => {
+    const { client, fiscalTask, fiscalAuth } = await setup()
+    await prisma.task.update({ where: { id: fiscalTask.id }, data: { status: 'DONE' } })
+    const competence = fiscalTask.competence!.toISOString().slice(0, 7)
+
+    const home = JSON.parse((await app.inject({ method: 'GET', url: `/portal/home?clientId=${client.id}`, headers: { authorization: fiscalAuth } })).body)
+    expect(home.documentsToSend).toBe(1) // só o Contrato social do processo
+    const list = JSON.parse((await app.inject({ method: 'GET', url: `/portal/document-requests?clientId=${client.id}&competence=${competence}`, headers: { authorization: fiscalAuth } })).body)
+    expect(list.tasks.map((t: { title: string; closed: boolean }) => [t.title, t.closed])).toEqual([['Apuração', true]])
+    const months = JSON.parse((await app.inject({ method: 'GET', url: `/portal/document-requests/months?clientId=${client.id}`, headers: { authorization: fiscalAuth } })).body)
+    expect(months).toEqual([{ competence, pending: 0, total: 1 }])
+  })
+
   it('not applicable unblocks the task like an approval and can be undone while not done', async () => {
     const { fiscalTask, fiscalAuth } = await setup()
     const req = fiscalTask.documentRequirements[0]

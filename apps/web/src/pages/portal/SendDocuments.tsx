@@ -34,7 +34,11 @@ interface TaskGroup {
   requests: DocumentRequest[]
   approvals: Approval[]
   unreadMessages: number
+  // Concluded by the office: what was still pending is no longer asked
+  closed?: boolean
 }
+
+const NO_LONGER_ASKED = { label: 'Não precisa mais enviar', dot: 'bg-muted-foreground', text: 'text-muted-foreground' }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const monthLabel = (c: string) => `${MONTHS[Number(c.slice(5, 7)) - 1]}/${c.slice(0, 4)}`
@@ -155,6 +159,10 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
             aria-label="Mês"
             className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-foreground"
           >
+            {/* A month reached by a link that has nothing asked any more (a task disregarded meanwhile) */}
+            {competence && !months.some((m) => m.competence === competence) && (
+              <option value={competence}>{monthLabel(competence)} — nada pedido</option>
+            )}
             {months.map((m) => (
               <option key={m.competence} value={m.competence}>
                 {monthLabel(m.competence)}{m.pending > 0 ? ` — ${m.pending} pendente${m.pending > 1 ? 's' : ''}` : ' — em dia'}
@@ -180,13 +188,19 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">Documentos e conversas do escritório referentes a {competence && monthLabel(competence)}.</p>
+          {groups.length === 0 && (
+            <p className="rounded-lg border border-border bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Nada pedido pelo escritório neste mês.</p>
+          )}
           <div className="space-y-3">
             {groups.map((g) => {
               const talking = conversationTaskId === g.taskId
               return (
                 <section key={g.taskId} id={`task-${g.taskId}`} className="rounded-lg border border-border bg-surface">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border">
-                    <h2 className="text-sm font-semibold text-foreground">{g.title} — {g.departmentName}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-foreground">{g.title} — {g.departmentName}</h2>
+                      {g.closed && <span className="rounded bg-neutral-bg px-1.5 py-0.5 text-[11px] font-medium text-neutral-text">Encerrada pelo escritório</span>}
+                    </div>
                     <button
                       type="button"
                       aria-expanded={talking}
@@ -217,6 +231,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                         <RequestRow
                           key={r.id}
                           r={r}
+                          closed={!!g.closed}
                           onUpload={(file) => uploadMutation.mutate({ r, file })}
                           onNotApplicable={(value) => notApplicableMutation.mutate({ r, value })}
                           busy={notApplicableMutation.isPending}
@@ -239,14 +254,17 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   )
 }
 
-function RequestRow({ r, onUpload, onNotApplicable, busy }: {
+function RequestRow({ r, closed, onUpload, onNotApplicable, busy }: {
   r: DocumentRequest
+  closed: boolean
   onUpload: (file: File) => void
   onNotApplicable: (value: boolean) => void
   busy: boolean
 }) {
-  const st = STATUS[r.status]
-  const open = r.status === 'PENDING' || r.status === 'REJECTED'
+  const waiting = r.status === 'PENDING' || r.status === 'REJECTED'
+  // A concluded task asks for nothing more: no sending, no "nothing to send", no undo
+  const st = closed && waiting ? NO_LONGER_ASKED : STATUS[r.status]
+  const open = waiting && !closed
   return (
     <div className="px-4 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -256,7 +274,7 @@ function RequestRow({ r, onUpload, onNotApplicable, busy }: {
           {st.label}
         </span>
       </div>
-      {r.status === 'REJECTED' && r.rejectionReason && (
+      {r.status === 'REJECTED' && r.rejectionReason && !closed && (
         <p className="mt-1 text-xs text-danger-text">{r.rejectionReason}</p>
       )}
       {r.fileUrl && r.status !== 'NOT_APPLICABLE' && (
@@ -285,7 +303,7 @@ function RequestRow({ r, onUpload, onNotApplicable, busy }: {
             </button>
           </>
         )}
-        {r.status === 'NOT_APPLICABLE' && (
+        {r.status === 'NOT_APPLICABLE' && !closed && (
           <button type="button" onClick={() => onNotApplicable(false)} className="text-xs text-muted-foreground hover:underline">
             Desfazer
           </button>
