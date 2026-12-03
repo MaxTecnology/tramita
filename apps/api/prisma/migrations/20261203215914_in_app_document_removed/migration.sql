@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "InAppType" ADD VALUE 'DOCUMENT_REMOVED';

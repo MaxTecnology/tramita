@@ -4625,6 +4625,46 @@
         "description": "**Quem pode:** Cliente"
       }
     },
+    "/portal/tasks/{taskId}/documents/requests/{reqId}/file": {
+      "delete": {
+        "summary": "Remover o arquivo enviado",
+        "tags": [
+          "Portal do cliente"
+        ],
+        "description": "O cliente tira um arquivo mandado por engano enquanto o escritório não começou a conferir: o pedido volta a Pendente, o arquivo fica guardado como removido pelo cliente e o histórico registra. 409 quando o documento foi aprovado, a tarefa está Iniciado (ou encerrada) ou foi assumida por alguém; 409 sem arquivo enviado.\n\n**Quem pode:** Cliente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "reqId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Cliente"
+        ]
+      }
+    },
     "/portal/protocols": {
       "get": {
         "summary": "Guias e protocolos da empresa",
@@ -5232,6 +5272,7 @@
         "tags": [
           "Tarefas"
         ],
+        "description": "Envie `attachmentId` (o arquivo que a pessoa viu): se o cliente trocou ou removeu o arquivo nesse meio-tempo, responde 409 e nada muda.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -5249,6 +5290,10 @@
                   "rejectionReason": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "attachmentId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
                   }
                 },
                 "required": [
@@ -5291,8 +5336,7 @@
           "Admin",
           "Gerente",
           "Membro"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro"
+        ]
       }
     },
     "/tasks/{id}/documents/deliveries/{reqId}/upload": {
@@ -10438,6 +10482,7 @@
                 "REQUEST_CREATED",
                 "REQUEST_COMMENT",
                 "DOCUMENT_UPLOADED",
+                "DOCUMENT_REMOVED",
                 "APPROVAL_REQUESTED",
                 "APPROVAL_DECIDED",
                 "TASK_ASSUMED",

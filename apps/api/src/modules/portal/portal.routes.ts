@@ -18,7 +18,7 @@ import {
 } from '@/modules/requests/requests.service'
 import { createRequestAttachment } from '@/modules/requests/request-attachments.service'
 import { listProtocolsForClient, registerView, registerDownload } from '@/modules/protocols/protocols.service'
-import { listTaskDocuments, uploadForRequirement, setNotApplicable } from '@/modules/task-documents/task-documents.service'
+import { listTaskDocuments, uploadForRequirement, setNotApplicable, removeClientFile } from '@/modules/task-documents/task-documents.service'
 import { getPortalHome, listDocumentRequestMonths, listDocumentRequestsByMonth } from './portal-overview.service'
 import { markProtocolPaid, unmarkProtocolPaid } from '@/modules/protocols/protocol-payment.service'
 import { readMultipartField } from '@/lib/multipart-fields'
@@ -184,6 +184,12 @@ export async function portalRoutes(app: FastifyInstance) {
   app.delete('/tasks/:taskId/documents/requests/:reqId/not-applicable', { preHandler: [checkSubscription] }, async (request, reply) => {
     const { taskId, reqId } = request.params as { taskId: string; reqId: string }
     return reply.send(await setNotApplicable(taskId, reqId, request.user.organizationId!, request.user.sub, false))
+  })
+
+  // The client takes back a file sent by mistake (until the office starts on it)
+  app.delete('/tasks/:taskId/documents/requests/:reqId/file', { preHandler: [checkSubscription] }, async (request, reply) => {
+    const { taskId, reqId } = request.params as { taskId: string; reqId: string }
+    return reply.send(await removeClientFile(taskId, reqId, request.user.organizationId!, request.user.sub))
   })
 
   app.get('/protocols', async (request, reply) => {

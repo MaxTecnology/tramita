@@ -5,10 +5,10 @@ import { AppError } from '@/errors/AppError'
 import { uploadFile, getSignedDownloadUrl } from '@/lib/b2'
 import { enqueueNotification } from '@/lib/queue'
 import { publishBoardEvent } from '@/lib/sse'
-import { onDocumentUploaded, onDocumentRejected, staffActor, clientActor } from '@/modules/inbox/inbox-events'
+import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor } from '@/modules/inbox/inbox-events'
 import { resolveCompletedAt } from '@/lib/task-completion'
 import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
-import type { TaskStatus } from '@prisma/client'
+import type { DocumentRequirementStatus, TaskStatus } from '@prisma/client'
 import { parseMoney } from '@/lib/money'
 import { assertProtocolEditable, upsertProtocolForDeliverable, replaceProtocolFileCore, discardUploadedAttachment } from '@/modules/protocols/protocol-from-deliverable'
 
@@ -75,14 +75,49 @@ export async function verifyTaskAccess(taskId: string, organizationId: string, c
   return task
 }
 
+export const CLIENT_FILE_LOCKED = 'O escritório já está conferindo. Para trocar o arquivo, fale na conversa.'
+const FILE_CHANGED_UNDER_REVIEW = 'O cliente trocou ou removeu o arquivo enquanto você conferia. Abra o arquivo atual.'
+const OFFICE_STARTED: TaskStatus[] = ['STARTED', 'DONE', 'DISREGARDED']
+
+const OFFICE_FILE = 'Este arquivo foi anexado pelo escritório. Para trocar, fale na conversa.'
+const REMOVE_ONLY_UNDER_REVIEW = 'Só dá para remover um arquivo que ainda está em conferência. Envie o arquivo certo no lugar do recusado.'
+const CHANGED_MEANWHILE = 'Este documento mudou enquanto você fazia a alteração. Atualize a página e tente de novo.'
+
+// The client may take back or replace a file under review that they sent, until the office starts on
+// it: the document is approved, the task is "Iniciado" (or closed), or someone took the task over
+// ("assumir"). A file the office attached for the client stays with the office.
+export function clientCanChangeFile(requirementStatus: DocumentRequirementStatus, taskStatus: TaskStatus, assumed: boolean, sentByClient: boolean): boolean {
+  return requirementStatus === 'UPLOADED' && sentByClient && !OFFICE_STARTED.includes(taskStatus) && !assumed
+}
+
+// The same lock, as a condition of the write itself (the office may start at the very same instant)
+const officeNotStarted = { status: { notIn: OFFICE_STARTED }, history: { none: { action: 'assumed' } } } as const
+
+async function clientSentFile(attachmentId: string | null): Promise<boolean> {
+  if (!attachmentId) return false
+  const a = await prisma.attachment.findUnique({ where: { id: attachmentId }, select: { uploadedByClientUserId: true } })
+  return !!a?.uploadedByClientUserId
+}
+
+// Read again after a refused write, to tell the client why
+async function officeStarted(taskId: string): Promise<boolean> {
+  const t = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true } })
+  return (!!t && OFFICE_STARTED.includes(t.status)) || (await wasAssumed(taskId))
+}
+
+export async function wasAssumed(taskId: string): Promise<boolean> {
+  return (await prisma.taskHistory.count({ where: { taskId, action: 'assumed' } })) > 0
+}
+
 // What a screen gets of a document's file (the client included): no storage key, no uploader ids
 const ATTACHMENT_FILE = { id: true, filename: true, mimeType: true, size: true, reviewStatus: true, createdAt: true, storageKey: true } as const
 
 export async function listTaskDocuments(taskId: string, organizationId: string, clientUserId?: string) {
-  await verifyTaskAccess(taskId, organizationId, clientUserId)
+  const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
+  const assumed = clientUserId ? await wasAssumed(taskId) : false
 
   const [requirements, deliverables] = await Promise.all([
-    prisma.taskDocumentRequirement.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: ATTACHMENT_FILE } } }),
+    prisma.taskDocumentRequirement.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: { ...ATTACHMENT_FILE, uploadedByClientUserId: true } } } }),
     prisma.taskDeliverable.findMany({ where: { taskId }, orderBy: { position: 'asc' }, include: { attachment: { select: ATTACHMENT_FILE } } }),
   ])
   // The storage key only signs the link: it never leaves the API
@@ -93,7 +128,16 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
   }
 
   return {
-    requirements: await Promise.all(requirements.map(present)),
+    requirements: await Promise.all(requirements.map(async (r) => {
+      // Who sent the file only decides the portal flag: uploader ids never leave the API
+      const sentByClient = !!r.attachment?.uploadedByClientUserId
+      const attachment = r.attachment ? (({ uploadedByClientUserId: _u, ...file }) => file)(r.attachment) : null
+      return {
+        ...(await present({ ...r, attachment })),
+        // For the portal: whether the client may still replace or take back the file
+        ...(clientUserId ? { clientCanChange: clientCanChangeFile(r.status, task.status, assumed, sentByClient) } : {}),
+      }
+    })),
     deliverables: await Promise.all(deliverables.map(present)),
   }
 }
@@ -133,6 +177,11 @@ export async function uploadForRequirement(
   if (actor.type === 'client') {
     if (requirement.status === 'APPROVED') throw new AppError(409, 'Este documento já foi aprovado pelo escritório')
     if (task.status === 'DONE' || task.status === 'DISREGARDED') throw new AppError(409, 'A tarefa já foi encerrada pelo escritório')
+    // Replacing a file under review: only until the office starts on it (pending/refused always open)
+    if (requirement.status === 'UPLOADED') {
+      if (!(await clientSentFile(requirement.attachmentId))) throw new AppError(409, OFFICE_FILE)
+      if (!clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId), true)) throw new AppError(409, CLIENT_FILE_LOCKED)
+    }
   }
 
   const orgSlug = await getOrgSlug(organizationId)
@@ -154,14 +203,31 @@ export async function uploadForRequirement(
     },
   })
 
-  // A previous file the office never reviewed is now superseded (refused/approved ones keep their result)
-  if (requirement.attachmentId) {
-    await prisma.attachment.updateMany({ where: { id: requirement.attachmentId, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REPLACED' } })
-  }
-  await prisma.taskDocumentRequirement.update({
-    where: { id: requirementId },
-    data: { status: 'UPLOADED', attachmentId: attachment.id, rejectionReason: null },
+  // The client's file lands only if the request is still as it was read: the upload takes seconds, and
+  // the office may have approved (or the client replaced it in another tab) meanwhile. The office's own
+  // upload keeps replacing whatever is there.
+  const landed = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.taskDocumentRequirement.updateMany({
+      where: {
+        id: requirementId,
+        ...(actor.type === 'client'
+          ? { status: requirement.status, attachmentId: requirement.attachmentId, ...(requirement.status === 'UPLOADED' ? { task: officeNotStarted } : {}) }
+          : {}),
+      },
+      data: { status: 'UPLOADED', attachmentId: attachment.id, rejectionReason: null },
+    })
+    if (count === 0) return false
+    // A previous file the office never reviewed is now superseded (refused/approved ones keep their result)
+    if (requirement.attachmentId) {
+      await tx.attachment.updateMany({ where: { id: requirement.attachmentId, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REPLACED' } })
+    }
+    return true
   })
+  if (!landed) {
+    await discardUploadedAttachment(attachment.id)
+    const now = await prisma.taskDocumentRequirement.findUnique({ where: { id: requirementId }, select: { status: true } })
+    throw new AppError(409, now?.status === 'APPROVED' || (await officeStarted(taskId)) ? CLIENT_FILE_LOCKED : CHANGED_MEANWHILE)
+  }
   await trail(taskId, 'document_uploaded', actor.type === 'client' && clientUserId ? { type: 'client', clientUserId } : { type: 'user', id: actor.id }, requirement.name, payload.filename)
 
   await recalculateTaskStatus(taskId)
@@ -170,6 +236,43 @@ export async function uploadForRequirement(
   }
 
   return prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: requirementId }, include: { attachment: true } })
+}
+
+// The client takes back a file sent by mistake, while the office has not started on it. The file is
+// not deleted: the office still sees it, marked as removed by the client, and the history says so.
+export async function removeClientFile(taskId: string, requirementId: string, organizationId: string, clientUserId: string) {
+  const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
+  const requirement = await prisma.taskDocumentRequirement.findFirst({
+    where: { id: requirementId, taskId }, include: { attachment: { select: { id: true, filename: true, uploadedByClientUserId: true } } },
+  })
+  if (!requirement) throw new AppError(404, 'Documento não encontrado')
+  if (requirement.status === 'APPROVED') throw new AppError(409, CLIENT_FILE_LOCKED)
+  if (requirement.status === 'REJECTED') throw new AppError(409, REMOVE_ONLY_UNDER_REVIEW)
+  if (requirement.status !== 'UPLOADED' || !requirement.attachment) throw new AppError(409, 'Não há arquivo enviado para remover')
+  if (!requirement.attachment.uploadedByClientUserId) throw new AppError(409, OFFICE_FILE)
+  if (!clientCanChangeFile(requirement.status, task.status, await wasAssumed(taskId), true)) throw new AppError(409, CLIENT_FILE_LOCKED)
+  const file = requirement.attachment
+
+  const removed = await prisma.$transaction(async (tx) => {
+    // Guarded: the file is still the one read and the office has not started (approved, "Iniciado",
+    // closed or assumed) — checked in the write itself, not only before it
+    const { count } = await tx.taskDocumentRequirement.updateMany({
+      where: { id: requirementId, status: 'UPLOADED', attachmentId: file.id, task: officeNotStarted },
+      data: { status: 'PENDING', attachmentId: null },
+    })
+    if (count === 0) return false
+    await tx.attachment.updateMany({ where: { id: file.id, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REMOVED_BY_CLIENT' } })
+    return true
+  })
+  if (!removed) {
+    const now = await prisma.taskDocumentRequirement.findUnique({ where: { id: requirementId }, select: { status: true } })
+    throw new AppError(409, now?.status === 'APPROVED' || (await officeStarted(taskId)) ? CLIENT_FILE_LOCKED : CHANGED_MEANWHILE)
+  }
+  await trail(taskId, 'document_removed', { type: 'client', clientUserId }, requirement.name, file.filename)
+  // Back to waiting for the client — without telling the client their own task is now blocked
+  await recalculateTaskStatus(taskId, { silentToClient: true })
+  await onDocumentRemoved(taskId, await clientActor(clientUserId), requirement.name)
+  return prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: requirementId } })
 }
 
 // Client's "Nada a enviar" (value=true) and its undo (false). Undo is refused once the task is done.
@@ -211,11 +314,17 @@ export async function reviewDocumentRequirement(
   reviewerId: string,
   decision: 'APPROVED' | 'REJECTED',
   rejectionReason: string | undefined,
+  // The file the reviewer looked at (screens send it); a different current file refuses the review
+  expectedAttachmentId?: string,
 ) {
   await verifyTaskAccess(taskId, organizationId)
   const requirement = await prisma.taskDocumentRequirement.findFirst({ where: { id: requirementId, taskId } })
   if (!requirement) throw new AppError(404, 'Documento não encontrado')
   // A client's "Nada a enviar" can be contested (rejected with a reason), never approved again
+  if (expectedAttachmentId !== undefined && expectedAttachmentId !== requirement.attachmentId) {
+    throw new AppError(409, FILE_CHANGED_UNDER_REVIEW)
+  }
+
   const contestingNotApplicable = requirement.status === 'NOT_APPLICABLE' && decision === 'REJECTED'
   if (requirement.status !== 'UPLOADED' && !contestingNotApplicable) {
     throw new AppError(422, 'Só é possível avaliar um documento que já foi enviado')
@@ -225,8 +334,10 @@ export async function reviewDocumentRequirement(
   }
 
   const reviewedAt = new Date()
-  const updated = await prisma.taskDocumentRequirement.update({
-    where: { id: requirementId },
+  // Guarded: the request still holds the same file and status that were read (the client may have
+  // replaced or removed it a moment ago)
+  const { count } = await prisma.taskDocumentRequirement.updateMany({
+    where: { id: requirementId, status: requirement.status, attachmentId: requirement.attachmentId },
     data: {
       status: decision,
       rejectionReason: decision === 'REJECTED' ? rejectionReason : null,
@@ -234,6 +345,8 @@ export async function reviewDocumentRequirement(
       reviewedAt,
     },
   })
+  if (count === 0) throw new AppError(409, FILE_CHANGED_UNDER_REVIEW)
+  const updated = await prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: requirementId } })
 
   // The file keeps its own result (the request moves on with the next file)
   const reviewer: TrailActor = { type: 'user', id: reviewerId }
@@ -407,7 +520,9 @@ async function completionAfterDelivery(taskId: string, statusBefore: TaskStatus)
   return resolved ? 'READY' : 'PENDING'
 }
 
-export async function recalculateTaskStatus(taskId: string) {
+// silentToClient: the change came from the client's own action (e.g. taking back a file), so the
+// "your task is blocked" notice to the client is not sent
+export async function recalculateTaskStatus(taskId: string, opts: { silentToClient?: boolean } = {}) {
   const task = await prisma.task.findUniqueOrThrow({
     where: { id: taskId },
     include: {
@@ -466,10 +581,12 @@ export async function recalculateTaskStatus(taskId: string) {
       }),
     ])
 
-    await notifyIfBlocked(
-      taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
-      task.visibleToClient,
-    )
+    if (!opts.silentToClient) {
+      await notifyIfBlocked(
+        taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
+        task.visibleToClient,
+      )
+    }
     await afterStatusChange(taskId, task.status, nextStatus, null)
   }
   // OS clock: a document pending or rejected on the client side pauses the internal deadline

@@ -6,7 +6,7 @@
 
 ## Resumo
 
-- Rotas: **217**
+- Rotas: **218**
 - Públicas (sem login): **9** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
 - Sem uso no web nem chamador externo conhecido: **2**
 - Sem teste de rota: **55**
@@ -268,6 +268,7 @@
 | PATCH | `/portal/requests/:id/cancel` | Cliente | web | sim |
 | GET | `/portal/services` | Cliente | web | sim |
 | GET | `/portal/tasks/:taskId/documents` | Cliente | web (indireto) | **não** |
+| DELETE | `/portal/tasks/:taskId/documents/requests/:reqId/file` | Cliente | web | sim |
 | DELETE | `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` | Cliente | web (indireto) | **não** |
 | POST | `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` | Cliente | web (indireto) | sim |
 | POST | `/portal/tasks/:taskId/documents/requests/:reqId/upload` | Cliente | web | sim |

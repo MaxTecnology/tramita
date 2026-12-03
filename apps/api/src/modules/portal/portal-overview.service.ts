@@ -5,6 +5,7 @@ import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { getClientAccessScope } from '@/modules/client-users/client-access'
 import { approvalInclude, presentApproval } from '@/modules/approvals/approvals.service'
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
+import { clientCanChangeFile } from '@/modules/task-documents/task-documents.service'
 
 const OPEN_REQUEST = ['PENDING', 'REJECTED'] as const
 // A task the office concluded or disregarded asks for nothing more (the client upload is refused too)
@@ -164,10 +165,12 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
       id: true, title: true, status: true,
       department: { select: { name: true } },
       documentRequirements: {
-        select: { id: true, name: true, status: true, rejectionReason: true, attachment: { select: { filename: true, storageKey: true } } },
+        select: { id: true, name: true, status: true, rejectionReason: true, attachment: { select: { filename: true, storageKey: true, size: true, createdAt: true, uploadedByClientUserId: true } } },
         orderBy: { position: 'asc' },
       },
       approvals: { include: approvalInclude, orderBy: { requestedAt: 'desc' } },
+      // Taken over by someone ("assumir"): the client can no longer change files under review
+      history: { where: { action: 'assumed' }, select: { id: true }, take: 1 },
     },
     orderBy: [{ title: 'asc' }, { id: 'asc' }],
   })
@@ -186,6 +189,9 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
         ...r, taskId: t.id, taskTitle: t.title, departmentName: t.department.name,
         fileName: attachment?.filename ?? null,
         fileUrl: attachment ? await getSignedDownloadUrl(attachment.storageKey) : null,
+        fileSize: attachment?.size ?? null,
+        uploadedAt: attachment?.createdAt.toISOString() ?? null,
+        clientCanChange: clientCanChangeFile(r.status, t.status, t.history.length > 0, !!attachment?.uploadedByClientUserId),
       }))),
       approvals: await Promise.all(t.approvals.map(presentApproval)),
       unreadMessages: unread.get(t.id) ?? 0,

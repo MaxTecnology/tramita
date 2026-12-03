@@ -1,5 +1,14 @@
 # Débito Técnico — Tramita
 
+## Cliente troca/remove documento (2026-12-03)
+
+Resolvidos antes de subir: trava como condição da gravação, mensagens por caso, arquivo anexado pelo escritório fica com o escritório, acessibilidade do cartão (rótulos com o nome do documento, foco, "ocupado" por linha), aviso com tipo próprio (`DOCUMENT_REMOVED`), arquivos removidos e substituídos escondidos do portal, inventário de rotas.
+
+- **Rollback com os enums novos:** o Postgres não remove valor de enum. Se precisar voltar a imagem da API para antes de `20261203190000_attachment_removed_by_client` / `*_in_app_document_removed` depois do uso, rodar antes:
+  `UPDATE attachments SET "reviewStatus"='REPLACED' WHERE "reviewStatus"='REMOVED_BY_CLIENT';`
+  `UPDATE in_app_notifications SET type='DOCUMENT_UPLOADED' WHERE type='DOCUMENT_REMOVED';`
+  Não manter as duas versões da API no ar ao mesmo tempo no deploy.
+
 ## Convite e redefinição de senha — pendências (2026-11-30)
 
 - **Limpeza de `password_links`:** os links abertos ficam em ~1 por pessoa/tipo (um novo apaga o anterior), mas os usados e expirados nunca saem. Rotina periódica (BullMQ repeatable) com `deleteMany` de `expiresAt < agora − 7d` ou `usedAt < agora − 30d`. Sem urgência: cresce devagar.

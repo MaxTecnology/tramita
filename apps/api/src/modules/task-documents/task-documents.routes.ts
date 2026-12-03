@@ -60,7 +60,7 @@ export async function taskDocumentsRoutes(app: FastifyInstance) {
     return reply.send(
       await reviewDocumentRequirement(
         id, reqId, request.user.organizationId!, request.user.sub,
-        result.data.decision, result.data.rejectionReason,
+        result.data.decision, result.data.rejectionReason, result.data.attachmentId,
       ),
     )
   })
