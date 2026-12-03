@@ -33,6 +33,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'POST /portal/tasks/:taskId/documents/requests/:reqId/upload': { summary: 'Enviar documento pedido pelo escritório', upload: {} },
   'POST /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Avisar que o documento pedido não se aplica' },
   'DELETE /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Desfazer o "não se aplica"' },
+  'DELETE /portal/tasks/:taskId/documents/requests/:reqId/file': { summary: 'Remover o arquivo enviado', description: 'O cliente tira um arquivo mandado por engano enquanto o escritório não começou a conferir: o pedido volta a Pendente, o arquivo fica guardado como removido pelo cliente e o histórico registra. 409 quando o documento foi aprovado, a tarefa está Iniciado (ou encerrada) ou foi assumida por alguém; 409 sem arquivo enviado.' },
   'GET /portal/document-requests/months': { summary: 'Meses com documentos pedidos', querystring: portalClientQuerySchema },
   'GET /portal/document-requests': { summary: 'Documentos pedidos no mês ("Enviar documentos")', querystring: documentRequestsQuerySchema },
   'GET /portal/services': { summary: 'Serviços que posso solicitar' },

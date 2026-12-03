@@ -28,7 +28,7 @@ const CLIENT_HISTORY_ACTIONS = [
   'created', 'moved', 'moved_to', 'status_changed',
   'attachment_added', 'attachment_deleted',
   'document_requested', 'document_uploaded', 'document_approved', 'document_rejected', 'document_contested',
-  'document_not_applicable', 'document_not_applicable_undone',
+  'document_not_applicable', 'document_not_applicable_undone', 'document_removed',
   'deliverable_requested', 'deliverable_delivered', 'deliverable_delivered_robot',
   'approval_requested', 'approval_approved', 'approval_changes_requested',
   'os_released', 'os_paused', 'os_resumed',

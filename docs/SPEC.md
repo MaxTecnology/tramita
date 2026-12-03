@@ -533,6 +533,13 @@ ou
 → Documento já aprovado → 409 `'Este documento já foi aprovado pelo escritório'`; tarefa concluída/desconsiderada → 409 `'A tarefa já foi encerrada pelo escritório'`. A lista de documentos traz do arquivo só `id, filename, mimeType, size, reviewStatus, createdAt` e o `signedUrl` (nunca a chave do storage).
 ### POST / DELETE `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` _(CLIENT)_ — "Nada a enviar" (PENDING/REJECTED → `NOT_APPLICABLE`, conta como resolvido igual APPROVED) e desfazer (volta a PENDING; 409 `'A tarefa já foi concluída'` se a tarefa está DONE). O escritório pode recusar um `NOT_APPLICABLE` via `PATCH /tasks/:id/documents/requests/:reqId` `{ decision: 'REJECTED', rejectionReason }`.
 
+
+### DELETE `/portal/tasks/:taskId/documents/requests/:reqId/file` _(CLIENT)_ — remover o arquivo enviado (2026-12-03)
+→ Só com o pedido `UPLOADED` e enquanto o escritório não começou: tarefa fora de `STARTED`/`DONE`/`DISREGARDED` e sem registro `assumed` no histórico (assumir, inclusive em lote, trava). Senão 409 `'O escritório já está conferindo. Para trocar o arquivo, fale na conversa.'`; sem arquivo, 409 `'Não há arquivo enviado para remover'`.
+→ Pedido volta a `PENDING` (`attachmentId` null, gravação condicionada a ainda estar `UPLOADED` com o mesmo arquivo); o anexo fica `reviewStatus = REMOVED_BY_CLIENT` (não é apagado); histórico `document_removed` (de: pedido, para: arquivo, visível também no portal); aviso no sino para os responsáveis ("<cliente> removeu o arquivo de …"); o recálculo não manda ao cliente o aviso de impedimento. O prazo interno da OS volta a pausar.
+→ **Trocar** = novo `POST .../upload` com o pedido `UPLOADED`, sob a mesma trava. `PENDING`/`REJECTED` continuam aceitando envio mesmo com a tarefa Iniciado.
+→ Listas do portal (`GET /portal/document-requests` e documentos da tarefa vistos pelo cliente) trazem `clientCanChange`, e a do mês também `fileSize` e `uploadedAt`.
+→ `PATCH /tasks/:id/documents/requests/:reqId` aceita `attachmentId` (o arquivo que a pessoa viu): diferente do atual, ou mudança entre a leitura e a gravação, → 409 `'O cliente trocou ou removeu o arquivo enquanto você conferia. Abra o arquivo atual.'`
 ---
 
 ## Portal do Cliente — Documentos recebidos, Início e Enviar documentos (2026-11-12)

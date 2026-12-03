@@ -11,6 +11,8 @@ export const addDeliverableSchema = addDocumentItemSchema.extend({
 export const reviewDocumentRequirementSchema = z.object({
   decision: z.enum(['APPROVED', 'REJECTED']),
   rejectionReason: z.string().trim().min(1).optional(),
+  // The file the reviewer saw: if the client replaced or removed it meanwhile, the review is refused
+  attachmentId: z.string().cuid().optional(),
 })
 
 export type AddDocumentItemBody = z.infer<typeof addDocumentItemSchema>

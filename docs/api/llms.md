@@ -99,6 +99,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /portal/document-requests](#scalar-operation-get-portaldocument-requests)
 - [POST /portal/tasks/{taskId}/documents/requests/{reqId}/not-applicable](#scalar-operation-post-portaltaskstaskiddocumentsrequestsreqidnot-applicable)
 - [DELETE /portal/tasks/{taskId}/documents/requests/{reqId}/not-applicable](#scalar-operation-delete-portaltaskstaskiddocumentsrequestsreqidnot-applicable)
+- [DELETE /portal/tasks/{taskId}/documents/requests/{reqId}/file](#scalar-operation-delete-portaltaskstaskiddocumentsrequestsreqidfile)
 - [GET /portal/protocols](#scalar-operation-get-portalprotocols)
 - [POST /portal/protocols/{id}/pay](#scalar-operation-post-portalprotocolsidpay)
 - [DELETE /portal/protocols/{id}/pay](#scalar-operation-delete-portalprotocolsidpay)
@@ -2031,7 +2032,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-01T01:36:30.282Z"
+  "dueDate": "2026-12-03T20:40:56.016Z"
 }
 ```
 
@@ -2105,7 +2106,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-01T01:36:30.285Z"
+  "dueDate": "2026-12-03T20:40:56.021Z"
 }
 ```
 
@@ -2195,7 +2196,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-01T01:36:30.288Z",
+  "dueDate": "2026-12-03T20:40:56.025Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2470,14 +2471,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-01T01:36:30.296Z",
+  "dueDate": "2026-12-03T20:40:56.038Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-01T01:36:30.296Z",
-  "competence": "2026-12-01T01:36:30.296Z",
+  "targetDate": "2026-12-03T20:40:56.038Z",
+  "competence": "2026-12-03T20:40:56.038Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -3507,6 +3508,33 @@ Pendências, processos em andamento e guias a pagar da empresa escolhida.
 
 ##### 200 Default Response
 
+<a id="scalar-operation-delete-portaltaskstaskiddocumentsrequestsreqidfile"></a>
+
+### Remover o arquivo enviado
+
+- **Method:** `DELETE`
+- **Path:** `/portal/tasks/{taskId}/documents/requests/{reqId}/file`
+- **Tags:** Portal do cliente
+
+O cliente tira um arquivo mandado por engano enquanto o escritório não começou a conferir: o pedido volta a Pendente, o arquivo fica guardado como removido pelo cliente e o histórico registra. 409 quando o documento foi aprovado, a tarefa está Iniciado (ou encerrada) ou foi assumida por alguém; 409 sem arquivo enviado.
+
+**Quem pode:** Cliente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`taskId` (required)**: `string`
+- **`reqId` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-get-portalprotocols"></a>
 
 ### Guias e protocolos da empresa
@@ -3953,6 +3981,8 @@ no additional properties
 - **Path:** `/tasks/{id}/documents/requests/{reqId}`
 - **Tags:** Tarefas
 
+Envie `attachmentId` (o arquivo que a pessoa viu): se o cliente trocou ou removeu o arquivo nesse meio-tempo, responde 409 e nada muda.
+
 **Quem pode:** Admin, Gerente, Membro
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -3975,6 +4005,7 @@ no additional properties
 no additional properties
 
 - **`decision` (required)**: `string`, possible values: `"APPROVED", "REJECTED"`
+- **`attachmentId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`rejectionReason`**: `string`, minLength: `1`
 
 <a id="scalar-example-42"></a>
@@ -3984,7 +4015,8 @@ no additional properties
 ```json
 {
   "decision": "APPROVED",
-  "rejectionReason": ""
+  "rejectionReason": "",
+  "attachmentId": ""
 }
 ```
 
@@ -4556,7 +4588,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-01T01:36:30.350Z",
+  "dueDate": "2026-12-03T20:40:56.126Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5563,7 +5595,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-01T01:36:30.375Z"
+  "dueDate": "2026-12-03T20:40:56.169Z"
 }
 ```
 
@@ -5620,7 +5652,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-01T01:36:30.376Z",
+  "dueDate": "2026-12-03T20:40:56.171Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6404,7 +6436,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-01T01:36:30.393Z",
+  "dueMonth": "2026-12-03T20:40:56.200Z",
   "assignmentIds": [
     ""
   ]
@@ -6456,7 +6488,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-01T01:36:30.394Z",
+  "dueMonth": "2026-12-03T20:40:56.201Z",
   "assignmentIds": [
     ""
   ]
@@ -6499,7 +6531,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-01T01:36:30.395Z"
+  "dueMonth": "2026-12-03T20:40:56.203Z"
 }
 ```
 

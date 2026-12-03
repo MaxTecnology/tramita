@@ -1326,6 +1326,8 @@ enum AttachmentReview {
   APPROVED
   REJECTED
   REPLACED
+  // The client took the file back while the office had not started (the file is kept for the record)
+  REMOVED_BY_CLIENT
 }
 
 // Holidays of an office (municipal, state, Carnaval, recess) on top of the built-in national ones

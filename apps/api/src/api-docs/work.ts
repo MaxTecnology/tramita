@@ -44,7 +44,7 @@ export const WORK_DOCS: RouteDocs = {
   'GET /tasks/:id/documents': { summary: 'Documentos pedidos e entregues da tarefa' },
   'POST /tasks/:id/documents/requests': { summary: 'Pedir documento ao cliente', body: addDocumentItemSchema },
   'POST /tasks/:id/documents/deliveries': { summary: 'Prever documento a entregar ao cliente', body: addDeliverableSchema },
-  'PATCH /tasks/:id/documents/requests/:reqId': { summary: 'Aprovar ou recusar documento enviado pelo cliente', body: reviewDocumentRequirementSchema },
+  'PATCH /tasks/:id/documents/requests/:reqId': { summary: 'Aprovar ou recusar documento enviado pelo cliente', description: 'Envie `attachmentId` (o arquivo que a pessoa viu): se o cliente trocou ou removeu o arquivo nesse meio-tempo, responde 409 e nada muda.', body: reviewDocumentRequirementSchema },
   'POST /tasks/:id/documents/deliveries/:reqId/upload': { summary: 'Enviar documento ao cliente', upload: {} },
   'POST /tasks/:id/documents/deliveries/:reqId/check': { summary: 'Conferir arquivo antes de entregar', description: 'Lê o arquivo e avisa se não parece ser o documento esperado; não salva nada.', upload: {} },
   'POST /tasks/:id/documents/requests/:reqId/upload': { summary: 'Anexar pelo escritório documento pedido ao cliente', upload: {} },
