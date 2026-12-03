@@ -147,7 +147,7 @@ export interface Attachment {
 }
 
 export type AttachmentPurpose =
-  | { kind: 'REQUIREMENT'; name: string; review: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REPLACED' | null; rejectionReason: string | null; reviewedByName: string | null; reviewedAt: string | null; current: boolean }
+  | { kind: 'REQUIREMENT'; name: string; review: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REPLACED' | 'REMOVED_BY_CLIENT' | null; rejectionReason: string | null; reviewedByName: string | null; reviewedAt: string | null; current: boolean }
   | { kind: 'DELIVERABLE'; name: string }
   | { kind: 'APPROVAL_FILE'; name: string; review: string }
   | { kind: 'APPROVAL_PROOF'; name: string }

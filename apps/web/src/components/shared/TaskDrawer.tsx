@@ -340,7 +340,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
       toast.success('Arquivo enviado')
       queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
     },
-    onError: () => toast.error('Erro ao enviar arquivo'),
+    // A refusal says why (the office started on it, the document changed meanwhile) and the list reloads
+    onError: (err: unknown) => {
+      toast.error(mensagemDeErro(err, 'Erro ao enviar arquivo'))
+      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+    },
   })
 
   const notApplicableMutation = useMutation({
@@ -837,7 +841,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                           fileName: r.attachment?.filename ?? null, fileUrl: r.signedUrl, fileSize: r.attachment?.size ?? null,
                           uploadedAt: r.attachment?.createdAt ?? null, clientCanChange: !!r.clientCanChange,
                         }}
-                        closed={task.status === 'DONE'}
+                        closed={task.status === 'DONE' || task.status === 'DISREGARDED'}
                         busy={uploadRequirementMutation.isPending || removeClientFileMutation.isPending || notApplicableMutation.isPending}
                         onUpload={(file) => uploadRequirementMutation.mutate({ reqId: r.id, file })}
                         onRemove={() => removeClientFileMutation.mutate(r.id)}

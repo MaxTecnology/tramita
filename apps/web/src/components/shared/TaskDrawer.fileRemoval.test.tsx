@@ -73,3 +73,26 @@ it('in a process task the client gets the same file card, with Remover', async (
   await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
   await waitFor(() => expect(calls).toContainEqual({ method: 'DELETE', url: 'file' }))
 })
+
+it('in the process task, a refused replacement shows why (not a generic error)', async () => {
+  server.use(http.post(`${API}/portal/tasks/t1/documents/requests/r1/upload`, () =>
+    HttpResponse.json({ message: 'O escritório já está conferindo. Para trocar o arquivo, fale na conversa.' }, { status: 409 })))
+  open('CLIENT')
+  await userEvent.click(await screen.findByRole('tab', { name: 'Documentos' }))
+  await screen.findByText('xml-entradas.zip')
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement
+  await userEvent.upload(input, new File(['x'], 'novo.pdf', { type: 'application/pdf' }))
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('O escritório já está conferindo. Para trocar o arquivo, fale na conversa.'))
+})
+
+it('a disregarded task asks the client for nothing', async () => {
+  server.use(http.get(`${API}/portal/tasks/t1/documents`, () => HttpResponse.json({ requirements: [{ ...requirement, status: 'PENDING', attachment: null, signedUrl: null }], deliverables: [] })))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TaskDrawer task={{ ...task, status: 'DISREGARDED' }} currentUserId="cu1" role="CLIENT" clientId="cl1" onClose={() => {}} />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByRole('tab', { name: 'Documentos' }))
+  expect(await screen.findByText('Não precisa mais enviar')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Enviar arquivo' })).not.toBeInTheDocument()
+})

@@ -190,3 +190,30 @@ describe('aprovar o arquivo que a pessoa viu', () => {
     expect((await c.req()).status).toBe('PENDING')
   })
 })
+
+describe('revisão final', () => {
+  it('replacing while the office approves the old file: the approval stays, the late file is refused and discarded', async () => {
+    const c = await setup()
+    await c.send('v1.pdf')
+    const v1 = (await c.req()).attachmentId!
+    // The office approves v1 while v2 is still going up to storage
+    vi.mocked(b2Module.uploadFile).mockImplementationOnce(async () => {
+      await reviewDocumentRequirement(c.task.id, c.requirement.id, c.org.id, c.admin.id, 'APPROVED', undefined, v1)
+    })
+    await expect(c.send('v2.pdf')).rejects.toMatchObject({ statusCode: 409 })
+    expect(await c.req()).toMatchObject({ status: 'APPROVED', attachmentId: v1 })
+    expect((await prisma.attachment.findUniqueOrThrow({ where: { id: v1 } })).reviewStatus).toBe('APPROVED')
+    expect(await prisma.attachment.count({ where: { taskId: c.task.id, filename: 'v2.pdf' } })).toBe(0)
+  })
+
+  it('a file the client removed does not show to the company in the portal attachments (the office still sees it)', async () => {
+    const c = await setup()
+    await c.send('de-outra-empresa.pdf')
+    await c.remove()
+    const portal = await app.inject({ method: 'GET', url: `/tasks/${c.task.id}/attachments`, headers: { authorization: c.portal } })
+    expect(portal.statusCode).toBe(200)
+    expect(JSON.stringify(portal.json())).not.toContain('de-outra-empresa.pdf')
+    const office = await app.inject({ method: 'GET', url: `/tasks/${c.task.id}/attachments`, headers: { authorization: await getAuthHeader(c.admin.email, 'Test@1234') } })
+    expect(JSON.stringify(office.json())).toContain('de-outra-empresa.pdf')
+  })
+})

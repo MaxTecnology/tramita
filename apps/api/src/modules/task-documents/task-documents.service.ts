@@ -177,14 +177,28 @@ export async function uploadForRequirement(
     },
   })
 
-  // A previous file the office never reviewed is now superseded (refused/approved ones keep their result)
-  if (requirement.attachmentId) {
-    await prisma.attachment.updateMany({ where: { id: requirement.attachmentId, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REPLACED' } })
-  }
-  await prisma.taskDocumentRequirement.update({
-    where: { id: requirementId },
-    data: { status: 'UPLOADED', attachmentId: attachment.id, rejectionReason: null },
+  // The client's file lands only if the request is still as it was read: the upload takes seconds, and
+  // the office may have approved (or the client replaced it in another tab) meanwhile. The office's own
+  // upload keeps replacing whatever is there.
+  const landed = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.taskDocumentRequirement.updateMany({
+      where: { id: requirementId, ...(actor.type === 'client' ? { status: requirement.status, attachmentId: requirement.attachmentId } : {}) },
+      data: { status: 'UPLOADED', attachmentId: attachment.id, rejectionReason: null },
+    })
+    if (count === 0) return false
+    // A previous file the office never reviewed is now superseded (refused/approved ones keep their result)
+    if (requirement.attachmentId) {
+      await tx.attachment.updateMany({ where: { id: requirement.attachmentId, reviewStatus: 'PENDING_REVIEW' }, data: { reviewStatus: 'REPLACED' } })
+    }
+    return true
   })
+  if (!landed) {
+    await discardUploadedAttachment(attachment.id)
+    const now = await prisma.taskDocumentRequirement.findUnique({ where: { id: requirementId }, select: { status: true } })
+    throw new AppError(409, now?.status === 'APPROVED'
+      ? CLIENT_FILE_LOCKED
+      : 'Este documento mudou enquanto o arquivo subia. Atualize a página e tente de novo.')
+  }
   await trail(taskId, 'document_uploaded', actor.type === 'client' && clientUserId ? { type: 'client', clientUserId } : { type: 'user', id: actor.id }, requirement.name, payload.filename)
 
   await recalculateTaskStatus(taskId)

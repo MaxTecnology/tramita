@@ -1,5 +1,16 @@
 # Débito Técnico — Tramita
 
+## Cliente troca/remove documento — pendências (2026-12-03)
+
+- **Rollback com o enum novo:** o Postgres não remove valor de enum. Se precisar voltar a imagem da API para antes de `20261203190000_attachment_removed_by_client` depois que algum cliente removeu um arquivo, rodar antes `UPDATE attachments SET "reviewStatus"='REPLACED' WHERE "reviewStatus"='REMOVED_BY_CLIENT'` (perde-se só o rótulo, o arquivo fica). Não manter as duas versões da API no ar ao mesmo tempo no deploy.
+- **Trava lida antes de gravar a remoção:** se o escritório muda para Iniciado/assume no mesmo instante, a remoção ainda passa (janela de milissegundos).
+- **Mensagens imprecisas:** remover pedido `REJECTED` responde "Não há arquivo enviado para remover"; perder a corrida para a própria outra aba do cliente responde "O escritório já está conferindo".
+- **Arquivo enviado pela equipe em nome do cliente** também aparece com Trocar/Remover para o cliente (decisão de produto pendente).
+- **Acessibilidade do `ClientDocumentRow`:** botões "Remover"/"Trocar arquivo" repetidos sem o nome do documento no rótulo; o foco não volta para a linha depois de remover; `busy` desabilita todas as linhas.
+- **Aviso de remoção usa o tipo `DOCUMENT_UPLOADED`:** quem desligar esse aviso deixa de saber das remoções.
+- **Arquivos `REPLACED` continuam visíveis ao cliente nos anexos** (já era assim; só `REMOVED_BY_CLIENT` foi escondido).
+- **`audit:routes`** marca `DELETE /portal/tasks/:taskId/documents/requests/:reqId/file` como "sem uso" (não reconhece a URL montada com template).
+
 ## Convite e redefinição de senha — pendências (2026-11-30)
 
 - **Limpeza de `password_links`:** os links abertos ficam em ~1 por pessoa/tipo (um novo apaga o anterior), mas os usados e expirados nunca saem. Rotina periódica (BullMQ repeatable) com `deleteMany` de `expiresAt < agora − 7d` ou `usedAt < agora − 30d`. Sem urgência: cresce devagar.
