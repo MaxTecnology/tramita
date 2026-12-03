@@ -7,6 +7,8 @@ import { approvalInclude, presentApproval } from '@/modules/approvals/approvals.
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
 
 const OPEN_REQUEST = ['PENDING', 'REJECTED'] as const
+// A task the office concluded or disregarded asks for nothing more (the client upload is refused too)
+const CLOSED_TASK = ['DONE', 'DISREGARDED'] as const
 const DAY_MS = 24 * 60 * 60 * 1000
 
 async function departmentsInScope(clientId: string, clientUserId: string): Promise<string[]> {
@@ -32,6 +34,7 @@ function openRequestsWhere(
     status: { in: [...OPEN_REQUEST] },
     task: {
       ...taskExtra,
+      status: { notIn: [...CLOSED_TASK] },
       visibleToClient: true,
       departmentId: { in: departmentIds },
       column: { board: { ...boardExtra, organizationId, clientId, isActive: true } },
@@ -132,6 +135,8 @@ function monthTasksWhere(
 ): Prisma.TaskWhereInput {
   return {
     visibleToClient: true,
+    // Disregarded: nothing was to be done that month, so nothing is shown. Done: stays, as history.
+    status: { not: 'DISREGARDED' },
     departmentId: { in: departmentIds },
     competence,
     // Recurring tasks and standalone OS live in system boards: their documents are asked here by month
@@ -156,7 +161,7 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
   const tasks = departmentIds.length === 0 ? [] : await prisma.task.findMany({
     where: monthTasksWhere(organizationId, clientId, departmentIds, competenceRange(competence)),
     select: {
-      id: true, title: true,
+      id: true, title: true, status: true,
       department: { select: { name: true } },
       documentRequirements: {
         select: { id: true, name: true, status: true, rejectionReason: true, attachment: { select: { filename: true, storageKey: true } } },
@@ -173,6 +178,8 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
       taskId: t.id,
       title: t.title,
       departmentName: t.department.name,
+      // Concluded by the office: what is still pending is no longer asked (the screen shows no actions)
+      closed: t.status === 'DONE',
       // The client sees the file they sent (also when refused — what they can point to); a new
       // upload replaces it. Older versions stay with the office (task attachments).
       requests: await Promise.all(t.documentRequirements.map(async ({ attachment, ...r }) => ({
@@ -191,7 +198,7 @@ export async function listDocumentRequestMonths(organizationId: string, clientId
   if (departmentIds.length === 0) return []
   const rows = await prisma.task.findMany({
     where: monthTasksWhere(organizationId, clientId, departmentIds),
-    select: { competence: true, documentRequirements: { select: { status: true } } },
+    select: { competence: true, status: true, documentRequirements: { select: { status: true } } },
   })
   const months = new Map<string, { pending: number; total: number }>()
   for (const t of rows) {
@@ -199,7 +206,7 @@ export async function listDocumentRequestMonths(organizationId: string, clientId
     const m = months.get(key) ?? { pending: 0, total: 0 }
     for (const r of t.documentRequirements) {
       m.total++
-      if (r.status === 'PENDING' || r.status === 'REJECTED') m.pending++
+      if (t.status !== 'DONE' && (r.status === 'PENDING' || r.status === 'REJECTED')) m.pending++
     }
     months.set(key, m)
   }

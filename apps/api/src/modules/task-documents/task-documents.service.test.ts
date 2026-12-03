@@ -23,6 +23,23 @@ beforeEach(() => {
 })
 
 describe('checklist de documento — impedimento automático', () => {
+  it('a disregarded task stays disregarded: a document left pending does not reopen it as blocked', async () => {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const user = await createTestUser(org.id)
+    const client = await createTestClient(org.id)
+    const board = await createTestBoard(org.id, client.id)
+    const col = await createTestColumn(board.id, { position: 0 })
+    const task = await createTestTask(col.id, user.id)
+    await addDocumentRequirement(task.id, org.id, 'Ponto', task.creatorId!)
+    await prisma.task.update({ where: { id: task.id }, data: { status: 'DISREGARDED' } })
+
+    await addDocumentRequirement(task.id, org.id, 'Extrato', task.creatorId!)
+    await recalculateTaskStatus(task.id)
+
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('DISREGARDED')
+  })
+
   it('tarefa vai pra BLOCKED quando um documento é adicionado (PENDING)', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)

@@ -420,6 +420,10 @@ export async function recalculateTaskStatus(taskId: string) {
     },
   })
 
+  // Disregarded is the office's decision for that period: a document left pending neither reopens it
+  // as blocked nor completes it (reopening is done by hand, by changing the status)
+  if (task.status === 'DISREGARDED') return
+
   // An OS waiting for another one keeps its status until released (never blocked nor completed here)
   if (task.osModelId && !task.releasedAt) {
     await syncPause(taskId)
