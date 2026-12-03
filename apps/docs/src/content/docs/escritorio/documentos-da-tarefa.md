@@ -22,6 +22,8 @@ O cliente envia pelo portal, em [Enviar documentos](/portal/enviar-documentos/).
 
 Ao marcar a tarefa como **Desconsiderado** ou **Concluído**, o cliente deixa de ser cobrado pelo que ainda estava pendente: a tarefa desconsiderada some de Enviar documentos e a concluída aparece como encerrada, sem pedir nada. Uma tarefa desconsiderada continua assim mesmo que um documento fique pendente — para reabrir, mude a situação.
 
+**O cliente pode trocar ou remover o arquivo** enquanto ele está em conferência e ninguém começou a trabalhar nele. Começar = **aprovar** o documento, mudar a tarefa para **Iniciado** ou **assumir** a tarefa; a partir daí só o escritório mexe. Uma remoção volta o pedido para Pendente, aparece no **Histórico** ("removeu o arquivo …"), avisa o responsável no sino, e o arquivo continua nos anexos marcado **Removido pelo cliente**. Se o cliente trocar ou remover o arquivo enquanto você confere, **Aprovar**/**Rejeitar** avisa e pede para abrir o arquivo atual — ninguém aprova um arquivo que não viu.
+
 **Rejeitar documento** pede o motivo (ex.: arquivo ilegível, falta a página 2). O escritório também pode enviar o arquivo em nome do cliente (**Enviar arquivo**), por exemplo quando ele mandou por e-mail.
 
 ## A entregar ao cliente

@@ -346,6 +346,10 @@ export interface TaskDocumentRequirement {
   rejectionReason: string | null
   signedUrl: string | null
   position: number
+  // The file currently attached (the office reviews this one)
+  attachment?: { id: string; filename: string; size: number; createdAt: string; reviewStatus: string | null } | null
+  // Portal only: whether the client may still replace or take back the file
+  clientCanChange?: boolean
 }
 
 export interface TaskDeliverable {

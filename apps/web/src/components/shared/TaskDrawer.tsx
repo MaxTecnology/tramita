@@ -22,6 +22,7 @@ import { ProtocolOfficeCard } from './task-documents/ProtocolOfficeCard'
 import { AddDeliverableForm } from './task-documents/AddDeliverableForm'
 import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSection'
 import { askConfirm, askText } from '@/components/ui/app-dialogs'
+import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 
 function isValidAmount(value: string): boolean {
   try { toApiAmount(value); return true } catch { return false }
@@ -80,6 +81,7 @@ function formatHistoryAction(h: TaskHistory, userName: (id: string) => string, s
     case 'document_contested': return `contestou "Nada a enviar" em "${h.fromValue ?? ''}" — motivo: ${h.toValue ?? ''}`
     case 'document_not_applicable': return `marcou "Nada a enviar" em "${h.toValue ?? ''}"`
     case 'document_not_applicable_undone': return `desfez "Nada a enviar" em "${h.toValue ?? ''}"`
+    case 'document_removed': return `removeu o arquivo "${h.toValue ?? ''}" de "${h.fromValue ?? ''}"`
     case 'deliverable_requested': return `adicionou documento a entregar "${h.toValue ?? ''}"`
     case 'deliverable_delivered': return `entregou "${h.fromValue ?? ''}" (${h.toValue ?? ''})`
     case 'deliverable_delivered_robot': return `entregou "${h.fromValue ?? ''}" (${h.toValue ?? ''}) — conferido pelo robô`
@@ -350,14 +352,30 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     onError: (err: unknown) => toast.error(mensagemDeErro(err, 'Erro ao atualizar documento')),
   })
 
+  // attachmentId: the file on screen — if the client replaced or removed it meanwhile, the API refuses
   const reviewRequirementMutation = useMutation({
-    mutationFn: ({ reqId, decision, rejectionReason }: { reqId: string; decision: 'APPROVED' | 'REJECTED'; rejectionReason?: string }) =>
-      api.patch(`/tasks/${task.id}/documents/requests/${reqId}`, { decision, rejectionReason }),
+    mutationFn: ({ reqId, decision, rejectionReason, attachmentId }: { reqId: string; decision: 'APPROVED' | 'REJECTED'; rejectionReason?: string; attachmentId?: string }) =>
+      api.patch(`/tasks/${task.id}/documents/requests/${reqId}`, { decision, rejectionReason, attachmentId }),
     onSuccess: () => {
       toast.success('Documento avaliado')
       queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
     },
-    onError: () => toast.error('Erro ao avaliar documento'),
+    onError: (err: unknown) => {
+      toast.error(mensagemDeErro(err, 'Erro ao avaliar documento'))
+      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+    },
+  })
+
+  const removeClientFileMutation = useMutation({
+    mutationFn: (reqId: string) => api.delete(`/portal/tasks/${task.id}/documents/requests/${reqId}/file`),
+    onSuccess: () => {
+      toast.success('Arquivo removido — o documento voltou para pendente')
+      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+    },
+    onError: (err: unknown) => {
+      toast.error(mensagemDeErro(err, 'Não foi possível remover o arquivo'))
+      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+    },
   })
 
   const deliverMutation = useMutation({
@@ -811,7 +829,22 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">A cobrar do cliente</p>
                 {documents.requirements.length === 0 && <p className="text-sm text-muted-foreground">Nenhum documento a cobrar.</p>}
                 <div className="space-y-2">
-                  {documents.requirements.map((r) => (
+                  {documents.requirements.map((r) => role === 'CLIENT' ? (
+                    <div key={r.id} className="rounded-lg border border-border bg-surface">
+                      <ClientDocumentRow
+                        doc={{
+                          name: r.name, status: r.status, rejectionReason: r.rejectionReason,
+                          fileName: r.attachment?.filename ?? null, fileUrl: r.signedUrl, fileSize: r.attachment?.size ?? null,
+                          uploadedAt: r.attachment?.createdAt ?? null, clientCanChange: !!r.clientCanChange,
+                        }}
+                        closed={task.status === 'DONE'}
+                        busy={uploadRequirementMutation.isPending || removeClientFileMutation.isPending || notApplicableMutation.isPending}
+                        onUpload={(file) => uploadRequirementMutation.mutate({ reqId: r.id, file })}
+                        onRemove={() => removeClientFileMutation.mutate(r.id)}
+                        onNotApplicable={(value) => notApplicableMutation.mutate({ reqId: r.id, value })}
+                      />
+                    </div>
+                  ) : (
                     <div key={r.id} className="bg-neutral-bg rounded-lg px-3 py-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-foreground">{r.name}</span>
@@ -833,7 +866,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                       )}
                       {canEdit && r.status === 'UPLOADED' && (
                         <div className="flex gap-2 mt-2">
-                          <button onClick={() => reviewRequirementMutation.mutate({ reqId: r.id, decision: 'APPROVED' })} className="text-xs text-success-text hover:underline">
+                          <button onClick={() => reviewRequirementMutation.mutate({ reqId: r.id, decision: 'APPROVED', attachmentId: r.attachment?.id })} className="text-xs text-success-text hover:underline">
                             Aprovar
                           </button>
                           <button
@@ -843,7 +876,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                                 description: 'O cliente vê o motivo e envia o documento de novo.',
                                 placeholder: 'Ex.: arquivo ilegível, falta a página 2', confirmLabel: 'Rejeitar documento', danger: true,
                               })
-                              if (reason) reviewRequirementMutation.mutate({ reqId: r.id, decision: 'REJECTED', rejectionReason: reason })
+                              if (reason) reviewRequirementMutation.mutate({ reqId: r.id, decision: 'REJECTED', rejectionReason: reason, attachmentId: r.attachment?.id })
                             }}
                             className="text-xs text-danger-text hover:underline"
                           >
@@ -863,16 +896,6 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                           className="text-xs text-danger-text hover:underline mt-2"
                         >
                           Contestar "Nada a enviar"
-                        </button>
-                      )}
-                      {role === 'CLIENT' && r.status === 'NOT_APPLICABLE' && (
-                        <button onClick={() => notApplicableMutation.mutate({ reqId: r.id, value: false })} className="text-xs text-accent-hover hover:underline mt-2">
-                          Desfazer "Nada a enviar"
-                        </button>
-                      )}
-                      {role === 'CLIENT' && (r.status === 'PENDING' || r.status === 'REJECTED') && (
-                        <button onClick={() => notApplicableMutation.mutate({ reqId: r.id, value: true })} className="text-xs text-muted-foreground hover:underline mt-2 mr-3">
-                          Nada a enviar
                         </button>
                       )}
                       {(r.status === 'PENDING' || r.status === 'REJECTED') && (
@@ -1215,6 +1238,7 @@ const REVIEW_LABEL: Record<string, { text: string; className: string }> = {
   APPROVED: { text: 'Aprovado', className: 'text-success-text' },
   REJECTED: { text: 'Recusado', className: 'text-danger-text' },
   REPLACED: { text: 'Substituído antes da conferência', className: 'text-muted-foreground' },
+  REMOVED_BY_CLIENT: { text: 'Removido pelo cliente', className: 'text-muted-foreground' },
 }
 
 // "Ponto do mês · Recusado" / "Holerites · Entregue ao cliente" under each attachment

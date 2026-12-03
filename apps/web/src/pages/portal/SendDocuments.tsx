@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageSquare, Send, Upload } from 'lucide-react'
+import { MessageSquare, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { UPLOAD_ACCEPT } from '@/lib/upload'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { usePortalClient } from './Layout'
 import { useAuth } from '@/hooks/useAuth'
@@ -12,6 +11,7 @@ import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { Comments } from '@/components/shared/Comments'
 import { notificationsApi, UNREAD_KEY, LIST_KEY } from '@/components/shared/notifications'
 import { PortalApproval } from '@/components/portal/PortalApproval'
+import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 import type { Approval } from '@/components/shared/approvals'
 
 interface MonthSummary { competence: string; pending: number; total: number }
@@ -26,6 +26,9 @@ interface DocumentRequest {
   departmentName: string
   fileName?: string | null
   fileUrl?: string | null
+  fileSize?: number | null
+  uploadedAt?: string | null
+  clientCanChange?: boolean
 }
 interface TaskGroup {
   taskId: string
@@ -38,19 +41,8 @@ interface TaskGroup {
   closed?: boolean
 }
 
-const NO_LONGER_ASKED = { label: 'Não precisa mais enviar', dot: 'bg-muted-foreground', text: 'text-muted-foreground' }
-
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const monthLabel = (c: string) => `${MONTHS[Number(c.slice(5, 7)) - 1]}/${c.slice(0, 4)}`
-
-// red = pending/refused, yellow = sent and waiting for the office, green = approved or nothing to send
-const STATUS: Record<RequestStatus, { label: string; dot: string; text: string }> = {
-  PENDING: { label: 'Pendente', dot: 'bg-danger-text', text: 'text-danger-text' },
-  REJECTED: { label: 'Recusado', dot: 'bg-danger-text', text: 'text-danger-text' },
-  UPLOADED: { label: 'Enviado — em conferência', dot: 'bg-warning-text', text: 'text-warning-text' },
-  APPROVED: { label: 'Aprovado', dot: 'bg-success-text', text: 'text-success-text' },
-  NOT_APPLICABLE: { label: 'Nada a enviar', dot: 'bg-success-text', text: 'text-success-text' },
-}
 
 function currentCompetence(): string {
   return new Date().toISOString().slice(0, 7)
@@ -105,6 +97,12 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
     onSuccess: () => { toast.success('Documento enviado'); refresh() },
     onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao enviar documento')),
   })
+  const removeMutation = useMutation({
+    mutationFn: (r: DocumentRequest) => api.delete(`/portal/tasks/${r.taskId}/documents/requests/${r.id}/file`),
+    onSuccess: () => { toast.success('Arquivo removido — o documento voltou para pendente'); refresh() },
+    onError: (err) => { toast.error(mensagemDeErro(err, 'Não foi possível remover o arquivo')); refresh() },
+  })
+
   const notApplicableMutation = useMutation({
     mutationFn: ({ r, value }: { r: DocumentRequest; value: boolean }) => {
       const url = `/portal/tasks/${r.taskId}/documents/requests/${r.id}/not-applicable`
@@ -228,13 +226,18 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                   {g.requests.length > 0 && (
                     <div className="divide-y divide-border">
                       {g.requests.map((r) => (
-                        <RequestRow
+                        <ClientDocumentRow
                           key={r.id}
-                          r={r}
+                          doc={{
+                            name: r.name, status: r.status, rejectionReason: r.rejectionReason,
+                            fileName: r.fileName ?? null, fileUrl: r.fileUrl ?? null, fileSize: r.fileSize ?? null,
+                            uploadedAt: r.uploadedAt ?? null, clientCanChange: !!r.clientCanChange,
+                          }}
                           closed={!!g.closed}
+                          busy={uploadMutation.isPending || removeMutation.isPending || notApplicableMutation.isPending}
                           onUpload={(file) => uploadMutation.mutate({ r, file })}
+                          onRemove={() => removeMutation.mutate(r)}
                           onNotApplicable={(value) => notApplicableMutation.mutate({ r, value })}
-                          busy={notApplicableMutation.isPending}
                         />
                       ))}
                     </div>
@@ -250,65 +253,6 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
           </div>
         </>
       )}
-    </div>
-  )
-}
-
-function RequestRow({ r, closed, onUpload, onNotApplicable, busy }: {
-  r: DocumentRequest
-  closed: boolean
-  onUpload: (file: File) => void
-  onNotApplicable: (value: boolean) => void
-  busy: boolean
-}) {
-  const waiting = r.status === 'PENDING' || r.status === 'REJECTED'
-  // A concluded task asks for nothing more: no sending, no "nothing to send", no undo
-  const st = closed && waiting ? NO_LONGER_ASKED : STATUS[r.status]
-  const open = waiting && !closed
-  return (
-    <div className="px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-foreground min-w-0">{r.name}</p>
-        <span className={cn('flex items-center gap-1.5 text-xs font-medium whitespace-nowrap', st.text)}>
-          <span className={cn('h-2 w-2 rounded-full', st.dot)} />
-          {st.label}
-        </span>
-      </div>
-      {r.status === 'REJECTED' && r.rejectionReason && !closed && (
-        <p className="mt-1 text-xs text-danger-text">{r.rejectionReason}</p>
-      )}
-      {r.fileUrl && r.status !== 'NOT_APPLICABLE' && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {r.status === 'REJECTED' ? 'Arquivo recusado: ' : 'Arquivo enviado: '}
-          <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="text-accent-hover hover:underline">{r.fileName}</a>
-        </p>
-      )}
-      <div className="mt-2 flex flex-wrap gap-3">
-        {open && (
-          <>
-            <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent-hover hover:underline">
-              <Upload size={12} />
-              Anexar
-              <input
-                type="file" accept={UPLOAD_ACCEPT} className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) onUpload(file)
-                }}
-              />
-            </label>
-            <button type="button" onClick={() => onNotApplicable(true)} disabled={busy} className="text-xs text-muted-foreground hover:underline">
-              Nada a enviar
-            </button>
-          </>
-        )}
-        {r.status === 'NOT_APPLICABLE' && !closed && (
-          <button type="button" onClick={() => onNotApplicable(false)} className="text-xs text-muted-foreground hover:underline">
-            Desfazer
-          </button>
-        )}
-      </div>
     </div>
   )
 }

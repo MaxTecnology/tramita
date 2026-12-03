@@ -49,4 +49,21 @@ test.describe.serial('Portal de documentos', () => {
     await row.getByRole('button', { name: 'Desfazer' }).click()
     await expect(row).toContainText('Pendente')
   })
+
+  test('cliente envia o arquivo errado, remove e o pedido volta a Pendente', async ({ clientPage: page }) => {
+    await page.goto('/portal/send')
+    const row = page.locator('section').filter({ hasText: 'Extrato bancário E2E' })
+    await expect(row).toContainText('Pendente', { timeout: 10_000 })
+
+    const chooser = page.waitForEvent('filechooser')
+    await row.getByRole('button', { name: 'Enviar arquivo' }).click()
+    await (await chooser).setFiles(new URL('../fixtures/das-outro-cliente.pdf', import.meta.url).pathname)
+    await expect(row).toContainText('Enviado — em conferência', { timeout: 10_000 })
+    await expect(row).toContainText('das-outro-cliente.pdf')
+
+    await row.getByRole('button', { name: 'Remover' }).click()
+    await page.getByRole('dialog', { name: /Remover o arquivo/ }).getByRole('button', { name: 'Remover' }).click()
+    await expect(row).toContainText('Pendente', { timeout: 10_000 })
+    await expect(row).not.toContainText('das-outro-cliente.pdf')
+  })
 })
