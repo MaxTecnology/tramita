@@ -12,7 +12,7 @@
 
 ## Global Constraints
 - Produção com clientes: migration só **adiciona** o valor `REMOVED_BY_CLIENT` ao enum `AttachmentReview`; nenhum dado existente muda.
-- Trava do cliente: pode trocar/remover só com pedido `UPLOADED` **e** tarefa fora de `STARTED`, `DONE`, `DISREGARDED`. `PENDING`/`REJECTED` aceitam envio mesmo com tarefa `STARTED`.
+- Trava do cliente: pode trocar/remover só com pedido `UPLOADED` **e** tarefa fora de `STARTED`, `DONE`, `DISREGARDED` **e** sem registro `assumed` no histórico (assumir também trava — Max, 2026-12-03). `PENDING`/`REJECTED` aceitam envio mesmo com tarefa `STARTED`.
 - Mensagem de trava (409 e tela): `O escritório já está conferindo. Para trocar o arquivo, fale na conversa.`
 - Histórico: ação `document_removed`, fromValue = nome do pedido, toValue = nome do arquivo. Texto: `removeu o arquivo "<arquivo>" de "<pedido>"`.
 - Aviso no sino: reutiliza o tipo `DOCUMENT_UPLOADED`, título `<cliente> removeu o arquivo de "<pedido>"`.
@@ -44,12 +44,13 @@
 - Test: `apps/api/src/modules/task-documents/client-file-change.test.ts` (novo)
 
 **Interfaces:**
-- Produces: `clientCanChangeFile(requirementStatus: DocumentRequirementStatus, taskStatus: TaskStatus): boolean`; `removeClientFile(taskId, requirementId, organizationId, clientUserId): Promise<TaskDocumentRequirement>`; `onDocumentRemoved(taskId: string, actor: Actor, documentName: string)`; rota `DELETE /portal/tasks/:taskId/documents/requests/:reqId/file`; campos `clientCanChange: boolean`, `fileSize: number | null`, `uploadedAt: string | null` em cada pedido de `GET /portal/document-requests` e no `present` de `listTaskDocuments` quando é o cliente.
+- Produces: `clientCanChangeFile(requirementStatus: DocumentRequirementStatus, taskStatus: TaskStatus, assumed: boolean): boolean`; `removeClientFile(taskId, requirementId, organizationId, clientUserId): Promise<TaskDocumentRequirement>`; `onDocumentRemoved(taskId: string, actor: Actor, documentName: string)`; rota `DELETE /portal/tasks/:taskId/documents/requests/:reqId/file`; campos `clientCanChange: boolean`, `fileSize: number | null`, `uploadedAt: string | null` em cada pedido de `GET /portal/document-requests` e no `present` de `listTaskDocuments` quando é o cliente.
 
 - [ ] **Step 1: Testes que falham** em `client-file-change.test.ts`:
   - `remover volta o pedido a Pendente, guarda o arquivo como removido, registra no histórico e avisa a equipe` — após upload do cliente: DELETE → 200; pedido `PENDING`, `attachmentId` null; anexo `reviewStatus` `REMOVED_BY_CLIENT`; `taskHistory` com `document_removed`; notificação in-app para o responsável; tarefa volta a `BLOCKED`.
   - `trocar enquanto em conferência substitui o arquivo` — segundo upload do cliente com pedido `UPLOADED` → 200, anterior `REPLACED`.
   - `tarefa Iniciado trava trocar e remover` — `status: STARTED`: DELETE → 409 com a mensagem de trava; upload sobre `UPLOADED` → 409 mesma mensagem.
+  - `tarefa assumida por outra pessoa trava` — após `POST /tasks/:id/assume`: DELETE → 409; também após assumir em lote.
   - `tarefa Iniciado ainda aceita envio de pedido Recusado ou Pendente` → 200.
   - `aprovado trava` → DELETE 409; `pendente sem arquivo` → DELETE 409 `Não há arquivo enviado para remover`.
   - `cliente de outro departamento` → 404.

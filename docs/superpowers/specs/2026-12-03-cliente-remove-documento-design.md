@@ -10,7 +10,7 @@ uma vez em apuração, o cliente não mexa mais.
 ## Regra (abordagem C)
 - Cliente pode **trocar** ou **remover** um arquivo enquanto o pedido está `UPLOADED` ("Enviado — em
   conferência") **e** a tarefa não está `STARTED`, `DONE` nem `DISREGARDED`.
-- Trava quando o escritório **aprova** o documento **ou** a tarefa vai para **Iniciado** (o que vier primeiro).
+- Trava quando o escritório **aprova** o documento, **ou** a tarefa vai para **Iniciado**, **ou** alguém **assume** a tarefa (histórico `assumed`, inclusive em lote) — o que vier primeiro. (Max, 2026-12-03: "assumir também trava". O responsável já definido não assume a própria tarefa; para ele a trava vem do Iniciado.)
   Mensagem: "O escritório já está conferindo. Para trocar o arquivo, fale na conversa."
 - `PENDING` e `REJECTED` continuam aceitando envio mesmo com a tarefa Iniciado (para corrigir uma recusa).
 - O escritório continua podendo trocar/recusar como hoje (sem trava do lado dele).
