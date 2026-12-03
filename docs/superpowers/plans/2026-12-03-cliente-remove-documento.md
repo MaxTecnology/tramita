@@ -18,6 +18,12 @@
 - Aviso no sino: reutiliza o tipo `DOCUMENT_UPLOADED`, título `<cliente> removeu o arquivo de "<pedido>"`.
 - Rota de API mudou → catálogo `src/api-docs` + `audit:routes && docs:api` no mesmo commit; SPEC e ajuda atualizados.
 
+## Achados da segunda análise (incorporados)
+- **A1 Aprovar arquivo que não viu:** com a troca liberada, o cliente pode trocar o arquivo enquanto o escritório confere, e o "Aprovar" (hoje lê e grava sem condição) aprovaria o arquivo novo. Correção: `PATCH .../documents/requests/:reqId` passa a receber `attachmentId` (o arquivo que a pessoa viu) e grava com `updateMany where { id, status: 'UPLOADED', attachmentId }`; diferente → 409 `O cliente trocou ou removeu o arquivo enquanto você conferia. Abra o arquivo atual.` A web envia o `attachmentId` exibido.
+- **A2 Aviso de impedimento para o próprio cliente:** remover volta a tarefa a `BLOCKED` e o `notifyIfBlocked` mandaria ao cliente "tarefa com impedimento" (WhatsApp/e-mail). Correção: a remoção recalcula sem esse aviso (parâmetro `silentToClient`).
+- **A3 Histórico do portal:** incluir `document_removed` na lista de ações que o cliente vê (`portal.service.ts`), como já acontece com "Nada a enviar".
+- **A4 Prazo da OS:** remover volta a pausar o prazo interno (aguardando cliente) — já acontece via `syncPause` no recálculo; teste garante.
+
 ## Review Focus
 1. Duas abas: cliente remove enquanto o escritório aprova ao mesmo tempo → aprovação vence ou a remoção é recusada; nunca pedido `PENDING` com anexo aprovado.
 2. Cliente de outro departamento/empresa chamando a remoção → 404 (escopo do `verifyTaskAccess`).
@@ -34,7 +40,7 @@
 - Modify: `apps/api/src/modules/task-documents/task-documents.service.ts`
 - Modify: `apps/api/src/modules/inbox/inbox-events.ts`
 - Modify: `apps/api/src/modules/portal/portal.routes.ts`, `apps/api/src/modules/portal/portal-overview.service.ts`
-- Modify: `apps/api/src/api-docs/client.ts`
+- Modify: `apps/api/src/api-docs/client.ts`, `apps/api/src/api-docs/work.ts` (body da avaliação com `attachmentId`), `apps/api/src/modules/task-documents/task-documents.schema.ts`, `apps/api/src/modules/portal/portal.service.ts`
 - Test: `apps/api/src/modules/task-documents/client-file-change.test.ts` (novo)
 
 **Interfaces:**
@@ -47,6 +53,9 @@
   - `tarefa Iniciado ainda aceita envio de pedido Recusado ou Pendente` → 200.
   - `aprovado trava` → DELETE 409; `pendente sem arquivo` → DELETE 409 `Não há arquivo enviado para remover`.
   - `cliente de outro departamento` → 404.
+  - `aprovar com o arquivo antigo depois que o cliente trocou → 409` e `aprovar depois que o cliente removeu → 409` (A1).
+  - `remover não avisa o cliente de impedimento` — spy em `enqueueNotification` sem `TASK_BLOCKED` (A2).
+  - `remover aparece no histórico do portal` (A3) e `remover volta a pausar o prazo da OS` (A4).
   - `a lista do mês traz clientCanChange, tamanho e data` — true para `UPLOADED` em tarefa aberta, false com tarefa `STARTED`.
 - [ ] **Step 2:** `npx vitest run src/modules/task-documents/client-file-change.test.ts` → FAIL.
 - [ ] **Step 3:** Migration aditiva (`ALTER TYPE "AttachmentReview" ADD VALUE 'REMOVED_BY_CLIENT'`) via `pnpm --filter api migrate:dev --name attachment_removed_by_client`; aplicar no banco de teste.
@@ -58,7 +67,7 @@
 
 **Files:**
 - Create: `apps/web/src/components/portal/ClientDocumentRow.tsx`, `apps/web/src/components/portal/ClientDocumentRow.test.tsx`
-- Modify: `apps/web/src/pages/portal/SendDocuments.tsx` (usa o componente), `apps/web/src/components/shared/TaskDrawer.tsx` (bloco de documentos do CLIENT usa o componente; histórico ganha o texto de `document_removed`; anexos do escritório mostram "removido pelo cliente")
+- Modify: `apps/web/src/pages/portal/SendDocuments.tsx` (usa o componente); TaskDrawer do escritório envia `attachmentId` ao aprovar/recusar e mostra a mensagem do 409 (A1), `apps/web/src/components/shared/TaskDrawer.tsx` (bloco de documentos do CLIENT usa o componente; histórico ganha o texto de `document_removed`; anexos do escritório mostram "removido pelo cliente")
 - Test: `apps/web/src/pages/portal/SendDocuments.test.tsx`
 
 **Interfaces:**
