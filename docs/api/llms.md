@@ -653,6 +653,8 @@ Exclusão lógica: escritórios no plano continuam nele.
 - **Path:** `/master/organizations`
 - **Tags:** Master (AutoHubs)
 
+`access: "invite"` (padrão) envia ao administrador um convite para criar a senha, depois de tudo salvo (cobrança inclusive), e devolve `invite: { email, whatsapp }`. `access: "password"` gera uma senha provisória devolvida uma única vez em `temporaryPassword`.
+
 **Quem pode:** Master
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -674,6 +676,7 @@ no additional properties
 - **`email` (required)**: `string`, format: `email`
 - **`name` (required)**: `string`, minLength: `2`
 - **`planId` (required)**: `string`, minLength: `1`
+- **`access`**: `string`, possible values: `"invite", "password"`, default: `"invite"`
 - **`cnpj`**: `string`
 - **`manualNextDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`phone`**: `string`
@@ -690,6 +693,7 @@ no additional properties
   "cnpj": "",
   "planId": "",
   "adminName": "",
+  "access": "invite",
   "createAsaasSubscription": true,
   "manualNextDueDate": ""
 }
@@ -2032,7 +2036,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-03T22:02:25.561Z"
+  "dueDate": "2026-12-18T03:49:24.886Z"
 }
 ```
 
@@ -2106,7 +2110,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-03T22:02:25.565Z"
+  "dueDate": "2026-12-18T03:49:24.889Z"
 }
 ```
 
@@ -2196,7 +2200,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-03T22:02:25.567Z",
+  "dueDate": "2026-12-18T03:49:24.891Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2471,14 +2475,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-03T22:02:25.576Z",
+  "dueDate": "2026-12-18T03:49:24.901Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-03T22:02:25.576Z",
-  "competence": "2026-12-03T22:02:25.577Z",
+  "targetDate": "2026-12-18T03:49:24.901Z",
+  "competence": "2026-12-18T03:49:24.901Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4588,7 +4592,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-03T22:02:25.647Z",
+  "dueDate": "2026-12-18T03:49:24.954Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5595,7 +5599,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-03T22:02:25.676Z"
+  "dueDate": "2026-12-18T03:49:24.978Z"
 }
 ```
 
@@ -5652,7 +5656,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-03T22:02:25.677Z",
+  "dueDate": "2026-12-18T03:49:24.979Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6436,7 +6440,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T22:02:25.696Z",
+  "dueMonth": "2026-12-18T03:49:24.996Z",
   "assignmentIds": [
     ""
   ]
@@ -6488,7 +6492,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T22:02:25.697Z",
+  "dueMonth": "2026-12-18T03:49:24.997Z",
   "assignmentIds": [
     ""
   ]
@@ -6531,7 +6535,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-03T22:02:25.698Z"
+  "dueMonth": "2026-12-18T03:49:24.998Z"
 }
 ```
 

@@ -11,12 +11,9 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
 
 ## Convite e redefinição de senha — pendências (2026-11-30)
 
-- **Limpeza de `password_links`:** os links abertos ficam em ~1 por pessoa/tipo (um novo apaga o anterior), mas os usados e expirados nunca saem. Rotina periódica (BullMQ repeatable) com `deleteMany` de `expiresAt < agora − 7d` ou `usedAt < agora − 30d`. Sem urgência: cresce devagar.
 - **"Convite pendente" inclui convite expirado** — de propósito: é exatamente quem precisa de "Reenviar convite". Se um dia a tela quiser distinguir "expirado", filtrar `expiresAt` no select.
-- **Admin do escritório cadastrado pelo Master** continua recebendo senha provisória (`POST /master/organizations`), sem convite. Avaliar convite também ali.
 - **Textos "48 horas" / "60 minutos" na web** são fixos; a API lê `INVITE_LINK_TTL_HOURS`/`RESET_LINK_TTL_MINUTES`. Se mudar a env, ajustar os textos (ou expor a validade na resposta).
 - **Estado "nunca criou senha" derivado do link** (`invitePending` = convite não usado). Mais robusto: coluna `passwordSetAt` em `User`/`ClientUser` gravada em todo caminho que define senha. Hoje todos os caminhos (link, reset do admin, senha do escritório, troca no perfil) fecham os links.
-- **Envio do "esqueci minha senha" em `setImmediate`** (fora da fila): um reinício no meio perde o e-mail; a pessoa pede de novo. Mover para BullMQ com retry.
 - **Regras de senha duplicadas** em `apps/api/src/lib/password-policy.ts` e `apps/web/src/lib/password-policy.ts` (com testes iguais dos dois lados). Mover para `packages/shared` quando existir.
 - **Remetente oficial com nome do escritório no texto:** um escritório controla `orgName` e o nome da pessoa no e-mail de convite (HTML escapado; risco é conteúdo/phishing). Hoje só o Master cria escritórios; se o cadastro público voltar, sanitizar URLs/`@` desses campos e pôr teto diário de convites por escritório.
 - **`passwordChangedAt`** para recusar access tokens emitidos antes de uma troca de senha (hoje valem até 15 min; refresh já cai).

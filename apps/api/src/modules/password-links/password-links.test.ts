@@ -3,7 +3,8 @@ import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as mailer from '@/lib/mailer'
 import * as maximizebot from '@/lib/maximizebot'
-import { holdInvite } from './password-links.service'
+import { deliverPasswordReset, holdInvite } from './password-links.service'
+import * as resetQueue from './password-reset.queue'
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment, createTestClientUser, grantClientAccess, serveClientDepartment, getAuthHeader } from '@/test/helpers'
 
 let mails: { to: string; subject: string; text: string }[] = []
@@ -13,7 +14,14 @@ beforeEach(() => {
   whats = []
   vi.spyOn(mailer, 'sendEmail').mockImplementation(async (to: string, subject: string, text: string) => { mails.push({ to, subject, text }) })
   vi.spyOn(maximizebot, 'sendWhatsApp').mockImplementation(async (_token: string, payload: { number: string; body: string }) => { whats.push(payload) })
+  // No worker in tests: the queued reset is processed right away (the worker runs the same function)
+  queued = []
+  vi.spyOn(resetQueue, 'enqueuePasswordReset').mockImplementation(async (email: string) => {
+    queued.push(email)
+    await deliverPasswordReset(email)
+  })
 })
+let queued: string[] = []
 afterEach(() => { vi.restoreAllMocks() })
 
 const linkIn = (text: string) => decodeURIComponent(/token=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '')
@@ -296,5 +304,58 @@ describe('revisão de segurança', () => {
     expect(res.json().invite).toEqual({ email: true, whatsapp: false })
     expect(logged).toHaveLength(1)
     expect(JSON.stringify(logged)).not.toMatch(/segredo|token=/)
+  })
+})
+
+describe('esqueci minha senha pela fila', () => {
+  it('the request only queues the e-mail (the worker sends it), within the budget', async () => {
+    const o = await office()
+    const ana = await createTestUser(o.org.id, { role: 'ORG_MEMBER' })
+    await post('/auth/password/forgot', { email: ana.email })
+    // A fresh address: the per-e-mail budget lives in Redis and other tests use "ninguem@nada.com"
+    const unknown = `ninguem-${Date.now()}@nada.com`
+    await post('/auth/password/forgot', { email: unknown })
+    expect(queued).toEqual([ana.email, unknown])
+  })
+
+  it('a failed e-mail makes the job fail, so the queue tries again', async () => {
+    const o = await office()
+    const ana = await createTestUser(o.org.id, { role: 'ORG_MEMBER' })
+    vi.mocked(mailer.sendEmail).mockRejectedValueOnce(new Error('Resend fora do ar'))
+    await expect(deliverPasswordReset(ana.email)).rejects.toThrow()
+    await deliverPasswordReset(ana.email)
+    expect(mails.map((m) => m.to)).toEqual([ana.email])
+  })
+
+  it('an unknown e-mail is a job that does nothing (no error, no retry)', async () => {
+    await expect(deliverPasswordReset('ninguem@nada.com')).resolves.toBeUndefined()
+    expect(mails).toHaveLength(0)
+  })
+
+  it('the queue keeps the job and retries with backoff', async () => {
+    vi.mocked(resetQueue.enqueuePasswordReset).mockRestore()
+    const add = vi.spyOn(resetQueue.passwordResetQueue, 'add').mockResolvedValue({} as never)
+    await resetQueue.enqueuePasswordReset('ana@exemplo.com')
+    expect(add).toHaveBeenCalledWith('reset', { email: 'ana@exemplo.com' }, expect.objectContaining({ attempts: 5, backoff: { type: 'exponential', delay: 5000 } }))
+  })
+})
+
+describe('nova tentativa do esqueci minha senha', () => {
+  it('a retry sends only to whoever did not get it yet (one e-mail per person, not per attempt)', async () => {
+    const o = await office()
+    const email = `mesmo-${Date.now()}@exemplo.com`
+    await createTestUser(o.org.id, { role: 'ORG_MEMBER', email })
+    await createTestClientUser(o.org.id, { email })
+    // The first attempt: one of the two sends fails
+    vi.mocked(mailer.sendEmail)
+      .mockImplementationOnce(async (to: string, subject: string, text: string) => { mails.push({ to, subject, text }) })
+      .mockRejectedValueOnce(new Error('Resend oscilou'))
+    const job = { data: { email } as { email: string; sent?: string[] }, updateData: async (d: { email: string; sent?: string[] }) => { job.data = d } }
+    await expect(resetQueue.processPasswordResetJob(job)).rejects.toThrow()
+    expect(mails).toHaveLength(1)
+    // The retry: only the one that failed
+    await resetQueue.processPasswordResetJob(job)
+    expect(mails).toHaveLength(2)
+    expect(job.data.sent).toHaveLength(2)
   })
 })

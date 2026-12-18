@@ -198,30 +198,44 @@ async function countInWindow(key: string): Promise<number> {
   return Number(res?.[1]?.[1] ?? 0)
 }
 
-// "Forgot my password": counts the request now (same cost whether the e-mail exists or not) and
-// returns the delivery work, which the route runs after answering — so neither the answer nor its
-// timing says whether the e-mail is registered.
-export async function requestPasswordReset(email: string, ip: string): Promise<(() => Promise<void>) | null> {
+// "Forgot my password": counts the request now (same cost whether the e-mail exists or not); the route
+// then queues the delivery, so neither the answer nor its timing says whether the e-mail is registered.
+// false = over the budget: the answer is the same and nothing is sent.
+export async function requestPasswordReset(email: string, ip: string): Promise<boolean> {
   const emailKey = sha256(email)
   const perAddress = await countInWindow(`password-forgot:${emailKey}:${sha256(ip)}`)
   const perEmail = await countInWindow(`password-forgot:${emailKey}`)
-  if (perAddress > forgotBudgetPerAddress() || perEmail > forgotBudgetPerEmail()) return null
+  return perAddress <= forgotBudgetPerAddress() && perEmail <= forgotBudgetPerEmail()
+}
 
-  return async () => {
-    const match = { email: { equals: email, mode: 'insensitive' as const }, isActive: true }
-    const [users, clientUsers] = await Promise.all([
-      prisma.user.findMany({ where: match, select: { id: true } }),
-      prisma.clientUser.findMany({ where: match, select: { id: true } }),
-    ])
-    const subjects: LinkSubject[] = [
-      ...users.map((u) => ({ userId: u.id })),
-      ...clientUsers.map((c) => ({ clientUserId: c.id })),
-    ]
-    for (const subject of subjects) {
-      const who = await recipientOf(subject)
-      if (who) await deliver(subject, 'RESET', await issue(subject, 'RESET'), who)
-    }
+// The worker's job: a reset link for each active person with this e-mail (staff and portal). A send that
+// fails fails the job, so the queue tries again (an unknown e-mail is a job that does nothing). On a retry
+// the people already served are skipped (`alreadySent`), and each success is reported (`onSent`) so the
+// job can remember it: one e-mail per person, not one per attempt.
+export async function deliverPasswordReset(
+  email: string,
+  opts: { alreadySent?: string[]; onSent?: (subjectId: string) => Promise<void> } = {},
+): Promise<void> {
+  const skip = new Set(opts.alreadySent ?? [])
+  const match = { email: { equals: email, mode: 'insensitive' as const }, isActive: true }
+  const [users, clientUsers] = await Promise.all([
+    prisma.user.findMany({ where: match, select: { id: true } }),
+    prisma.clientUser.findMany({ where: match, select: { id: true } }),
+  ])
+  const subjects: LinkSubject[] = [
+    ...users.map((u) => ({ userId: u.id })),
+    ...clientUsers.map((c) => ({ clientUserId: c.id })),
+  ]
+  let failed = 0
+  for (const subject of subjects) {
+    if (skip.has(subjectId(subject))) continue
+    const who = await recipientOf(subject)
+    if (!who) continue
+    const sent = await deliver(subject, 'RESET', await issue(subject, 'RESET'), who)
+    if (sent.email) await opts.onSent?.(subjectId(subject))
+    else failed++
   }
+  if (failed > 0) throw new Error(`password reset e-mail failed for ${failed} account(s)`)
 }
 
 async function openLink(token: string) {

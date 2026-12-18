@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { AppError } from '@/errors/AppError'
 import { forgotPasswordSchema, inspectLinkSchema, usePasswordLinkSchema } from './password-links.schema'
 import { inspectPasswordLink, requestPasswordReset, usePasswordLink } from './password-links.service'
+import { enqueuePasswordReset } from './password-reset.queue'
 
 // Public: nobody is signed in here. Each route has its own per-IP budget, tighter than the global one.
 function perMinute(): number {
@@ -14,13 +15,8 @@ export async function passwordLinksRoutes(app: FastifyInstance) {
   app.post('/forgot', limited, async (request, reply) => {
     const result = forgotPasswordSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const work = await requestPasswordReset(result.data.email, request.ip)
-    // Same answer for any e-mail; the lookup and the sending happen after it
-    if (work) {
-      setImmediate(() => {
-        work().catch((err: unknown) => request.log.error({ err }, 'password reset delivery failed'))
-      })
-    }
+    // Same answer for any e-mail; the lookup and the sending happen in the worker
+    if (await requestPasswordReset(result.data.email, request.ip)) await enqueuePasswordReset(result.data.email)
     return reply.status(202).send({ message: 'Se o e-mail estiver cadastrado, enviamos um link para criar uma nova senha.' })
   })
 

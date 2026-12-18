@@ -27,7 +27,7 @@ export const ACCESS_DOCS: RouteDocs = {
   'GET /master/organizations': { summary: 'Listar escritórios' },
   'GET /master/organizations/:id': { summary: 'Detalhe do escritório', description: 'Assinatura, plano, uso e usuários.' },
   'PATCH /master/organizations/:id': { summary: 'Alterar escritório', description: 'Plano, situação da assinatura e modo de cobrança (Asaas ou manual).', body: updateOrgSchema },
-  'POST /master/organizations': { summary: 'Cadastrar escritório pelo painel master', body: createOrgByMasterSchema },
+  'POST /master/organizations': { summary: 'Cadastrar escritório pelo painel master', description: '`access: "invite"` (padrão) envia ao administrador um convite para criar a senha, depois de tudo salvo (cobrança inclusive), e devolve `invite: { email, whatsapp }`. `access: "password"` gera uma senha provisória devolvida uma única vez em `temporaryPassword`.', body: createOrgByMasterSchema },
   'POST /master/organizations/:orgId/users/:userId/reset-password': { summary: 'Gerar senha provisória para usuário de um escritório' },
   'GET /master/revenue': { summary: 'Receita e assinaturas da AutoHubs' },
 

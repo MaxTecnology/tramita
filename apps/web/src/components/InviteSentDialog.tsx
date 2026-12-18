@@ -12,7 +12,8 @@ export function inviteChannelsLabel(d: InviteDelivery): string {
 }
 
 // After inviting (or resending): where the link went and what to do if it does not arrive
-export function InviteSentDialog({ result, onClose }: { result: InviteResult | null; onClose: () => void }) {
+// ifMissing: what to do if the link does not arrive or expires (defaults to resending from the list)
+export function InviteSentDialog({ result, onClose, ifMissing }: { result: InviteResult | null; onClose: () => void; ifMissing?: string }) {
   const sent = !!result && (result.delivery.email || result.delivery.whatsapp)
   return (
     <Dialog open={!!result} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -31,12 +32,12 @@ export function InviteSentDialog({ result, onClose }: { result: InviteResult | n
                 {!result.delivery.email && (
                   <p className="text-warning-text">O e-mail não saiu agora — confira se o endereço está certo.</p>
                 )}
-                <p>O link vale por 48 horas e só funciona uma vez. Se não chegar, confira o e-mail cadastrado e use “Reenviar convite”.</p>
+                <p>O link vale por 48 horas e só funciona uma vez. {ifMissing ?? 'Se não chegar, confira o e-mail cadastrado e use “Reenviar convite”.'}</p>
               </>
             ) : (
               <p>
                 O cadastro foi salvo, mas a mensagem para <strong className="font-medium text-foreground">{result.email}</strong> não
-                pôde ser enviada agora. Tente “Reenviar convite” daqui a pouco ou gere uma senha provisória.
+                pôde ser enviada agora. {ifMissing ?? 'Tente “Reenviar convite” daqui a pouco ou gere uma senha provisória.'}
               </p>
             )}
             <div className="flex justify-end pt-1">
