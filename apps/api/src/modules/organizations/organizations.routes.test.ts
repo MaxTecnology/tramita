@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import * as mailer from '@/lib/mailer'
 import { prisma } from '@/lib/prisma'
 import { app } from '@/test/setup'
 import {
@@ -175,12 +176,26 @@ describe('POST /master/organizations', () => {
         planId: plan.id,
         adminName: 'Admin Via Rota',
         createAsaasSubscription: false,
+        access: 'password',
       },
     })
     expect(res.statusCode).toBe(201)
     const body = JSON.parse(res.body) as { temporaryPassword: string; organization: { subscriptionStatus: string } }
     expect(body.temporaryPassword).toHaveLength(12)
     expect(body.organization.subscriptionStatus).toBe('ACTIVE')
+  })
+
+  it('by default the admin gets an invite: no password in the answer, says where it went', async () => {
+    const plan = await createTestPlan()
+    vi.spyOn(mailer, 'sendEmail').mockResolvedValue()
+    const res = await app.inject({
+      method: 'POST', url: '/master/organizations', headers: { authorization: masterHeader },
+      payload: { name: 'Escritório Convite', email: `rota-convite-${Date.now()}@test.com`, planId: plan.id, adminName: 'Ana', createAsaasSubscription: false },
+    })
+    expect(res.statusCode).toBe(201)
+    expect(res.json()).not.toHaveProperty('temporaryPassword')
+    expect(res.json().invite).toEqual({ email: true, whatsapp: false })
+    vi.restoreAllMocks()
   })
 
   it('returns 400 when createAsaasSubscription is true without cnpj', async () => {

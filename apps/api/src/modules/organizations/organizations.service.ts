@@ -1,3 +1,4 @@
+import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import axios from 'axios'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
@@ -93,7 +94,8 @@ export async function register(data: RegisterOrgBody) {
   return { organization, user: publicUser(user) }
 }
 
-export async function createOrganizationByMaster(data: CreateOrgByMasterBody) {
+export async function createOrganizationByMaster(data: Omit<CreateOrgByMasterBody, 'access'> & { access?: CreateOrgByMasterBody['access'] }) {
+  const access = data.access ?? 'invite'
   const existing = await prisma.organization.findUnique({ where: { email: data.email } })
   if (existing) throw new AppError(409, 'E-mail já cadastrado')
 
@@ -101,8 +103,9 @@ export async function createOrganizationByMaster(data: CreateOrgByMasterBody) {
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
 
   const slug = await uniqueSlug(data.name)
-  const temporaryPassword = generateRandomPassword()
-  const passwordHash = await hashPassword(temporaryPassword)
+  // Temporary password only when asked; by invite the admin creates theirs (a password nobody knows meanwhile)
+  const temporaryPassword = access === 'password' ? generateRandomPassword() : null
+  const passwordHash = temporaryPassword ? await hashPassword(temporaryPassword) : await unusablePasswordHash()
 
   const { organization, user } = await prisma.$transaction(async (tx) => {
     const organization = await tx.organization.create({
@@ -145,11 +148,11 @@ export async function createOrganizationByMaster(data: CreateOrgByMasterBody) {
     }
   }
 
-  return {
-    organization,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
-    temporaryPassword,
-  }
+  const created = { organization, user: { id: user.id, name: user.name, email: user.email, role: user.role } }
+  if (temporaryPassword) return { ...created, temporaryPassword }
+  // Only now, with everything saved (billing included): a failure above leaves no invite behind
+  const invite = await sendInvite({ userId: user.id })
+  return { ...created, invite }
 }
 
 export async function listPublicPlans() {

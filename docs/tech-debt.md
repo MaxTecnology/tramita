@@ -12,7 +12,6 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
 ## Convite e redefinição de senha — pendências (2026-11-30)
 
 - **"Convite pendente" inclui convite expirado** — de propósito: é exatamente quem precisa de "Reenviar convite". Se um dia a tela quiser distinguir "expirado", filtrar `expiresAt` no select.
-- **Admin do escritório cadastrado pelo Master** continua recebendo senha provisória (`POST /master/organizations`), sem convite. Avaliar convite também ali.
 - **Textos "48 horas" / "60 minutos" na web** são fixos; a API lê `INVITE_LINK_TTL_HOURS`/`RESET_LINK_TTL_MINUTES`. Se mudar a env, ajustar os textos (ou expor a validade na resposta).
 - **Estado "nunca criou senha" derivado do link** (`invitePending` = convite não usado). Mais robusto: coluna `passwordSetAt` em `User`/`ClientUser` gravada em todo caminho que define senha. Hoje todos os caminhos (link, reset do admin, senha do escritório, troca no perfil) fecham os links.
 - **Regras de senha duplicadas** em `apps/api/src/lib/password-policy.ts` e `apps/web/src/lib/password-policy.ts` (com testes iguais dos dois lados). Mover para `packages/shared` quando existir.

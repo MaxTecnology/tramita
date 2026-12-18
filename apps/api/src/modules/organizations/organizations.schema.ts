@@ -43,6 +43,9 @@ export const createOrgByMasterSchema = z
     cnpj: z.string().optional(),
     planId: z.string().min(1, 'Plano obrigatório'),
     adminName: z.string().min(2, 'Nome do admin obrigatório'),
+    // How the office admin gets in: 'invite' sends a link to create the password; 'password' generates
+    // a temporary one shown once (as before)
+    access: z.enum(['invite', 'password'], { errorMap: () => ({ message: 'Forma de acesso inválida' }) }).default('invite'),
     createAsaasSubscription: z.boolean(),
     // Without Asaas the office pays by direct agreement: optional next due date
     manualNextDueDate: dateOnly.optional(),

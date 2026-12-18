@@ -159,7 +159,7 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 }
 ```
 → Cria Organization (`subscriptionStatus: ACTIVE` direto, sem trial) + User (ORG_ADMIN)
-→ Senha do ORG_ADMIN é **gerada pelo servidor**, nunca definida no formulário — retorna `temporaryPassword` em texto puro só nesta resposta (não fica persistida em lugar nenhum)
+→ Acesso do ORG_ADMIN (2026-12-18): `access: "invite"` (padrão) — convite por e-mail para criar a senha, enviado só depois de tudo salvo (cobrança inclusive), resposta com `invite: { email, whatsapp }`; `access: "password"` — senha **gerada pelo servidor**, devolvida em `temporaryPassword` só nesta resposta. Nunca definida no formulário.
 → `cnpj` só é obrigatório quando `createAsaasSubscription: true`; nesse caso cria Customer + Subscription no Asaas igual ao `/organizations/register` (com o mesmo rollback se a Asaas falhar)
 → `billingMode`: com assinatura no Asaas → `ASAAS`; sem → `MANUAL` (acerto direto com a AutoHubs; `manualNextDueDate` opcional, só lembrete no painel — nunca bloqueia). O webhook do Asaas só altera escritórios `ASAAS`. Lista e detalhe trazem `billingMode` e `manualNextDueDate`.
 

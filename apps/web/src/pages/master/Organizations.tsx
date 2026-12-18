@@ -11,6 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BillingBadge, type BillingMode } from '@/components/master/BillingBadge'
 import { formatPrice } from '@/lib/money'
+import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
+import type { InviteDelivery } from '@/types'
 
 interface Org {
   id: string
@@ -39,11 +41,18 @@ type CreateOrgForm = {
   adminName: string
   createAsaasSubscription: boolean
   manualNextDueDate: string
+  // How the office admin gets in: invite link (default) or a temporary password shown once
+  access: 'invite' | 'password'
 }
 
 const EMPTY_CREATE_ORG: CreateOrgForm = {
-  name: '', email: '', phone: '', cnpj: '', planId: '', adminName: '', createAsaasSubscription: false, manualNextDueDate: '',
+  name: '', email: '', phone: '', cnpj: '', planId: '', adminName: '', createAsaasSubscription: false, manualNextDueDate: '', access: 'invite',
 }
+
+const ACCESS_OPTIONS: { value: CreateOrgForm['access']; label: string; description: string }[] = [
+  { value: 'invite', label: 'Enviar convite', description: 'O administrador recebe um link por e-mail e cria a própria senha. Vale por 48 horas.' },
+  { value: 'password', label: 'Gerar senha agora', description: 'O sistema cria uma senha provisória e mostra uma única vez para você repassar.' },
+]
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: 'Ativa',
@@ -67,6 +76,7 @@ export default function MasterOrganizations() {
   const [showCreate, setShowCreate] = useState(false)
   const [createForm, setCreateForm] = useState<CreateOrgForm>(EMPTY_CREATE_ORG)
   const [createdPassword, setCreatedPassword] = useState<string | null>(null)
+  const [invite, setInvite] = useState<InviteResult | null>(null)
 
   const { data: plans = [] } = useQuery<Plan[]>({
     queryKey: ['organizations', 'plans'],
@@ -84,12 +94,19 @@ export default function MasterOrganizations() {
         planId: createForm.planId,
         adminName: createForm.adminName,
         createAsaasSubscription: createForm.createAsaasSubscription,
+        access: createForm.access,
         ...(!createForm.createAsaasSubscription && createForm.manualNextDueDate ? { manualNextDueDate: createForm.manualNextDueDate } : {}),
-      }).then((r) => r.data as { temporaryPassword: string }),
+      }).then((r) => r.data as { temporaryPassword?: string; user?: { email: string }; invite?: InviteDelivery }),
     onSuccess: (data) => {
       toast.success('Organização criada com sucesso')
       qc.invalidateQueries({ queryKey: ['master', 'organizations'] })
-      setCreatedPassword(data.temporaryPassword)
+      if (data.temporaryPassword) {
+        setCreatedPassword(data.temporaryPassword)
+      } else if (data.invite) {
+        // The creation dialog closes; the invite result says where the link went
+        setInvite({ email: data.user?.email ?? createForm.email, delivery: data.invite })
+        closeCreateDialog()
+      }
     },
     onError: () => toast.error('Erro ao criar organização'),
   })
@@ -197,6 +214,8 @@ export default function MasterOrganizations() {
         </CardContent>
       </Card>
 
+      <InviteSentDialog result={invite} onClose={() => setInvite(null)} />
+
       <Dialog open={showCreate} onOpenChange={(open) => { if (!open) closeCreateDialog() }}>
         <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
           {createdPassword ? (
@@ -264,6 +283,18 @@ export default function MasterOrganizations() {
                   <Label htmlFor="o-admin-name">Nome do administrador *</Label>
                   <Input id="o-admin-name" value={createForm.adminName} onChange={(e) => setCreateForm({ ...createForm, adminName: e.target.value })} />
                 </div>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium text-foreground">Acesso do administrador</legend>
+                  {ACCESS_OPTIONS.map((o) => (
+                    <label key={o.value} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${createForm.access === o.value ? 'border-accent bg-info-bg/40' : 'border-border'}`}>
+                      <input type="radio" name="o-access" value={o.value} checked={createForm.access === o.value} onChange={() => setCreateForm({ ...createForm, access: o.value })} className="mt-1" />
+                      <span>
+                        <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                        <span className="block text-xs text-muted-foreground">{o.description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
                 <div className="flex items-center gap-2">
                   <input
                     id="o-asaas"

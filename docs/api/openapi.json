@@ -469,6 +469,7 @@
         "tags": [
           "Master (AutoHubs)"
         ],
+        "description": "`access: \"invite\"` (padrão) envia ao administrador um convite para criar a senha, depois de tudo salvo (cobrança inclusive), e devolve `invite: { email, whatsapp }`. `access: \"password\"` gera uma senha provisória devolvida uma única vez em `temporaryPassword`.\n\n**Quem pode:** Master",
         "requestBody": {
           "required": true,
           "content": {
@@ -497,6 +498,14 @@
                   "adminName": {
                     "type": "string",
                     "minLength": 2
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "invite",
+                      "password"
+                    ],
+                    "default": "invite"
                   },
                   "createAsaasSubscription": {
                     "type": "boolean"
@@ -530,8 +539,7 @@
         },
         "x-roles": [
           "Master"
-        ],
-        "description": "**Quem pode:** Master"
+        ]
       }
     },
     "/master/organizations/{id}": {

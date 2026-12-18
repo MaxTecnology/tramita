@@ -5,6 +5,7 @@ import {
 } from '@/modules/organizations/organizations.service'
 import { createTestPlan, createTestOrg, createTestUser, generateValidCnpj } from '@/test/helpers'
 import * as asaas from '@/lib/asaas'
+import * as mailer from '@/lib/mailer'
 
 beforeEach(() => {
   vi.spyOn(asaas, 'createCustomer').mockResolvedValue({ id: 'cus_test123', name: 'Test', email: 'test@test.com' })
@@ -123,16 +124,45 @@ describe('createOrganizationByMaster', () => {
       planId: plan.id,
       adminName: 'Admin Manual',
       createAsaasSubscription: false,
+      access: 'password',
     })
 
     expect(result.organization.subscriptionStatus).toBe('ACTIVE')
     expect(result.organization.asaasCustomerId).toBeNull()
     expect(result.user.role).toBe('ORG_ADMIN')
+    if (!('temporaryPassword' in result)) throw new Error('expected a temporary password')
     expect(result.temporaryPassword).toHaveLength(12)
     expect(asaas.createCustomer).not.toHaveBeenCalled()
 
     const stored = await prisma.user.findUnique({ where: { id: result.user.id } })
     expect(stored?.passwordHash).not.toBe(result.temporaryPassword)
+  })
+
+  it('by default the office admin gets an invite to create the password (like the rest of the system)', async () => {
+    const plan = await createTestPlan({ name: 'Pro' })
+    const mails: { to: string; text: string }[] = []
+    vi.spyOn(mailer, 'sendEmail').mockImplementation(async (to: string, _s: string, text: string) => { mails.push({ to, text }) })
+    const email = `convite-${Date.now()}@test.com`
+
+    const result = await createOrganizationByMaster({ name: 'Escritório Convite', email, planId: plan.id, adminName: 'Ana Admin', createAsaasSubscription: false })
+
+    expect(result).not.toHaveProperty('temporaryPassword')
+    expect(result).toMatchObject({ invite: { email: true, whatsapp: false } })
+    expect(mails.map((m) => m.to)).toEqual([email])
+    expect(mails[0].text).toMatch(/senha\?token=/)
+    expect(await prisma.passwordLink.count({ where: { userId: result.user.id, kind: 'INVITE', usedAt: null } })).toBe(1)
+  })
+
+  it('no invite goes out when the billing setup fails (nothing was created)', async () => {
+    const plan = await createTestPlan({ name: 'Pro' })
+    const send = vi.spyOn(mailer, 'sendEmail').mockResolvedValue()
+    vi.mocked(asaas.createCustomer).mockRejectedValueOnce(new Error('Asaas fora'))
+
+    await expect(createOrganizationByMaster({
+      name: 'Escritório Falha', email: `falha-${Date.now()}@test.com`, cnpj: generateValidCnpj(7), planId: plan.id,
+      adminName: 'Admin', createAsaasSubscription: true,
+    })).rejects.toMatchObject({ statusCode: 502 })
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('creates Asaas customer and subscription when createAsaasSubscription is true', async () => {
