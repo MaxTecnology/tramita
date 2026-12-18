@@ -312,8 +312,10 @@ describe('esqueci minha senha pela fila', () => {
     const o = await office()
     const ana = await createTestUser(o.org.id, { role: 'ORG_MEMBER' })
     await post('/auth/password/forgot', { email: ana.email })
-    await post('/auth/password/forgot', { email: 'ninguem@nada.com' })
-    expect(queued).toEqual([ana.email, 'ninguem@nada.com'])
+    // A fresh address: the per-e-mail budget lives in Redis and other tests use "ninguem@nada.com"
+    const unknown = `ninguem-${Date.now()}@nada.com`
+    await post('/auth/password/forgot', { email: unknown })
+    expect(queued).toEqual([ana.email, unknown])
   })
 
   it('a failed e-mail makes the job fail, so the queue tries again', async () => {
@@ -335,5 +337,25 @@ describe('esqueci minha senha pela fila', () => {
     const add = vi.spyOn(resetQueue.passwordResetQueue, 'add').mockResolvedValue({} as never)
     await resetQueue.enqueuePasswordReset('ana@exemplo.com')
     expect(add).toHaveBeenCalledWith('reset', { email: 'ana@exemplo.com' }, expect.objectContaining({ attempts: 5, backoff: { type: 'exponential', delay: 5000 } }))
+  })
+})
+
+describe('nova tentativa do esqueci minha senha', () => {
+  it('a retry sends only to whoever did not get it yet (one e-mail per person, not per attempt)', async () => {
+    const o = await office()
+    const email = `mesmo-${Date.now()}@exemplo.com`
+    await createTestUser(o.org.id, { role: 'ORG_MEMBER', email })
+    await createTestClientUser(o.org.id, { email })
+    // The first attempt: one of the two sends fails
+    vi.mocked(mailer.sendEmail)
+      .mockImplementationOnce(async (to: string, subject: string, text: string) => { mails.push({ to, subject, text }) })
+      .mockRejectedValueOnce(new Error('Resend oscilou'))
+    const job = { data: { email } as { email: string; sent?: string[] }, updateData: async (d: { email: string; sent?: string[] }) => { job.data = d } }
+    await expect(resetQueue.processPasswordResetJob(job)).rejects.toThrow()
+    expect(mails).toHaveLength(1)
+    // The retry: only the one that failed
+    await resetQueue.processPasswordResetJob(job)
+    expect(mails).toHaveLength(2)
+    expect(job.data.sent).toHaveLength(2)
   })
 })

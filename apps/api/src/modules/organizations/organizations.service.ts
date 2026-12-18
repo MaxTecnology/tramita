@@ -1,12 +1,12 @@
-import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import axios from 'axios'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword } from '@/modules/auth/auth.service'
 import * as asaas from '@/lib/asaas'
+import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type {
-  UpdateOrgBody, RegisterOrgBody, CreateOrgByMasterBody,
+  UpdateOrgBody, RegisterOrgBody, CreateOrgByMasterBody, CreateOrgByMasterInput,
 } from '@/modules/organizations/organizations.schema'
 
 function generateSlug(name: string): string {
@@ -94,7 +94,7 @@ export async function register(data: RegisterOrgBody) {
   return { organization, user: publicUser(user) }
 }
 
-export async function createOrganizationByMaster(data: Omit<CreateOrgByMasterBody, 'access'> & { access?: CreateOrgByMasterBody['access'] }) {
+export async function createOrganizationByMaster(data: CreateOrgByMasterInput) {
   const access = data.access ?? 'invite'
   const existing = await prisma.organization.findUnique({ where: { email: data.email } })
   if (existing) throw new AppError(409, 'E-mail já cadastrado')

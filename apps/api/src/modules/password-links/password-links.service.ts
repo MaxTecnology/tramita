@@ -209,8 +209,14 @@ export async function requestPasswordReset(email: string, ip: string): Promise<b
 }
 
 // The worker's job: a reset link for each active person with this e-mail (staff and portal). A send that
-// fails fails the job, so the queue tries again (an unknown e-mail is a job that does nothing).
-export async function deliverPasswordReset(email: string): Promise<void> {
+// fails fails the job, so the queue tries again (an unknown e-mail is a job that does nothing). On a retry
+// the people already served are skipped (`alreadySent`), and each success is reported (`onSent`) so the
+// job can remember it: one e-mail per person, not one per attempt.
+export async function deliverPasswordReset(
+  email: string,
+  opts: { alreadySent?: string[]; onSent?: (subjectId: string) => Promise<void> } = {},
+): Promise<void> {
+  const skip = new Set(opts.alreadySent ?? [])
   const match = { email: { equals: email, mode: 'insensitive' as const }, isActive: true }
   const [users, clientUsers] = await Promise.all([
     prisma.user.findMany({ where: match, select: { id: true } }),
@@ -222,10 +228,12 @@ export async function deliverPasswordReset(email: string): Promise<void> {
   ]
   let failed = 0
   for (const subject of subjects) {
+    if (skip.has(subjectId(subject))) continue
     const who = await recipientOf(subject)
     if (!who) continue
     const sent = await deliver(subject, 'RESET', await issue(subject, 'RESET'), who)
-    if (!sent.email) failed++
+    if (sent.email) await opts.onSent?.(subjectId(subject))
+    else failed++
   }
   if (failed > 0) throw new Error(`password reset e-mail failed for ${failed} account(s)`)
 }

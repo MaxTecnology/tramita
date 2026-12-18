@@ -68,8 +68,12 @@ it('by default the office admin gets an invite, and the dialog says where it wen
   expect(screen.getByRole('radio', { name: /Enviar convite/ })).toBeChecked()
   await userEvent.click(screen.getByRole('button', { name: 'Criar' }))
   await waitFor(() => expect(created()).toMatchObject({ access: 'invite' }))
-  expect(await screen.findByRole('heading', { name: 'Convite enviado' })).toBeInTheDocument()
-  expect(screen.getByText(/x@x.com/)).toBeInTheDocument()
+  const dialog = (await screen.findByRole('heading', { name: 'Convite enviado' })).closest('[role="dialog"]') as HTMLElement
+  expect(dialog).toHaveTextContent('x@x.com')
+  // There is no "Reenviar convite" for an office admin: the dialog points to what exists
+  expect(dialog).not.toHaveTextContent('Reenviar convite')
+  expect(dialog).toHaveTextContent(/Esqueci minha senha/)
+  expect(dialog).toHaveTextContent(/Redefinir senha/)
 })
 
 it('or a temporary password, shown once', async () => {

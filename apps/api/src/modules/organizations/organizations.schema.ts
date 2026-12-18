@@ -59,3 +59,5 @@ export type UpdateOrgBody = z.infer<typeof updateOrgSchema>
 export type RegisterOrgBody = z.infer<typeof registerOrgSchema>
 export type ChangePlanBody = z.infer<typeof changePlanSchema>
 export type CreateOrgByMasterBody = z.infer<typeof createOrgByMasterSchema>
+// What callers may pass (access has a default)
+export type CreateOrgByMasterInput = z.input<typeof createOrgByMasterSchema>

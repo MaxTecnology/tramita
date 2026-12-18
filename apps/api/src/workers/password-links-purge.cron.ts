@@ -4,8 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-// A used link is kept a while as a record (who set the password, when); an expired one that nobody used
-// is worth nothing after a week. Open links are never touched.
+// A used link is kept a while as a record (who set the password, when); an expired reset link that nobody
+// used is worth nothing after a week. An unused INVITE is never removed, expired or not: it is what marks
+// "never created a password" (Convite pendente, resend, invite on reactivation or e-mail change).
 const USED_RETENTION_DAYS = 30
 const EXPIRED_RETENTION_DAYS = 7
 
@@ -14,7 +15,7 @@ export async function purgeOldPasswordLinks(now: Date = new Date()): Promise<num
     where: {
       OR: [
         { usedAt: { lt: new Date(now.getTime() - USED_RETENTION_DAYS * DAY_MS) } },
-        { usedAt: null, expiresAt: { lt: new Date(now.getTime() - EXPIRED_RETENTION_DAYS * DAY_MS) } },
+        { kind: 'RESET', usedAt: null, expiresAt: { lt: new Date(now.getTime() - EXPIRED_RETENTION_DAYS * DAY_MS) } },
       ],
     },
   })

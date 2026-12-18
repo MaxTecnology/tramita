@@ -214,7 +214,12 @@ export default function MasterOrganizations() {
         </CardContent>
       </Card>
 
-      <InviteSentDialog result={invite} onClose={() => setInvite(null)} />
+      <InviteSentDialog
+        result={invite}
+        onClose={() => setInvite(null)}
+        // An office admin has no "Reenviar convite": they can ask for a new link themselves, or the master resets
+        ifMissing="Se não chegar ou vencer, o administrador usa “Esqueci minha senha” no login, ou você usa “Redefinir senha” no detalhe do escritório."
+      />
 
       <Dialog open={showCreate} onOpenChange={(open) => { if (!open) closeCreateDialog() }}>
         <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
