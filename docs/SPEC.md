@@ -106,7 +106,7 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 - Falha de envio não desfaz o cadastro: é registrada no log e a resposta diz por quais canais saiu (`invite: { email, whatsapp }`); o escritório reenvia.
 
 #### POST `/auth/password/forgot` — `{ email }` → sempre **202** `{ message }`, igual para e-mail existente ou não
-→ Conta o pedido antes de responder — 3 por hora por e-mail+IP (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`) e 10 por hora por e-mail (`PASSWORD_FORGOT_PER_EMAIL_MAX`), chaves com o e-mail em hash; acima disso a resposta é a mesma e nada sai; a busca e o envio acontecem depois da resposta (o tempo não revela se o e-mail existe). Envia um link de redefinição para cada `User`/`ClientUser` **ativo** com esse e-mail (sem diferenciar maiúsculas).
+→ Conta o pedido antes de responder — 3 por hora por e-mail+IP (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`) e 10 por hora por e-mail (`PASSWORD_FORGOT_PER_EMAIL_MAX`), chaves com o e-mail em hash; acima disso a resposta é a mesma e nada sai; a busca e o envio são feitos pelo **worker**, pela fila `password-reset-queue` (5 tentativas com espera crescente; um reinício no meio não perde o e-mail; o tempo da resposta não revela se o e-mail existe). Envia um link de redefinição para cada `User`/`ClientUser` **ativo** com esse e-mail (sem diferenciar maiúsculas).
 #### POST `/auth/password/token/inspect` — `{ token }` → `{ kind: 'INVITE'|'RESET', firstName }` (token no corpo, nunca no caminho: logs e proxy guardam caminhos)
 → **410** `'Este link não vale mais: …'` se não existe, expirou, já foi usado, foi trocado por outro ou a pessoa foi desativada.
 #### POST `/auth/password/token` — `{ token, password }` → mesma resposta do login
