@@ -24,6 +24,15 @@ export async function lockClients(tx: Prisma.TransactionClient, clientIds: strin
 // One active client more must fit the plan. The office row is locked (NO KEY UPDATE: inserts that only
 // reference it go on) so two creations/reactivations at the same time count one after the other;
 // the route's checkPlanLimit stays as the cheap early answer.
+// The plan has no room for one more active client. A subclass so callers that register in bulk can
+// tell it apart; still the same 422 for everyone else.
+export class PlanLimitError extends AppError {
+  constructor(maxClients: number) {
+    super(422, `Limite de clientes atingido (máximo: ${maxClients})`)
+    this.name = 'PlanLimitError'
+  }
+}
+
 export async function assertClientSlot(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
   const org = await tx.organization.findUniqueOrThrow({
@@ -31,7 +40,7 @@ export async function assertClientSlot(tx: Prisma.TransactionClient, organizatio
     select: { plan: { select: { maxClients: true } }, _count: { select: { clients: { where: { isActive: true } } } } },
   })
   if (org._count.clients >= org.plan.maxClients) {
-    throw new AppError(422, `Limite de clientes atingido (máximo: ${org.plan.maxClients})`)
+    throw new PlanLimitError(org.plan.maxClients)
   }
 }
 

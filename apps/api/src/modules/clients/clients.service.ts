@@ -102,7 +102,7 @@ const DUPLICATE_MESSAGES: Record<string, string> = {
   clients_cpf_active_key: 'Já existe um cliente ativo com este CPF nesta organização',
 }
 
-function duplicateMessage(err: unknown): string | null {
+export function clientDuplicateMessage(err: unknown): string | null {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return null
   const target = err.meta?.target
   const names = Array.isArray(target) ? (target as string[]) : [String(target ?? '')]
@@ -188,7 +188,7 @@ function companyData(data: ClientBody, cidade: string) {
 }
 
 // The client's city must exist and belong to the informed state; its name comes from the table
-async function resolveClientCity(estado: string, ibgeCityCode: number): Promise<string> {
+export async function resolveClientCity(estado: string, ibgeCityCode: number): Promise<string> {
   const city = await findMunicipality(ibgeCityCode)
   if (!city) throw new AppError(400, 'Cidade não encontrada')
   if (city.uf !== estado) throw new AppError(400, 'A cidade não pertence ao estado informado')
@@ -201,29 +201,43 @@ async function inviteAll(clientUserIds: string[]): Promise<void> {
   for (const clientUserId of clientUserIds) await sendInvite({ clientUserId })
 }
 
+// Registration of one client inside the caller's transaction: plan slot, responsibles, coverage,
+// client, served departments and portal contacts. Contacts created without a password are pushed to
+// `invitees`; inviting them (after the commit) is the caller's decision. `cidade` comes from
+// resolveClientCity.
+export async function createClientInTx(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  data: ClientBody,
+  cidade: string,
+  invitees: string[],
+): Promise<string> {
+  await assertClientSlot(tx, organizationId)
+  const departmentNames = await resolveDepartmentNames(tx, organizationId, data)
+  await assertResponsiblesValid(tx, organizationId, data.departments, departmentNames)
+  assertPayloadCoverage(
+    data.departments, data.clientUsers, departmentNames,
+    await findInactiveExistingUserIds(tx, organizationId, data.clientUsers),
+  )
+
+  const client = await tx.client.create({ data: { ...companyData(data, cidade), organizationId } })
+  await syncServedDepartments(tx, client.id, data.departments)
+  await upsertClientUserLinks(tx, client.id, organizationId, data.clientUsers, invitees)
+  return client.id
+}
+
 export async function createClient(organizationId: string, data: ClientBody) {
   const cidade = await resolveClientCity(data.estado, data.ibgeCityCode)
   const invitees: string[] = []
   try {
     const created = await prisma.$transaction(async (tx) => {
-      await assertClientSlot(tx, organizationId)
-      const departmentNames = await resolveDepartmentNames(tx, organizationId, data)
-      await assertResponsiblesValid(tx, organizationId, data.departments, departmentNames)
-      assertPayloadCoverage(
-        data.departments, data.clientUsers, departmentNames,
-        await findInactiveExistingUserIds(tx, organizationId, data.clientUsers),
-      )
-
-      const client = await tx.client.create({ data: { ...companyData(data, cidade), organizationId } })
-      await syncServedDepartments(tx, client.id, data.departments)
-      await upsertClientUserLinks(tx, client.id, organizationId, data.clientUsers, invitees)
-
-      return tx.client.findUniqueOrThrow({ where: { id: client.id }, select: SELECT })
+      const clientId = await createClientInTx(tx, organizationId, data, cidade, invitees)
+      return tx.client.findUniqueOrThrow({ where: { id: clientId }, select: SELECT })
     })
     await inviteAll(invitees)
     return created
   } catch (err) {
-    const message = duplicateMessage(err)
+    const message = clientDuplicateMessage(err)
     if (message) throw new AppError(409, message)
     throw err
   }
@@ -267,7 +281,7 @@ export async function updateClient(id: string, organizationId: string, data: Cli
     await inviteAll(invitees)
     return result
   } catch (err) {
-    const message = duplicateMessage(err)
+    const message = clientDuplicateMessage(err)
     if (message) throw new AppError(409, message)
     throw err
   }
@@ -304,7 +318,7 @@ export async function reactivateClient(id: string, organizationId: string) {
       return tx.client.update({ where: { id }, data: { isActive: true }, select: SELECT })
     })
   } catch (err) {
-    const duplicate = duplicateMessage(err)
+    const duplicate = clientDuplicateMessage(err)
     if (duplicate) throw new AppError(409, duplicate)
     throw err
   }

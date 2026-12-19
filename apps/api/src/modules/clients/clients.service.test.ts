@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import * as cnpjws from '@/lib/cnpj-lookup'
 import {
   createClient,
+  createClientInTx,
   updateClient,
   deleteClient,
   listAssignments,
@@ -26,6 +27,8 @@ import {
   serveClientDepartment,
 } from '@/test/helpers'
 import { clientBodySchema, type ClientBody } from '@/modules/clients/clients.schema'
+import { PlanLimitError } from '@/modules/clients/client-coverage'
+import { AppError } from '@/errors/AppError'
 
 
 async function setupOrg() {
@@ -62,6 +65,44 @@ function generateCnpj(n: number): string {
 function newUser(departmentIds: string[], email = `cu-${Date.now()}-${++bodyCounter}@test.com`) {
   return { name: 'Contato', email, password: 'Senha@1234', departmentIds }
 }
+
+describe('createClientInTx', () => {
+  it('createClientInTx creates the client and the contact without inviting; the caller decides', async () => {
+    const { org, admin, fiscal } = await setupOrg()
+    const invitees: string[] = []
+    const email = `contato-${Date.now()}@cliente.com`
+
+    const clientId = await prisma.$transaction((tx) => createClientInTx(tx, org.id, body({
+      departments: [{ departmentId: fiscal.id, responsibleUserId: admin.id }],
+      clientUsers: [{ name: 'Contato', email, departmentIds: [fiscal.id] }],
+    }), 'Arapiraca', invitees))
+
+    const client = await prisma.client.findUniqueOrThrow({ where: { id: clientId } })
+    expect(client).toMatchObject({ organizationId: org.id, cidade: 'Arapiraca' })
+    const contact = await prisma.clientUser.findFirstOrThrow({ where: { email, organizationId: org.id } })
+    expect(contact.passwordSetAt).toBeNull()
+    expect(await prisma.passwordLink.count({ where: { clientUserId: contact.id } })).toBe(0)
+    expect(invitees).toEqual([contact.id])
+  })
+
+  it('a full plan throws PlanLimitError (still a 422 AppError with the same message)', async () => {
+    const plan = await createTestPlan({ maxClients: 1 })
+    const org = await createTestOrg(plan.id)
+    const admin = await createTestUser(org.id)
+    const fiscal = await createTestDepartment(org.id, { name: 'Fiscal' })
+    await createTestClient(org.id)
+
+    const attempt = prisma.$transaction((tx) => createClientInTx(tx, org.id, body({
+      departments: [{ departmentId: fiscal.id, responsibleUserId: admin.id }],
+      clientUsers: [newUser([fiscal.id])],
+    }), 'Arapiraca', []))
+
+    const err = await attempt.catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PlanLimitError)
+    expect(err).toBeInstanceOf(AppError)
+    expect(err).toMatchObject({ statusCode: 422, message: 'Limite de clientes atingido (máximo: 1)' })
+  })
+})
 
 describe('createClient', () => {
   it('cria cliente, departamentos atendidos, responsáveis e usuário com acesso numa transação', async () => {
