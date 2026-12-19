@@ -18,17 +18,27 @@ import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import type { HolidaySet } from '@/lib/business-days'
 import { planDelayReasonsOnFinish, applyDelayReasons, type FinishPlan } from '@/modules/delay-reasons/delay-reasons.service'
 import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
+import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
+import { assertStaffSees } from '@/middlewares/staffScope'
+import type { StaffScope } from '@/modules/staff-scope/staff-scope'
+import { isTaskPristine, lockTask } from './task-pristine'
+import { assertDisregardReason } from './task-reason'
+import { assertCanTouchDisregarded, assertReconsiderReason, previousPlace, NOT_DISREGARDED } from './task-reconsider'
 
 export interface Actor {
   id: string
   type: 'user' | 'client'
+  // Role at the time of the action. Checks made with it fail closed: undefined means no permission.
+  role?: string
+  ip?: string | null
+  userAgent?: string | null
 }
 
 const DEFAULT_LIST_TASKS_LIMIT = 200
 const MAX_LIST_TASKS_LIMIT = 500
 
 // Called BEFORE $transaction to avoid incompatible tx type
-async function resolveActorName(actorId: string, actorType: 'user' | 'client'): Promise<string> {
+export async function resolveActorName(actorId: string, actorType: 'user' | 'client'): Promise<string> {
   if (actorType === 'user') {
     const u = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true } })
     return u?.name ?? 'Unknown'
@@ -41,6 +51,48 @@ const CLOSED_STATUSES = ['DONE', 'DISREGARDED']
 
 function isReopening(from: string, to: string): boolean {
   return CLOSED_STATUSES.includes(from) && !CLOSED_STATUSES.includes(to)
+}
+
+const CHANGED_MEANWHILE = 'A tarefa mudou enquanto você editava. Atualize a tela e tente de novo.'
+
+// Disregarding and reconsidering always say why (422 otherwise); other status changes don't ask.
+function statusReason(from: string, to: string, reason: string | undefined): string | undefined {
+  if (from === to) return undefined
+  if (to === 'DISREGARDED') return assertDisregardReason(reason)
+  if (from === 'DISREGARDED') return assertReconsiderReason(reason)
+  return undefined
+}
+
+// The task as it really is, read after lockTask: every decision about its state starts from here.
+function readLockedTask(tx: Prisma.TransactionClient, id: string) {
+  return tx.task.findUniqueOrThrow({
+    where: { id },
+    select: {
+      status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
+      completedAt: true, releasedAt: true,
+      column: { select: { id: true, title: true, boardId: true, statusEffect: true } },
+    },
+  })
+}
+
+// Disregard/reconsider go to the audit trail. Last statement of the transaction.
+async function recordStatusAudit(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  actorName: string,
+  e: { organizationId: string; task: { id: string; title: string }; clientId: string; from: string; to: string; reason: string },
+) {
+  const disregarding = e.to === 'DISREGARDED'
+  await recordAudit(tx, toAuditActor(actor, actorName), {
+    organizationId: e.organizationId,
+    action: disregarding ? 'task.disregarded' : 'task.reconsidered',
+    entityType: 'task',
+    entityId: e.task.id,
+    clientId: e.clientId,
+    summary: `${actorName} ${disregarding ? 'desconsiderou' : 'reconsiderou'} a tarefa "${e.task.title}"`,
+    reason: e.reason,
+    changes: { status: [e.from, e.to] },
+  })
 }
 
 async function verifyColumnBelongsToOrg(columnId: string, organizationId: string) {
@@ -159,56 +211,59 @@ export async function moveTask(
   actor: Actor,
 ) {
   const task = await verifyTaskBelongsToOrg(taskId, organizationId)
-  // Same column: only the order changes — no status, history nor notice to the client
-  if (task.column.id === data.columnId) {
-    await prisma.$transaction((tx) => placeInColumn(tx, data.columnId, taskId, data.position))
-    await publishBoardEvent(task.column.board.id, {
-      event: 'task:moved',
-      data: { taskId, fromColumn: data.columnId, toColumn: data.columnId, position: data.position },
-    })
-    return prisma.task.findUniqueOrThrow({ where: { id: taskId } })
-  }
-  // An OS waiting for another one stays where it was born until released
-  await assertReleased(taskId)
-  const fromColumn = task.column
   const toColumn = await verifyColumnBelongsToOrg(data.columnId, organizationId)
   if (toColumn.board.id !== task.column.board.id) {
     throw new AppError(400, 'A tarefa só pode ser movida dentro do mesmo processo')
   }
   const actorName = await resolveActorName(actor.id, actor.type)
+  // Reasons for a late finish are asked before the lock (they read a lot); if the task turns out to be
+  // finishing only after the lock (someone reopened it meanwhile), it asks to try again.
+  const finishing = (status: string) => toColumn.statusEffect === 'DONE' && status !== 'DONE'
+  const plannedFinish = task.column.id !== data.columnId && finishing(task.status)
+  const delayPlan: FinishPlan = plannedFinish ? await planDelayReasonsOnFinish(taskId, organizationId, data) : {}
 
-  const nextStatus = toColumn.statusEffect !== 'NONE' ? toColumn.statusEffect : task.status
-  const delayPlan: FinishPlan = nextStatus === 'DONE' && task.status !== 'DONE'
-    ? await planDelayReasonsOnFinish(taskId, organizationId, data)
-    : {}
-  // Tarefa concluída pode ter ficado num departamento que deixou de atender o cliente — reabrir ali
-  // criaria uma tarefa aberta invisível pro cliente (I5).
-  if (isReopening(task.status, nextStatus)) {
-    await assertDepartmentServesClient(prisma, task.column.board.clientId, task.departmentId)
-  }
-  const completedAt = resolveCompletedAt(task.status, nextStatus, new Date())
-
-  const updatedTask = await prisma.$transaction(async (tx) => {
-    if (isReopening(task.status, nextStatus)) {
-      await lockClients(tx, [task.column.board.clientId])
-      await assertDepartmentServesClient(tx, task.column.board.clientId, task.departmentId)
+  // Everything that depends on the task's state is decided from `before`, read with the task locked.
+  const result = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, taskId)
+    const before = await readLockedTask(tx, taskId)
+    // Same column: only the order changes — no status, history nor notice to the client
+    if (before.column.id === data.columnId) {
+      await placeInColumn(tx, data.columnId, taskId, data.position)
+      return { reordered: true as const }
     }
-    if (nextStatus === 'DONE' && task.status !== 'DONE') await assertNoPendingApproval(tx, taskId)
+
+    const nextStatus = toColumn.statusEffect !== 'NONE' ? toColumn.statusEffect : before.status
+    const statusChanges = nextStatus !== before.status
+    // A disregarded card only leaves its column through the admin; leaving DISREGARDED is reconsidering
+    if (before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    const reason = statusReason(before.status, statusChanges ? nextStatus : before.status, data.reason)
+    // An OS waiting for another one stays where it was born until released
+    await assertReleased(taskId, tx)
+    if (finishing(before.status) && !plannedFinish) throw new AppError(409, CHANGED_MEANWHILE)
+    // Tarefa concluída pode ter ficado num departamento que deixou de atender o cliente — reabrir ali
+    // criaria uma tarefa aberta invisível pro cliente (I5).
+    if (isReopening(before.status, nextStatus)) {
+      await lockClients(tx, [task.column.board.clientId])
+      await assertDepartmentServesClient(tx, task.column.board.clientId, before.departmentId)
+    }
+    if (finishing(before.status)) await assertNoPendingApproval(tx, taskId)
+    const completedAt = resolveCompletedAt(before.status, nextStatus, new Date())
+
     await tx.task.update({
       where: { id: taskId },
       data: { columnId: data.columnId, status: nextStatus, completedAt },
     })
     await placeInColumn(tx, data.columnId, taskId, data.position)
-    await placeInColumn(tx, fromColumn.id, null, 0)
+    await placeInColumn(tx, before.column.id, null, 0)
     const updated = await tx.task.findUniqueOrThrow({ where: { id: taskId } })
 
     await tx.taskHistory.create({
       data: {
         taskId,
         action: 'moved_to',
-        fromValue: fromColumn.title,
+        fromValue: before.column.title,
         toValue: toColumn.title,
-        fromColumnId: fromColumn.id,
+        fromColumnId: before.column.id,
         toColumnId: toColumn.id,
         actorType: actor.type,
         actorId: actor.id,
@@ -220,13 +275,14 @@ export async function moveTask(
     // só moved_to — reconstruir "quando ficou DONE/BLOCKED" a partir disso exigiria saber o
     // statusEffect da coluna NO MOMENTO (pode ter sido reconfigurado depois). Unifica com
     // updateTask: toda mudança de status real grava status_changed, independente do caminho.
-    if (nextStatus !== task.status) {
+    if (statusChanges) {
       await tx.taskHistory.create({
         data: {
           taskId,
           action: 'status_changed',
-          fromValue: task.status,
+          fromValue: before.status,
           toValue: nextStatus,
+          reason,
           actorType: actor.type,
           actorId: actor.id,
           actorName,
@@ -234,14 +290,27 @@ export async function moveTask(
       })
     }
 
-    return updated
-  })
+    if (reason) await recordStatusAudit(tx, actor, actorName, { organizationId, task: updated, clientId: task.column.board.clientId, from: before.status, to: nextStatus, reason })
+    return { reordered: false as const, before, updated, nextStatus }
+  }, AUDITED_TX)
+
+  if (result.reordered) {
+    await publishBoardEvent(task.column.board.id, {
+      event: 'task:moved',
+      data: { taskId, fromColumn: data.columnId, toColumn: data.columnId, position: data.position },
+    })
+    return prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+  }
+  const { before, updated: updatedTask, nextStatus } = result
+  const fromColumn = before.column
+  // A task that was disregarded comes back without notices to the client (it was hidden from the portal)
+  const quiet = before.status === 'DISREGARDED'
 
   // Coluna configurada pra notificar (via Template de OS) manda mesmo se o toggle global
   // "Tarefa movida" da org estiver desligado — é uma escolha explícita por coluna, não o
   // aviso genérico de qualquer movimentação. forceChannels bypassa o gate de evento no worker
   // (channels sozinho só restringe, nunca força — ver notification.worker.ts).
-  await enqueueNotification({
+  if (!quiet) await enqueueNotification({
     event: 'TASK_MOVED',
     taskId,
     organizationId,
@@ -250,7 +319,7 @@ export async function moveTask(
     metadata: { taskTitle: task.title, fromColumn: fromColumn.title, toColumn: toColumn.title },
   })
 
-  if (toColumn.statusEffect === 'DONE') {
+  if (!quiet && toColumn.statusEffect === 'DONE') {
     await enqueueNotification({
       event: 'TASK_COMPLETED',
       taskId,
@@ -260,9 +329,9 @@ export async function moveTask(
     })
   }
 
-  await notifyIfBlocked(taskId, task.status, nextStatus, toColumn.board.clientId, organizationId, task.visibleToClient)
-  await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
-  await afterStatusChange(taskId, task.status, nextStatus, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
+  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient)
+  if (finishing(before.status)) await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
+  await afterStatusChange(taskId, before.status, nextStatus, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
 
   await publishBoardEvent(toColumn.board.id, {
     event: 'task:moved',
@@ -382,7 +451,8 @@ function createServiceSystemBoard(clientId: string, organizationId: string) {
 }
 
 // The card follows a status set by hand (drawer, Tarefas): done goes to the board's done column;
-// reopening one that sits in the done column takes it to the column of that status, or the first one.
+// reopening one that sits in the done (or disregarded) column takes it to the column of that status, or
+// the first open one.
 async function columnForStatus(
   column: { id: string; boardId: string; statusEffect: string },
   status: string,
@@ -393,8 +463,9 @@ async function columnForStatus(
     if (column.statusEffect === 'DONE') return null
     return columns.find((c) => c.statusEffect === 'DONE') ?? null
   }
-  if (column.statusEffect !== 'DONE' || status === 'DISREGARDED') return null
-  return columns.find((c) => c.statusEffect === status) ?? columns.find((c) => c.statusEffect !== 'DONE') ?? null
+  const closed = ['DONE', 'DISREGARDED']
+  if (!closed.includes(column.statusEffect) || status === 'DISREGARDED') return null
+  return columns.find((c) => c.statusEffect === status) ?? columns.find((c) => !closed.includes(c.statusEffect)) ?? null
 }
 
 export async function updateTask(
@@ -404,17 +475,10 @@ export async function updateTask(
   actor: Actor,
 ) {
   const task = await verifyTaskBelongsToOrg(id, organizationId)
+  const clientId = task.column.board.clientId
+  // Fail fast on what doesn't depend on the task's state
   if (data.assigneeId && data.assigneeId !== task.assigneeId) await assertActiveStaffUser(organizationId, data.assigneeId)
-  if (data.status !== undefined && data.status !== task.status) await assertReleased(id)
-  const delayPlan: FinishPlan = data.status === 'DONE' && task.status !== 'DONE'
-    ? await planDelayReasonsOnFinish(id, organizationId, data)
-    : {}
   if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
-  if (data.departmentId && data.departmentId !== task.departmentId) {
-    await assertDepartmentServesClient(prisma, task.column.board.clientId, data.departmentId)
-  } else if (data.status && isReopening(task.status, data.status)) {
-    await assertDepartmentServesClient(prisma, task.column.board.clientId, task.departmentId)
-  }
 
   // Tarefa recorrente: vencimento e meta são o prazo legal/interno que o motor de recorrência
   // calculou — editar aqui corromperia o controle que a tarefa existe pra garantir. Travado pra
@@ -424,64 +488,48 @@ export async function updateTask(
   }
 
   const actorName = await resolveActorName(actor.id, actor.type)
+  // Reasons for a late finish are asked before the lock (they read a lot); if the task turns out to be
+  // finishing only after the lock (someone reopened it meanwhile), it asks to try again.
+  const finishing = (status: string) => data.status === 'DONE' && status !== 'DONE'
+  const plannedFinish = finishing(task.status)
+  const delayPlan: FinishPlan = plannedFinish ? await planDelayReasonsOnFinish(id, organizationId, data) : {}
 
-  const historyEntries: Array<{ action: string; fromValue?: string; toValue?: string }> = []
+  // Everything that depends on the task's state is decided from `before`, read with the task locked.
+  const { before, updated } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, id)
+    const before = await readLockedTask(tx, id)
+    const statusChanges = data.status !== undefined && data.status !== before.status
+    if (statusChanges && before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    const reason = statusReason(before.status, statusChanges ? data.status! : before.status, data.reason)
+    if (statusChanges) await assertReleased(id, tx)
+    if (finishing(before.status) && !plannedFinish) throw new AppError(409, CHANGED_MEANWHILE)
 
-  if (data.priority !== undefined && data.priority !== task.priority) {
-    historyEntries.push({
-      action: 'priority_changed',
-      fromValue: task.priority,
-      toValue: data.priority,
-    })
-  }
-  if (data.status !== undefined && data.status !== task.status) {
-    historyEntries.push({
-      action: 'status_changed',
-      fromValue: task.status,
-      toValue: data.status,
-    })
-  }
-  if (data.assigneeId !== undefined && data.assigneeId !== task.assigneeId) {
-    historyEntries.push({
-      action: 'assigned_to',
-      fromValue: task.assigneeId ?? undefined,
-      toValue: data.assigneeId ?? undefined,
-    })
-  }
-  if (data.departmentId !== undefined && data.departmentId !== task.departmentId) {
-    historyEntries.push({
-      action: 'department_changed',
-      fromValue: task.departmentId,
-      toValue: data.departmentId,
-    })
-  }
-
-  const completedAt = data.status !== undefined
-    ? resolveCompletedAt(task.status, data.status, new Date())
-    : undefined
-  let columnMove = data.status !== undefined && data.status !== task.status
-    ? await columnForStatus(task.column, data.status)
-    : null
-
-  const updated = await prisma.$transaction(async (tx) => {
-    // Same checks as above, now under the client lock (the early ones only fail fast)
-    if (data.departmentId && data.departmentId !== task.departmentId) {
-      await lockClients(tx, [task.column.board.clientId])
-      await assertDepartmentServesClient(tx, task.column.board.clientId, data.departmentId)
-    } else if (data.status && isReopening(task.status, data.status)) {
-      await lockClients(tx, [task.column.board.clientId])
-      await assertDepartmentServesClient(tx, task.column.board.clientId, task.departmentId)
+    const departmentChanges = data.departmentId !== undefined && data.departmentId !== before.departmentId
+    if (departmentChanges) {
+      await lockClients(tx, [clientId])
+      await assertDepartmentServesClient(tx, clientId, data.departmentId!)
+    } else if (data.status && isReopening(before.status, data.status)) {
+      await lockClients(tx, [clientId])
+      await assertDepartmentServesClient(tx, clientId, before.departmentId)
     }
-    if (data.status === 'DONE' && task.status !== 'DONE') await assertNoPendingApproval(tx, id)
-    // Moved by someone else since it was read: decide (and record) from the column it is really in
-    let fromColumn: { id: string; title: string } = task.column
-    if (columnMove || (data.status !== undefined && data.status !== task.status)) {
-      const current = await tx.task.findUniqueOrThrow({ where: { id }, select: { column: { select: { id: true, title: true, boardId: true, statusEffect: true } } } })
-      if (current.column.id !== task.column.id) {
-        fromColumn = current.column
-        columnMove = await columnForStatus(current.column, data.status!, tx)
-      }
+    if (finishing(before.status)) await assertNoPendingApproval(tx, id)
+
+    const historyEntries: Array<{ action: string; fromValue?: string; toValue?: string; reason?: string }> = []
+    if (data.priority !== undefined && data.priority !== before.priority) {
+      historyEntries.push({ action: 'priority_changed', fromValue: before.priority, toValue: data.priority })
     }
+    if (statusChanges) {
+      historyEntries.push({ action: 'status_changed', fromValue: before.status, toValue: data.status, reason })
+    }
+    if (data.assigneeId !== undefined && data.assigneeId !== before.assigneeId) {
+      historyEntries.push({ action: 'assigned_to', fromValue: before.assigneeId ?? undefined, toValue: data.assigneeId ?? undefined })
+    }
+    if (departmentChanges) {
+      historyEntries.push({ action: 'department_changed', fromValue: before.departmentId, toValue: data.departmentId })
+    }
+
+    const completedAt = data.status !== undefined ? resolveCompletedAt(before.status, data.status, new Date()) : undefined
+    const columnMove = statusChanges ? await columnForStatus(before.column, data.status!, tx) : null
     const result = await tx.task.update({
       where: { id },
       data: {
@@ -512,8 +560,8 @@ export async function updateTask(
     if (columnMove) {
       await tx.taskHistory.create({
         data: {
-          taskId: id, action: 'moved_to', fromValue: fromColumn.title, toValue: columnMove.title,
-          fromColumnId: fromColumn.id, toColumnId: columnMove.id,
+          taskId: id, action: 'moved_to', fromValue: before.column.title, toValue: columnMove.title,
+          fromColumnId: before.column.id, toColumnId: columnMove.id,
           actorType: actor.type, actorId: actor.id, actorName,
         },
       })
@@ -526,6 +574,7 @@ export async function updateTask(
           action: entry.action,
           fromValue: entry.fromValue,
           toValue: entry.toValue,
+          reason: entry.reason,
           actorType: actor.type,
           actorId: actor.id,
           actorName,
@@ -533,21 +582,23 @@ export async function updateTask(
       })
     }
 
-    return result
-  })
+    if (reason) await recordStatusAudit(tx, actor, actorName, { organizationId, task: result, clientId, from: before.status, to: data.status!, reason })
+    return { before, updated: result }
+  }, AUDITED_TX)
 
   if (data.status !== undefined) {
-    await notifyIfBlocked(id, task.status, data.status, task.column.board.clientId, organizationId, updated.visibleToClient)
-    await applyDelayReasons(id, delayPlan, { id: actor.id, name: actorName })
-    await afterStatusChange(id, task.status, data.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
+    // Reconsidered: back without notices to the client
+    if (before.status !== 'DISREGARDED') await notifyIfBlocked(id, before.status, data.status, clientId, organizationId, updated.visibleToClient)
+    if (finishing(before.status)) await applyDelayReasons(id, delayPlan, { id: actor.id, name: actorName })
+    await afterStatusChange(id, before.status, data.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
   }
 
-  if (data.assigneeId && data.assigneeId !== task.assigneeId) {
+  if (data.assigneeId && data.assigneeId !== before.assigneeId) {
     await onTaskAssigned(id, actor.type === 'user' ? { userId: actor.id, name: actorName } : { name: actorName })
   }
 
   // Task became visible to the client: deliveries already done turn into documents in the portal
-  if (!task.visibleToClient && updated.visibleToClient) {
+  if (!before.visibleToClient && updated.visibleToClient) {
     await syncProtocolsForTask(id, { id: actor.id })
   }
 
@@ -559,21 +610,124 @@ export async function updateTask(
   return updated
 }
 
-export async function deleteTask(id: string, organizationId: string) {
+// "Reconsiderar" button: admin only, with a reason; the task goes back to the status and column it had
+// before it was disregarded (previousPlace). No notice to the client.
+export async function reconsiderTask(id: string, organizationId: string, rawReason: string | undefined, actor: Actor) {
+  const task = await verifyTaskBelongsToOrg(id, organizationId)
+  const clientId = task.column.board.clientId
+  const actorName = await resolveActorName(actor.id, actor.type)
+
+  const { before, place } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, id)
+    const before = await readLockedTask(tx, id)
+    assertCanTouchDisregarded(actor)
+    if (before.status !== 'DISREGARDED') throw new AppError(422, NOT_DISREGARDED)
+    const reason = assertReconsiderReason(rawReason)
+    await assertReleased(id, tx)
+
+    const place = await previousPlace(tx, id, before.column)
+    if (isReopening(before.status, place.status)) {
+      await lockClients(tx, [clientId])
+      await assertDepartmentServesClient(tx, clientId, before.departmentId)
+    }
+    if (place.status === 'DONE') await assertNoPendingApproval(tx, id)
+
+    const moves = place.column.id !== before.column.id
+    await tx.task.update({
+      where: { id },
+      data: {
+        status: place.status,
+        completedAt: resolveCompletedAt(before.status, place.status, new Date()),
+        ...(moves ? { columnId: place.column.id } : {}),
+      },
+    })
+    if (moves) {
+      await placeInColumn(tx, place.column.id, id, 0)
+      await placeInColumn(tx, before.column.id, null, 0)
+      await tx.taskHistory.create({
+        data: {
+          taskId: id, action: 'moved_to', fromValue: before.column.title, toValue: place.column.title,
+          fromColumnId: before.column.id, toColumnId: place.column.id,
+          actorType: actor.type, actorId: actor.id, actorName,
+        },
+      })
+    }
+    await tx.taskHistory.create({
+      data: {
+        taskId: id, action: 'status_changed', fromValue: before.status, toValue: place.status, reason,
+        actorType: actor.type, actorId: actor.id, actorName,
+      },
+    })
+    await recordStatusAudit(tx, actor, actorName, { organizationId, task, clientId, from: before.status, to: place.status, reason })
+    return { before, place }
+  }, AUDITED_TX)
+
+  await afterStatusChange(id, before.status, place.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
+  await publishBoardEvent(task.column.board.id, place.column.id !== before.column.id
+    ? { event: 'task:moved', data: { taskId: id, fromColumn: before.column.id, toColumn: place.column.id, position: 0 } }
+    : { event: 'task:updated', data: { taskId: id } })
+  return prisma.task.findUniqueOrThrow({ where: { id } })
+}
+
+const HAS_HISTORY = 'Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.'
+// Transactions that end with recordAudit may wait up to 5s for the office's chain.
+export const AUDITED_TX = { timeout: 15_000 } as const
+
+// Only a task nothing has happened to can go (isTaskPristine); with history, it is disregarded instead.
+// The check, the copy for the audit trail and the delete run in one transaction, with the task locked.
+export async function deleteTask(id: string, organizationId: string, actor: Actor) {
   await verifyTaskBelongsToOrg(id, organizationId)
-  const protocolCount = await prisma.protocol.count({ where: { taskId: id } })
-  if (protocolCount > 0) {
-    throw new AppError(409, 'Essa tarefa tem protocolos — eles são evidência legal e não podem ser apagados junto com a tarefa')
-  }
-  // OS of a process that waited only for this one are released; the process may now be complete
-  const [dependents, task] = await Promise.all([
-    prisma.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } }),
-    prisma.task.findUniqueOrThrow({ where: { id }, select: { column: { select: { board: { select: { id: true, type: true } } } } } }),
-  ])
-  await prisma.task.delete({ where: { id } })
+  const actorName = await resolveActorName(actor.id, actor.type)
+  const { dependents, board } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, id)
+    if (!(await isTaskPristine(tx, id))) throw new AppError(409, HAS_HISTORY)
+    const task = await tx.task.findUniqueOrThrow({
+      where: { id },
+      select: {
+        title: true, dueDate: true, assigneeId: true, competence: true, recurringTemplateId: true,
+        column: { select: { title: true, board: { select: { id: true, type: true, clientId: true } } } },
+      },
+    })
+    // OS of a process that waited only for this one are released after the commit
+    const dependents = await tx.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } })
+    await tx.task.delete({ where: { id } })
+    const board = task.column.board
+    await recordAudit(tx, toAuditActor(actor, actorName), {
+      organizationId,
+      action: 'task.deleted',
+      entityType: 'task',
+      entityId: id,
+      clientId: board.clientId,
+      summary: `${actorName} excluiu a tarefa "${task.title}"`,
+      snapshot: {
+        title: task.title,
+        clientId: board.clientId,
+        boardId: board.id,
+        columnTitle: task.column.title,
+        dueDate: task.dueDate?.toISOString() ?? null,
+        assigneeId: task.assigneeId,
+        competence: task.competence?.toISOString() ?? null,
+        recurringTemplateId: task.recurringTemplateId,
+      },
+    })
+    return { dependents, board }
+  }, AUDITED_TX)
   for (const d of dependents) await releaseIfFree(d.taskId, null)
-  if (task.column.board.type === 'PROCESS') await syncProcessCompletion(task.column.board.id)
+  if (board.type === 'PROCESS') await syncProcessCompletion(board.id)
   return { ok: true }
+}
+
+// What the task screen may offer. `scope` is the staff scope of a manager/member (null for admins):
+// deleting needs write access to the task.
+export async function getTaskActions(id: string, organizationId: string, actor: Actor, scope: StaffScope | null) {
+  const task = await verifyTaskBelongsToOrg(id, organizationId)
+  const canReconsider = actor.role === 'ORG_ADMIN' && task.status === 'DISREGARDED'
+  let canDelete = actor.role === 'ORG_ADMIN' || actor.role === 'ORG_MANAGER'
+  if (canDelete && scope) {
+    canDelete = await assertStaffSees(scope, organizationId, { taskIds: [id] }, 'write').then(() => true, () => false)
+  }
+  if (canDelete) canDelete = await prisma.$transaction((tx) => isTaskPristine(tx, id))
+  return { canDelete, canReconsider }
 }
 
 // Lista tarefas de forma flat, atravessando todos os boards da org (inclusive o board de

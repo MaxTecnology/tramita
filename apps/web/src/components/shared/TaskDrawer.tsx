@@ -11,7 +11,7 @@ import { Comments } from '@/components/shared/Comments'
 import { useServedDepartments } from '@/hooks/useServedDepartments'
 import { useMyScope } from '@/hooks/useMyScope'
 import { hasUnseenClientReply } from '@/lib/request-comments'
-import type { Task, Attachment, AttachmentPurpose, TaskHistory, DrawerRole, TaskDocumentRequirement, TaskDeliverable, DeliveryCheck, Protocol, Comment } from '@/types'
+import type { Task, TaskActions, Attachment, AttachmentPurpose, TaskHistory, DrawerRole, TaskDocumentRequirement, TaskDeliverable, DeliveryCheck, Protocol, Comment } from '@/types'
 import { toast } from 'sonner'
 import { formatBRL, toApiAmount } from '@/lib/money'
 import { PaymentFields, type PaymentValues } from './task-documents/PaymentFields'
@@ -23,6 +23,8 @@ import { AddDeliverableForm } from './task-documents/AddDeliverableForm'
 import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSection'
 import { askConfirm, askText } from '@/components/ui/app-dialogs'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
+import { askReconsiderReason, withStatusReason } from './task-proof/taskReason'
+import { LockedBadge, lockedForRole } from './task-proof/LockedBadge'
 
 function isValidAmount(value: string): boolean {
   try { toApiAmount(value); return true } catch { return false }
@@ -66,7 +68,7 @@ const CLOSE_REASON_HISTORY: Record<string, string> = {
 // History values are stored raw (status enum, user ids): shown with the screen's words and names
 function formatHistoryAction(h: TaskHistory, userName: (id: string) => string, statusLabels: Record<Task['status'], string> = STATUS_LABEL): string {
   const label = ACTION_LABELS[h.action] ?? h.action
-  if (h.action === 'status_changed' && h.toValue) return `${label} ${statusLabels[h.toValue as Task['status']] ?? h.toValue}`
+  if (h.action === 'status_changed' && h.toValue) return `${label} ${statusLabels[h.toValue as Task['status']] ?? h.toValue}${h.reason ? ` — motivo: ${h.reason}` : ''}`
   if ((h.action === 'assigned_to' || h.action === 'updated_assignee') && h.toValue) return `${label} ${userName(h.toValue)}`
   if (h.action === 'assumed') return h.fromValue ? `${label} (era de ${userName(h.fromValue)})` : label
   if (h.action === 'attachment_deleted' && h.fromValue) return `${label} "${h.fromValue}"`
@@ -178,6 +180,8 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
   const me = useMyScope(isStaff)
   const statusLabels = isStaff ? STATUS_LABEL : CLIENT_STATUS_LABEL
   const isOpen = task.status !== 'DONE' && task.status !== 'DISREGARDED'
+  // A disregarded task only comes back through the admin (Reconsiderar)
+  const statusLocked = canEdit && lockedForRole(task, role)
   const canAssume = isStaff && !!me && isOpen && task.assigneeId !== currentUserId
     && (me.role === 'ORG_ADMIN' || (!!task.departmentId && me.departments.some((d) => d.id === task.departmentId)))
     && (me.role !== 'ORG_MEMBER' || me.seesDepartmentWork)
@@ -201,9 +205,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
   const updateMutation = useMutation({
     // Finishing an OS after its deadline asks the reason (the API says when it is missing)
+    // Disregarding and reconsidering ask why (the API answers 422 without it)
     mutationFn: async (data: Partial<Pick<Task, 'title' | 'priority' | 'status' | 'description' | 'dueDate' | 'departmentId' | 'visibleToClient' | 'targetDate' | 'competence' | 'assigneeId'>>) => {
-      if (data.status !== 'DONE') return { saved: true, task: await api.patch(`/tasks/${task.id}`, data).then((r) => r.data) }
-      const result = await withDelayReason((extra) => api.patch(`/tasks/${task.id}`, { ...data, ...extra }).then((r) => r.data))
+      const send = (extra: object) => api.patch(`/tasks/${task.id}`, { ...data, ...extra }).then((r) => r.data)
+      const result = await withStatusReason(task.status, data.status ?? task.status, (reasonExtra) =>
+        data.status === 'DONE' ? withDelayReason((extra) => send({ ...reasonExtra, ...extra })) : send(reasonExtra))
       return { saved: result !== null, task: result }
     },
     onSuccess: ({ saved }) => {
@@ -231,6 +237,29 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       toast.error(message ?? 'Erro ao regenerar tarefa')
     },
+  })
+
+  // What this person may do with the task (delete only without history; reconsider only the admin)
+  const { data: actions } = useQuery<TaskActions>({
+    queryKey: ['task-actions', task.id, task.status],
+    queryFn: () => api.get(`/tasks/${task.id}/actions`).then((r) => r.data),
+    enabled: isStaff,
+  })
+  const afterProofAction = () => {
+    queryClient.invalidateQueries({ queryKey: ['board'] })
+    queryClient.invalidateQueries({ queryKey: ['tasks'] })
+    queryClient.invalidateQueries({ queryKey: ['task-history', task.id] })
+    queryClient.invalidateQueries({ queryKey: ['task-actions', task.id] })
+  }
+  const reconsiderMutation = useMutation({
+    mutationFn: (reason: string) => api.post(`/tasks/${task.id}/reconsider`, { reason }).then((r) => r.data),
+    onSuccess: () => { toast.success('Tarefa reconsiderada'); afterProofAction() },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível reconsiderar a tarefa')),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/tasks/${task.id}`),
+    onSuccess: () => { toast.success('Tarefa excluída'); afterProofAction(); onClose() },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível excluir a tarefa')),
   })
 
   const { data: attachments = [] } = useQuery<Attachment[]>({
@@ -608,8 +637,13 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
             {/* The fields of the task, each with its name */}
             <ul aria-label="Dados da tarefa" className="grid grid-cols-2 gap-x-4 gap-y-3">
               {!waitingDependency && (
-                <DrawerField label="Status" htmlFor={canEdit ? 'task-status' : undefined}>
-                  {canEdit ? (
+                <DrawerField label="Status" htmlFor={canEdit && !statusLocked ? 'task-status' : undefined}>
+                  {statusLocked ? (
+                    <div>
+                      <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', STATUS_COLOR[task.status])}>{statusLabels[task.status]}</span>
+                      <LockedBadge />
+                    </div>
+                  ) : canEdit ? (
                     <select id="task-status" value={task.status} onChange={(e) => updateMutation.mutate({ status: e.target.value as Task['status'] })} className={fieldCls}>
                       {(['OPEN', 'STARTED', 'BLOCKED', 'DONE', 'DISREGARDED'] as Task['status'][]).map((st) => (
                         <option key={st} value={st}>{STATUS_LABEL[st]}</option>
@@ -705,7 +739,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
               )}
             </ul>
 
-            {(canEdit || (isRecurring && role === 'ORG_ADMIN')) && (
+            {(canEdit || (isRecurring && role === 'ORG_ADMIN') || actions?.canDelete || actions?.canReconsider) && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {canEdit && (
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
@@ -728,6 +762,39 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                     }}
                   >
                     {regenerateMutation.isPending ? 'Gerando de novo...' : 'Gerar de novo'}
+                  </Button>
+                )}
+                {actions?.canReconsider && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={reconsiderMutation.isPending}
+                    onClick={async () => {
+                      const reason = await askReconsiderReason()
+                      if (reason) reconsiderMutation.mutate(reason)
+                    }}
+                  >
+                    Reconsiderar
+                  </Button>
+                )}
+                {actions?.canDelete && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-danger-text"
+                    disabled={deleteMutation.isPending}
+                    onClick={async () => {
+                      if (await askConfirm({
+                        title: 'Excluir a tarefa?',
+                        description: 'A tarefa ainda não tem histórico e será excluída. Isso fica registrado.',
+                        confirmLabel: 'Excluir',
+                        danger: true,
+                      })) deleteMutation.mutate()
+                    }}
+                  >
+                    Excluir tarefa
                   </Button>
                 )}
               </div>

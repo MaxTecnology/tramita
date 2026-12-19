@@ -18,6 +18,13 @@ const delayReasonFields = {
   processDelayNote: z.string().trim().max(500).optional(),
 }
 
+// Why someone disregards or reconsiders a task. The service checks the minimum (5) with its own message
+// (422); the schema only trims and caps.
+export const REASON_MIN = 5
+export const REASON_MAX = 500
+export const reasonField = (message: string) => z.string().trim().min(REASON_MIN, message).max(REASON_MAX)
+const optionalReason = z.string().trim().max(REASON_MAX, `Motivo com no máximo ${REASON_MAX} caracteres`).optional()
+
 export const updateTaskSchema = z.object({
   title: z.string().min(1).optional(),
   description: z.string().optional(),
@@ -30,12 +37,17 @@ export const updateTaskSchema = z.object({
   visibleToClient: z.boolean().optional(),
   targetDate: z.string().datetime().nullable().optional(),
   competence: z.string().datetime().nullable().optional(),
+  reason: optionalReason,
   ...delayReasonFields,
 })
+
+// The service asks the reason (422) and the admin role (403): the body may come without it
+export const reconsiderTaskSchema = z.object({ reason: optionalReason })
 
 export const moveTaskSchema = z.object({
   columnId: z.string().cuid(),
   position: z.number().int().min(0),
+  reason: optionalReason,
   ...delayReasonFields,
 })
 
@@ -66,6 +78,7 @@ export const listTasksQuerySchema = z.object({
 export type CreateTaskBody = z.infer<typeof createTaskSchema>
 export type UpdateTaskBody = z.infer<typeof updateTaskSchema>
 export type MoveTaskBody = z.infer<typeof moveTaskSchema>
+export type ReconsiderTaskBody = z.infer<typeof reconsiderTaskSchema>
 export const assumeTaskSchema = z.object({
   // Assignee the screen showed: the write only happens if it is still the same
   expectedAssigneeId: z.string().cuid().nullable(),

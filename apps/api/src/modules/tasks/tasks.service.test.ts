@@ -141,8 +141,9 @@ describe('moveTask', () => {
     const task = await createTestTask(col1.id, user.id)
     await prisma.task.update({ where: { id: task.id }, data: { status: 'DISREGARDED' } })
 
+    // Only the admin takes a disregarded task out of its column (others → 403, see task-reconsider.test)
     const result = await moveTask(task.id, org.id, { columnId: col2.id, position: 0 }, {
-      id: user.id, type: 'user',
+      id: user.id, type: 'user', role: 'ORG_ADMIN',
     })
 
     expect(result.status).toBe('DISREGARDED')
@@ -463,7 +464,7 @@ describe('deleteTask', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    const result = await deleteTask(task.id, org.id)
+    const result = await deleteTask(task.id, org.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })
 
     expect(result.ok).toBe(true)
     const stored = await prisma.task.findUnique({ where: { id: task.id } })
@@ -480,7 +481,7 @@ describe('deleteTask', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    await expect(deleteTask(task.id, orgB.id)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(deleteTask(task.id, orgB.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('throws 409 and keeps the task when it has a protocol — protocols are legal evidence and must not cascade-delete', async () => {
@@ -502,7 +503,10 @@ describe('deleteTask', () => {
       },
     })
 
-    await expect(deleteTask(task.id, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(deleteTask(task.id, org.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.',
+    })
     const stored = await prisma.task.findUnique({ where: { id: task.id } })
     expect(stored).not.toBeNull()
   })
@@ -550,7 +554,7 @@ describe('updateTask (status)', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    const updated = await updateTask(task.id, org.id, { status: 'DISREGARDED' }, { id: user.id, type: 'user' })
+    const updated = await updateTask(task.id, org.id, { status: 'DISREGARDED', reason: 'gerada em duplicidade' }, { id: user.id, type: 'user' })
     expect(updated.status).toBe('DISREGARDED')
 
     const history = await prisma.taskHistory.findMany({ where: { taskId: task.id, action: 'status_changed' } })

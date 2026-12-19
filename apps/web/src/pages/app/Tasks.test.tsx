@@ -169,3 +169,19 @@ it('a disregarded task with an old date is not shown as overdue', async () => {
   const r = await row('DAS dispensado')
   expect(within(r).getByText('10/01/2020')).not.toHaveClass('text-danger-text')
 })
+
+it('Kanban: a DISREGARDED card is not draggable for non-admin and shows "Só o administrador reconsidera"', async () => {
+  const disregarded = { ...TASKS[1], id: 't3', title: 'DAS cancelado', status: 'DISREGARDED' }
+  server.use(
+    http.get(`${API}/tasks`, () => HttpResponse.json({ items: [TASKS[0], disregarded], nextCursor: null })),
+    http.get(`${API}/users/me`, () => HttpResponse.json({ id: 'u1', role: 'ORG_MEMBER', departments: [{ id: 'd1', name: 'Legalização' }], seesDepartmentWork: true })),
+  )
+  renderPage()
+  localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Ana Souza', role: 'ORG_MEMBER', organizationId: 'o1' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Kanban' }))
+  const card = (await screen.findByText('DAS cancelado', { selector: '[data-task-card] *' })).closest('[data-task-card]') as HTMLElement
+  expect(card).toHaveAttribute('aria-disabled', 'true')
+  expect(within(card).getByText('Só o administrador reconsidera')).toBeInTheDocument()
+  const open = (await screen.findByText('Registro na Junta', { selector: '[data-task-card] *' })).closest('[data-task-card]') as HTMLElement
+  expect(open).toHaveAttribute('aria-disabled', 'false')
+})

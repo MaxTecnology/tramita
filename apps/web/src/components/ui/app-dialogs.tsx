@@ -7,7 +7,8 @@ import { Button } from './button'
 
 interface Base { title: string; description?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }
 export type ConfirmOptions = Base
-export interface TextOptions extends Base { label: string; placeholder?: string; optional?: boolean }
+// minLength counts the trimmed text (confirm stays off until reached); maxLength caps typing
+export interface TextOptions extends Base { label: string; placeholder?: string; optional?: boolean; minLength?: number; maxLength?: number }
 // Pick one option, with a note (required by some options) — e.g. the reason of a delay
 export interface ChoiceOptions extends Base {
   label: string
@@ -70,7 +71,7 @@ export function AppDialogs() {
   const trimmed = value.trim()
   const picked = pending.kind === 'choice' ? pending.options.choices.find((c) => c.value === choice) : undefined
   const canConfirm = pending.kind === 'confirm'
-    || (pending.kind === 'text' && (pending.options.optional || trimmed.length > 0))
+    || (pending.kind === 'text' && (pending.options.optional || trimmed.length >= (pending.options.minLength ?? 1)))
     || (pending.kind === 'choice' && !!picked && (!picked.requiresNote || trimmed.length > 0))
   const confirm = () => {
     if (!canConfirm) return
@@ -96,9 +97,13 @@ export function AppDialogs() {
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); confirm() } }}
                 placeholder={pending.options.placeholder}
+                maxLength={pending.options.maxLength}
                 rows={3}
                 className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent resize-none"
               />
+              {pending.options.minLength && trimmed.length < pending.options.minLength && (
+                <span className="mt-1 block text-xs text-muted-foreground">Pelo menos {pending.options.minLength} caracteres</span>
+              )}
             </label>
           )}
           {pending.kind === 'choice' && (

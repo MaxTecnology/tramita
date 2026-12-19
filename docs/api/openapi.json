@@ -3249,7 +3249,7 @@
         "tags": [
           "Tarefas"
         ],
-        "description": "`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele.\n\n**Quem pode:** Admin, Gerente, Membro",
+        "description": "`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele. Coluna que desconsidera exige `reason` (5 a 500 caracteres, 422 sem ele). Tarefa desconsiderada só sai da coluna pelo admin (403 para os demais); se o status sai de desconsiderada, é reconsiderar: exige `reason` e não avisa o cliente. Reordenar dentro da mesma coluna continua livre.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -3264,6 +3264,10 @@
                   "position": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
                   },
                   "delayReasonId": {
                     "type": "string",
@@ -3324,7 +3328,7 @@
         "tags": [
           "Tarefas"
         ],
-        "description": "Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente.\n\n**Quem pode:** Admin, Gerente, Membro",
+        "description": "Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente. `status: DISREGARDED` exige `reason` (5 a 500 caracteres, 422 sem ele); fica no histórico e na trilha de auditoria. Tirar o status de desconsiderada é reconsiderar: só o admin (403) e com `reason` (422 sem ele), sem aviso ao cliente.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -3415,6 +3419,10 @@
                       }
                     ]
                   },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
                   "delayReasonId": {
                     "type": "string",
                     "pattern": "^[cC][^\\s-]{8,}$"
@@ -3468,6 +3476,7 @@
         "tags": [
           "Tarefas"
         ],
+        "description": "Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -3491,8 +3500,56 @@
         "x-roles": [
           "Admin",
           "Gerente"
+        ]
+      }
+    },
+    "/tasks/{id}/reconsider": {
+      "post": {
+        "summary": "Reconsiderar tarefa desconsiderada",
+        "tags": [
+          "Tarefas"
         ],
-        "description": "**Quem pode:** Admin, Gerente"
+        "description": "Volta a tarefa para o status e a coluna que tinha antes de ser desconsiderada (coluna apagada: primeira coluna de status aberto, senão a primeira). Exige `reason` (5 a 500 caracteres, 422 sem ele); 422 se a tarefa não está desconsiderada. Fica no histórico e na trilha de auditoria; o cliente não é avisado.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
       }
     },
     "/tasks/{id}/history": {
@@ -3529,13 +3586,47 @@
         "description": "**Quem pode:** Admin, Gerente, Membro"
       }
     },
+    "/tasks/{id}/actions": {
+      "get": {
+        "summary": "O que a tela da tarefa pode oferecer",
+        "tags": [
+          "Tarefas"
+        ],
+        "description": "`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).\n\n**Quem pode:** Admin, Gerente, Membro",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente",
+          "Membro"
+        ]
+      }
+    },
     "/tasks/{id}/regenerate": {
       "post": {
         "summary": "Gerar de novo tarefa de recorrência",
         "tags": [
           "Tarefas"
         ],
-        "description": "Refaz a tarefa a partir do modelo recorrente atual.\n\n**Quem pode:** Admin",
+        "description": "Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.\n\n**Quem pode:** Admin",
         "security": [
           {
             "bearerAuth": []
@@ -6096,6 +6187,7 @@
         "tags": [
           "Solicitações"
         ],
+        "description": "Desconsidera a tarefa da solicitação com o mesmo motivo (histórico e trilha de auditoria). Só se a tarefa não teve movimentação; tarefa já desconsiderada → 409.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {
@@ -6140,8 +6232,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/requests/{requestId}/comments": {
@@ -9269,6 +9360,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
+        "description": "Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9320,8 +9412,7 @@
         },
         "x-roles": [
           "Admin"
-        ],
-        "description": "**Quem pode:** Admin"
+        ]
       }
     },
     "/recurring-templates/bulk-generate": {
@@ -9474,7 +9565,7 @@
         "tags": [
           "Usuários do portal"
         ],
-        "description": "Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.\n\n**Quem pode:** público",
         "requestBody": {
           "required": true,
           "content": {
@@ -9503,8 +9594,7 @@
           }
         },
         "x-roles": [
-          "Admin",
-          "Gerente"
+          "público"
         ]
       }
     },

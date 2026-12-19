@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@prisma/client'
 import { logger } from '@/lib/logger'
 import { enqueueNotification } from '@/lib/queue'
 import { AppError } from '@/errors/AppError'
@@ -111,18 +112,19 @@ export async function syncPause(taskId: string, now: Date = new Date()): Promise
   if (task.column.board.type === 'PROCESS') await syncBoardPause(task.column.board.id, now)
 }
 
-async function pendingDependencies(taskId: string) {
-  return prisma.taskDependency.findMany({
+async function pendingDependencies(taskId: string, db: Prisma.TransactionClient = prisma) {
+  return db.taskDependency.findMany({
     where: { taskId, dependsOn: { status: { notIn: ['DONE', 'DISREGARDED'] } } },
     select: { dependsOn: { select: { title: true } } },
   })
 }
 
 // An OS waiting for others cannot start, move or finish
-export async function assertReleased(taskId: string): Promise<void> {
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { osModelId: true, releasedAt: true } })
+// `db`: the caller's transaction when the task is locked (never a second connection while holding the lock)
+export async function assertReleased(taskId: string, db: Prisma.TransactionClient = prisma): Promise<void> {
+  const task = await db.task.findUnique({ where: { id: taskId }, select: { osModelId: true, releasedAt: true } })
   if (!task?.osModelId || task.releasedAt) return
-  const pending = await pendingDependencies(taskId)
+  const pending = await pendingDependencies(taskId, db)
   throw new AppError(409, `Esta OS aguarda: ${pending.map((p) => p.dependsOn.title).join(', ') || 'liberação'}`)
 }
 

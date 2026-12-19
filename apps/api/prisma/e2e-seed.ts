@@ -58,18 +58,19 @@ async function main() {
     where: { organizationId: org.id, title: 'Processo E2E' },
     select: { id: true },
   })
-  for (const b of staleBoards) {
-    await prisma.board.delete({ where: { id: b.id } })
+  // Tasks first: a column with tasks cannot be deleted (FK RESTRICT); the task's own rows go with it
+  const deleteBoards = async (ids: string[]) => {
+    await prisma.task.deleteMany({ where: { column: { boardId: { in: ids } } } })
+    await prisma.board.deleteMany({ where: { id: { in: ids } } })
   }
+  await deleteBoards(staleBoards.map((b) => b.id))
   const e2eClientNames = ['Cliente E2E', 'Carteira E2E A', 'Carteira E2E B', 'Cliente Cadastro E2E']
   // Recurring system boards and anything else attached to the E2E clients
   const otherBoards = await prisma.board.findMany({
     where: { organizationId: org.id, client: { name: { in: e2eClientNames } } },
     select: { id: true },
   })
-  for (const b of otherBoards) {
-    await prisma.board.delete({ where: { id: b.id } })
-  }
+  await deleteBoards(otherBoards.map((b) => b.id))
   await prisma.protocol.deleteMany({ where: { organizationId: org.id, client: { name: { in: e2eClientNames } } } })
   await prisma.clientAssignment.deleteMany({ where: { client: { name: { in: e2eClientNames }, organizationId: org.id } } })
   await prisma.clientUserAccess.deleteMany({ where: { client: { name: { in: e2eClientNames }, organizationId: org.id } } })
@@ -240,6 +241,8 @@ async function main() {
   // "Assumir": Ausente E2E has an open task, Cobertura E2E covers the absence
   const ausente = await staff('ausente-e2e@g2a.com.br', 'Ausente E2E')
   await staff('cobertura-e2e@g2a.com.br', 'Cobertura E2E')
+  // Prova: a member disregards (with a reason) and sees the lock; only the admin reconsiders
+  await staff('prova-e2e@g2a.com.br', 'Prova E2E')
   // Configurações: a manager only sees what a manager can open
   const manager = await staff('gestor-e2e@g2a.com.br', 'Gestor E2E')
   await prisma.user.update({ where: { id: manager.id }, data: { role: 'ORG_MANAGER' } })

@@ -8,6 +8,7 @@ import { startDocumentReaderPurgeCronWorker } from '@/workers/document-reader-pu
 import { startInboxPurgeCronWorker } from '@/workers/inbox-purge.cron'
 import { startPasswordLinksPurgeCronWorker } from '@/workers/password-links-purge.cron'
 import { startClientImportsPurgeCronWorker } from '@/workers/client-imports-purge.cron'
+import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startPendingInvitesWorker } from '@/modules/client-users/pending-invites.queue'
@@ -39,6 +40,7 @@ async function main() {
     await startInboxPurgeCronWorker(),
     await startPasswordLinksPurgeCronWorker(),
     await startClientImportsPurgeCronWorker(),
+    await startAuditPartitionsCronWorker(),
   ]
 
   const beat = () => recordWorkerHeartbeat(redis).catch((err: unknown) => {
@@ -57,7 +59,7 @@ async function main() {
 
   logger.info({
     workers: ['notification', 'password-reset', 'document-reader', 'client-import', 'client-invites'],
-    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions'],
   }, 'worker started')
 }
 

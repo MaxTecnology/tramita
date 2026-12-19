@@ -1,12 +1,14 @@
 import type { FastifyInstance } from 'fastify'
+import { actorFrom } from '@/modules/audit/actor-from'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, bodyIds, param } from '@/middlewares/staffScope'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
-import { createTaskSchema, updateTaskSchema, moveTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
+import { createTaskSchema, updateTaskSchema, moveTaskSchema, reconsiderTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
-import { createTask, moveTask, updateTask, deleteTask, getTaskHistory, listTasks } from './tasks.service'
+import { createTask, moveTask, updateTask, reconsiderTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
+import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
 
 export async function tasksRoutes(app: FastifyInstance) {
@@ -19,7 +21,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     const { columnId } = request.params as { columnId: string }
     const result = createTaskSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.status(201).send(
       await createTask(columnId, request.user.organizationId!, result.data, actor),
     )
@@ -61,7 +63,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const result = moveTaskSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.send(await moveTask(id, request.user.organizationId!, result.data, actor))
   })
 
@@ -73,8 +75,18 @@ export async function tasksRoutes(app: FastifyInstance) {
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     // Anyone who may change the task hands it to anyone active of the team, also of another department
     // (the task stays in its department; updateTask checks the person belongs to this office)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.send(await updateTask(id, request.user.organizationId!, result.data, actor))
+  })
+
+  // Admin only (checked in the service, 403), with a reason: back to where it was before being disregarded
+  app.post('/tasks/:id/reconsider', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'write')],
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = reconsiderTaskSchema.safeParse(request.body ?? {})
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await reconsiderTask(id, request.user.organizationId!, result.data.reason, actorFrom(request)))
   })
 
   app.get('/tasks/:id/history', {
@@ -88,13 +100,23 @@ export async function tasksRoutes(app: FastifyInstance) {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'write')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    return reply.status(204).send(await deleteTask(id, request.user.organizationId!))
+    return reply.status(204).send(await deleteTask(id, request.user.organizationId!, actorFrom(request)))
+  })
+
+  // What the task screen may offer: delete (only without history) and reconsider (admin only)
+  app.get('/tasks/:id/actions', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'read')],
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const role = request.user.role
+    const scope = role === 'ORG_MANAGER' || role === 'ORG_MEMBER' ? await getStaffScope(request) : null
+    return reply.send(await getTaskActions(id, request.user.organizationId!, actorFrom(request), scope))
   })
 
   app.post('/tasks/:id/regenerate', {
     preHandler: [requireRole('ORG_ADMIN')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    return reply.send(await regenerateTask(id, request.user.organizationId!))
+    return reply.send(await regenerateTask(id, request.user.organizationId!, actorFrom(request)))
   })
 }

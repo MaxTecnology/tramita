@@ -13,6 +13,7 @@ import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/useAuth'
+import { LockedBadge, lockedForRole } from '@/components/shared/task-proof/LockedBadge'
 import { TaskDrawer, STATUS_LABEL, STATUS_COLOR, PRIORITY_LABEL, PRIORITY_COLOR } from '@/components/shared/TaskDrawer'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import { buildCalendarGrid, getCalendarGridRange } from './tasksCalendar'
@@ -200,7 +201,7 @@ function DroppableStatusColumn({ id, children }: { id: string; children: React.R
 }
 
 // What a Kanban card shows (also the picture that follows the pointer while dragging)
-function TaskCardView({ task }: { task: TaskListItem }) {
+function TaskCardView({ task, locked = false }: { task: TaskListItem; locked?: boolean }) {
   const isOverdue = isOverdueTask(task)
   const hasDeadlineChip = !!(task.deadline && task.osModel && task.deadline.state !== 'NONE')
   return (
@@ -212,6 +213,7 @@ function TaskCardView({ task }: { task: TaskListItem }) {
       </p>
       <TaskTags task={task} />
       {hasDeadlineChip && task.deadline && <DeadlineChip className="mt-1.5" deadline={task.deadline} />}
+      {locked && <LockedBadge />}
       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{task.assignee?.name ?? 'Sem responsável'}</span>
         {task.targetDate && (
@@ -229,8 +231,8 @@ const cardCls = (task: TaskListItem) => cn(
   isOverdueTask(task) ? 'border-danger-text' : 'border-border',
 )
 
-function DraggableTaskCard({ task, onClick }: { task: TaskListItem; onClick: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id })
+function DraggableTaskCard({ task, locked, onClick }: { task: TaskListItem; locked: boolean; onClick: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id, disabled: locked })
   const style = transform
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined
@@ -248,7 +250,7 @@ function DraggableTaskCard({ task, onClick }: { task: TaskListItem; onClick: () 
       data-task-card
       className={cn(cardCls(task), isDragging && 'opacity-40')}
     >
-      <TaskCardView task={task} />
+      <TaskCardView task={task} locked={locked} />
     </div>
   )
 }
@@ -563,9 +565,9 @@ export default function Tasks() {
   }, [showColleagueFilter, assigneeId])
 
   const updateStatusMutation = useMutation({
-    mutationFn: async ({ taskId, newStatus }: { taskId: string; newStatus: Task['status'] }) => {
-      // Giving up the delay reason: the card goes back where it was, without an error message
-      if (!(await changeTaskStatus(taskId, newStatus))) throw new GaveUp()
+    mutationFn: async ({ taskId, from, newStatus }: { taskId: string; from: Task['status']; newStatus: Task['status'] }) => {
+      // Giving up a reason (disregard, reconsider or delay): the card goes back where it was, without an error message
+      if (!(await changeTaskStatus(taskId, from, newStatus))) throw new GaveUp()
     },
     // The list is paginated (InfiniteData): the card moves at once, inside its page
     onMutate: async ({ taskId, newStatus }) => {
@@ -626,7 +628,7 @@ export default function Tasks() {
       return
     }
 
-    updateStatusMutation.mutate({ taskId, newStatus })
+    updateStatusMutation.mutate({ taskId, from: task.status, newStatus })
   }
 
   // The filters behind "Filtros": what is chosen shows as a chip that removes it
@@ -847,7 +849,7 @@ export default function Tasks() {
                     </div>
                     <DroppableStatusColumn id={s}>
                       {columnTasks.map((task) => (
-                        <DraggableTaskCard key={task.id} task={task} onClick={() => setSelectedTaskId(task.id)} />
+                        <DraggableTaskCard key={task.id} task={task} locked={lockedForRole(task, me?.role)} onClick={() => setSelectedTaskId(task.id)} />
                       ))}
                     </DroppableStatusColumn>
                   </section>

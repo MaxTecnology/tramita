@@ -188,6 +188,7 @@ export async function addOSToProcess(organizationId: string, actor: OSActor, boa
 }
 
 export type OpenProcessBody = CreateBoardBody & { competence?: string }
+type CreatedOS = { id: string; title: string; columnId: string; released: boolean }
 
 // Process: the board with the template columns plus one OS per template item, in its column, waiting
 // for the items it depends on. Without a template it is a plain board (default columns), as before.
@@ -211,22 +212,26 @@ export async function openProcess(organizationId: string, actor: OSActor, body: 
   }
 
   const board = await createBoard(organizationId, actor.id, actor.role, body)
+  let created: CreatedOS[]
   try {
-    await createProcessOS(board)
+    created = await createProcessOS(board)
   } catch (err) {
     // Refused by a business rule (e.g. coverage changed meanwhile, checked again under the client
     // lock): the OS transaction rolled back, so the board goes too. Other failures keep what exists.
+    // Covers only the OS transaction: once the OS are committed the board stays (it has tasks).
     if (err instanceof AppError) await prisma.board.delete({ where: { id: board.id } })
     throw err
   }
+  const name = await actorName(actor.id)
+  for (const t of created) await afterOSCreated(t.id, organizationId, board.clientId, board.id, t.columnId, t.title, { id: actor.id, name }, t.released)
   await scheduleBoardDeadline(board.id)
   return prisma.board.findUniqueOrThrow({
     where: { id: board.id },
     include: { client: { select: { id: true, name: true, codigo: true } }, columns: { orderBy: { position: 'asc' } } },
   })
 
-  async function createProcessOS(board: Awaited<ReturnType<typeof createBoard>>) {
-  if (!template) return
+  async function createProcessOS(board: Awaited<ReturnType<typeof createBoard>>): Promise<CreatedOS[]> {
+  if (!template) return []
   await prisma.board.update({ where: { id: board.id }, data: { deadlineBusinessDays: template.deadlineBusinessDays, competence } })
   if (template.items.length > 0) {
     const columnsByPosition = new Map(board.columns.map((c) => [c.position, c.id]))
@@ -247,7 +252,8 @@ export async function openProcess(organizationId: string, actor: OSActor, body: 
       if (deps.length > 0) await tx.taskDependency.createMany({ data: deps })
       return [...byItem.values()]
     })
-    for (const t of created) await afterOSCreated(t.id, organizationId, board.clientId, board.id, t.columnId, t.title, { id: actor.id, name }, t.released)
+    return created
   }
+  return []
   }
 }

@@ -1,6 +1,6 @@
 import type { RouteDocs } from '@/api-docs/types'
 import { createBoardSchema, listBoardsQuerySchema, searchQuerySchema, updateBoardSchema } from '@/modules/boards/boards.schema'
-import { assumeBulkSchema, assumeTaskSchema, createTaskSchema, listTasksQuerySchema, moveTaskSchema, updateTaskSchema } from '@/modules/tasks/tasks.schema'
+import { assumeBulkSchema, assumeTaskSchema, createTaskSchema, listTasksQuerySchema, moveTaskSchema, reconsiderTaskSchema, updateTaskSchema } from '@/modules/tasks/tasks.schema'
 import { createCommentSchema } from '@/modules/comments/comments.schema'
 import { addOSToProcessSchema, listOSQuerySchema, openOSSchema, osDashboardQuerySchema, releaseEarlySchema } from '@/modules/os/os.schema'
 import { createOSModelSchema, listOSModelsQuerySchema, updateOSModelSchema } from '@/modules/os-models/os-models.schema'
@@ -29,11 +29,13 @@ export const WORK_DOCS: RouteDocs = {
   'GET /tasks': { summary: 'Listar tarefas', description: 'Minhas tarefas, do departamento ou do escritório, conforme o papel e os filtros.', querystring: listTasksQuerySchema },
   'POST /tasks/assume-bulk': { summary: 'Assumir várias tarefas', body: assumeBulkSchema },
   'POST /tasks/:id/assume': { summary: 'Assumir tarefa', description: 'Falha com 409 se outra pessoa assumiu antes (`expectedAssigneeId`).', body: assumeTaskSchema },
-  'PATCH /tasks/:id/move': { summary: 'Mover ou reordenar tarefa no quadro', description: '`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele.', body: moveTaskSchema },
-  'PATCH /tasks/:id': { summary: 'Alterar tarefa', description: 'Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente.', body: updateTaskSchema },
+  'PATCH /tasks/:id/move': { summary: 'Mover ou reordenar tarefa no quadro', description: '`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele. Coluna que desconsidera exige `reason` (5 a 500 caracteres, 422 sem ele). Tarefa desconsiderada só sai da coluna pelo admin (403 para os demais); se o status sai de desconsiderada, é reconsiderar: exige `reason` e não avisa o cliente. Reordenar dentro da mesma coluna continua livre.', body: moveTaskSchema },
+  'PATCH /tasks/:id': { summary: 'Alterar tarefa', description: 'Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente. `status: DISREGARDED` exige `reason` (5 a 500 caracteres, 422 sem ele); fica no histórico e na trilha de auditoria. Tirar o status de desconsiderada é reconsiderar: só o admin (403) e com `reason` (422 sem ele), sem aviso ao cliente.', body: updateTaskSchema },
+  'POST /tasks/:id/reconsider': { summary: 'Reconsiderar tarefa desconsiderada', description: 'Volta a tarefa para o status e a coluna que tinha antes de ser desconsiderada (coluna apagada: primeira coluna de status aberto, senão a primeira). Exige `reason` (5 a 500 caracteres, 422 sem ele); 422 se a tarefa não está desconsiderada. Fica no histórico e na trilha de auditoria; o cliente não é avisado.', body: reconsiderTaskSchema, roles: ['Admin'] },
   'GET /tasks/:id/history': { summary: 'Histórico da tarefa' },
-  'DELETE /tasks/:id': { summary: 'Excluir tarefa' },
-  'POST /tasks/:id/regenerate': { summary: 'Gerar de novo tarefa de recorrência', description: 'Refaz a tarefa a partir do modelo recorrente atual.' },
+  'DELETE /tasks/:id': { summary: 'Excluir tarefa', description: 'Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.' },
+  'GET /tasks/:id/actions': { summary: 'O que a tela da tarefa pode oferecer', description: '`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).' },
+  'POST /tasks/:id/regenerate': { summary: 'Gerar de novo tarefa de recorrência', description: 'Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.' },
   'POST /tasks/:id/release': { summary: 'Liberar OS antes da dependência', description: 'Com justificativa.', body: releaseEarlySchema, roles: ['Admin', 'Gerente'] },
   'PATCH /tasks/:id/delay-reason': { summary: 'Informar motivo de atraso da tarefa', body: setDelayReasonSchema },
 
@@ -90,7 +92,7 @@ export const WORK_DOCS: RouteDocs = {
   'PATCH /recurring-templates/:id/assignments/:assignmentId': { summary: 'Alterar cliente da recorrência', body: updateAssignmentSchema },
   'DELETE /recurring-templates/:id/assignments/:assignmentId': { summary: 'Tirar cliente da recorrência' },
   'POST /recurring-templates/:id/assignments/bulk-generate': { summary: 'Gerar a competência para todos os clientes da recorrência', body: bulkGenerateSchema },
-  'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', body: bulkRegenerateSchema },
+  'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', description: 'Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.', body: bulkRegenerateSchema },
   'POST /recurring-templates/bulk-generate': { summary: 'Gerar a competência de todas as recorrências', body: bulkGenerateAllSchema },
 
   'GET /holidays': { summary: 'Listar feriados', description: 'Os mesmos para todo o sistema; contam no prazo em dias úteis.', querystring: listHolidaysQuerySchema },

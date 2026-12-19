@@ -867,6 +867,15 @@ describe('getFailedGenerations', () => {
   })
 })
 
+// Who regenerates: an admin of the office (the route is admin-only).
+async function actorFor(organizationId: string) {
+  const admin = await createTestUser(organizationId, { role: 'ORG_ADMIN', name: 'Ana Admin' })
+  return { id: admin.id, type: 'user' as const, role: 'ORG_ADMIN' }
+}
+
+const auditOf = (taskId: string) => prisma.$queryRaw<{ action: string; actor_id: string; summary: string; snapshot: Record<string, unknown> | null; changes: Record<string, unknown> | null }[]>`
+  SELECT action, actor_id, summary, snapshot, changes FROM audit.events WHERE entity_id = ${taskId} ORDER BY seq`
+
 describe('regenerateTask', () => {
   async function setup(competenceMonthOffset = 1) {
     const plan = await createTestPlan()
@@ -900,7 +909,7 @@ describe('regenerateTask', () => {
     // Corrige o template (como se o operador tivesse ajustado a config errada) antes de regenerar
     await updateTemplate(template.id, org.id, { dueDayOfPeriod: 15 })
 
-    const result = await regenerateTask(taskId, org.id)
+    const result = await regenerateTask(taskId, org.id, await actorFor(org.id))
     expect(result.taskId).not.toBe(taskId)
 
     const oldTask = await prisma.task.findUnique({ where: { id: taskId } })
@@ -917,7 +926,7 @@ describe('regenerateTask', () => {
       data: { taskId, action: 'priority_changed', fromValue: 'MEDIUM', toValue: 'URGENT', actorType: 'user', actorId: 'x', actorName: 'Teste' },
     })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
     const stillThere = await prisma.task.findUnique({ where: { id: taskId } })
     expect(stillThere).not.toBeNull()
   })
@@ -926,7 +935,7 @@ describe('regenerateTask', () => {
     const { org, taskId } = await setup()
     await prisma.comment.create({ data: { taskId, content: 'oi', authorType: 'USER' } })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('bloqueia regeneração se a tarefa tem anexo', async () => {
@@ -936,7 +945,7 @@ describe('regenerateTask', () => {
       data: { taskId, filename: 'doc.pdf', mimeType: 'application/pdf', size: 10, storageKey: 'x', uploadedBy: uploader.id },
     })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('bloqueia regeneração se a tarefa tem protocolo — evidência legal não pode ser apagada', async () => {
@@ -945,7 +954,7 @@ describe('regenerateTask', () => {
       data: { organizationId: org.id, number: '2026-000001', clientId: client.id, taskId, title: 'Guia DARF', createdById: (await createTestUser(org.id)).id },
     })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
     const stillThere = await prisma.task.findUnique({ where: { id: taskId } })
     expect(stillThere).not.toBeNull()
   })
@@ -954,14 +963,81 @@ describe('regenerateTask', () => {
     const { org, taskId } = await setup()
     await prisma.task.update({ where: { id: taskId }, data: { recurringTemplateId: null } })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 400 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('regenerating a pristine recurring task born BLOCKED by the system works (refused before)', async () => {
+    const { org, taskId } = await setup()
+    await prisma.task.update({ where: { id: taskId }, data: { status: 'BLOCKED' } })
+    await prisma.taskHistory.create({
+      data: { taskId, action: 'status_changed', fromValue: 'OPEN', toValue: 'BLOCKED', actorType: 'system', actorId: 'system', actorName: 'Sistema' },
+    })
+
+    const result = await regenerateTask(taskId, org.id, await actorFor(org.id))
+    expect(result.taskId).not.toBe(taskId)
+  })
+
+  it('regenerating records task.regenerated with the old task snapshot, then task.regenerated_linked {oldTaskId, newTaskId}', async () => {
+    const { org, client, taskId } = await setup()
+    const actor = await actorFor(org.id)
+
+    const result = await regenerateTask(taskId, org.id, actor)
+
+    expect(await auditOf(taskId)).toEqual([
+      {
+        action: 'task.regenerated',
+        actor_id: actor.id,
+        summary: 'Ana Admin gerou de novo a tarefa "DAS"',
+        snapshot: expect.objectContaining({ title: 'DAS', clientId: client.id, competence: '2026-09-01T00:00:00.000Z' }),
+        changes: null,
+      },
+      {
+        action: 'task.regenerated_linked',
+        actor_id: actor.id,
+        summary: 'Nova tarefa "DAS" gerada no lugar da anterior',
+        snapshot: null,
+        changes: { taskId: [taskId, result.taskId] },
+      },
+    ])
+  })
+
+  it('when generation fails after the deletion, task.regenerated is still there and no task.regenerated_linked', async () => {
+    const { org, client, dept, taskId } = await setup()
+    // The department stops serving the client: the new task can't be placed after the old one is gone
+    await prisma.clientAssignment.delete({ where: { clientId_departmentId: { clientId: client.id, departmentId: dept.id } } })
+
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(await prisma.task.findUnique({ where: { id: taskId } })).toBeNull()
+    expect((await auditOf(taskId)).map((e) => e.action)).toEqual(['task.regenerated'])
+  })
+
+  it('regenerating a task with a comment → 409 (message unchanged)', async () => {
+    const { org, taskId } = await setup()
+    await prisma.comment.create({ data: { taskId, content: 'oi', authorType: 'USER' } })
+
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente',
+    })
+    expect(await auditOf(taskId)).toEqual([])
+  })
+
+  it('regenerating a task whose notice was already sent → 409 (it can only be disregarded)', async () => {
+    const { org, taskId } = await setup()
+    await prisma.notificationLog.create({
+      data: { organizationId: org.id, taskId, event: 'TASK_CREATED', channel: 'EMAIL', recipient: 'a@b.c', message: 'oi', status: 'SENT' },
+    })
+
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
+    expect(await prisma.task.findUnique({ where: { id: taskId } })).not.toBeNull()
   })
 
   it('lança 409 se o cliente foi desvinculado do template antes de regenerar', async () => {
     const { org, assignment, taskId } = await setup()
     await prisma.recurringTaskAssignment.delete({ where: { id: assignment.id } })
 
-    await expect(regenerateTask(taskId, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 409 })
   })
 })
 
@@ -991,11 +1067,12 @@ describe('regenerateBulkForTemplate', () => {
     if (outcome.status !== 'SUCCESS') throw new Error('setup falhou')
 
     const dueMonth = new Date(Date.UTC(2026, 9, 1)).toISOString()
+    const actor = await actorFor(org.id)
     const result = await regenerateBulkForTemplate(template.id, org.id, dueMonth, [
       assignmentA.id,
       assignmentB.id,
       'cmxxxxxxxxxxxxxxxxxxxxxxx0',
-    ])
+    ], actor)
 
     expect(result.regenerated).toBe(1)
     expect(result.failed).toHaveLength(2)
@@ -1004,6 +1081,11 @@ describe('regenerateBulkForTemplate', () => {
 
     const newTask = await prisma.task.findFirst({ where: { recurringTemplateId: template.id } })
     expect(newTask?.id).not.toBe(outcome.taskId)
+    // bulk regenerate passes the admin as actor to each task
+    expect((await auditOf(outcome.taskId)).map((e) => [e.action, e.actor_id])).toEqual([
+      ['task.regenerated', actor.id],
+      ['task.regenerated_linked', actor.id],
+    ])
 
     vi.restoreAllMocks()
   })
