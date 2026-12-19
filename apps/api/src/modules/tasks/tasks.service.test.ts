@@ -141,8 +141,9 @@ describe('moveTask', () => {
     const task = await createTestTask(col1.id, user.id)
     await prisma.task.update({ where: { id: task.id }, data: { status: 'DISREGARDED' } })
 
+    // Only the admin takes a disregarded task out of its column (others → 403, see task-reconsider.test)
     const result = await moveTask(task.id, org.id, { columnId: col2.id, position: 0 }, {
-      id: user.id, type: 'user',
+      id: user.id, type: 'user', role: 'ORG_ADMIN',
     })
 
     expect(result.status).toBe('DISREGARDED')
