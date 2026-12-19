@@ -23,6 +23,16 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
     `task.department_changed`) e o resto do catálogo da spec (cliente, equipe, portal, acesso, configuração,
     documentos, Master);
   - as outras exclusões (Parte 3 da spec) e os arquivos removidos guardados.
+  Limites conhecidos da Entrega 1 (auditorias de 2026-12-19):
+  - **Quem tem a senha do banco da aplicação ainda pode forjar a trilha:** o usuário do app é dono do schema
+    `audit`, então consegue desligar os gatilhos ou gravar direto em `audit.events`. A corrente de hash
+    denuncia linha alterada, mas não uma corrente inteira refeita. Fecha com o usuário separado e a âncora
+    externa (Entrega 2).
+  - **Sem limite de taxa nas ações auditadas:** cada evento espera até 5 s pela trava da corrente do
+    escritório; muitas ações seguidas de um mesmo escritório entram em fila. Hoje o limite global da API
+    basta; com 100+ escritórios, medir e pôr limite por usuário nas rotas que gravam na trilha.
+  - **IP e navegador guardados para sempre:** são dados pessoais (LGPD). A base legal é a prova (exercício
+    de direitos), mas falta dizer isso na política de privacidade; a cifragem da Entrega 2 também cobre esses campos.
   Depois: Entrega 3 (consulta: `GET /audit`, exportação, telas e verificação da corrente), Entrega 4
   (particionar `task_history`/`notification_logs`) e Entrega 5 (armazenamento por escritório).
 - **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com

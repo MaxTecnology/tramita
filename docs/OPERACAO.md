@@ -10,8 +10,22 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
 - **Migrations rodam sozinhas** quando o container da `api` sobe (`apps/api/entrypoint.sh`). O `worker` não
   migra (`RUN_MIGRATIONS=false`). Conferir no log da api: `Aplicando migrations...` seguido de
   `All migrations have been successfully applied` ou `No pending migrations to apply`.
-- **Se a migration falhar**, a api não sobe e entra em reinício. O banco fica no estado anterior, porque cada
-  migration roda numa transação. Ver o erro no log da api, corrigir e subir de novo.
+- **Antes de um deploy com migration**: rodar o backup manual do Postgres no Dokploy (§4) e as checagens
+  que a entrega pedir (ex.: contar linhas de tabelas que ganham índice). Fazer o deploy em horário de pouco uso:
+  as migrations esperam no máximo 10 s por trava de tabela e desistem se não conseguirem.
+- **Se a migration falhar**, a api não sobe e entra em reinício. O banco fica no estado anterior (o script da
+  migration roda inteiro ou nada), **mas o Prisma marca a migration como falha** e todo deploy seguinte para
+  com o erro `P3009` até alguém liberar. Subir de novo sem liberar não resolve.
+  1. Ver o erro no log da api (`docker logs --tail 100 autohubs-tramita-klglnj-api-1`).
+     Se foi trava (`lock timeout`/`canceling statement due to lock timeout`), basta repetir em horário mais calmo.
+     Se foi outra coisa, corrigir o código antes.
+  2. Liberar pelo container do **worker** (mesma imagem, não migra, continua no ar):
+     ```bash
+     docker exec -it autohubs-tramita-klglnj-worker-1 \
+       node ./node_modules/prisma/build/index.js migrate resolve --rolled-back <nome_da_migration>
+     ```
+     O nome é a pasta em `apps/api/prisma/migrations/` que aparece no erro.
+  3. Fazer o redeploy da api no Dokploy. A migration roda de novo do zero.
   Migrations deste projeto são sempre aditivas: voltar o código para a versão anterior funciona sem desfazer a migration.
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).
@@ -105,3 +119,21 @@ Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, f
   | `queue job failed` | job que esgotou as tentativas |
   | `queue worker error` | o worker perdeu o Redis |
   | `worker heartbeat not recorded` | o worker não conseguiu gravar o batimento |
+  | `audit partitions not ensured` | o worker não criou as partições da trilha de auditoria (ver §7) |
+  | `audit events stranded in events_default` | há eventos da trilha fora das partições mensais (ver §7) |
+
+## 7. Trilha de auditoria (schema `audit`)
+
+- A trilha fica no schema `audit` do Postgres, fora do Prisma, numa tabela particionada por mês.
+  **Ninguém apaga nem altera** uma linha: os gatilhos recusam `UPDATE`, `DELETE` e `TRUNCATE`.
+- O worker cria as partições do mês atual e dos 3 seguintes ao subir e todo dia 1º às 4h. No log:
+  `audit partitions ensured` com `created` (quantas criou; normalmente 0 ou 1).
+- **`audit partitions not ensured`**: a criação desistiu, em geral porque esperou mais de 3 s por uma trava
+  (uma transação longa usando a trilha). Não perde nada: a próxima subida do worker ou o próximo dia 1º tenta de
+  novo, e há 3 meses de folga. Se repetir por mais de um mês, reiniciar o worker num horário calmo.
+- **`audit events stranded in events_default`** (com `stranded` = quantos): eventos gravados num mês que não
+  tinha partição. Eles estão salvos e encadeados normalmente, mas **aquele mês não consegue mais ganhar
+  partição** enquanto essas linhas estiverem na partição padrão. Só acontece se o worker ficar mais de 3 meses
+  sem criar partições. O alerta se repete a cada subida do worker e todo dia 1º até o conserto. Não tentar mover as linhas na mão (os gatilhos recusam). Abrir um chamado de
+  desenvolvimento: o conserto é uma migration que cria a partição daquele mês movendo as linhas numa única
+  transação, com os gatilhos considerados.
