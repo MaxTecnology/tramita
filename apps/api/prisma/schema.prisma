@@ -500,7 +500,8 @@ model Task {
   dependsOn            TaskDependency[]          @relation("TaskDependsOn")
   pauses               TaskPause[]
   dependents           TaskDependency[]          @relation("TaskDependents")
-  column               Column                    @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  // Restrict: a column can't take its tasks with it — tasks with history are proof (see docs/superpowers/specs/2026-12-19-prova-e-auditoria-design.md).
+  column               Column                    @relation(fields: [columnId], references: [id], onDelete: Restrict)
   assignee             User?                     @relation("TaskAssignee", fields: [assigneeId], references: [id])
   creator              User?                     @relation("TaskCreator", fields: [creatorId], references: [id])
   department           Department                @relation(fields: [departmentId], references: [id])
@@ -967,6 +968,8 @@ model TaskHistory {
   actorType String
   actorId   String
   actorName String
+  // Why the person did it (required when disregarding or reconsidering a task).
+  reason    String?
   createdAt DateTime @default(now())
 
   task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -1119,6 +1122,7 @@ model NotificationLog {
   organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId, createdAt])
+  @@index([taskId])
   @@map("notification_logs")
 }
 
