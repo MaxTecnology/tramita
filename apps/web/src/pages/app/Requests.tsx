@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Comments } from '@/components/shared/Comments'
-import { cn } from '@/lib/utils'
+import { cn, mensagemDeErro } from '@/lib/utils'
 import { Inbox, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react'
 import type { ClientRequest, Board } from '@/types'
 import { toast } from 'sonner'
@@ -176,12 +176,15 @@ export default function Requests() {
       setCancelling(null)
       setCancelReason('')
     },
+    // The API says why (task with history, or already disregarded — e.g. a second click). Already
+    // disregarded: nothing left to do here, so the dialog closes and the list is refreshed.
     onError: (err: unknown) => {
       const status = (err as { response?: { status?: number } }).response?.status
-      if (status === 409) {
-        toast.error('Essa tarefa já teve movimentação — não pode ser cancelada por aqui')
-      } else {
-        toast.error('Erro ao cancelar solicitação')
+      toast.error(mensagemDeErro(err, 'Erro ao cancelar solicitação'))
+      if (status === 409 && mensagemDeErro(err, '') === 'Essa tarefa já foi desconsiderada') {
+        qc.invalidateQueries({ queryKey: ['requests'] })
+        setCancelling(null)
+        setCancelReason('')
       }
     },
   })
