@@ -12,8 +12,9 @@ altera, com uma corrente de hash por escritório.
 - a função `audit.append` faz lock, `seq`, hash `sha256` e insert;
 - gatilhos impedem alteração.
 
-O app grava pela função `recordAudit(db, event)`, como última instrução da transação da ação. As regras da tarefa
-ficam em `tasks.service.ts`, e o "virgem" fica numa função única, `isTaskPristine`.
+O app grava com `recordAudit(tx, actor, event)`, sempre como última instrução de uma transação interativa da ação.
+As regras da tarefa ficam em `tasks.service.ts`. A definição de tarefa "virgem" fica numa função única,
+`isTaskPristine`.
 
 **Tech Stack:** Fastify 5, Prisma 6.19, PostgreSQL 16 (plpgsql, `sha256()`), BullMQ, Vitest, React 19 + TanStack
 Query + dnd-kit, Playwright.
@@ -22,74 +23,94 @@ Query + dnd-kit, Playwright.
 
 ## Global Constraints
 
-- Produção com clientes. A migration do `public` é aditiva: coluna opcional, índice, e a FK `tasks.columnId` trocada de `CASCADE` para `RESTRICT`. O schema `audit` é novo.
-- As migrations rodam sozinhas no entrypoint (`prisma migrate deploy`). Tudo do schema `audit` (tabelas, partições, funções, gatilhos) vai no `migration.sql`.
+**Banco e migration**
+- Produção com clientes. No `public`, a migration:
+  - adiciona coluna opcional e índice;
+  - troca a FK `tasks.columnId` de `CASCADE` para `RESTRICT` com `NOT VALID` + `VALIDATE`, e `SET lock_timeout = '10s'` no início.
+
+  O schema `audit` é novo. Todo objeto dele é criado de forma reexecutável: `CREATE SCHEMA IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE FUNCTION`, `DROP TRIGGER IF EXISTS` + `CREATE TRIGGER`. Motivo: `migrate:reset` derruba só o `public`.
+- As migrations rodam sozinhas no entrypoint (`prisma migrate deploy`).
+
+**Motivo e mensagens**
 - Motivo (`reason`): `z.string().trim().min(5).max(500)`.
 - Mensagens exatas:
   - 409 `Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.`
-  - 422 `Informe o motivo para desconsiderar a tarefa` (sem motivo, ou motivo inválido, ao entrar em `DISREGARDED`)
+  - 422 `Informe o motivo para desconsiderar a tarefa`
   - 422 `Informe o motivo para reconsiderar a tarefa`
   - 403 `Só o administrador pode reconsiderar uma tarefa desconsiderada`
-- Na ida para `DISREGARDED`, o 422 vem antes de qualquer outra validação de status. Na saída, o 403 vem antes do 422.
-- Ações da trilha nesta entrega: `task.deleted`, `task.regenerated`, `task.disregarded`, `task.reconsidered`.
-- `recordAudit` é sempre a **última** instrução da transação. `lock_timeout` local de `5s`.
-- A corrente sem escritório usa `chain_key = '_system'`. As correntes de escritório usam o próprio `organizationId`.
-- O hash é calculado no banco por `audit.event_digest(...)`: `sha256(prev_hash || convert_to(jsonb_build_array(<todos os campos, inclusive nulos, na ordem da tabela>)::text, 'UTF8'))`. O `created_at` entra como `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`. Para o primeiro registro, `prev_hash` é `'\x'::bytea` (bytea vazio).
-- Partições: do mês atual até 3 meses à frente, mais `audit.events_default`. O cron mensal chama `audit.ensure_partitions(3)`.
-- Testes da API não limpam `audit.events`: a tabela é imutável. Os testes filtram por `organization_id` da org criada no teste.
-- Regras do CLAUDE.md:
-  - Zod nas entradas; `AppError`; sem `any` e sem `as unknown`; pino, nunca `console.log`.
-  - Rota mudou → no mesmo commit: catálogo `src/api-docs/work.ts`, `roles` quando o papel é checado no service, `pnpm --filter api audit:routes && pnpm --filter api docs:api`, e `docs/SPEC.md`.
-- Nunca rodar um arquivo de teste da API com a suíte completa rodando ao mesmo tempo (o banco de teste é compartilhado). E2E e suíte da API, nunca em paralelo.
+  - 503 `Muitas alterações ao mesmo tempo neste escritório. Tente de novo.` (quando o lock da corrente estoura)
+
+**Ordem das checagens**
+- Ao entrar em `DISREGARDED`: o 422 do motivo vem antes de qualquer outra validação de status.
+- Numa tarefa `DISREGARDED`: **qualquer troca de coluna ou de status** exige `ORG_ADMIN` (403). O motivo (422) é exigido quando o status sai de `DISREGARDED`. Reordenar na mesma coluna não exige nada.
+- O status atual é relido **dentro** da transação, depois de `lockTask`.
+
+**Trilha**
+- Ações nesta entrega: `task.deleted`, `task.regenerated`, `task.regenerated_linked`, `task.disregarded`, `task.reconsidered`.
+- `task.due_date_changed`, `task.assignee_changed` e `task.department_changed` ficam para a Entrega 2, com o resto do catálogo.
+- `recordAudit` só existe para transação interativa (`prisma.$transaction(async (tx) => ...)`).
+  - Toda transação que grava na trilha usa `{ timeout: 15_000 }`.
+  - O SQL de `append` usa `SET LOCAL lock_timeout = '5s'`.
+  - O erro `55P03` vira o 503 acima.
+- Corrente sem escritório: `chain_key = '_system'`. Correntes de escritório: `chain_key = organizationId`.
+- Hash, calculado no banco por `audit.event_digest`:
+  - fórmula: `sha256(prev_hash || convert_to(jsonb_build_array(id, chain_key, organization_id, seq, <created_at>, actor_type, actor_id, actor_name, actor_role, ip, user_agent, action, entity_type, entity_id, client_id, summary, reason, changes, snapshot)::text, 'UTF8'))`;
+  - `<created_at>` = `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+  - `prev_hash` e `hash` **não** entram no array;
+  - o `prev_hash` do primeiro registro é `'\x'::bytea`.
+- Partições: do mês atual até 3 meses à frente, mais `audit.events_default`. Cada partição, inclusive a default, recebe o próprio gatilho `BEFORE TRUNCATE`. O cron mensal chama `audit.ensure_partitions(3)`.
+- Os testes da API não limpam `audit.events` (imutável). Eles filtram pelo `organization_id` criado no teste.
+
+**Regras do CLAUDE.md e da execução**
+- Zod nas entradas; `AppError`; sem `any` e sem `as unknown`; pino, nunca `console.log`.
+- Rota mudou → no mesmo commit:
+  - catálogo `src/api-docs/work.ts`, com `roles` quando o papel é checado no service;
+  - `pnpm --filter api audit:routes && pnpm --filter api docs:api`;
+  - `docs/SPEC.md`.
+- Nunca rodar um arquivo de teste da API enquanto a suíte completa roda (banco compartilhado). E2E e suíte da API nunca em paralelo.
+- Desvios da spec que o Max confirma no merge:
+  - `TaskDependency` e `TaskPause` não contam para "virgem";
+  - uma tarefa ligada a uma solicitação (`Task.sourceRequestId` / `Request.taskId`) **conta**: não é virgem.
 
 ## Review Focus
 
-1. **Outros caminhos que mudam o status:** `os-deadline.service`, `approvals.service`, `task-assume.service`, `responsibility-transfer.service`, o `assume-bulk` e o worker do robô também gravam `status` de tarefa. Nenhum deles pode tirar uma tarefa de `DISREGARDED` sem passar pela regra de reconsiderar. Teste na Task 8: `no service other than updateTask, moveTask and reconsiderTask moves a task out of DISREGARDED`, que varre o código.
-2. **Reordenar na mesma coluna:** reordenar uma tarefa desconsiderada dentro da própria coluna, sem mudança de status, não pode exigir motivo nem dar 403 ao colaborador. Teste na Task 8.
-3. **Motivo só com espaços:** `"     "` vira vazio depois do `trim` e dá 422, sem gravar histórico nem trilha. Teste na Task 7.
-4. **Transação desfeita:** se a ação falha depois do `recordAudit`, ou o `recordAudit` falha, não sobra evento sem ação nem ação sem evento. Teste na Task 3.
-5. **Reconsiderar sem coluna anterior:** quando a coluna de antes da desconsideração foi apagada ou nunca existiu (tarefa criada já desconsiderada), a tarefa vai para a primeira coluna com efeito `OPEN`; se não houver, para a primeira do quadro. Teste na Task 8.
+1. **Reordenar na mesma coluna:** reordenar uma tarefa desconsiderada dentro da própria coluna não exige motivo nem dá 403 ao colaborador. Teste na Task 8.
+2. **Motivo só com espaços:** `"     "` dá 422 depois do `trim`, sem histórico nem trilha. Teste na Task 7.
+3. **Transação desfeita:** se a ação falha depois do `recordAudit`, não sobra evento sem ação nem ação sem evento. Teste na Task 3.
+4. **Coluna anterior apagada:** ao reconsiderar, se a coluna de antes da desconsideração foi apagada, a tarefa vai para a primeira coluna com efeito `OPEN`; se não houver, para a primeira do quadro. Teste na Task 8.
+5. **Regenerar e a geração falha** (`FAILED`/`ALREADY_EXISTS` depois da exclusão): a tarefa antiga sumiu, mas o `task.regenerated` com a cópia existe. Teste na Task 6.
 
 ---
 
 ### Task 1: Portão — o Prisma convive com o schema `audit`?
 
-Experimento descartável. Nada deste task é commitado, exceto a linha no ledger e a decisão no plano.
+Experimento descartável. Só a decisão vai para o ledger.
 
 **Files:**
 - Scratch: `/tmp/claude-1000/s/668958216551/scratchpad/audit-spike/` (cópia de `apps/api/prisma/` + uma migration nova)
 
 - [ ] **Step 1: Montar o experimento.**
-  - Copiar `apps/api/prisma/` para a pasta scratch.
-  - Criar nela `migrations/29991231000000_audit_spike/migration.sql` com o essencial da Task 2:
-    - `CREATE SCHEMA audit`;
-    - `audit.events` com `PARTITION BY RANGE (created_at)` e 1 partição mensal + `DEFAULT`;
+  - Copiar `apps/api/prisma/` para o scratch.
+  - Criar `migrations/29991231000000_audit_spike/migration.sql` com:
+    - `CREATE SCHEMA IF NOT EXISTS audit`;
+    - `audit.events` com `PARTITION BY RANGE (created_at)`, 1 partição mensal + `DEFAULT`;
     - `audit.chain_heads`;
-    - uma função plpgsql qualquer;
-    - um gatilho `BEFORE UPDATE`.
-  - Criar o banco `tramita_audit_spike` e um shadow `tramita_audit_spike_shadow` no container `tramita-postgres_test-1`, via `docker exec ... psql -U tramita -d postgres -c 'CREATE DATABASE ...'`.
-
-- [ ] **Step 2: `migrate deploy` no banco do experimento.**
-  Run: `DATABASE_URL=postgresql://tramita:tramita@localhost:5433/tramita_audit_spike pnpm --filter api exec prisma migrate deploy --schema <scratch>/schema.prisma`
-  Expected: `All migrations have been successfully applied`.
-
-- [ ] **Step 3: `migrate diff` das migrations contra o schema Prisma.**
-  Run: `pnpm --filter api exec prisma migrate diff --from-migrations <scratch>/migrations --to-schema-datamodel <scratch>/schema.prisma --shadow-database-url postgresql://tramita:tramita@localhost:5433/tramita_audit_spike_shadow --script`
-  Expected: `-- This is an empty migration.`
-
-- [ ] **Step 4: `migrate dev --create-only` não propõe apagar nada do `audit`.**
-  Run: `DATABASE_URL=...tramita_audit_spike pnpm --filter api exec prisma migrate dev --create-only --name noop --schema <scratch>/schema.prisma`
-  Expected: "Already in sync" / nenhuma migration criada, e nenhum `DROP` mencionando `audit`.
-
-- [ ] **Step 5: Decidir e registrar.**
-  - Steps 2–4 passaram → **caminho A** (schema `audit` invisível para o Prisma).
+    - uma função plpgsql;
+    - um gatilho `BEFORE UPDATE` no pai e um `BEFORE TRUNCATE` numa partição.
+  - Criar os bancos `tramita_audit_spike` e `tramita_audit_spike_shadow` no container `tramita-postgres_test-1`: `docker exec tramita-postgres_test-1 psql -U tramita -d postgres -c 'CREATE DATABASE ...'`.
+- [ ] **Step 2:** Run: `DATABASE_URL=postgresql://tramita:tramita@localhost:5433/tramita_audit_spike pnpm --filter api exec prisma migrate deploy --schema <scratch>/schema.prisma`. Expected: `All migrations have been successfully applied`.
+- [ ] **Step 3:** Run: `pnpm --filter api exec prisma migrate diff --from-migrations <scratch>/migrations --to-schema-datamodel <scratch>/schema.prisma --shadow-database-url postgresql://tramita:tramita@localhost:5433/tramita_audit_spike_shadow --script`. Expected: `-- This is an empty migration.`
+- [ ] **Step 4:** Run: `DATABASE_URL=...tramita_audit_spike pnpm --filter api exec prisma migrate dev --create-only --name noop --schema <scratch>/schema.prisma`. Expected: nenhuma migration criada e nenhum `DROP` do `audit`.
+- [ ] **Step 5: Ver também se o `ALTER TABLE audit.events DISABLE TRIGGER USER` no pai propaga para as partições.** Isso decide como o teste de adulteração da Task 2 desliga o gatilho.
+- [ ] **Step 6: Decidir.**
+  - Steps 2–4 passaram → **caminho A**.
   - Algum falhou → **caminho B**:
-    - `previewFeatures = ["multiSchema"]` e `schemas = ["public", "audit"]` no datasource;
-    - modelo `AuditEvent` com `@@schema("audit")`;
-    - partições, funções e gatilhos continuam no SQL;
-    - repetir os Steps 2–4 com B.
-  - Ledger: `Task 1: Ruling: caminho <A|B> — <saída dos steps> — <custo se errado>`.
-  - Apagar os dois bancos do experimento e a pasta scratch.
+    - `previewFeatures = ["multiSchema"]`, `schemas = ["public", "audit"]`;
+    - modelo `AuditEvent` com `@@schema("audit")`, só para o Prisma conhecer a tabela;
+    - partições, funções e gatilhos no SQL;
+    - repetir os Steps 2–4.
+  - Ledger: `Task 1: Ruling: caminho <A|B>; DISABLE TRIGGER no pai <propaga|não propaga> — <saídas> — <custo se errado>`.
+  - Apagar os bancos e o scratch.
 
 ### Task 2: Migration — base da trilha e ajustes no `public`
 
@@ -98,99 +119,108 @@ Experimento descartável. Nada deste task é commitado, exceto a linha no ledger
   - `TaskHistory.reason String?`;
   - `Task.column` com `onDelete: Restrict`;
   - `NotificationLog` com `@@index([taskId])`.
-- Create: `apps/api/prisma/migrations/<ts>_audit_trail_base/migration.sql`. Gerar com `pnpm --filter api migrate:dev --name audit_trail_base --create-only` e acrescentar o SQL do `audit`.
+- Create: `apps/api/prisma/migrations/<ts>_audit_trail_base/migration.sql`. Gerar com `pnpm --filter api migrate:dev --name audit_trail_base --create-only`. Depois:
+  - trocar o `DROP/ADD CONSTRAINT` gerado pela forma `NOT VALID` + `VALIDATE CONSTRAINT`;
+  - pôr `SET lock_timeout = '10s';` na primeira linha;
+  - acrescentar o SQL do `audit`.
 - Test: `apps/api/src/modules/audit/audit-db.test.ts`
 
 **Interfaces:**
 - Produces (SQL):
-  - `audit.append(p_chain_key text, p_organization_id text, p_actor_type text, p_actor_id text, p_actor_name text, p_actor_role text, p_ip text, p_user_agent text, p_action text, p_entity_type text, p_entity_id text, p_client_id text, p_summary text, p_reason text, p_changes jsonb, p_snapshot jsonb) RETURNS bigint` (o `seq`);
-  - `audit.event_digest(prev bytea, e audit.events) RETURNS bytea`;
-  - `audit.verify_chain(p_chain_key text) RETURNS TABLE(ok boolean, broken_seq bigint)`, que aponta o primeiro `seq` com hash errado ou buraco, ou devolve `(true, null)`;
-  - `audit.ensure_partitions(p_months_ahead int) RETURNS int` (quantas criou).
+  - `audit.append(p_chain_key text, p_organization_id text, p_actor_type text, p_actor_id text, p_actor_name text, p_actor_role text, p_ip text, p_user_agent text, p_action text, p_entity_type text, p_entity_id text, p_client_id text, p_summary text, p_reason text, p_changes jsonb, p_snapshot jsonb) RETURNS bigint`;
+  - `audit.event_digest(p_prev bytea, e audit.events) RETURNS bytea`;
+  - `audit.verify_chain(p_chain_key text) RETURNS TABLE(ok boolean, broken_seq bigint)`:
+    - percorre por `seq`;
+    - aponta o primeiro hash errado ou buraco;
+    - no fim, compara o último `seq`/`hash` com `audit.chain_heads`;
+    - se a ponta estiver à frente (registros do fim apagados), devolve `(false, <último seq encontrado + 1>)`;
+  - `audit.ensure_partitions(p_months_ahead int) RETURNS int`:
+    - cria as partições que faltam, cada uma com o gatilho `BEFORE TRUNCATE`, e devolve quantas criou;
+    - se a `events_default` tiver linhas no intervalo de um mês a criar, não cria aquele mês e faz `RAISE WARNING 'audit partition % blocked by rows in events_default'`.
 - Tabelas:
-  - `audit.events`: colunas da spec mais `chain_key text NOT NULL`; PK `(created_at, id)`; índice único `(chain_key, seq, created_at)`; índices `(organization_id, created_at)`, `(organization_id, client_id, created_at)`, `(organization_id, actor_id, created_at)`, `(organization_id, action, created_at)`.
-  - `audit.chain_heads(chain_key text PK, seq bigint NOT NULL, hash bytea NOT NULL)`.
+  - `audit.events`: colunas da spec mais `chain_key text NOT NULL`; PK `(created_at, id)`; único `(chain_key, seq, created_at)`; índices `(organization_id, created_at)`, `(organization_id, client_id, created_at)`, `(organization_id, actor_id, created_at)`, `(organization_id, action, created_at)`.
+  - `audit.chain_heads(chain_key text PRIMARY KEY, seq bigint NOT NULL, hash bytea NOT NULL)`.
 
-**Algoritmo de `audit.append`** (o teste não determina a ordem):
+**Algoritmo de `audit.append`:**
 1. `SET LOCAL lock_timeout = '5s'`.
-2. `INSERT INTO audit.chain_heads (chain_key, seq, hash) VALUES (p_chain_key, 0, '\x') ON CONFLICT DO NOTHING`.
-3. `SELECT seq, hash ... FOR UPDATE`: o lock da corrente é a linha da ponta, e não um advisory lock.
-4. Monta a linha com `seq + 1`, `created_at = clock_timestamp()` e `hash = event_digest(prev_hash, linha)`.
-5. Faz o insert e atualiza `chain_heads`.
+2. `INSERT INTO audit.chain_heads VALUES (p_chain_key, 0, '\x') ON CONFLICT DO NOTHING`.
+3. `SELECT seq, hash FROM audit.chain_heads WHERE chain_key = p_chain_key FOR UPDATE`. A linha da ponta é o lock da corrente.
+4. Monta a linha: `id = gen_random_uuid()`, `seq + 1`, `created_at = clock_timestamp()`, `prev_hash` = hash da ponta, `hash = event_digest(prev_hash, linha)`.
+5. Insere a linha e atualiza `chain_heads`.
 
-A imutabilidade de `audit.events` vem de gatilhos `BEFORE UPDATE OR DELETE` (por linha) e `BEFORE TRUNCATE` (por
-statement), que dão `RAISE EXCEPTION 'audit.events is append-only'`.
+**Imutabilidade:** no pai, gatilho de linha `BEFORE UPDATE OR DELETE`, que o Postgres clona para as partições. Em cada partição, gatilho de statement `BEFORE TRUNCATE`. Os dois fazem `RAISE EXCEPTION 'audit.events is append-only'`.
 
-- [ ] **Step 1: Escrever os testes que falham** em `audit-db.test.ts`, chamando as funções com `prisma.$queryRaw`.
-  Cada teste usa um `chain_key` único, `test-<cuid>`.
-  - `append numbers a chain 1, 2, 3 and links each hash to the previous one`: o `seq` volta 1, 2, 3; `verify_chain` dá `(true, null)`.
-  - `two chains do not share seq`: chaves A e B começam ambas em 1.
-  - `20 concurrent appends on the same chain get seq 1..20 with no gap`: `Promise.all` de 20 `$transaction`. Os `seq` ordenados são exatamente 1..20.
-  - `UPDATE, DELETE and TRUNCATE on audit.events are refused`: cada um rejeita com `/append-only/`.
-  - `a row changed behind the trigger breaks the chain at its seq`: `ALTER TABLE audit.events DISABLE TRIGGER USER` (o teste roda como dono), `UPDATE` do `summary` do `seq` 2, reabilita, e `verify_chain` dá `(false, 2)`.
-  - `the same row always produces the same hash`: recalcular `event_digest` de uma linha gravada é igual ao `hash` dela.
-  - `partitions exist for this month and the next 3, plus default`: `pg_inherits` de `audit.events` contém os nomes `events_YYYY_MM` esperados e `events_default`.
-  - `ensure_partitions is idempotent`: chamar duas vezes, e a segunda devolve 0.
-  - `a column that still has tasks cannot be deleted`: `prisma.column.delete` numa coluna com tarefa rejeita (FK `Restrict`).
-- [ ] **Step 2: Rodar e ver falhar.**
-  Run: `cd apps/api && npx vitest run src/modules/audit/audit-db.test.ts`
-  Expected: FAIL, `schema "audit" does not exist` / `function audit.append does not exist`.
-- [ ] **Step 3: Escrever a migration** com o schema Prisma alterado + o SQL do `audit` (caminho da Task 1).
-  Aplicar no dev (`pnpm --filter api migrate:dev`) e no banco de teste:
-  `DATABASE_URL=postgresql://tramita:tramita@localhost:5433/tramita_test pnpm --filter api migrate:deploy`.
-- [ ] **Step 4: Rodar e ver passar.** O mesmo comando do Step 2. Expected: PASS.
-- [ ] **Step 5: Sem divergência.**
-  Run: `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <shadow temporário> --script`.
-  Expected: `-- This is an empty migration.`
-- [ ] **Step 6: Commit.** Mensagem: `feat(audit): trilha imutável com corrente por escritório no schema audit`.
+- [ ] **Step 1: Testes que falham.** Cada teste usa `chain_key` único `test-<cuid>`; as chamadas vão por `prisma.$queryRaw`.
+  - `append numbers a chain 1, 2, 3 and verify_chain says ok`
+  - `two chains do not share seq`
+  - `20 concurrent appends on the same chain get seq 1..20 with no gap`
+  - `UPDATE, DELETE and TRUNCATE are refused on the parent and directly on a monthly partition and on events_default`, com `/append-only/`
+  - `a row changed behind the trigger breaks the chain at its seq`: desliga o gatilho como a Task 1 decidiu, faz `UPDATE` no `summary` do seq 2, religa, e espera `(false, 2)`.
+  - `deleting the last rows behind the trigger is detected against chain_heads`
+  - `recomputing event_digest of a stored row gives its hash`
+  - `partitions exist for this month and the next 3, plus default, each with a TRUNCATE trigger`
+  - `ensure_partitions is idempotent (second call returns 0)`
+  - `a column that still has tasks cannot be deleted`: `prisma.column.delete` rejeita.
+  - `running the audit part of the migration twice does not fail`: executa de novo o trecho do `audit` (lido do arquivo) num `$executeRawUnsafe`.
+- [ ] **Step 2:** Run: `cd apps/api && npx vitest run src/modules/audit/audit-db.test.ts`. Expected: FAIL, `schema "audit" does not exist`.
+- [ ] **Step 3: Escrever a migration e aplicar.**
+  - Dev: `pnpm --filter api migrate:dev`.
+  - Teste: `DATABASE_URL=postgresql://tramita:tramita@localhost:5433/tramita_test pnpm --filter api migrate:deploy`.
+- [ ] **Step 4:** Rodar o Step 2 de novo. Expected: PASS.
+- [ ] **Step 5:** `migrate diff` contra um shadow temporário, criado e apagado no container. Expected: `-- This is an empty migration.`
+- [ ] **Step 6:** Ledger: `Ruling: índice em notification_logs.taskId sem CONCURRENTLY — a tabela ainda é pequena e o Prisma roda a migration numa transação — custo: alguns segundos de espera nos avisos durante o deploy`. Commit: `feat(audit): trilha imutável com corrente por escritório no schema audit`.
 
 ### Task 3: `recordAudit` no app
 
 **Files:**
-- Create: `apps/api/src/modules/audit/audit.types.ts`, `audit.service.ts`, `audit-context.ts`
-- Modify: `apps/api/src/modules/tasks/tasks.service.ts:22-25` (Actor)
+- Create: `apps/api/src/modules/audit/audit.types.ts`, `audit.service.ts`
+- Modify:
+  - `apps/api/src/modules/tasks/tasks.service.ts:22-25` (`Actor`);
+  - `apps/api/src/modules/tasks/tasks.routes.ts` (helper `actorFrom`).
 - Test: `apps/api/src/modules/audit/audit.service.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `type AuditAction = 'task.deleted' | 'task.regenerated' | 'task.disregarded' | 'task.reconsidered'`;
+  - `type AuditAction = 'task.deleted' | 'task.regenerated' | 'task.regenerated_linked' | 'task.disregarded' | 'task.reconsidered'`;
   - `interface AuditEvent { organizationId: string | null; action: AuditAction; entityType: 'task'; entityId: string; clientId: string | null; summary: string; reason?: string; changes?: Record<string, [unknown, unknown]>; snapshot?: Record<string, unknown> }`;
   - `interface AuditActor { type: 'user' | 'client_user' | 'master' | 'system'; id: string | null; name: string | null; role: string | null; ip: string | null; userAgent: string | null }`;
-  - `recordAudit(db: Prisma.TransactionClient | typeof prisma, actor: AuditActor, event: AuditEvent): Promise<bigint>` — monta `chain_key = event.organizationId ?? '_system'` e chama `audit.append` via `$executeRaw`/`$queryRaw`;
-  - `auditActorFrom(request: FastifyRequest): AuditActor` — pega papel, ip e user-agent do request; o nome é resolvido por `resolveActorName` dentro do service;
-  - `Actor` ganha os campos opcionais `role?: string`, `ip?: string | null`, `userAgent?: string | null`;
-  - `toAuditActor(actor: Actor, name: string): AuditActor`.
+  - `recordAudit(tx: Prisma.TransactionClient, actor: AuditActor, event: AuditEvent): Promise<bigint>`, que traduz o erro `55P03` em `AppError(503, ...)`;
+  - `toAuditActor(actor: Actor, name: string): AuditActor`;
+  - `Actor` ganha os opcionais `role?: string; ip?: string | null; userAgent?: string | null`;
+  - `actorFrom(request: FastifyRequest): Actor` em `tasks.routes.ts`, usado em todas as rotas de `/tasks`.
 
 - [ ] **Step 1: Testes que falham.**
-  - `an event recorded inside a transaction that commits is in audit.events with actor, org and client`.
-  - `an event recorded inside a transaction that rolls back leaves nothing`: `$transaction(async tx => { await recordAudit(tx, ...); throw new Error('x') })`, e depois a contagem por `entity_id` dá 0.
-  - `works inside an array transaction too`: `prisma.$transaction([prisma.task.update(...), recordAuditStatement(...)])`, se o caminho A exigir a forma `$executeRaw` em array. A forma escolhida fica no ledger.
-  - `an event without organization goes to the _system chain`.
-  - `snapshot and changes are stored as jsonb and the reason as text`.
-- [ ] **Step 2: Rodar e ver falhar.** Run: `npx vitest run src/modules/audit/audit.service.test.ts`. Expected: FAIL, módulo inexistente.
-- [ ] **Step 3: Implementar** os três arquivos e os campos novos do `Actor`.
-  - Nas rotas de `/tasks`, preencher `role`, `ip` e `userAgent` com `request.user.role`, `request.ip` e `request.headers['user-agent'] ?? null`, num helper `actorFrom(request)` em `tasks.routes.ts`.
-- [ ] **Step 4: Rodar e ver passar.** Expected: PASS.
+  - `an event recorded in a committed transaction is stored with actor, org, client, reason, changes and snapshot`
+  - `an event recorded in a transaction that throws afterwards leaves nothing`
+  - `an event without organization goes to the _system chain`
+  - `a lock timeout on the chain becomes 503 "Muitas alterações ao mesmo tempo neste escritório. Tente de novo."`: uma transação segura a ponta (`SELECT ... FOR UPDATE` em `chain_heads`) por 6 s, e a outra chama `recordAudit`.
+- [ ] **Step 2:** Run: `npx vitest run src/modules/audit/audit.service.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implementar.**
+- [ ] **Step 4: Ver passar.**
 - [ ] **Step 5: Commit.** Mensagem: `feat(audit): recordAudit grava na mesma transação da ação`.
 
 ### Task 4: Cron de partições
 
 **Files:**
 - Create: `apps/api/src/workers/audit-partitions.cron.ts`
-- Modify: `apps/api/src/worker.ts` (registrar na lista de workers e de crons do log `worker started`)
+- Modify: `apps/api/src/worker.ts` (lista `workers` e a lista `crons` do log `worker started`: `'audit-partitions'`)
 - Test: `apps/api/src/workers/audit-partitions.cron.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `ensureAuditPartitions(): Promise<number>`, que chama `SELECT audit.ensure_partitions(3)`;
-  - `startAuditPartitionsCronWorker()`, no padrão de `inbox-purge.cron.ts`: `repeat: { pattern: '0 4 1 * *', tz: 'America/Sao_Paulo' }`, `...JOB_RETENTION`, `jobId: 'audit-partitions'`, `observeWorker`.
+  - `ensureAuditPartitions(): Promise<number>`;
+  - `startAuditPartitionsCronWorker()`, no padrão de `inbox-purge.cron.ts`:
+    - `repeat: { pattern: '0 4 1 * *', tz: 'America/Sao_Paulo' }`;
+    - `...JOB_RETENTION`;
+    - `jobId: 'audit-partitions'`;
+    - `observeWorker(..., 'audit-partitions-cron')`;
+    - log `logger.info({ created }, 'audit partitions ensured')`.
+  - O worker também chama `ensureAuditPartitions()` ao subir, antes do primeiro batimento. Um erro vira `logger.error({ error }, 'audit partitions not ensured')` e não derruba o worker.
 
-- [ ] **Step 1: Teste que falha:** `ensureAuditPartitions creates nothing when the next 3 months exist and logs how many it created`.
-- [ ] **Step 2: Rodar e ver falhar.** Expected: FAIL, módulo inexistente.
-- [ ] **Step 3: Implementar** e registrar no `worker.ts`.
-  - O worker também chama `ensureAuditPartitions()` uma vez ao subir, antes de `recordWorkerHeartbeat`.
-  - Um erro aqui é logado (`audit partitions not ensured`) e não derruba o worker.
-- [ ] **Step 4: Rodar e ver passar.** Expected: PASS.
+- [ ] **Step 1: Teste que falha:** `ensureAuditPartitions returns 0 when the next 3 months already exist`.
+- [ ] **Step 2: Ver falhar.**
+- [ ] **Step 3: Implementar e registrar.**
+- [ ] **Step 4: Ver passar.**
 - [ ] **Step 5: Commit.** Mensagem: `feat(audit): partições da trilha criadas todo mês pelo worker`.
 
 ### Task 5: Tarefa virgem e exclusão
@@ -198,225 +228,259 @@ statement), que dão `RAISE EXCEPTION 'audit.events is append-only'`.
 **Files:**
 - Create: `apps/api/src/modules/tasks/task-pristine.ts`
 - Modify:
-  - `apps/api/src/modules/tasks/tasks.service.ts:562-577` (`deleteTask`);
-  - `tasks.routes.ts` (rota DELETE passa `actor`; nova rota `GET /tasks/:id/actions`);
+  - `tasks.service.ts:562-577` (`deleteTask`);
+  - `tasks.routes.ts:87` (DELETE com `actorFrom`); nova rota `GET /tasks/:id/actions`;
   - `src/api-docs/work.ts`, `docs/SPEC.md`.
-- Test: `apps/api/src/modules/tasks/task-pristine.test.ts`, `apps/api/src/modules/tasks/task-delete.test.ts`
+- Test: `apps/api/src/modules/tasks/task-pristine.test.ts`, `task-delete.test.ts`; atualizar os testes atuais que esperam o 409 de protocolo (`grep -rn "protocolos — eles são evidência" src`).
 
 **Interfaces:**
 - Produces:
-  - `isTaskPristine(tx: Prisma.TransactionClient, taskId: string): Promise<boolean>`;
-  - `lockTask(tx: Prisma.TransactionClient, taskId: string): Promise<void>`, que faz `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`;
+  - `lockTask(tx: Prisma.TransactionClient, taskId: string): Promise<void>`, que faz `SELECT 1 FROM tasks WHERE id = ${taskId} FOR UPDATE`;
+  - `isTaskPristine(tx: Prisma.TransactionClient, taskId: string, opts?: { ignoreRequestId?: string }): Promise<boolean>`;
   - `deleteTask(id: string, organizationId: string, actor: Actor): Promise<{ ok: true }>`;
   - `getTaskActions(id: string, organizationId: string, actor: Actor): Promise<{ canDelete: boolean; canReconsider: boolean }>`.
+- Rotas:
+  - `GET /tasks/:id/actions`: preHandler `[requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'read')]`;
+  - `canDelete`: papel `ORG_ADMIN`/`ORG_MANAGER` **e** tarefa virgem;
+  - `canReconsider`: `ORG_ADMIN` **e** status `DISREGARDED`.
 
-**Regra de "virgem"** (spec Parte 1 + decisão desta entrega): a tarefa NÃO é virgem se tiver qualquer um destes:
+**"Virgem"** — a tarefa NÃO é virgem se tiver qualquer um destes:
 - `TaskHistory` com `actorType` em `('user','client')` e `action <> 'created'`;
 - `Comment` (inclusive removido);
 - `Attachment` (inclusive removido);
-- `TaskDeliverable` com `deliveredAt` preenchido;
+- `TaskDeliverable` com `deliveredAt`;
 - `TaskApproval`;
 - `Protocol`;
-- `TaskDocumentRequirement` com `status <> 'PENDING'` ou `attachmentId` preenchido;
+- `TaskDocumentRequirement` com `status <> 'PENDING'` ou `attachmentId`;
 - `ReceivedDocument` com o `taskId`;
-- `NotificationLog` com o `taskId` e `status = 'SENT'`.
+- `NotificationLog` com o `taskId` e `status = 'SENT'`;
+- `Task.sourceRequestId` ou `Request.taskId` apontando para ela, exceto o `opts.ignoreRequestId`.
 
-Não contam:
-- histórico com `actorType = 'system'`;
-- `TaskPause`;
-- `TaskDependency`;
-- entregas e pedidos de documento configurados e ainda não usados.
-
-Desvio da spec, que lista dependência como "história":
-- as dependências nascem do modelo de processo na criação da OS, então contá-las tornaria toda OS de processo
-  não virgem;
-- a pausa não tem autor, e a pausa feita por pessoa já deixa histórico de `user`.
-
-Ledger: `Task 5: Ruling: TaskDependency e TaskPause não contam — nascem da estrutura ou do sistema; a ação humana
-já aparece no histórico — custo: nenhuma ação de pessoa fica de fora`.
+Não contam: histórico `system`, `TaskPause`, `TaskDependency`, entregas e pedidos configurados e não usados.
 
 - [ ] **Step 1: Testes que falham.**
-  - Em `task-pristine.test.ts`, `it.each` com uma linha por condição: cada uma, sozinha, torna a tarefa não virgem.
-  - Também em `task-pristine.test.ts`:
+  - `task-pristine.test.ts`:
+    - `it.each` com uma linha por condição de "não virgem";
     - `a recurring task born BLOCKED by the system is pristine`;
     - `an OS paused automatically is pristine`;
-    - `a task with only a configured, unanswered document request is pristine`;
-    - `a task in a process with dependencies is pristine`.
-  - Em `task-delete.test.ts`:
-    - `deleting a pristine task removes it and records task.deleted with a snapshot (title, clientId, boardId, columnTitle, dueDate, assigneeId, competence, recurringTemplateId) and the actor`;
-    - `deleting a task with history → 409 "Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar." and nothing recorded`;
-    - `a comment added after the check cannot be deleted with the task`: dentro da transação de `deleteTask`, com a tarefa travada, um `prisma.comment.create` concorrente espera e, depois do commit, falha por FK ou a exclusão não acontece. Assertir que comentário e tarefa nunca somem juntos;
-    - `GET /tasks/:id/actions → canDelete true for a pristine task and false after a comment; canReconsider true only for ORG_ADMIN on a DISREGARDED task`;
-    - `ORG_MEMBER → 403 on DELETE` (papel de hoje).
-- [ ] **Step 2: Rodar e ver falhar.**
-  Run: `npx vitest run src/modules/tasks/task-pristine.test.ts src/modules/tasks/task-delete.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implementar.**
-  - `deleteTask` passa a ser uma `$transaction(async tx)`, nesta ordem: `lockTask` → `isTaskPristine` (senão 409) → snapshot → `tx.task.delete` → `recordAudit` (última instrução).
-  - Mantém, depois da transação, a liberação dos dependentes e o `syncProcessCompletion`.
-  - Remove a checagem antiga de protocolo: está coberta por "virgem".
-- [ ] **Step 4: Rodar e ver passar.**
-- [ ] **Step 5: Docs da rota.**
-  - `work.ts`: `'DELETE /tasks/:id'` com a descrição "Só tarefa sem histórico; com histórico → Desconsiderar"; nova entrada `'GET /tasks/:id/actions'`.
-  - SPEC; `pnpm --filter api audit:routes && pnpm --filter api docs:api`.
-  - Rodar `npx vitest run src/plugins/openapi.test.ts`. Expected: PASS.
+    - `a configured, unanswered document request keeps it pristine`;
+    - `an OS with dependencies is pristine`;
+    - `ignoreRequestId lets the request that created it pass`.
+  - `task-delete.test.ts`:
+    - `deleting a pristine task removes it and records task.deleted with snapshot {title, clientId, boardId, columnTitle, dueDate, assigneeId, competence, recurringTemplateId} and the actor`;
+    - `deleting a task with history → 409 with the exact message, nothing recorded`;
+    - `a comment created while the delete holds the task lock is not lost`: o comentário concorrente espera o lock, e no fim ou a tarefa existe com o comentário, ou o comentário falhou por FK; nunca os dois somem;
+    - `the OS that depended on a deleted task are released`: os dependentes são lidos dentro da transação, antes do delete;
+    - `GET /tasks/:id/actions` → `canDelete` e `canReconsider` conforme a regra acima;
+    - `ORG_MEMBER → 403 on DELETE`.
+- [ ] **Step 2:** Run: `npx vitest run src/modules/tasks/task-pristine.test.ts src/modules/tasks/task-delete.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implementar.** `deleteTask` = `$transaction(async (tx) => ..., { timeout: 15_000 })`, nesta ordem:
+  1. `lockTask`;
+  2. `isTaskPristine` (senão 409);
+  3. ler os dependentes e o board;
+  4. snapshot;
+  5. `tx.task.delete`;
+  6. `recordAudit`.
+
+  Depois da transação: `releaseIfFree` dos dependentes e `syncProcessCompletion`. A checagem antiga de protocolo sai, porque fica coberta por "virgem".
+- [ ] **Step 4: Ver passar**, junto com `npx vitest run src/modules/tasks`.
+- [ ] **Step 5: Docs.**
+  - `work.ts`: `'DELETE /tasks/:id'` com a descrição "Só tarefa sem histórico; com histórico, use Desconsiderar"; nova entrada `'GET /tasks/:id/actions'`.
+  - SPEC; `audit:routes && docs:api`; `npx vitest run src/plugins/openapi.test.ts`.
 - [ ] **Step 6: Commit.** Mensagem: `feat(tasks): só tarefa sem histórico pode ser excluída, e a exclusão fica na trilha`.
 
 ### Task 6: Regenerar com a mesma regra
 
 **Files:**
 - Modify:
-  - `apps/api/src/modules/recurring-templates/recurring-templates.service.ts:762-830` (`regenerateTask`);
-  - `tasks.routes.ts:94` (passa o `actor`);
-  - `apps/api/src/modules/requests/requests.service.ts:215-262` (só troca as contagens por `isTaskPristine`; o motivo entra na Task 7).
-- Test: `apps/api/src/modules/recurring-templates/regenerate.test.ts` (criar ou estender o existente: `grep -rl regenerateTask src --include=*.test.ts`)
+  - `apps/api/src/modules/recurring-templates/recurring-templates.service.ts:762-830` (`regenerateTask`) e `:868` (`regenerateBulkForTemplate`);
+  - `recurring-templates.routes.ts:127` (rota bulk monta o `actor`);
+  - `tasks.routes.ts:94`;
+  - `work.ts`.
+- Test: estender o arquivo de testes de `regenerateTask` (`grep -rl "regenerateTask\|regenerate" src --include=*.test.ts`).
 
 **Interfaces:**
-- Consumes: `isTaskPristine`, `lockTask`, `recordAudit`, `toAuditActor`.
-- Produces: `regenerateTask(taskId: string, organizationId: string, actor: Actor)`.
+- Produces:
+  - `regenerateTask(taskId: string, organizationId: string, actor: Actor)`;
+  - `regenerateBulkForTemplate(id: string, organizationId: string, dueMonth: string, assignmentIds: string[] | undefined, actor: Actor)`.
 
 - [ ] **Step 1: Testes que falham.**
-  - `regenerating a pristine recurring task that the system created BLOCKED now works (was refused before)`;
-  - `regenerating records task.regenerated with a snapshot of the old task and the new task id in changes`;
-  - `regenerating a task with a comment → 409 (message unchanged)`.
-- [ ] **Step 2: Rodar e ver falhar.**
+  - `regenerating a pristine recurring task born BLOCKED by the system works (refused before)`
+  - `regenerating records task.regenerated with the old task snapshot inside the deletion transaction, then task.regenerated_linked {oldTaskId, newTaskId}`
+  - `when generation fails after the deletion, task.regenerated is still there and no task.regenerated_linked`: força `generateTaskForAssignment` a dar `FAILED`.
+  - `regenerating a task with a comment → 409 (message unchanged)`
+  - `bulk regenerate passes the admin as actor to each task`
+- [ ] **Step 2: Ver falhar.**
 - [ ] **Step 3: Implementar.**
-  - A exclusão e a liberação do log de geração passam para uma `$transaction(async tx)`: `lockTask` → `isTaskPristine` → `recurringGenerationLog.deleteMany` → `task.delete` → `recordAudit`.
-  - Depois, `generateTaskForAssignment` como hoje. O `changes` do evento leva `{ taskId: [old, new] }`; ele é gravado depois da geração, numa transação curta própria com `recordAudit`.
-  - Ledger: `Ruling: task.regenerated é gravado depois da geração, em transação própria — a geração não aceita tx externa — custo: uma falha entre os dois deixa a tarefa nova sem o evento; logado como 'regenerate audit not recorded'`.
-- [ ] **Step 4: Rodar e ver passar.**
-- [ ] **Step 5: Catálogo.** `'POST /tasks/:id/regenerate'` com a descrição atualizada; `audit:routes && docs:api`.
+  - Exclusão: `$transaction(async (tx) => ..., { timeout: 15_000 })`, nesta ordem: `lockTask` → `isTaskPristine` → `recurringGenerationLog.deleteMany` → `task.delete` → `recordAudit('task.regenerated', snapshot)`.
+  - Depois, `generateTaskForAssignment` como hoje.
+  - Em sucesso: transação curta com `recordAudit('task.regenerated_linked', changes { taskId: [old, new] })`.
+- [ ] **Step 4: Ver passar.**
+- [ ] **Step 5: Catálogo das duas rotas;** `audit:routes && docs:api`.
 - [ ] **Step 6: Commit.** Mensagem: `feat(recurring): regenerar segue a regra de tarefa virgem e fica na trilha`.
 
 ### Task 7: Desconsiderar com motivo
 
 **Files:**
 - Modify:
-  - `apps/api/src/modules/tasks/tasks.schema.ts:21-40` (`reason` em `updateTaskSchema` e `moveTaskSchema`);
+  - `apps/api/src/modules/tasks/tasks.schema.ts:21-40`;
   - `tasks.service.ts` (`updateTask` ~400, `moveTask` ~155);
   - `requests.service.ts:215-262`;
   - `work.ts`, `docs/SPEC.md`.
-- Test: `apps/api/src/modules/tasks/task-disregard.test.ts`
+- Test: `apps/api/src/modules/tasks/task-disregard.test.ts`; ajustar os testes atuais que desconsideram via PATCH sem motivo (ex.: `src/modules/os/os-deadline.test.ts:120`). A busca é `grep -rn "status: 'DISREGARDED'" src --include=*.test.ts`, e só se ajusta quem passa pela API.
 
 **Interfaces:**
 - Produces:
-  - `const reasonField = z.string().trim().min(5, 'Informe o motivo para desconsiderar a tarefa').max(500)`; o schema exporta `reason: reasonField.optional()`;
-  - `assertDisregardReason(reason: string | undefined): string`, que lança o 422 com a mensagem exata quando falta;
-  - `TaskHistory.reason` preenchido nas entradas `status_changed` de/para `DISREGARDED`.
+  - `reasonField(message: string)` = `z.string().trim().min(5, message).max(500)`;
+  - `reason: reasonField('Informe o motivo para desconsiderar a tarefa').optional()` em `updateTaskSchema` e `moveTaskSchema`;
+  - `assertDisregardReason(reason: string | undefined): string`.
 
 - [ ] **Step 1: Testes que falham.**
-  - `PATCH status DISREGARDED without reason → 422 "Informe o motivo para desconsiderar a tarefa", task unchanged, no history, no audit`;
-  - `PATCH status DISREGARDED with reason "     " → 422 (trim)`;
-  - `PATCH status DISREGARDED with reason → status changed, history status_changed has the reason, audit task.disregarded with reason and changes {status: [OPEN, DISREGARDED]}`;
-  - `moving to a column with statusEffect DISREGARDED without reason → 422; with reason → moved, history and audit with the reason`;
-  - `ORG_MEMBER in scope can disregard (same rule as today)`;
-  - `cancelling an approved request disregards its task with the request reason in history and audit`.
-- [ ] **Step 2: Rodar e ver falhar.** Run: `npx vitest run src/modules/tasks/task-disregard.test.ts`.
+  - `PATCH status DISREGARDED without reason → 422 "Informe o motivo para desconsiderar a tarefa", nothing changed, no history, no audit`
+  - `reason "     " → 422`
+  - `PATCH status DISREGARDED with reason → history status_changed with reason; audit task.disregarded with reason and changes {status: [OPEN, DISREGARDED]}`
+  - `move to a DISREGARDED column without reason → 422; with reason → moved, history and audit`
+  - `ORG_MEMBER in scope can disregard`
+  - `cancelling an approved request disregards its task with the request reason`
+  - `cancelling checks pristine inside the transaction with the task locked (ignoreRequestId = the request)`
+- [ ] **Step 2: Ver falhar.**
 - [ ] **Step 3: Implementar.**
-  - Em `updateTask` e `moveTask`, quando o status calculado é `DISREGARDED` e o atual não é: valida o motivo antes de tudo, grava `reason` no `status_changed`, e `recordAudit` como última instrução da transação que já existe.
-  - Em `updateTask`, se a gravação hoje não for uma transação interativa, passa a ser, só para esse caso.
-  - Em `cancelApprovedRequest`: o motivo é o `reason` da solicitação; se vier vazio, `"Solicitação cancelada"`.
-- [ ] **Step 4: Rodar e ver passar.** Rodar também `npx vitest run src/modules/tasks src/modules/requests src/modules/os`, onde há testes que desconsideram via PATCH sem motivo. Ajustar esses testes para mandar motivo (exemplo: `os-deadline.test.ts:120`). Mudança de teste só onde o comportamento novo exige.
-- [ ] **Step 5: Catálogo:** `reason` aparece no body de `PATCH /tasks/:id` e `PATCH /tasks/:id/move` pelo schema; descrição curta. SPEC; `audit:routes && docs:api`.
+  - `updateTask` e `moveTask` passam a fazer, dentro de uma transação interativa com `{ timeout: 15_000 }`: `lockTask`, releitura do status e checagens. `recordAudit` é a última instrução.
+  - `cancelApprovedRequest` sai da transação em array para a interativa: `lockTask` → `isTaskPristine(tx, taskId, { ignoreRequestId })` → updates → `recordAudit`.
+- [ ] **Step 4: Ver passar**, junto com `npx vitest run src/modules/tasks src/modules/requests src/modules/os`.
+- [ ] **Step 5: Catálogo e SPEC;** `audit:routes && docs:api`.
 - [ ] **Step 6: Commit.** Mensagem: `feat(tasks): desconsiderar exige motivo e fica no histórico e na trilha`.
 
 ### Task 8: Reconsiderar só admin
 
 **Files:**
-- Create: `apps/api/src/modules/tasks/task-reconsider.ts`
+- Create: `apps/api/src/modules/tasks/task-reconsider.ts`, `apps/api/src/modules/tasks/status-writers.test.ts`
 - Modify:
-  - `tasks.service.ts` (`updateTask`, `moveTask`);
-  - `tasks.routes.ts` (nova rota `POST /tasks/:id/reconsider`);
-  - `tasks.schema.ts` (`reconsiderTaskSchema = z.object({ reason: reasonField com mensagem de reconsiderar })`);
-  - `work.ts` (com `roles: ['ORG_ADMIN']` nas três entradas afetadas), `docs/SPEC.md`.
+  - `tasks.service.ts`, `tasks.routes.ts` (`POST /tasks/:id/reconsider`), `tasks.schema.ts`;
+  - `work.ts`: `roles: ['ORG_ADMIN']` em `POST /tasks/:id/reconsider` e a nota de reconsiderar em `PATCH /tasks/:id` e `/move`;
+  - `docs/SPEC.md`.
 - Test: `apps/api/src/modules/tasks/task-reconsider.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `assertCanReconsider(actor: Actor, reason: string | undefined): string`: primeiro o 403 se `actor.role !== 'ORG_ADMIN'`, depois o 422;
-  - `reconsiderTask(id: string, organizationId: string, reason: string, actor: Actor)`: volta ao status e à coluna de antes, lidos do último `status_changed` (`toValue = 'DISREGARDED'`, então `fromValue`) e do último `moved_to` anterior. A Review Focus 5 define o fallback de coluna;
-  - `POST /tasks/:id/reconsider` → 200 com a tarefa.
+  - `reconsiderTaskSchema = z.object({ reason: reasonField('Informe o motivo para reconsiderar a tarefa') })`;
+  - `assertCanTouchDisregarded(actor: Actor): void` (403);
+  - `assertReconsiderReason(reason: string | undefined): string` (422);
+  - `reconsiderTask(id: string, organizationId: string, reason: string, actor: Actor)`:
+    - status de antes: `fromValue` do último `status_changed` com `toValue = 'DISREGARDED'`;
+    - coluna de antes: o último `moved_to` antes dele;
+    - fallback da Review Focus 4.
+- Rota `POST /tasks/:id/reconsider`: o mesmo preHandler do `PATCH /tasks/:id` (o 403 vem do service).
 
 - [ ] **Step 1: Testes que falham.**
-  - `ORG_MANAGER PATCH status OPEN on a DISREGARDED task → 403 "Só o administrador pode reconsiderar uma tarefa desconsiderada"`;
-  - `ORG_MEMBER moving a DISREGARDED task to another column → 403`;
-  - `ORG_ADMIN without reason → 422 "Informe o motivo para reconsiderar a tarefa"`;
-  - `ORG_ADMIN with reason via PATCH → status changed, history with the reason, audit task.reconsidered`;
-  - `POST /tasks/:id/reconsider puts the task back in the status and column it had before`;
-  - `POST /tasks/:id/reconsider when that column no longer exists → first OPEN column, else the first column`;
-  - `reordering a DISREGARDED task inside its own column needs no reason and works for ORG_MEMBER`;
-  - `no service other than updateTask, moveTask and reconsiderTask moves a task out of DISREGARDED`. Varre `src/**/*.ts` (sem `*.test.ts`) à procura de escritas `status:` em `task.update`/`updateMany` e confere uma lista permitida. Os achados de hoje entram na lista com um comentário do porquê não tiram de `DISREGARDED`: aprovações e prazos de OS filtram `notIn: ['DONE','DISREGARDED']`. Conferir cada um ao montar a lista.
-  - `the client is not notified when a task is reconsidered`: nenhum `enqueueNotification` com o `taskId`.
-- [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** `updateTask` e `moveTask` chamam `assertCanReconsider` quando o status atual é `DISREGARDED` e o novo não é. Mesma gravação de histórico e trilha da Task 7, com `task.reconsidered`.
-- [ ] **Step 4: Rodar e ver passar.**
-- [ ] **Step 5: Catálogo, SPEC,** `audit:routes && docs:api`, e `npx vitest run src/plugins/openapi.test.ts src/api-docs`.
+  - `ORG_MANAGER PATCH status OPEN on a DISREGARDED task → 403 with the exact message`
+  - `ORG_MEMBER moving a DISREGARDED task to an OPEN column → 403, and to a NONE column → 403`
+  - `ORG_ADMIN without reason → 422 "Informe o motivo para reconsiderar a tarefa"`
+  - `ORG_ADMIN with reason → status changed, history with reason, audit task.reconsidered`
+  - `POST /tasks/:id/reconsider restores the previous status and column`
+  - `when that column was deleted → first OPEN column, else first column`
+  - `reordering a DISREGARDED task inside its own column needs nothing and works for ORG_MEMBER`
+  - `the client is not notified when a task is reconsidered`
+  - Em `status-writers.test.ts`, `only allowed files write task status`:
+    - varre `src/**/*.ts` (sem `*.test.ts`) à procura de `.task.(update|updateMany|updateManyAndReturn|upsert|create)` cujo `data` tenha `status`, e de SQL cru que faça `UPDATE tasks`/`"tasks"`;
+    - exige que todo arquivo encontrado esteja numa lista permitida, com justificativa;
+    - lista inicial:
+      - `tasks.service.ts` (passa pelas regras);
+      - `task-reconsider.ts`;
+      - `task-documents.service.ts` (`recalculateTaskStatus` volta cedo se `DISREGARDED`, linha ~540);
+      - `requests.service.ts` (só entra em `DISREGARDED`, com motivo);
+      - `os.service.ts` / `recurring-templates.service.ts`, se criarem tarefa com status (conferir ao montar).
+    - Achado novo fora da lista → o teste falha com o arquivo e a linha.
+- [ ] **Step 2: Ver falhar.**
+- [ ] **Step 3: Implementar.** Em `updateTask`/`moveTask`, dentro da transação e depois de `lockTask`:
+  - status atual `DISREGARDED` e muda coluna ou status → `assertCanTouchDisregarded`;
+  - o status sai de `DISREGARDED` → `assertReconsiderReason`, `reason` no histórico e `task.reconsidered`.
+- [ ] **Step 4: Ver passar.**
+- [ ] **Step 5: Catálogo e SPEC;** `audit:routes && docs:api`; `npx vitest run src/plugins/openapi.test.ts src/api-docs`.
 - [ ] **Step 6: Commit.** Mensagem: `feat(tasks): só o admin reconsidera tarefa desconsiderada, com motivo`.
 
 ### Task 9: Rollback da OS só cobre a transação
 
 **Files:**
 - Modify: `apps/api/src/modules/os/os.service.ts:213-220` e `createProcessOS`
-- Test: `apps/api/src/modules/os/os.service.test.ts` (estender)
+- Test: estender o arquivo de testes de `os.service`
 
-- [ ] **Step 1: Teste que falha:** `an AppError raised after the OS were committed (afterOSCreated) keeps the board and its tasks`. Usar `vi.spyOn` no módulo que `afterOSCreated` chama, para lançar `AppError`. Hoje o rollback tenta apagar o quadro e falha com FK `Restrict`.
-- [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** `createProcessOS` devolve depois do commit e o `catch` do rollback envolve só a chamada da transação. `afterOSCreated` roda fora do `catch`.
-- [ ] **Step 4: Rodar e ver passar**, junto com `npx vitest run src/modules/os`.
+- [ ] **Step 1: Teste que falha:** `an AppError after the OS were committed (afterOSCreated) keeps the board and its tasks` (`vi.spyOn` no que `afterOSCreated` chama).
+- [ ] **Step 2: Ver falhar.**
+- [ ] **Step 3: Implementar.** O `catch` do rollback envolve só a transação que cria as OS. `afterOSCreated` roda depois, fora dele.
+- [ ] **Step 4: Ver passar**, junto com `npx vitest run src/modules/os`.
 - [ ] **Step 5: Commit.** Mensagem: `fix(os): desfazer a criação de processo nunca tenta apagar OS já gravadas`.
 
 ### Task 10: Telas
 
 **Files:**
+- Create: `apps/web/src/components/shared/task-proof/taskReason.ts`
 - Modify:
-  - `apps/web/src/types/index.ts:156` (`TaskHistory.reason: string | null`; novo `TaskActions`);
-  - `apps/web/src/components/shared/TaskDrawer.tsx`;
+  - `apps/web/src/types/index.ts:156` (`TaskHistory.reason: string | null`; `interface TaskActions { canDelete: boolean; canReconsider: boolean }`);
+  - `apps/web/src/pages/app/tasksStatusChange.ts` (`changeTaskStatus`);
   - `apps/web/src/hooks/useBoard.ts`;
-  - `apps/web/src/pages/app/Board.tsx:49`;
-  - `apps/web/src/pages/app/Tasks.tsx:233`.
-- Create: `apps/web/src/components/shared/task-proof/disregardReason.ts`
-- Test: `apps/web/src/components/shared/task-proof/disregardReason.test.ts`, `TaskDrawer` (estender), `hooks/useBoard.test.tsx` (estender), `apps/web/e2e/flows/task-proof.spec.ts`
+  - `apps/web/src/components/shared/TaskDrawer.tsx`:
+    - status select ~614: para quem não é admin, com a tarefa `DISREGARDED`, o select fica travado e mostra "Só o administrador reconsidera";
+    - botão "Reconsiderar";
+    - "Excluir tarefa";
+    - histórico ~1193 com o motivo;
+  - `apps/web/src/pages/app/Board.tsx:49` e `Tasks.tsx:233` (arrastar desligado para não-admin em tarefa `DISREGARDED`).
+- Test: `taskReason.test.ts`, `tasksStatusChange.test.ts` (criar ou estender), `TaskDrawer` (estender), `useBoard.test.tsx` (estender), `apps/web/e2e/flows/task-proof.spec.ts`
 
 **Interfaces:**
 - Produces:
-  - `askDisregardReason(): Promise<string | null>` e `askReconsiderReason(): Promise<string | null>`, com `askText` de `@/components/ui/app-dialogs`:
-    - título "Desconsiderar tarefa" / "Reconsiderar tarefa";
+  - `askDisregardReason(): Promise<string | null>` e `askReconsiderReason(): Promise<string | null>`, com `askText`:
+    - títulos "Desconsiderar tarefa" / "Reconsiderar tarefa";
     - rótulo "Motivo";
     - placeholder "Ex.: tarefa gerada em duplicidade";
-    - validação de 5 a 500 caracteres antes de enviar.
-  - `withReasonOnStatus<T>(status, call: (extra: { reason?: string }) => Promise<T>): Promise<T | null>`: pede o motivo quando o status é `DISREGARDED`; devolve `null` se a pessoa cancelar.
+    - de 5 a 500 caracteres;
+  - `withStatusReason<T>(from: Task['status'], to: Task['status'], call: (extra: { reason?: string }) => Promise<T>): Promise<T | null>`:
+    - pede o motivo de desconsiderar quando `to === 'DISREGARDED'`;
+    - pede o de reconsiderar quando `from === 'DISREGARDED' && to !== 'DISREGARDED'`;
+    - devolve `null` se a pessoa cancelar.
+
+  `changeTaskStatus`, `useBoard.moveMutation` e o drawer passam todos por `withStatusReason` (combinado com `withDelayReason` quando `to === 'DONE'`).
 
 - [ ] **Step 1: Testes unitários que falham.**
-  - `choosing Desconsiderado in the drawer asks the reason and sends it`;
-  - `cancelling the reason keeps the status`;
-  - `dropping a card on a DISREGARDED column asks the reason; cancelling puts the card back`;
-  - `a DISREGARDED card cannot be dragged by a non-admin and shows "Só o administrador reconsidera"`;
-  - `the admin sees "Reconsiderar" in the drawer of a DISREGARDED task and it sends the reason`;
-  - `"Excluir tarefa" appears only when GET /tasks/:id/actions says canDelete`;
-  - `history shows "motivo: …" for entries with reason`.
-- [ ] **Step 2: Rodar e ver falhar.** Run: `pnpm --filter web test -- disregardReason TaskDrawer useBoard`.
-- [ ] **Step 3: Implementar.**
-  - `useBoard.moveMutation` combina `withDelayReason` e `withReasonOnStatus` pelo `statusEffect` da coluna de destino.
-  - Arrastar fica desligado (`disabled` no `useSortable`/`useDraggable`) para tarefa `DISREGARDED` quando `useAuth().user?.role !== 'ORG_ADMIN'`.
-  - O drawer consulta `['task-actions', task.id]`.
-  - A confirmação de "Excluir tarefa" diz: "A tarefa ainda não tem histórico e será excluída. Isso fica registrado."
-- [ ] **Step 4: Rodar e ver passar.**
+  - `changeTaskStatus to DISREGARDED asks the reason and sends it; cancelling returns false and sends nothing`
+  - `dropping a card on a DISREGARDED column (Board and Tasks kanban) asks the reason; cancelling puts the card back`
+  - `a DISREGARDED card is not draggable for non-admin and shows "Só o administrador reconsidera"`
+  - `the status select of a DISREGARDED task is locked for non-admin`
+  - `the admin sees "Reconsiderar" and it sends the reason to POST /tasks/:id/reconsider`
+  - `"Excluir tarefa" appears only when GET /tasks/:id/actions says canDelete`
+  - `history shows "motivo: …" for entries with reason`
+- [ ] **Step 2:** Run: `pnpm --filter web test -- taskReason tasksStatusChange TaskDrawer useBoard`. Expected: FAIL.
+- [ ] **Step 3: Implementar.** A confirmação de excluir diz: "A tarefa ainda não tem histórico e será excluída. Isso fica registrado."
+- [ ] **Step 4: Ver passar.**
 - [ ] **Step 5: E2E `task-proof.spec.ts`.**
   - Colaborador: desconsidera com motivo e vê o cadeado.
   - Admin: reconsidera com motivo; o histórico mostra os dois motivos; uma tarefa nova sem histórico é excluída pelo drawer.
-  - Run: `pnpm --filter web test:e2e` (sozinho, portas 3901/5901). Expected: tudo verde.
+  - Run: `pnpm --filter web test:e2e` (sozinho). Expected: tudo verde.
 - [ ] **Step 6: Screenshots reais.** Servidores novos, mortos pelo PID no fim. Cobrir:
   - modal de motivo;
   - cartão com cadeado;
-  - botão Reconsiderar;
+  - select travado;
+  - Reconsiderar;
   - histórico com motivo;
   - claro e escuro.
 - [ ] **Step 7: Commit.** Mensagem: `feat(web): motivo ao desconsiderar, reconsiderar só admin, excluir só tarefa sem histórico`.
 
 ### Task 11: Fechamento
 
-- [ ] **Step 1:** Suíte completa da API, sozinha: `pnpm --filter api test > <scratch>/api.log`. Expected: tudo passa.
+- [ ] **Step 1:** Suíte completa da API, sozinha: `pnpm --filter api test > <scratch>/api.log 2>&1`. Expected: tudo passa.
 - [ ] **Step 2:** `pnpm --filter web test`, `pnpm --filter api exec tsc --noEmit`, `pnpm --filter web exec tsc --noEmit`. Expected: limpos.
-- [ ] **Step 3:** `docker build -f apps/api/Dockerfile .` e `docker build -f apps/web/Dockerfile .` (com `VITE_API_URL`). Expected: ok.
-- [ ] **Step 4:** Num container da imagem nova contra um banco limpo, conferir que `migrate deploy` aplica `audit_trail_base` rodando como `node`, e que o worker loga as partições.
-- [ ] **Step 5:** `docs/tech-debt.md`: tirar o item "Excluir tarefa apaga o histórico"; registrar o que fica para a Entrega 2 (usuário de banco, âncora, cifragem e o resto do catálogo).
-- [ ] **Step 6:** Commit: `docs(audit): entrega 1 fechada`. Depois: `db-migration-checker` na migration, `security-auditor` (permissões de reconsiderar e de excluir) e `code-reviewer` da branch inteira até `REVIEW_RESULT: APPROVED`.
+- [ ] **Step 3:** `docker build -f apps/api/Dockerfile .` e o build do web. Expected: ok.
+- [ ] **Step 4:** Container da imagem nova contra um banco limpo, conferindo:
+  - o `migrate deploy` aplica `audit_trail_base` como `node`;
+  - o worker loga `audit partitions ensured`;
+  - um segundo `migrate deploy` passa limpo.
+- [ ] **Step 5:** `docs/tech-debt.md`: tirar "Excluir tarefa apaga o histórico" e registrar o que vai para a Entrega 2:
+  - usuário de banco;
+  - âncora;
+  - cifragem;
+  - `task.due_date_changed` / `assignee` / `department`;
+  - o resto do catálogo.
+- [ ] **Step 6:** Commit `docs(audit): entrega 1 fechada`. Depois, nesta ordem:
+  - `db-migration-checker` na migration;
+  - `security-auditor` (reconsiderar, excluir, `/actions`);
+  - `code-reviewer` da branch, até `REVIEW_RESULT: APPROVED`.
