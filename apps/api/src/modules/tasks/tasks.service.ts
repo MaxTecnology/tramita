@@ -23,6 +23,7 @@ import { assertStaffSees } from '@/middlewares/staffScope'
 import type { StaffScope } from '@/modules/staff-scope/staff-scope'
 import { isTaskPristine, lockTask } from './task-pristine'
 import { assertDisregardReason } from './task-reason'
+import { assertCanTouchDisregarded, assertReconsiderReason, previousPlace, NOT_DISREGARDED } from './task-reconsider'
 
 export interface Actor {
   id: string
@@ -53,6 +54,14 @@ function isReopening(from: string, to: string): boolean {
 }
 
 const CHANGED_MEANWHILE = 'A tarefa mudou enquanto você editava. Atualize a tela e tente de novo.'
+
+// Disregarding and reconsidering always say why (422 otherwise); other status changes don't ask.
+function statusReason(from: string, to: string, reason: string | undefined): string | undefined {
+  if (from === to) return undefined
+  if (to === 'DISREGARDED') return assertDisregardReason(reason)
+  if (from === 'DISREGARDED') return assertReconsiderReason(reason)
+  return undefined
+}
 
 // The task as it really is, read after lockTask: every decision about its state starts from here.
 function readLockedTask(tx: Prisma.TransactionClient, id: string) {
@@ -225,7 +234,9 @@ export async function moveTask(
 
     const nextStatus = toColumn.statusEffect !== 'NONE' ? toColumn.statusEffect : before.status
     const statusChanges = nextStatus !== before.status
-    const reason = statusChanges && nextStatus === 'DISREGARDED' ? assertDisregardReason(data.reason) : undefined
+    // A disregarded card only leaves its column through the admin; leaving DISREGARDED is reconsidering
+    if (before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    const reason = statusReason(before.status, statusChanges ? nextStatus : before.status, data.reason)
     // An OS waiting for another one stays where it was born until released
     await assertReleased(taskId, tx)
     if (finishing(before.status) && !plannedFinish) throw new AppError(409, CHANGED_MEANWHILE)
@@ -292,12 +303,14 @@ export async function moveTask(
   }
   const { before, updated: updatedTask, nextStatus } = result
   const fromColumn = before.column
+  // A task that was disregarded comes back without notices to the client (it was hidden from the portal)
+  const quiet = before.status === 'DISREGARDED'
 
   // Coluna configurada pra notificar (via Template de OS) manda mesmo se o toggle global
   // "Tarefa movida" da org estiver desligado — é uma escolha explícita por coluna, não o
   // aviso genérico de qualquer movimentação. forceChannels bypassa o gate de evento no worker
   // (channels sozinho só restringe, nunca força — ver notification.worker.ts).
-  await enqueueNotification({
+  if (!quiet) await enqueueNotification({
     event: 'TASK_MOVED',
     taskId,
     organizationId,
@@ -306,7 +319,7 @@ export async function moveTask(
     metadata: { taskTitle: task.title, fromColumn: fromColumn.title, toColumn: toColumn.title },
   })
 
-  if (toColumn.statusEffect === 'DONE') {
+  if (!quiet && toColumn.statusEffect === 'DONE') {
     await enqueueNotification({
       event: 'TASK_COMPLETED',
       taskId,
@@ -316,7 +329,7 @@ export async function moveTask(
     })
   }
 
-  await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient)
+  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient)
   if (finishing(before.status)) await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
   await afterStatusChange(taskId, before.status, nextStatus, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
 
@@ -438,7 +451,8 @@ function createServiceSystemBoard(clientId: string, organizationId: string) {
 }
 
 // The card follows a status set by hand (drawer, Tarefas): done goes to the board's done column;
-// reopening one that sits in the done column takes it to the column of that status, or the first one.
+// reopening one that sits in the done (or disregarded) column takes it to the column of that status, or
+// the first open one.
 async function columnForStatus(
   column: { id: string; boardId: string; statusEffect: string },
   status: string,
@@ -449,8 +463,9 @@ async function columnForStatus(
     if (column.statusEffect === 'DONE') return null
     return columns.find((c) => c.statusEffect === 'DONE') ?? null
   }
-  if (column.statusEffect !== 'DONE' || status === 'DISREGARDED') return null
-  return columns.find((c) => c.statusEffect === status) ?? columns.find((c) => c.statusEffect !== 'DONE') ?? null
+  const closed = ['DONE', 'DISREGARDED']
+  if (!closed.includes(column.statusEffect) || status === 'DISREGARDED') return null
+  return columns.find((c) => c.statusEffect === status) ?? columns.find((c) => !closed.includes(c.statusEffect)) ?? null
 }
 
 export async function updateTask(
@@ -484,7 +499,8 @@ export async function updateTask(
     await lockTask(tx, id)
     const before = await readLockedTask(tx, id)
     const statusChanges = data.status !== undefined && data.status !== before.status
-    const reason = statusChanges && data.status === 'DISREGARDED' ? assertDisregardReason(data.reason) : undefined
+    if (statusChanges && before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    const reason = statusReason(before.status, statusChanges ? data.status! : before.status, data.reason)
     if (statusChanges) await assertReleased(id, tx)
     if (finishing(before.status) && !plannedFinish) throw new AppError(409, CHANGED_MEANWHILE)
 
@@ -571,7 +587,8 @@ export async function updateTask(
   }, AUDITED_TX)
 
   if (data.status !== undefined) {
-    await notifyIfBlocked(id, before.status, data.status, clientId, organizationId, updated.visibleToClient)
+    // Reconsidered: back without notices to the client
+    if (before.status !== 'DISREGARDED') await notifyIfBlocked(id, before.status, data.status, clientId, organizationId, updated.visibleToClient)
     if (finishing(before.status)) await applyDelayReasons(id, delayPlan, { id: actor.id, name: actorName })
     await afterStatusChange(id, before.status, data.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
   }
@@ -591,6 +608,65 @@ export async function updateTask(
   })
 
   return updated
+}
+
+// "Reconsiderar" button: admin only, with a reason; the task goes back to the status and column it had
+// before it was disregarded (previousPlace). No notice to the client.
+export async function reconsiderTask(id: string, organizationId: string, rawReason: string | undefined, actor: Actor) {
+  const task = await verifyTaskBelongsToOrg(id, organizationId)
+  const clientId = task.column.board.clientId
+  const actorName = await resolveActorName(actor.id, actor.type)
+
+  const { before, place } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, id)
+    const before = await readLockedTask(tx, id)
+    assertCanTouchDisregarded(actor)
+    if (before.status !== 'DISREGARDED') throw new AppError(422, NOT_DISREGARDED)
+    const reason = assertReconsiderReason(rawReason)
+    await assertReleased(id, tx)
+
+    const place = await previousPlace(tx, id, before.column)
+    if (isReopening(before.status, place.status)) {
+      await lockClients(tx, [clientId])
+      await assertDepartmentServesClient(tx, clientId, before.departmentId)
+    }
+    if (place.status === 'DONE') await assertNoPendingApproval(tx, id)
+
+    const moves = place.column.id !== before.column.id
+    await tx.task.update({
+      where: { id },
+      data: {
+        status: place.status,
+        completedAt: resolveCompletedAt(before.status, place.status, new Date()),
+        ...(moves ? { columnId: place.column.id } : {}),
+      },
+    })
+    if (moves) {
+      await placeInColumn(tx, place.column.id, id, 0)
+      await placeInColumn(tx, before.column.id, null, 0)
+      await tx.taskHistory.create({
+        data: {
+          taskId: id, action: 'moved_to', fromValue: before.column.title, toValue: place.column.title,
+          fromColumnId: before.column.id, toColumnId: place.column.id,
+          actorType: actor.type, actorId: actor.id, actorName,
+        },
+      })
+    }
+    await tx.taskHistory.create({
+      data: {
+        taskId: id, action: 'status_changed', fromValue: before.status, toValue: place.status, reason,
+        actorType: actor.type, actorId: actor.id, actorName,
+      },
+    })
+    await recordStatusAudit(tx, actor, actorName, { organizationId, task, clientId, from: before.status, to: place.status, reason })
+    return { before, place }
+  }, AUDITED_TX)
+
+  await afterStatusChange(id, before.status, place.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
+  await publishBoardEvent(task.column.board.id, place.column.id !== before.column.id
+    ? { event: 'task:moved', data: { taskId: id, fromColumn: before.column.id, toColumn: place.column.id, position: 0 } }
+    : { event: 'task:updated', data: { taskId: id } })
+  return prisma.task.findUniqueOrThrow({ where: { id } })
 }
 
 const HAS_HISTORY = 'Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.'

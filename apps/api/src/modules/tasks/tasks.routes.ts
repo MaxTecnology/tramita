@@ -5,9 +5,9 @@ import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, bodyIds, param } from '@/middlewares/staffScope'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
-import { createTaskSchema, updateTaskSchema, moveTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
+import { createTaskSchema, updateTaskSchema, moveTaskSchema, reconsiderTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
-import { createTask, moveTask, updateTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
+import { createTask, moveTask, updateTask, reconsiderTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
 import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
 
@@ -77,6 +77,16 @@ export async function tasksRoutes(app: FastifyInstance) {
     // (the task stays in its department; updateTask checks the person belongs to this office)
     const actor = actorFrom(request)
     return reply.send(await updateTask(id, request.user.organizationId!, result.data, actor))
+  })
+
+  // Admin only (checked in the service, 403), with a reason: back to where it was before being disregarded
+  app.post('/tasks/:id/reconsider', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'write')],
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = reconsiderTaskSchema.safeParse(request.body ?? {})
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await reconsiderTask(id, request.user.organizationId!, result.data.reason, actorFrom(request)))
   })
 
   app.get('/tasks/:id/history', {

@@ -409,6 +409,7 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → **Mesma coluna:** só reordena — sem histórico, sem mudança de status e sem aviso ao cliente (publica `task:moved` no SSE do quadro).
 → Entre colunas: dispara `TASK_MOVED` (com canais `WHATSAPP`+`EMAIL` forçados se `Column.notifyClient: true`, independente do toggle global da org). Se `Column.statusEffect: DONE` → também aplica o status na tarefa e dispara `TASK_COMPLETED`
 → **Desconsiderar exige motivo:** `PATCH /tasks/:id` com `status: 'DISREGARDED'` ou mover para coluna com `statusEffect: DISREGARDED` sem `reason` (5 a 500 caracteres, após `trim`) → 422 `'Informe o motivo para desconsiderar a tarefa'`, antes de qualquer outra regra de status. O motivo vai para `TaskHistory.reason` (`status_changed`) e para a trilha (`task.disregarded`). Cancelar uma solicitação aprovada desconsidera a tarefa dela com o motivo do cancelamento (tarefa já desconsiderada → 409 `'Essa tarefa já foi desconsiderada'`).
+→ **Reconsiderar só o admin:** tarefa desconsiderada só muda de coluna ou de status pelo ORG_ADMIN; os demais → 403 `'Só o administrador pode reconsiderar uma tarefa desconsiderada'` (reordenar dentro da mesma coluna continua livre). Se o status sai de `DISREGARDED` (PATCH ou mover), é reconsiderar: exige `reason` → 422 `'Informe o motivo para reconsiderar a tarefa'`, grava `status_changed` com o motivo e `task.reconsidered` na trilha, e **não avisa o cliente** (a tarefa volta a aparecer no portal). PATCH que reconsidera um card parado numa coluna de desconsideradas o leva para a coluna do novo status (ou a primeira coluna aberta).
 → **Trava e releitura:** `PATCH /tasks/:id` e `/move` travam a tarefa (`SELECT … FOR UPDATE`) e decidem tudo a partir do estado relido sob o lock (status, coluna, departamento, responsável, visibilidade). Se a tarefa passou a ser concluída só depois do lock (alguém a reabriu no meio), → 409 `'A tarefa mudou enquanto você editava. Atualize a tela e tente de novo.'`
 → Status possíveis (`TaskStatus`): `OPEN` (padrão) | `STARTED` (em andamento, atribuído por coluna com `statusEffect: STARTED`) | `BLOCKED` (impedimento, geralmente por checklist de documento pendente/rejeitado) | `DISREGARDED` (desconsiderada) | `DONE` (concluída)
 
@@ -424,6 +425,14 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 ### POST `/tasks/:id/regenerate` _(ORG_ADMIN)_ — e `POST /recurring-templates/:id/assignments/bulk-regenerate`
 → Refaz uma tarefa recorrente com a configuração atual do modelo. Mesma regra de excluir: só tarefa sem histórico; senão 409 `'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente'`. Aviso já enviado ao cliente também impede (a tarefa só pode ser desconsiderada).
 → A exclusão da antiga grava `task.regenerated` (com a cópia) na mesma transação; se a geração da nova falhar depois, a prova da exclusão continua lá. Em sucesso, `task.regenerated_linked` liga a antiga à nova (`changes.taskId: [antiga, nova]`).
+
+### POST `/tasks/:id/reconsider` _(ORG_ADMIN — checado no service)_
+```json
+{ "reason": "string (5 a 500)" }
+```
+→ Volta a tarefa para onde estava antes de ser desconsiderada: status = `fromValue` do último `status_changed` para `DISREGARDED` (dado antigo sem ele: `OPEN`); coluna = se o card está numa coluna de desconsideradas, a coluna de onde veio para ela (o último `moved_to`); senão fica onde está. Coluna apagada → primeira coluna `OPEN` do quadro, senão a primeira. Coluna com status próprio (não `NONE`) decide o status, como num mover.
+→ Outros papéis → 403 `'Só o administrador pode reconsiderar uma tarefa desconsiderada'`; sem motivo → 422 `'Informe o motivo para reconsiderar a tarefa'`; tarefa que não está desconsiderada → 422 `'Essa tarefa não está desconsiderada'`.
+→ Grava `moved_to` (se mudou de coluna), `status_changed` com o motivo e `task.reconsidered` na trilha, na mesma transação com a tarefa travada. Sem aviso ao cliente.
 
 ### GET `/tasks/:id/actions` _(ORG_ADMIN | ORG_MANAGER | ORG_MEMBER)_
 ```json

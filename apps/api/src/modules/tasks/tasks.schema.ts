@@ -41,6 +41,9 @@ export const updateTaskSchema = z.object({
   ...delayReasonFields,
 })
 
+// The service asks the reason (422) and the admin role (403): the body may come without it
+export const reconsiderTaskSchema = z.object({ reason: optionalReason })
+
 export const moveTaskSchema = z.object({
   columnId: z.string().cuid(),
   position: z.number().int().min(0),
@@ -75,6 +78,7 @@ export const listTasksQuerySchema = z.object({
 export type CreateTaskBody = z.infer<typeof createTaskSchema>
 export type UpdateTaskBody = z.infer<typeof updateTaskSchema>
 export type MoveTaskBody = z.infer<typeof moveTaskSchema>
+export type ReconsiderTaskBody = z.infer<typeof reconsiderTaskSchema>
 export const assumeTaskSchema = z.object({
   // Assignee the screen showed: the write only happens if it is still the same
   expectedAssigneeId: z.string().cuid().nullable(),
