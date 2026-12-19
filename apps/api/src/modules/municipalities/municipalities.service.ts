@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import type { Municipality } from './municipalities.types'
 
 // Compares names the way people type them: no accents, no case, single spaces
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   return name.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
