@@ -129,6 +129,18 @@ describe('readImportSheet', () => {
   })
 })
 
+describe('readImportSheet concurrency', () => {
+  it('a third read at the same time is refused with 503 (each read is a thread with its own memory); later ones work', async () => {
+    const buffer = await workbook([['Código'], ['A1']])
+    const results = await Promise.allSettled([readImportSheet(buffer), readImportSheet(buffer), readImportSheet(buffer)])
+
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected'])
+    const refused = (results[2] as PromiseRejectedResult).reason as AppError
+    expect([refused.statusCode, refused.message]).toEqual([503, 'Muitas planilhas sendo lidas agora. Envie de novo em instantes.'])
+    expect((await readImportSheet(buffer)).rows).toHaveLength(1)
+  })
+})
+
 describe('cellText', () => {
   it('formats dates as dd/mm/aaaa and keeps hyperlink text', () => {
     expect(cellText(new Date(Date.UTC(2026, 0, 5)))).toBe('05/01/2026')

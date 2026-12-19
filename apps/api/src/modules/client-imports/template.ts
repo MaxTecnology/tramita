@@ -75,6 +75,15 @@ function listValidation(formula: string, error: string): ExcelJS.DataValidation 
   return { type: 'list', allowBlank: true, formulae: [formula], showErrorMessage: true, errorStyle: 'error', error }
 }
 
+export interface MetaColumn { header: string; departmentId: string }
+
+// Who the file belongs to, which version, and which column is which department: read back on upload
+export function writeMeta(sheet: ExcelJS.Worksheet, organizationId: string, columns: MetaColumn[]): void {
+  sheet.addRow(['organizationId', organizationId])
+  sheet.addRow(['version', TEMPLATE_VERSION])
+  for (const column of columns) sheet.addRow(['dept', column.header, column.departmentId])
+}
+
 export async function buildTemplate(organizationId: string, departments: TemplateDepartment[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Clientes', { views: [{ state: 'frozen', ySplit: 1 }] })
@@ -101,8 +110,7 @@ export async function buildTemplate(organizationId: string, departments: Templat
   ws.dataValidations.add(range(BASE_COLUMNS.indexOf('Tipo (PF/PJ)') + 1), listValidation('"PF,PJ"', 'Escolha PF ou PJ.'))
   ws.dataValidations.add(range(BASE_COLUMNS.indexOf('UF') + 1), listValidation(`"${UFS.join(',')}"`, 'Escolha a sigla do estado.'))
 
-  meta.addRow(['organizationId', organizationId])
-  meta.addRow(['version', TEMPLATE_VERSION])
+  writeMeta(meta, organizationId, departments.map((d) => ({ header: departmentHeader(d.name), departmentId: d.id })))
   departments.forEach((department, i) => {
     const listColumn = lists.getColumn(i + 1)
     lists.getCell(1, i + 1).value = department.name
@@ -112,7 +120,6 @@ export async function buildTemplate(organizationId: string, departments: Templat
       range(BASE_COLUMNS.length + i + 1),
       listValidation(`Listas!$${listColumn.letter}$2:$${listColumn.letter}$${last}`, `Escolha alguém da lista de ${department.name}.`),
     )
-    meta.addRow(['dept', departmentHeader(department.name), department.id])
   })
 
   instructions.addRow(['Coluna', 'Obrigatória', 'O que pôr']).font = { bold: true }

@@ -26,7 +26,9 @@ Nada é gravado antes de você conferir a **prévia**.
 A prévia vale **24 horas**. Depois disso, envie a planilha de novo.
 
 ## Linhas com erro
-**Baixar linhas com erro** gera uma planilha só com as linhas que não entraram, do jeito que você mandou, mais a coluna **Erro** dizendo o que corrigir. Corrija no **modelo** (baixe de novo se os departamentos mudaram) e envie só essas linhas.
+**Baixar linhas com erro** gera uma planilha só com as linhas que não entraram, do jeito que você mandou, mais a coluna **Erro** dizendo o que corrigir. Corrija nessa mesma planilha e envie-a de novo em **Enviar planilha** — a coluna **Erro** é ignorada. Se os departamentos do escritório mudaram depois da importação, baixe o modelo de novo e copie as linhas para ele.
+
+Se a importação for interrompida no meio, o que já foi criado fica; as linhas que faltaram aparecem com o erro **Importação interrompida** e entram nessa mesma planilha.
 
 Erros comuns:
 - **Cidade não encontrada em SE. Parecidas: ...** — a cidade é conferida com a tabela do IBGE; use um dos nomes sugeridos.

@@ -2,7 +2,7 @@ import type { ClientImportStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
-import { buildTemplate, type TemplateDepartment } from './template'
+import { buildTemplate, departmentHeader, type TemplateDepartment } from './template'
 import { readImportSheet } from './read-sheet'
 import { assertHeaders, validateRows } from './validate-rows'
 import { enqueueClientImport } from './client-import.queue'
@@ -298,11 +298,18 @@ export async function getErrorsFile(id: string, organizationId: string): Promise
   })
   if (!found) throw new AppError(404, 'Importação não encontrada')
   if (found.rows.length === 0) throw new AppError(404, 'Não há linhas com erro nesta importação')
+  const headers = storedHeaders(found.headers)
+  // The file goes back through the upload: the department columns are matched to today's departments
+  const departments = await prisma.department.findMany({ where: { organizationId }, select: { id: true, name: true } })
+  const departmentColumns = departments
+    .map((d) => ({ header: departmentHeader(d.name), departmentId: d.id }))
+    .filter((c) => headers.includes(c.header))
   return buildErrorsWorkbook(
-    storedHeaders(found.headers),
+    headers,
     found.rows.map((r) => ({
       original: storedOriginal(r.original),
       messages: storedProblems(r.problems).filter((p) => p.level === 'error').map((p) => p.message),
     })),
+    { organizationId, departmentColumns },
   )
 }

@@ -13,6 +13,13 @@ export interface ClientImportJob { importId: string; organizationId: string }
 const RECOUNT_EVERY = 25
 const PLAN_FULL = 'Limite do plano atingido: este cliente não foi importado.'
 const CONTACT_INACTIVE = 'Este contato do portal está desativado. Reative-o antes de importar.'
+const INTERRUPTED = 'Importação interrompida: esta linha não foi importada.'
+const UNEXPECTED = 'Não foi possível importar esta linha. Envie-a de novo mais tarde.'
+
+export interface RunOptions {
+  // The queue will not try again: a row that keeps failing is reported instead of blocking the rest
+  lastAttempt?: boolean
+}
 
 // What the preview stored for a READY row (ImportClientData); read back defensively, it is JSON
 const storedRowSchema = z.object({
@@ -26,14 +33,29 @@ function errorProblem(message: string): Prisma.InputJsonValue {
   return [{ column: problem.column, message: problem.message, level: problem.level }]
 }
 
+// Every row write is conditioned on READY: once the import was given up (FAILED), an old job that is
+// still running cannot overwrite what the office was told
 async function markRowError(rowId: string, message: string): Promise<void> {
-  await prisma.clientImportRow.update({ where: { id: rowId }, data: { status: 'ERROR', problems: errorProblem(message) } })
+  await prisma.clientImportRow.updateMany({ where: { id: rowId, status: 'READY' }, data: { status: 'ERROR', problems: errorProblem(message) } })
 }
 
-async function recount(importId: string, extra: Prisma.ClientImportUpdateManyMutationInput = {}, onlyWhile?: Prisma.ClientImportWhereInput) {
-  const groups = await prisma.clientImportRow.groupBy({ by: ['status'], where: { importId }, _count: { _all: true } })
+// The row left READY under the job (the import was marked FAILED): the client must not be created
+class ImportStoppedError extends Error {
+  constructor() {
+    super('client import stopped under the job')
+    this.name = 'ImportStoppedError'
+  }
+}
+
+async function recount(
+  importId: string,
+  extra: Prisma.ClientImportUpdateManyMutationInput = {},
+  onlyWhile?: Prisma.ClientImportWhereInput,
+  db: Prisma.TransactionClient = prisma,
+) {
+  const groups = await db.clientImportRow.groupBy({ by: ['status'], where: { importId }, _count: { _all: true } })
   const count = (status: string) => groups.find((g) => g.status === status)?._count._all ?? 0
-  await prisma.clientImport.updateMany({
+  await db.clientImport.updateMany({
     where: { id: importId, ...onlyWhile },
     data: { createdCount: count('CREATED'), errorRows: count('ERROR'), ...extra },
   })
@@ -60,9 +82,9 @@ async function bodyFor(organizationId: string, data: Prisma.JsonValue): Promise<
   return body.data
 }
 
-type RowOutcome = 'DONE' | 'PLAN_FULL'
+type RowOutcome = 'DONE' | 'PLAN_FULL' | 'STOPPED'
 
-async function importRow(organizationId: string, row: { id: string; data: Prisma.JsonValue }): Promise<RowOutcome> {
+async function importRow(organizationId: string, row: { id: string; data: Prisma.JsonValue }, options: RunOptions): Promise<RowOutcome> {
   try {
     const body = await bodyFor(organizationId, row.data)
     if (typeof body === 'string') {
@@ -73,10 +95,12 @@ async function importRow(organizationId: string, row: { id: string; data: Prisma
     // The import never invites: the office sends the invites in batch later ("Enviar convites pendentes")
     await prisma.$transaction(async (tx) => {
       const clientId = await createClientInTx(tx, organizationId, body, cidade, [])
-      await tx.clientImportRow.update({ where: { id: row.id }, data: { status: 'CREATED', clientId } })
+      const marked = await tx.clientImportRow.updateMany({ where: { id: row.id, status: 'READY' }, data: { status: 'CREATED', clientId } })
+      if (marked.count === 0) throw new ImportStoppedError() // rolls the client back
     })
     return 'DONE'
   } catch (err) {
+    if (err instanceof ImportStoppedError) return 'STOPPED'
     if (err instanceof PlanLimitError) return 'PLAN_FULL'
     const duplicate = clientDuplicateMessage(err)
     if (duplicate) {
@@ -87,21 +111,30 @@ async function importRow(organizationId: string, row: { id: string; data: Prisma
       await markRowError(row.id, err.message)
       return 'DONE'
     }
-    // Unexpected (database down, bug): BullMQ tries the job again; rows already CREATED are skipped
-    throw err
+    // Unexpected (database down, bug): BullMQ tries the job again; rows already CREATED are skipped.
+    // On the last attempt the row is reported, so one bad row does not hold back the ones after it.
+    if (!options.lastAttempt) throw err
+    logger.error({ rowId: row.id, error: err instanceof Error ? err.name : 'unknown' }, 'client import row failed unexpectedly')
+    await markRowError(row.id, UNEXPECTED)
+    return 'DONE'
   }
 }
 
 // Turns the READY rows of a confirmed import into clients, one transaction per row. Safe to run again:
 // only rows still READY are touched.
-export async function runClientImport({ importId, organizationId }: ClientImportJob): Promise<void> {
+export async function runClientImport({ importId, organizationId }: ClientImportJob, options: RunOptions = {}): Promise<void> {
   const found = await prisma.clientImport.findFirst({ where: { id: importId, organizationId }, select: { status: true, startedAt: true } })
   if (!found) {
     logger.warn({ importId, organizationId }, 'client import job without a matching import')
     return
   }
   if (found.status !== 'QUEUED' && found.status !== 'RUNNING') return
-  await prisma.clientImport.update({ where: { id: importId }, data: { status: 'RUNNING', startedAt: found.startedAt ?? new Date() } })
+  // Conditioned: an import marked FAILED since the read above is not brought back
+  const started = await prisma.clientImport.updateMany({
+    where: { id: importId, status: { in: ['QUEUED', 'RUNNING'] } },
+    data: { status: 'RUNNING', startedAt: found.startedAt ?? new Date() },
+  })
+  if (started.count === 0) return
 
   const rows = await prisma.clientImportRow.findMany({
     where: { importId, status: 'READY' },
@@ -109,16 +142,37 @@ export async function runClientImport({ importId, organizationId }: ClientImport
     select: { id: true, data: true },
   })
   for (const [index, row] of rows.entries()) {
-    if (await importRow(organizationId, row) === 'PLAN_FULL') {
+    const outcome = await importRow(organizationId, row, options)
+    if (outcome === 'STOPPED') {
+      // The row is no longer READY: the import was given up (FAILED), or another job of the same
+      // import (a stalled one delivered again) already handled it — then this one goes on
+      const current = await prisma.clientImport.findUnique({ where: { id: importId }, select: { status: true } })
+      if (current?.status !== 'RUNNING') {
+        logger.warn({ importId }, 'client import was given up while this job still ran; stopping')
+        return
+      }
+      continue
+    }
+    if (outcome === 'PLAN_FULL') {
       await prisma.clientImportRow.updateMany({ where: { importId, status: 'READY' }, data: { status: 'ERROR', problems: errorProblem(PLAN_FULL) } })
       break
     }
     if ((index + 1) % RECOUNT_EVERY === 0) await recount(importId)
   }
-  await recount(importId, { status: 'DONE', finishedAt: new Date() })
+  await recount(importId, { status: 'DONE', finishedAt: new Date() }, { status: 'RUNNING' })
 }
 
-// Last attempt failed: what was created stays, the rest is reported as not imported
+// Last attempt failed: what was created stays, the rest is reported as not imported (and goes to the
+// errors file). Only an import still queued or running is touched.
+// One transaction: FAILED never stays with rows left READY and stale totals.
 export async function failClientImport(importId: string): Promise<void> {
-  await recount(importId, { status: 'FAILED', finishedAt: new Date() }, { status: { in: ['QUEUED', 'RUNNING'] } })
+  await prisma.$transaction(async (tx) => {
+    const moved = await tx.clientImport.updateMany({
+      where: { id: importId, status: { in: ['QUEUED', 'RUNNING'] } },
+      data: { status: 'FAILED', finishedAt: new Date() },
+    })
+    if (moved.count === 0) return
+    await tx.clientImportRow.updateMany({ where: { importId, status: 'READY' }, data: { status: 'ERROR', problems: errorProblem(INTERRUPTED) } })
+    await recount(importId, {}, undefined, tx)
+  })
 }

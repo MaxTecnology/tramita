@@ -47,5 +47,6 @@ export async function downloadFile(url: string, fallbackName: string): Promise<v
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(href)
+  // Some browsers start reading the file only after click() returns: freeing it right away cancels it
+  setTimeout(() => URL.revokeObjectURL(href), 60_000)
 }

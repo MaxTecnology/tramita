@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
 import type { RawRow, RawSheet, SheetMeta } from './client-imports.types'
 import { inspectXlsxZip, UserFacingSheetError } from './xlsx-guard'
+import { unescapeCellText } from './cell-escape'
 
 export const MAX_DATA_ROWS = 2000
 export const MAX_COLUMNS = 60
@@ -28,7 +29,7 @@ function richText(parts: { text: string }[]): string {
 // types the value. `numericPad` gives back the leading zeros Excel drops from a number (CNPJ, CEP).
 export function cellText(value: ExcelJS.CellValue, numericPad?: number): string | Invalid {
   if (value === null || value === undefined) return ''
-  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'string') return unescapeCellText(value.trim())
   if (typeof value === 'number') {
     const text = numberText(value)
     return numericPad ? text.padStart(numericPad, '0') : text

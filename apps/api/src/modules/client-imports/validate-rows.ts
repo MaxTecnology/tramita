@@ -33,7 +33,8 @@ export function assertHeaders(sheet: RawSheet, organizationId: string): void {
   if (!sheet.meta || sheet.meta.organizationId !== organizationId) throw new AppError(422, NOT_THIS_OFFICE)
   if (sheet.meta.version !== TEMPLATE_VERSION) throw new AppError(422, 'Modelo desatualizado. Baixe o modelo de novo.')
   const present = new Set(sheet.headers)
-  const missing = [...BASE_COLUMNS, ...CONTACT_COLUMNS].find((c) => !present.has(c))
+  const departmentHeaders = sheet.meta.departmentColumns.map((c) => c.header)
+  const missing = [...BASE_COLUMNS, ...departmentHeaders, ...CONTACT_COLUMNS].find((c) => !present.has(c))
   if (missing) throw new AppError(422, `A planilha não segue o modelo: falta a coluna "${missing}".`)
 }
 

@@ -1,23 +1,25 @@
 import ExcelJS from 'exceljs'
+import { writeMeta, type MetaColumn } from './template'
+import { safeCellText } from './cell-escape'
 
-// A cell starting with one of these is a formula (or turns into one) when the office opens or edits
-// the file: written with a leading apostrophe it stays text
-const FORMULA_START = ['=', '+', '-', '@', '\t', '\r']
-
-export function safeCellText(value: string): string {
-  return FORMULA_START.some((c) => value.startsWith(c)) ? `'${value}` : value
-}
+export { safeCellText }
 
 const TEXT = '@'
 
+export interface ErrorsFileMeta { organizationId: string; departmentColumns: MetaColumn[] }
+
 // The rows that were not imported, as sent, plus what to fix: the office corrects them here and sends
-// this file again (Meta is not here, so it goes back through "Baixar modelo" only when columns changed)
+// this same file again (it carries the template's Meta; the extra "Erro" column is ignored)
 export async function buildErrorsWorkbook(
   headers: string[],
   rows: { original: Record<string, string>; messages: string[] }[],
+  meta: ErrorsFileMeta = { organizationId: '', departmentColumns: [] },
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Clientes', { views: [{ state: 'frozen', ySplit: 1 }] })
+  const metaSheet = wb.addWorksheet('Meta')
+  metaSheet.state = 'veryHidden'
+  writeMeta(metaSheet, meta.organizationId, meta.departmentColumns)
   const columns = [...headers, 'Erro']
   ws.getRow(1).values = columns.map(safeCellText)
   ws.getRow(1).font = { bold: true }

@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { app } from '@/test/setup'
+import { prisma } from '@/lib/prisma'
 import { clientRow, fill, office, template, upload, xlsx } from '@/test/client-import-helpers'
 import { buildErrorsWorkbook, safeCellText } from './errors-file'
 import { toArrayBuffer } from './read-sheet-core'
@@ -68,6 +69,26 @@ describe('GET /clients/import/:id/errors.xlsx', () => {
       expect(typeof c.value).toBe('string')
       expect(c.formula).toBeUndefined()
     })
+  })
+
+  it('the errors file, once fixed, goes back through the upload as is (Meta included, no apostrophes)', async () => {
+    const o = await office()
+    const bad = clientRow(o.admin.email, { Cidade: 'Aracaj', 'Observações': '-2 ajustar' })
+    const wb = await template(o.auth)
+    fill(wb, [bad])
+    const { id } = (await upload(o.auth, await xlsx(wb))).json()
+
+    const fixed = await load((await download(o.auth, id)).rawPayload)
+    const ws = fixed.getWorksheet('Clientes')!
+    const headers = (ws.getRow(1).values as ExcelJS.CellValue[]).slice(1)
+    ws.getRow(2).getCell(headers.indexOf('Cidade') + 1).value = 'Aracaju'
+    const again = await upload(o.auth, await xlsx(fixed))
+
+    expect(again.statusCode).toBe(201)
+    expect(again.json().totals).toMatchObject({ ready: 1, error: 0 })
+    const row = await prisma.clientImportRow.findFirstOrThrow({ where: { importId: again.json().id } })
+    expect(row.original).toMatchObject({ 'Observações': '-2 ajustar', [ 'Fiscal: responsável' ]: bad['Fiscal: responsável'] })
+    expect(row.data).toMatchObject({ departments: [expect.objectContaining({ responsibleUserId: o.admin.id })] })
   })
 
   it('another office gets 404; an import without errors gets 404 with the message', async () => {

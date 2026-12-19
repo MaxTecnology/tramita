@@ -1,9 +1,10 @@
 import { vi } from 'vitest'
+import { UnrecoverableError } from 'bullmq'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { addUserToDepartment, createTestClient, createTestClientUser, createTestUser } from '@/test/helpers'
 import { clientRow, fill, office, template, upload, xlsx } from '@/test/client-import-helpers'
-import { clientImportQueue, markImportFailed, processClientImport } from './client-import.queue'
+import { clientImportQueue, isFinalFailure, markImportFailed, processClientImport } from './client-import.queue'
 
 type Office = Awaited<ReturnType<typeof office>>
 
@@ -33,6 +34,29 @@ function confirm(o: Office, id: string) {
 async function confirmAndRun(o: Office, id: string) {
   expect((await confirm(o, id)).statusCode).toBe(200)
   await processClientImport({ importId: id, organizationId: o.org.id })
+}
+
+type ContactLookup = typeof prisma.clientUser.findFirst
+
+// Wraps the worker's contact lookup. vi.spyOn on a Prisma delegate leaves the method undefined after
+// restoreAllMocks (the delegate is a proxy), so the original is put back by hand.
+function interceptContactLookup(wrap: (real: ContactLookup, args: Parameters<ContactLookup>[0]) => ReturnType<ContactLookup>): () => void {
+  const delegate = prisma.clientUser
+  const original = delegate.findFirst
+  const real = original.bind(delegate) as ContactLookup
+  delegate.findFirst = ((args: Parameters<ContactLookup>[0]) => wrap(real, args)) as ContactLookup
+  return () => { delegate.findFirst = original }
+}
+
+type ImportLookup = typeof prisma.clientImport.findFirst
+
+// Same as above, for the runner's first read of the import
+function interceptImportLookup(wrap: (real: ImportLookup, args: Parameters<ImportLookup>[0]) => ReturnType<ImportLookup>): () => void {
+  const delegate = prisma.clientImport
+  const original = delegate.findFirst
+  const real = original.bind(delegate) as ImportLookup
+  delegate.findFirst = ((args: Parameters<ImportLookup>[0]) => wrap(real, args)) as ImportLookup
+  return () => { delegate.findFirst = original }
 }
 
 const rowsOf = (importId: string) => prisma.clientImportRow.findMany({ where: { importId }, orderBy: { rowNumber: 'asc' } })
@@ -245,5 +269,139 @@ describe('processClientImport', () => {
     expect(failed).toMatchObject({ status: 'FAILED', createdCount: 2 })
     expect(failed.finishedAt).not.toBeNull()
     expect((await rowsOf(id)).map((r) => r.status)).toEqual(['CREATED', 'CREATED'])
+  })
+
+  it('markImportFailed turns the rows never processed into ERROR, so they reach the errors file', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    await prisma.clientImport.update({ where: { id }, data: { status: 'RUNNING' } })
+
+    await markImportFailed(id)
+
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FAILED', createdCount: 0, errorRows: 2 })
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['ERROR', 'ERROR'])
+    expect(rows[0].problems).toEqual([{ column: null, message: 'Importação interrompida: esta linha não foi importada.', level: 'error' }])
+  })
+
+  it('markImportFailed on an import already DONE changes nothing', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    await confirmAndRun(o, id)
+
+    await markImportFailed(id)
+
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('DONE')
+    expect((await rowsOf(id)).map((r) => r.status)).toEqual(['CREATED'])
+  })
+
+  it('an unexpected error on one row: retried while attempts remain; on the last attempt only that row is ERROR', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    let calls = 0
+    // The first row's contact lookup always blows up (a poison row); the others work
+    const restore = interceptContactLookup((real, args) => {
+      calls++
+      if (calls === 1 || calls === 2) return Promise.reject(new Error('boom')) as ReturnType<ContactLookup>
+      return real(args)
+    })
+    try {
+      await expect(processClientImport({ importId: id, organizationId: o.org.id })).rejects.toThrow('boom')
+      expect((await rowsOf(id)).map((r) => r.status)).toEqual(['READY', 'READY', 'READY'])
+
+      await processClientImport({ importId: id, organizationId: o.org.id }, { lastAttempt: true })
+    } finally {
+      restore()
+    }
+
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['ERROR', 'CREATED', 'CREATED'])
+    expect(rows[0].problems).toEqual([{ column: null, message: 'Não foi possível importar esta linha. Envie-a de novo mais tarde.', level: 'error' }])
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DONE', createdCount: 2, errorRows: 1 })
+  })
+})
+
+describe('a stalled job that comes back after the import was marked FAILED', () => {
+  it('creates nothing more and does not turn FAILED into DONE', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    let failed = false
+    // While the old job is busy on the first row, BullMQ gives up on it and the import is marked FAILED
+    const restore = interceptContactLookup((real, args) => {
+      if (failed) return real(args)
+      failed = true
+      return markImportFailed(id).then(() => real(args)) as ReturnType<ContactLookup>
+    })
+    try {
+      await processClientImport({ importId: id, organizationId: o.org.id })
+    } finally {
+      restore()
+    }
+
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FAILED', createdCount: 0, errorRows: 2 })
+    expect((await rowsOf(id)).map((r) => r.status)).toEqual(['ERROR', 'ERROR'])
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(0)
+  })
+})
+
+describe('two jobs of the same import at once (a stalled job delivered again while the first still runs)', () => {
+  it('a row another job already handled is skipped; this job goes on and closes the import as DONE', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    const [first] = await rowsOf(id)
+    let handled = false
+    // While this job looks up the first row's contact, the other job finishes that row
+    const restore = interceptContactLookup((real, args) => {
+      if (handled) return real(args)
+      handled = true
+      return prisma.clientImportRow.update({ where: { id: first.id }, data: { status: 'ERROR' } }).then(() => real(args)) as ReturnType<ContactLookup>
+    })
+    try {
+      await processClientImport({ importId: id, organizationId: o.org.id })
+    } finally {
+      restore()
+    }
+
+    expect((await rowsOf(id)).map((r) => r.status)).toEqual(['ERROR', 'CREATED'])
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DONE', createdCount: 1, errorRows: 1 })
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(1)
+  })
+
+  it('an import marked FAILED right after the job read it is not brought back to RUNNING/DONE', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    let first = true
+    const restore = interceptImportLookup((real, args) => {
+      if (!first) return real(args)
+      first = false
+      return real(args).then(async (found) => {
+        await markImportFailed(id)
+        return found
+      }) as ReturnType<ImportLookup>
+    })
+    try {
+      await processClientImport({ importId: id, organizationId: o.org.id })
+    } finally {
+      restore()
+    }
+
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('FAILED')
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(0)
+  })
+})
+
+describe('isFinalFailure', () => {
+  const job = (attemptsMade: number) => ({ attemptsMade, opts: { attempts: 3 } })
+
+  it('final only after the last attempt, or when BullMQ will not retry (stalled too often)', () => {
+    expect(isFinalFailure(job(1), new Error('boom'))).toBe(false)
+    expect(isFinalFailure(job(3), new Error('boom'))).toBe(true)
+    expect(isFinalFailure(job(1), new UnrecoverableError('job stalled more than allowable limit'))).toBe(true)
+    expect(isFinalFailure(undefined, new Error('boom'))).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { Queue, Worker } from 'bullmq'
+import { Queue, UnrecoverableError, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { failClientImport, runClientImport, type ClientImportJob } from './client-import-runner'
@@ -22,10 +22,22 @@ export async function enqueueClientImport(job: ClientImportJob): Promise<void> {
 export const processClientImport = runClientImport
 export const markImportFailed = failClientImport
 
+interface AttemptInfo { attemptsMade: number; opts: { attempts?: number } }
+
+// BullMQ will not try again: attempts used up, or an unrecoverable failure (a job that stalled more
+// than allowed fails this way, with attempts left)
+export function isFinalFailure(job: AttemptInfo | undefined, err: Error): boolean {
+  if (!job) return false
+  if (err instanceof UnrecoverableError || err.name === 'UnrecoverableError') return true
+  return job.attemptsMade >= (job.opts.attempts ?? 1)
+}
+
+const isLastAttempt = (job: AttemptInfo) => job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
+
 export function startClientImportWorker() {
-  return new Worker<ClientImportJob>('client-import-queue', (job) => processClientImport(job.data), { connection: bullmqRedis })
+  return new Worker<ClientImportJob>('client-import-queue', (job) => processClientImport(job.data, { lastAttempt: isLastAttempt(job) }), { connection: bullmqRedis })
     .on('failed', (job, err) => {
-      const final = (job?.attemptsMade ?? 0) >= (job?.opts.attempts ?? 1)
+      const final = isFinalFailure(job, err)
       const importId = job?.data.importId
       if (!final || !importId) {
         logger.warn({ importId, attempts: job?.attemptsMade, error: err.name }, 'client import attempt failed')

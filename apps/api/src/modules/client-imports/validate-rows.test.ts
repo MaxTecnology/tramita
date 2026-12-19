@@ -220,4 +220,10 @@ describe('assertHeaders', () => {
     expect(refusal({ ...base, meta: { ...base.meta!, version: '0' } }).message).toBe('Modelo desatualizado. Baixe o modelo de novo.')
     expect(refusal({ ...base, headers: HEADERS.filter((h) => h !== 'Cidade') }).message).toBe('A planilha não segue o modelo: falta a coluna "Cidade".')
   })
+
+  it('a department column deleted from the sheet → 422 naming it (the responsible would be lost silently)', () => {
+    const base = sheet([])
+    expect(refusal({ ...base, headers: HEADERS.filter((h) => h !== PESSOAL.header) }).message)
+      .toBe(`A planilha não segue o modelo: falta a coluna "${PESSOAL.header}".`)
+  })
 })
