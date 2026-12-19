@@ -16,14 +16,14 @@
 - Zod em toda entrada (params, query, body); erros via `AppError(statusCode, message)`; Prisma só em services; toda query filtrada por `organizationId` do token.
 - Papel: `ORG_ADMIN` e `ORG_MANAGER` em todas as rotas novas; mutações com `checkSubscription`.
 - Upload: só `.xlsx` (via `readUpload` com `maxBytes: 5 * 1024 * 1024`), até **2.000 linhas** de dados e **60 colunas**.
-- Zip (antes do parser): soma descomprimida declarada ≤ **50 MB**, ≤ **200 entradas**, taxa por entrada ≤ **100:1**; recusar `xl/vbaProject.bin`, qualquer `xl/externalLinks/`, `xl/connections.xml`.
+- Zip (antes do exceljs): ≤ **200 entradas**; soma descomprimida ≤ **50 MB** e cada `xl/worksheets/*.xml` ≤ **20 MB** — conferido **descomprimindo de verdade** (`zlib.inflateRawSync` com `maxOutputLength` = orçamento restante), não só pelos tamanhos declarados, que o atacante controla; taxa ≤ **100:1** só para entradas acima de 1 MB descomprimido; recusar `xl/vbaProject.bin`, qualquer `xl/externalLinks/`, `xl/connections.xml`.
 - Leitura isolada: `executarIsolado` com timeout **20 000 ms** e `resourceLimits: { maxOldGenerationSizeMb: 256 }`; estourou → 422 `"A planilha não pôde ser lida. Confira se é o modelo do Tramita salvo como .xlsx."`
-- Célula com fórmula ou erro (`#N/A`…) vira erro da linha; nunca é avaliada.
+- Célula com fórmula, erro (`#N/A`…) ou booleano vira erro da linha; nunca é avaliada. Hyperlink conta como texto (o Excel transforma e-mail digitado em link).
 - Modelo: versão `TEMPLATE_VERSION = '1'`; abas `Clientes` (visível), `Instruções` (visível), `Listas` (hidden), `Meta` (veryHidden).
 - Prévia confirmável por **24 h**; prévias `PREVIEW` apagadas após **7 dias**; linhas de importações `DONE`/`FAILED` apagadas após **90 dias** (totais ficam).
 - Fila `client-import-queue`: `jobId = importId`, payload `{ importId, organizationId }`, `attempts: 3`, `backoff: { type: 'exponential', delay: 5000 }`.
-- Fila `client-invites-queue`: `jobId = send-pending:<organizationId>`, `removeOnComplete: true`, `removeOnFail: true`; intervalo entre pessoas `INVITE_BATCH_INTERVAL_MS` (default `2000`).
-- Rate limit por escritório, por hora: `POST /clients/import` 10; `GET /clients/import/template` 30; `GET /clients/import/:id/errors.xlsx` 30; `POST /clients/import/:id/confirm` 10; `POST /client-users/invites/send-pending` 3.
+- Fila `client-invites-queue`: `jobId = send-pending-<organizationId>` (**sem `:`** — o BullMQ recusa id com dois-pontos), `attempts: 3`, `backoff: { type: 'exponential', delay: 30_000 }`, `removeOnComplete: true`, `removeOnFail: true`; intervalo entre pessoas `INVITE_BATCH_INTERVAL_MS` (default `2000`).
+- Rate limit por escritório, por hora: `POST /clients/import` 10; `GET /clients/import/template` 30; `GET /clients/import/:id/errors.xlsx` 30; `POST /clients/import/:id/confirm` 10; `POST /client-users/invites/send-pending` 3. Multiplicados por `RATE_LIMIT_IMPORT_FACTOR` (default `1`; `.env.example` documentado; `playwright.config.ts` usa `100`). A chave é do escritório só quando o token é de `ORG_ADMIN`/`ORG_MANAGER`; outro papel conta por pessoa (não gasta a cota do escritório).
 - Logs só com ids e contagens — nunca e-mail, telefone, nome ou célula.
 - Toda rota nova: entrada no catálogo `src/api-docs/client.ts` + `pnpm --filter api audit:routes && pnpm --filter api docs:api` **no mesmo commit** da rota.
 - Migration só aditiva (2 tabelas + 2 enums). Nenhuma coluna nova em `Client`/`ClientUser`.
@@ -31,10 +31,12 @@
 
 ## Decisões do plano (rulings sobre o spec)
 
-- **Leitura em memória dentro do worker isolado**, não streaming: o `WorkbookReader` em streaming do exceljs não garante o nome das abas antes das linhas. O "abortar durante a leitura" do spec é cumprido pelo teto declarado do zip (50 MB), pelo teto de memória (256 MB) e pelo timeout (20 s) do worker isolado — estourar qualquer um mata a thread. Linhas/colunas são contadas logo após o load, ainda dentro da thread.
+- **Leitura em memória dentro do worker isolado**, não streaming: o `WorkbookReader` em streaming do exceljs não garante o nome das abas antes das linhas. O "abortar durante a leitura" do spec é cumprido em duas camadas: (1) antes do exceljs, cada entrada do zip é descomprimida com `maxOutputLength` dentro do orçamento de 50 MB (20 MB por planilha) — tamanho mentido no diretório central não passa, e o pico de memória externa (Buffers, que o `resourceLimits` não limita) fica preso a esse orçamento; (2) o objeto do exceljs mora no heap, coberto por `maxOldGenerationSizeMb: 256` e pelo timeout de 20 s. Linhas/colunas contadas logo após o load, ainda dentro da thread.
 - **Colunas casam pelo texto do cabeçalho**, não pela posição: coluna obrigatória ausente → 422 `"A planilha não segue o modelo: falta a coluna \"<nome>\"."` Colunas de departamento casam pelo `departmentId` gravado na aba `Meta` (linha `dept` com cabeçalho e id).
 - **Estado do convite na lista de usuários do portal**: a API mantém `invitePending` e acrescenta `inviteSent: boolean` (existe linha `INVITE` em `password_links`). "Convite não enviado" = `invitePending && !inviteSent`; "Convite enviado" = `invitePending && inviteSent`.
 - **Progresso por polling** (TanStack Query `refetchInterval: 2000` enquanto `QUEUED`/`RUNNING`), sem SSE.
+- **Limite do plano com tipo próprio**: `assertClientSlot` passa a lançar `PlanLimitError extends AppError` (mesmo status e texto); o worker testa `instanceof`, nunca o texto.
+- **Departamento apagado depois do download**: coluna cujo id da `Meta` não existe mais no escritório — vazia é ignorada; preenchida vira erro da linha `"O departamento <nome> não existe mais. Baixe o modelo de novo."`.
 - **E2E não roda o worker**: cobre modelo → envio → prévia → confirmar (estado "Na fila"). O worker é coberto pelos testes de API chamando o processador direto.
 
 ## Review Focus
@@ -95,10 +97,11 @@ describe('client import tables', () => {
 - Test: `apps/api/src/modules/client-imports/xlsx-guard.test.ts` (com helper local `buildZip(entries: { name: string; data: Buffer; declaredSize?: number }[]): Buffer` que escreve zip "stored" com cabeçalho local, diretório central e EOCD)
 
 **Interfaces:**
-- Produces: `inspectXlsxZip(buffer: Buffer): void` — lê só o EOCD e o diretório central (sem descomprimir); lança `AppError(422, ...)`.
-- Produces: constantes `ZIP_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024`, `ZIP_MAX_ENTRIES = 200`, `ZIP_MAX_RATIO = 100`.
+- Produces: `inspectXlsxZip(buffer: Buffer): void` — percorre EOCD + diretório central (nomes proibidos, nº de entradas, Zip64, taxa declarada) **e** descomprime cada entrada a partir do cabeçalho local (`method 0` copia, `method 8` `zlib.inflateRawSync(data, { maxOutputLength: restante + 1 })`, outro método → recusa), somando os bytes reais; estourou 50 MB no total ou 20 MB numa `xl/worksheets/*.xml`, ou o real difere do declarado → `AppError(422, ...)`. Roda **dentro** do worker isolado (Task 3), antes do `load`, para não ocupar o event loop da API.
+- Produces: constantes `ZIP_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024`, `ZIP_MAX_SHEET_BYTES = 20 * 1024 * 1024`, `ZIP_MAX_ENTRIES = 200`, `ZIP_MAX_RATIO = 100`, `ZIP_RATIO_MIN_BYTES = 1024 * 1024`.
+- Erros de usuário saem como `UserFacingSheetError extends Error` (mensagem pt-BR), para a Task 3 distinguir de falha de leitura.
 
-Mensagens: arquivo grande demais/estranho → `"A planilha é grande demais ou está corrompida. Envie o modelo do Tramita com até 2.000 linhas."`; macro/vínculo → `"A planilha tem macros ou vínculos externos. Salve como .xlsx comum (sem macros) e envie de novo."`
+Mensagens (lançadas como `UserFacingSheetError`): arquivo grande demais/estranho → `"A planilha é grande demais ou está corrompida. Envie o modelo do Tramita com até 2.000 linhas."`; macro/vínculo → `"A planilha tem macros ou vínculos externos. Salve como .xlsx comum (sem macros) e envie de novo."`
 
 - [ ] **Step 1: Testes**
 
@@ -106,13 +109,15 @@ Mensagens: arquivo grande demais/estranho → `"A planilha é grande demais ou e
 it('accepts the workbook exceljs writes')                 // new ExcelJS.Workbook → writeBuffer → no throw
 it('refuses declared uncompressed total above 50 MB')     // declaredSize 51 MB → 422 "grande demais"
 it('refuses more than 200 entries')                       // 201 tiny entries → 422
-it('refuses an entry whose ratio is above 100:1')         // 1 KB compressed declaring 200 KB → 422
+it('refuses an entry above 1 MB whose ratio is above 100:1')
+it('refuses a central directory that lies: declares 1 KB, inflates to 60 MB')   // deflate of 60 MB of zeros, declared small → refused, never above budget
+it('refuses a worksheet XML above 20 MB even when the total is under 50 MB')    // e.g. 1.5 M empty <row/> elements
 it('refuses macros, external links and data connections') // each of the 3 names → 422 "macros ou vínculos"
 it('refuses a buffer without end-of-central-directory')   // random bytes after PK\x03\x04 → 422 "corrompida"
 ```
 
 - [ ] **Step 2:** Rodar → FAIL (módulo não existe).
-- [ ] **Step 3:** Implementar: localizar o EOCD (assinatura `0x06054b50`) nos últimos 65 557 bytes; percorrer as entradas do diretório central (`0x02014b50`) lendo nome, tamanho comprimido e descomprimido; Zip64 (`0xFFFFFFFF`) → recusar como "grande demais".
+- [ ] **Step 3:** Implementar: localizar o EOCD (assinatura `0x06054b50`) nos últimos 65 557 bytes; percorrer as entradas do diretório central (`0x02014b50`) lendo nome, método, tamanhos e offset do cabeçalho local; Zip64 (`0xFFFFFFFF`) → recusar como "grande demais"; para cada entrada, ler os dados a partir do cabeçalho local (`0x04034b50`, pular nome + extra) e inflar com `maxOutputLength` = orçamento restante + 1 (estouro = recusa); comparar com o declarado.
 - [ ] **Step 4:** Rodar → PASS.
 - [ ] **Step 5: Commit** — `feat(api): guarda contra zip bomb na planilha de importação`
 
@@ -136,7 +141,8 @@ export interface RawRow { rowNumber: number; cells: Record<string, string>; inva
 export interface RawSheet { meta: SheetMeta | null; headers: string[]; rows: RawRow[] }
 ```
 
-- Produces: `readImportSheet(buffer: Buffer): Promise<RawSheet>` — chama `inspectXlsxZip`, depois `executarIsolado` com o mesmo padrão de caminho `.ts`/`.js` de `document-reader/engine/extrair-texto.ts`, timeout `20_000`, `resourceLimits: { maxOldGenerationSizeMb: 256 }`. Qualquer erro/timeout do worker → `AppError(422, <mensagem de leitura das Global Constraints>)`; erro de limite vindo do worker sai com a própria mensagem.
+- Produces: `readImportSheet(buffer: Buffer, opts?: { timeoutMs?: number }): Promise<RawSheet>` — `executarIsolado` com o mesmo padrão de caminho `.ts`/`.js` de `document-reader/engine/extrair-texto.ts`, timeout `20_000`, `resourceLimits: { maxOldGenerationSizeMb: 256 }`. O worker roda `inspectXlsxZip` e depois `workbook.xlsx.load`.
+- Contrato de erro: o worker devolve `{ ok: false, erro: JSON.stringify({ userFacing: true, message }) }` para `UserFacingSheetError` (zip, limites, aba ausente) e `{ ok: false, erro: <qualquer outra coisa> }` no resto. `readImportSheet` faz `JSON.parse` protegido: `userFacing` → `AppError(422, message)`; timeout, morte da thread, OOM ou erro sem o marcador → `AppError(422, <mensagem de leitura das Global Constraints>)`.
 - Produces: `cellText(value: ExcelJS.CellValue, numericPad?: number): string | { invalid: true }` exportada do worker para teste unitário.
 
 Regras de leitura (dentro do worker):
@@ -144,7 +150,7 @@ Regras de leitura (dentro do worker):
 - aba `Meta` ausente → `meta: null`; formato da `Meta`: `A1='organizationId' B1=<id>`, `A2='version' B2='1'`, a partir de `A3`: `A='dept' B=<cabeçalho> C=<departmentId>`;
 - linha com todas as células vazias é ignorada (não conta);
 - mais de 2.000 linhas de dados → `"A planilha tem mais de 2.000 clientes. Divida em arquivos menores."`; mais de 60 colunas → `"A planilha tem colunas demais. Use o modelo do Tramita."`;
-- `cellText`: string → `trim`; number → inteiro sem notação científica (`BigInt` quando `Number.isSafeInteger`; senão `toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })`), com `padStart(numericPad, '0')` quando informado; Date → `dd/mm/aaaa`; richText → concatenação dos `text`; hyperlink → `text`; boolean → `SIM`/`NÃO`; formula/error/shared formula → `{ invalid: true }`;
+- `cellText`: string → `trim`; number → inteiro sem notação científica (`BigInt` quando `Number.isSafeInteger`; senão `toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })`), com `padStart(numericPad, '0')` quando informado; Date → `dd/mm/aaaa`; richText → concatenação dos `text`; hyperlink → `text`; formula/shared formula/error/boolean → `{ invalid: true }`;
 - `numericPad` por cabeçalho: `CNPJ / CPF` → 14 quando a célula tiver 12–14 dígitos, 11 quando ≤ 11; `CEP` → 8.
 
 - [ ] **Step 1: Testes** (planilhas montadas com exceljs no próprio teste)
@@ -159,11 +165,13 @@ it('reads the Meta sheet: org, version and department columns')
 it('meta is null when the Meta sheet is missing')
 it('refuses more than 2000 data rows with the pt-BR message')
 it('refuses a workbook without the Clientes sheet')
-it('a worker timeout becomes 422 with the reading message')                // inject tiny timeout via exported option
+it('a worker timeout becomes 422 with the reading message')                // readImportSheet(buf, { timeoutMs: 1 })
+it('a limit error from inside the worker keeps its own message')             // 2001 rows → "mais de 2.000 clientes"
+it('a boolean cell is an invalid column')
 ```
 
 - [ ] **Step 2:** Rodar → FAIL.
-- [ ] **Step 3:** Implementar worker (`workbook.xlsx.load(buffer)` dentro da thread, devolve `ResultadoWorker<RawSheet>`) e `readImportSheet`. Para o teste de timeout, `readImportSheet(buffer, { timeoutMs })` com segundo parâmetro opcional.
+- [ ] **Step 3:** Implementar worker (`inspectXlsxZip` → `workbook.xlsx.load(buffer)` dentro da thread, devolve `ResultadoWorker<RawSheet>`) e `readImportSheet`.
 - [ ] **Step 4:** Rodar → PASS. Conferir `pnpm --filter api build` e que `dist/modules/client-imports/read-sheet-worker.js` existe (o worker precisa ir no build).
 - [ ] **Step 5: Commit** — `feat(api): leitura isolada da planilha de importação`
 
@@ -187,11 +195,11 @@ it('a worker timeout becomes 422 with the reading message')                // in
 - Produces: `interface TemplateDepartment { id: string; name: string; responsibles: { name: string; email: string }[] }` e `buildTemplate(organizationId: string, departments: TemplateDepartment[]): Promise<Buffer>`.
 - Produces: `responsibleLabel(name: string, email: string): string` → `` `${name} (${email})` `` e `emailFromResponsibleLabel(label: string): string | null` (texto entre os últimos parênteses, `toLowerCase().trim()`).
 - Produces (service): `loadTemplateDepartments(organizationId: string): Promise<TemplateDepartment[]>` — responsáveis possíveis = usuários **ativos** do escritório com papel `ORG_ADMIN`, ou `ORG_MANAGER`/`ORG_MEMBER` membros do departamento (mesma regra de `assertResponsiblesValid`); departamentos sem ninguém ficam de fora. `getTemplate(organizationId: string): Promise<Buffer>` — sem nenhum departamento com responsável → `AppError(409, 'Cadastre ao menos um departamento com alguém da equipe antes de baixar o modelo (Configurações › Departamentos e Usuários).')`.
-- Produces: `organizationRateLimit(max: number, timeWindow: string, tag: string)` → objeto para `config.rateLimit` com `keyGenerator` = `` `org:${organizationId}:${tag}` `` lido do access token (mesma decodificação de `signedInUser`), ou `` `ip:${request.ip}:${tag}` `` sem token válido.
+- Produces: `organizationRateLimit(max: number, timeWindow: string, tag: string)` → objeto para `config.rateLimit` (override por rota do `@fastify/rate-limit` 10.3, que roda em `onRequest`, antes do `verifyJWT`) com `max: max * RATE_LIMIT_IMPORT_FACTOR` e `keyGenerator` lendo o access token (mesma decodificação de `signedInUser`): `ORG_ADMIN`/`ORG_MANAGER` → `` `org:${organizationId}:${tag}` ``; outro papel com token válido → `` `user:${sub}:${tag}` ``; sem token válido → `` `ip:${request.ip}:${tag}` ``. `RATE_LIMIT_IMPORT_FACTOR` validado como inteiro > 0 (mesmo padrão de `budget()`).
 - Route: `GET /clients/import/template` → `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="modelo-importacao-clientes.xlsx"`, rate limit 30/hora tag `import-template`.
 
 Conteúdo do arquivo:
-- `Clientes`: cabeçalho em negrito, congelado; colunas `CNPJ / CPF`, `CEP`, `Código`, telefones com `numFmt: '@'` (texto) nas linhas 2–2001; validação de lista em `Tipo (PF/PJ)` (`"PF,PJ"`), `UF` (27 UFs de `@/lib/uf`), e em cada coluna de departamento referenciando `Listas!$<col>$2:$<col>$<n>`; usar `worksheet.dataValidations.add(range, …)` se a versão instalada tiver, senão por célula nas linhas 2–2001.
+- `Clientes`: cabeçalho em negrito, congelado; colunas `CNPJ / CPF`, `CEP`, `Código`, telefones com `numFmt: '@'` **na coluna** (`worksheet.getColumn(n).numFmt`), não por célula; validação de lista em `Tipo (PF/PJ)` (`"PF,PJ"`), `UF` (27 UFs de `@/lib/uf`), e em cada coluna de departamento referenciando `Listas!$<col>$2:$<col>$<n>` — **por intervalo** (`worksheet.dataValidations.model['C2:C2001'] = {...}`; conferir na versão instalada do exceljs que o intervalo é gravado como um único `<dataValidation sqref>`), nunca célula a célula (o XML incharia e bateria na guarda de taxa).
 - `Listas` (`state: 'hidden'`): uma coluna por departamento com `responsibleLabel` de cada responsável.
 - `Meta` (`state: 'veryHidden'`): formato da Task 3.
 - `Instruções`: uma linha por coluna (nome, obrigatória sim/não, o que pôr) + os avisos "Endereço (CEP, logradouro, número, bairro) é obrigatório para PJ." e "O convite do portal não é enviado na importação: você dispara depois, em Usuários do portal."
@@ -206,13 +214,16 @@ it('Listas holds "Nome (e-mail)" of active admins and of department members only
 it('Meta carries organizationId, version 1 and the department id of each column')
 it('department columns, Tipo and UF have list validation')
 it('ORG_MEMBER gets 403')
+it('the generated template passes inspectXlsxZip, empty and filled with 2000 rows')
 it('responsibleLabel / emailFromResponsibleLabel round-trip, last parentheses win') // "Ana (TI) (ana@x.com)" → "ana@x.com"
 // rate-limit.test.ts
-it('organizationRateLimit keys by organization of the token and by ip without one')
+it('organizationRateLimit keys admin/manager tokens by organization, other roles by person, no token by ip')
+it('organizationRateLimit multiplies max by RATE_LIMIT_IMPORT_FACTOR')
+// no vitest o Redis do rate limit não conecta (skipOnError): testar a função, não o bloqueio
 ```
 
 - [ ] **Step 2:** Rodar → FAIL.
-- [ ] **Step 3:** Implementar; registrar rota; entrada no catálogo `'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe.' }`; rodar `pnpm --filter api audit:routes && pnpm --filter api docs:api`.
+- [ ] **Step 3:** Implementar; registrar rota; `RATE_LIMIT_IMPORT_FACTOR` no `.env.example` (comentário pt-BR) e `RATE_LIMIT_IMPORT_FACTOR: '100'` no `env` do `webServer` da API em `apps/web/playwright.config.ts`; entrada no catálogo `'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe.' }`; rodar `pnpm --filter api audit:routes && pnpm --filter api docs:api`.
 - [ ] **Step 4:** Rodar os testes + `src/plugins/openapi.test.ts` → PASS.
 - [ ] **Step 5: Commit** — `feat(api): modelo de importação de clientes por escritório`
 
@@ -234,14 +245,14 @@ it('organizationRateLimit keys by organization of the token and by ip without on
 export type RowStatus = 'READY' | 'SKIPPED' | 'ERROR'
 export interface RowProblem { column: string | null; message: string; level: 'error' | 'warning' }
 export interface ImportClientData {
-  company: CompanyFields & { ibgeCityCode: number }           // CompanyFields de clients.schema
+  company: CompanyFields                                      // de clients.schema (já traz ibgeCityCode)
   departments: { departmentId: string; responsibleUserId: string }[]
   contact: { name: string; email: string; phone: string | null }
 }
 export interface PreviewRow { rowNumber: number; status: RowStatus; data: ImportClientData | null; original: Record<string, string>; problems: RowProblem[] }
 export interface ValidationContext {
   organizationId: string
-  departments: { id: string; name: string; responsibles: Map<string, string> }[] // email → userId, só quem pode ser responsável agora
+  departments: { id: string; name: string; responsibles: Map<string, string> }[] // TODOS os departamentos do escritório; responsibles: email → userId de quem pode ser responsável agora (pode ser vazio)
   municipalities: Map<string, { ibgeCode: number; name: string; key: string }[]> // uf → cidades (key = normalizeName)
   activeClientKeys: { codigos: Set<string>; cnpjs: Set<string>; cpfs: Set<string> }
   portalUsers: Map<string, { id: string; name: string; isActive: boolean }>       // email (lower) → pessoa
@@ -256,7 +267,7 @@ Regras (spec › passo 2), mensagens fixas:
 - campo obrigatório vazio → `"Preencha <coluna>"`; `Tipo` fora de PF/PJ → `"Tipo deve ser PF ou PJ"`; UF inválida → `"UF inválida"`;
 - empresa validada com `companyFieldsSchema.safeParse` (cada issue vira problema na coluna do campo; `path ['endereco']` → coluna `CEP`);
 - cidade: busca por `normalizeName` dentro da UF; não achou → `"Cidade não encontrada em <UF>"` + `"Parecidas: A, B, C"` (até 3, distância de Levenshtein ≤ 3 entre chaves normalizadas, menor primeiro) quando houver;
-- departamento: célula vazia = não atende; preenchida com label cujo e-mail não está em `responsibles` → `"<Nome> não pode ser responsável por <Departamento>"`; nenhum departamento preenchido → `"Informe o responsável de ao menos um departamento"`;
+- departamento: célula vazia = não atende; id da `Meta` que não existe mais em `ctx.departments` e célula preenchida → `"O departamento <cabeçalho> não existe mais. Baixe o modelo de novo."`; preenchida com label cujo e-mail não está em `responsibles` → `"<Nome> não pode ser responsável por <Departamento>"`; nenhum departamento preenchido → `"Informe o responsável de ao menos um departamento"`;
 - contato: e-mail `trim().toLowerCase()`; inválido → `"E-mail inválido"`; em `staffEmails` → `"Este e-mail é de alguém da equipe; o portal é para o cliente"`; em `portalUsers` inativo → `"Este contato do portal está desativado. Reative-o antes de importar."`; em `portalUsers` ativo → warning `"Contato já existe no portal: vai ganhar acesso a este cliente"`; mesmo e-mail em várias linhas com nome diferente → warning na 2ª+ `"Mesmo e-mail com outro nome na linha <n>; vale o nome da linha <n>"`;
 - duplicado com cliente ativo (código, CNPJ ou CPF normalizados) → `SKIPPED` com warning `"Já existe um cliente com este <código|CNPJ|CPF>; linha ignorada"`;
 - duplicado dentro da planilha (código, CNPJ ou CPF) → erro em **todas** as linhas envolvidas `"<Código|CNPJ|CPF> repetido nas linhas <a>, <b>"`;
@@ -271,6 +282,7 @@ it('PJ without address is an error on CEP; PF without address is READY')
 it('city matched ignoring accents and case; unknown city suggests up to 3 similar')
 it('responsible not allowed in the department is an error naming both')
 it('no department filled is an error')
+it('a department deleted after the download: empty column ignored, filled cell is an error')
 it('existing active client by code, CNPJ or CPF is SKIPPED, not error')
 it('code repeated inside the sheet marks every involved row')
 it('same e-mail with different case/spaces in two rows is the same person, name divergence warns') // Review Focus 4
@@ -341,6 +353,8 @@ it('the history lists the office imports, newest first, with who sent')
 **Interfaces:**
 - Produces: `createClientInTx(tx: Prisma.TransactionClient, organizationId: string, data: ClientBody, cidade: string, invitees: string[]): Promise<string>` (retorna o `clientId`) — o corpo atual da transação de `createClient` (slot, nomes, responsáveis, cobertura, create, departamentos, contatos). `createClient` passa a chamá-lo e continua chamando `inviteAll(invitees)` depois do commit.
 - Produces: `export function clientDuplicateMessage(err: unknown): string | null` (o `duplicateMessage` atual, exportado) e `export async function resolveClientCity` (já existe, exportar).
+- Produces (`client-coverage.ts`): `export class PlanLimitError extends AppError` (status 422, mesma mensagem `Limite de clientes atingido (máximo: N)`), lançada por `assertClientSlot`.
+- Modify: `apps/api/src/modules/clients/client-coverage.ts`.
 
 - [ ] **Step 1: Teste**
 
@@ -348,6 +362,7 @@ it('the history lists the office imports, newest first, with who sent')
 it('createClientInTx creates the client and the contact without inviting; the caller decides')
 // prisma.$transaction(tx => createClientInTx(tx, org, body, 'Aracaju', invitees))
 // → client exists, contact passwordSetAt null, passwordLink.count === 0, invitees === [contactId]
+it('a full plan throws PlanLimitError (still a 422 AppError with the same message)')
 ```
 
 - [ ] **Step 2:** Rodar → FAIL (não exportado).
@@ -366,15 +381,15 @@ it('createClientInTx creates the client and the contact without inviting; the ca
 
 **Interfaces:**
 - Consumes: `createClientInTx`, `clientDuplicateMessage`, `resolveClientCity` (T7); `ImportClientData` (T5).
-- Produces: `confirmImport(id: string, organizationId: string): Promise<ImportView>` — `updateMany({ where: { id, organizationId, status: 'PREVIEW', createdAt: { gt: now - 24h } }, data: { status: 'QUEUED' } })` depois de reconferir as vagas; `count === 0` → 409 `"Esta importação já foi confirmada ou a prévia venceu."`; sem vaga → 422 com a mensagem do plano; enfileira `enqueueClientImport`.
+- Produces: `confirmImport(id: string, organizationId: string): Promise<ImportView>` — reconfere as vagas (sem vaga → 422 com a mensagem do plano); `updateMany({ where: { id, organizationId, status: 'PREVIEW', createdAt: { gt: now - 24h } }, data: { status: 'QUEUED' } })`; `count === 0` → 409 `"Esta importação já foi confirmada ou a prévia venceu."`; então `enqueueClientImport` em `try`: falhou → `updateMany({ id, status: 'QUEUED' } → 'PREVIEW')`, log `error` com o id e `AppError(503, 'Não foi possível pôr a importação na fila agora. Tente confirmar de novo em instantes.')`.
 - Produces (`client-import.queue.ts`): `clientImportQueue`, `CLIENT_IMPORT_JOB_OPTIONS`, `enqueueClientImport(job: { importId: string; organizationId: string }): Promise<void>`, `processClientImport(job: { importId: string; organizationId: string }): Promise<void>`, `markImportFailed(importId: string): Promise<void>`, `startClientImportWorker()`.
 - Route: `POST /clients/import/:id/confirm` (`checkSubscription`, rate limit 10/hora tag `import-confirm`) → `ImportView`.
 
 `processClientImport`:
-1. carrega a importação por `{ id: importId, organizationId }`; não achou → retorna sem gravar (log `warn` com ids); status já `DONE`/`FAILED` → retorna;
+1. carrega a importação por `{ id: importId, organizationId }`; não achou → retorna sem gravar (log `warn` com ids); status fora de `QUEUED`/`RUNNING` → retorna sem gravar;
 2. `status: 'RUNNING'`, `startedAt` (só se nulo);
 3. para cada linha `READY` por `rowNumber`: procurar `clientUser` por `{ organizationId, email }` — ativo → `{ existingId, departmentIds }`, inativo → linha `ERROR` `"Este contato do portal está desativado. Reative-o antes de importar."`, ausente → `{ name, email, phone, departmentIds }` (sem `password`); `departmentIds` = todos os departamentos da linha; `resolveClientCity`; `prisma.$transaction(tx => { const clientId = await createClientInTx(tx, …, []); await tx.clientImportRow.update({ where: { id }, data: { status: 'CREATED', clientId } }) })`;
-4. erro `AppError` 422 de limite (`message.startsWith('Limite de clientes atingido')`) → essa linha e **todas** as `READY` restantes viram `ERROR` `"Limite do plano atingido: este cliente não foi importado."`, para o laço;
+4. `err instanceof PlanLimitError` → essa linha e **todas** as `READY` restantes viram `ERROR` `"Limite do plano atingido: este cliente não foi importado."`, para o laço;
 5. outro `AppError` ou `clientDuplicateMessage(err)` → linha `ERROR` com a mensagem; erro inesperado → relança (o BullMQ tenta de novo; as linhas `CREATED` são puladas);
 6. a cada 25 linhas e no fim: recontar totais pelas linhas (`groupBy status`) e gravar `createdCount`/`errorRows`; fim → `DONE`, `finishedAt`. Nunca chama `inviteAll` nem `enqueueNotification`.
 
@@ -384,6 +399,8 @@ it('createClientInTx creates the client and the contact without inviting; the ca
 
 ```ts
 it('confirm moves to QUEUED once; a second confirm is 409 and adds no second job')
+it('the queue failing on confirm → 503 and the import is back to PREVIEW, confirmable again') // spy enqueue to reject
+it('a job for an import still in PREVIEW writes nothing')
 it('a preview older than 24h cannot be confirmed (409)')
 it('no free slot at confirm time → 422 and stays PREVIEW')
 it('creates every READY row, contacts without invite: passwordSetAt null and no password link')
@@ -436,16 +453,17 @@ it('another office gets 404; an import without errors gets 404 with the message'
 **Files:**
 - Create: `apps/api/src/modules/client-users/pending-invites.ts`
 - Create: `apps/api/src/modules/client-users/pending-invites.queue.ts`
-- Modify: `client-users.service.ts` (`inviteSent` no `present`), `client-users.routes.ts`, `client-users.schema.ts`, `worker.ts`, `api-docs/client.ts` ou o arquivo do catálogo onde estão as rotas `/client-users` (+ regenerar docs)
+- Modify: `client-users.service.ts` (`inviteSent` no `present`), `client-users.routes.ts`, `client-users.schema.ts`, `worker.ts`, `apps/api/src/api-docs/access.ts` (é onde ficam as rotas `/client-users`) (+ regenerar docs)
 - Test: `apps/api/src/modules/client-users/pending-invites.test.ts`
 
 **Interfaces:**
 - Produces: `neverInvitedWhere(organizationId: string, importId?: string): Prisma.ClientUserWhereInput` — `{ organizationId, isActive: true, passwordSetAt: null, passwordLinks: { none: { kind: 'INVITE' } }, accesses: { some: { client: { isActive: true, ...(importId && { importRows: { some: { importId } } }) } } } }` (`passwordLinks` e `accesses` já existem em `ClientUser`; `importRows` vem da Task 1).
-- Produces: `countNeverInvited(organizationId: string, importId?: string): Promise<number>`; `requestPendingInvites(organizationId: string, importId?: string): Promise<{ queued: number }>` — conta; 0 → `{ queued: 0 }` sem job; job já existente com o `jobId` (`getJob` em estado ativo/esperando) → 409 `"Os convites já estão sendo enviados. Aguarde terminar."`.
+- Produces: `countNeverInvited(organizationId: string, importId?: string): Promise<number>`; `requestPendingInvites(organizationId: string, importId?: string): Promise<{ queued: number }>` — conta; 0 → `{ queued: 0 }` sem job; job já existente com o `jobId` `send-pending-<organizationId>` (`getJob` em estado ativo/esperando/atrasado) → 409 `"Os convites já estão sendo enviados. Aguarde terminar."`.
 - Produces: `processPendingInvites(job: { organizationId: string; importId?: string }): Promise<number>` — busca ids com `neverInvitedWhere`, para cada um `sendInvite({ clientUserId })` e espera `INVITE_BATCH_INTERVAL_MS` entre pessoas; idempotente porque `sendInvite` grava o link `INVITE` (quem já recebeu sai da busca).
 - Schema: `sendPendingInvitesSchema = z.object({ importId: z.string().cuid().optional() })`.
 - Route: `POST /client-users/invites/send-pending` (`checkSubscription`, rate limit 3/hora tag `invites-send-pending`) → `{ queued: number }`. Registrar **antes** de `/:id`.
-- `present()` passa a devolver `inviteSent: boolean` (incluir `_count: { select: { passwordLinks: { where: { kind: 'INVITE' } } } }` no `SELECT`).
+- `present()` passa a devolver `inviteSent: boolean` (incluir `_count: { select: { passwordLinks: { where: { kind: 'INVITE' } } } }` no `SELECT`) e **não** devolve `_count` (desestruturar junto com `passwordSetAt`). Os retornos de criação/edição que hoje forçam `invitePending: true` passam a forçar também `inviteSent` coerente (`true` quando o convite foi emitido ali — `sendInvite`/`holdInvite` gravam o link).
+- Limitação herdada (registrar em `docs/tech-debt.md`): `issue()` grava o link antes da entrega; se e-mail e WhatsApp falharem, a pessoa aparece como "Convite enviado" e sai do lote — o reenvio individual resolve.
 
 - [ ] **Step 1: Testes**
 
@@ -455,7 +473,9 @@ it('counts only active, never-invited contacts with at least one active client')
 it('importId narrows to contacts of clients created by that import')
 it('answers how many will go and queues one job; 0 → no job')
 it('a second request while the job waits is 409')
-it('processing sends one invite per person and a rerun sends nobody again')        // sendInvite mocked/spied, INVITE rows created
+it('processing sends one invite per person and a rerun sends nobody again')        // sendInvite spied, INVITE rows created
+it('requestPendingInvites adds a real job to the BullMQ queue (id without ":")')   // against the real Queue: catches "Custom Id cannot contain :"
+it('the list response has inviteSent and no _count')
 it('the portal users list says inviteSent false before and true after')
 it('ORG_MEMBER gets 403')
 ```
@@ -528,7 +548,7 @@ it('importStatusLabel maps every status')
 
 **Files:**
 - Modify: `apps/web/src/pages/app/settings/ClientUsers.tsx`, `apps/web/src/types/index.ts` (`inviteSent?: boolean` no tipo de usuário do portal)
-- Test: `apps/web/src/pages/app/settings/ClientUsers.test.tsx` (acrescentar)
+- Test: `apps/web/src/pages/app/settings/ClientUsers.test.tsx` (as asserções atuais de "Convite pendente", linhas ~58-59, **mudam** para os rótulos novos; acrescentar os casos abaixo)
 
 **Interfaces:**
 - Consumes: `inviteSent` e a rota de envio em lote (Task 10).
@@ -554,7 +574,7 @@ it('the 409 of a running batch becomes a toast')
 - Create: `apps/web/e2e/flows/client-import.spec.ts`
 - Modify: `apps/web/package.json` (devDependency `exceljs`, só para montar a planilha no teste)
 - Create: `apps/docs/src/content/docs/escritorio/importar-clientes.md`
-- Modify: `apps/docs/src/content/docs/comeco/implantacao.md` (passo 7 aponta para a página nova), `docs/SPEC.md` (seção da importação: rotas, estados, regras, envio em lote), `docs/tech-debt.md` (se algo ficar para depois)
+- Modify: `apps/docs/src/content/docs/comeco/implantacao.md` (passo 7 aponta para a página nova), `apps/docs/src/content/docs/configuracoes/acessos-ao-portal.md` (linha do "Convite pendente" → "Convite não enviado" / "Convite enviado" e o botão "Enviar convites"), `docs/SPEC.md` (seção da importação: rotas, estados, regras, envio em lote; e onde descreve `invitePending` dos usuários do portal, acrescentar `inviteSent`), `docs/tech-debt.md`. `apps/docs/.../escritorio/usuarios.md` fala da **equipe** (não muda o rótulo), conferir só se cita o portal.
 
 - [ ] **Step 1: E2E** — `admin@g2a.com.br`: abre Clientes › Importar planilha, baixa o modelo (`page.waitForEvent('download')`), preenche 2 linhas válidas + 1 com cidade errada com exceljs, envia, vê "Prontos 2" e "Cidade não encontrada", baixa "linhas com erro", clica "Importar 2 clientes" e vê "Na fila". Em Usuários do portal, vê "Convite não enviado" num contato criado pela seed sem convite (acrescentar na `e2e-seed.ts` se não houver).
 - [ ] **Step 2:** `pnpm --filter web test:e2e` (sozinho, sem a suíte da API) → PASS.
