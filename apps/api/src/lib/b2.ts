@@ -22,6 +22,8 @@ function getClient(): S3Client {
         secretAccessKey: process.env.B2_APP_KEY ?? '',
       },
       forcePathStyle: true, // required for B2 S3-compatible API with custom endpoint
+      // Without these a stuck B2 holds an upload request or a worker job forever
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 60_000, throwOnRequestTimeout: true },
     })
   }
   return _b2

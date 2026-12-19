@@ -67,3 +67,21 @@ describe('deleteFile', () => {
     expect(objects).toEqual([{ Key: 'document-reader/org-a/arquivo.pdf', VersionId: 'v1' }])
   })
 })
+
+describe('S3 client', () => {
+  beforeEach(() => {
+    sendMock.mockReset()
+    sendMock.mockResolvedValue({})
+    vi.resetModules()
+  })
+
+  it('has connection and request timeouts: a stuck B2 never holds an upload or a worker job forever', async () => {
+    const { S3Client } = await import('@aws-sdk/client-s3')
+    const { uploadFile } = await import('@/lib/b2')
+    await uploadFile('k.pdf', Buffer.from('x'), 'application/pdf')
+    expect(S3Client).toHaveBeenLastCalledWith(expect.objectContaining({
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 60_000, throwOnRequestTimeout: true },
+    }))
+  })
+})
+

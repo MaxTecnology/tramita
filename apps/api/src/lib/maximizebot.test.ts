@@ -26,7 +26,7 @@ describe('sendWhatsApp', () => {
         startChatbot: false,
         linkPreview: true,
       },
-      { headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' } },
+      { headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, timeout: 15_000 },
     )
   })
 

@@ -13,6 +13,7 @@ export async function sendWhatsApp(token: string, payload: SendWhatsAppPayload):
   await axios.post(
     'https://app.maximizebot.com.br/backend/api/messages/send',
     payload,
-    { headers: { Authorization: token, 'Content-Type': 'application/json' } },
+    // A slow MaximizeBot must not hold the notification worker (5 at a time); the job tries again
+    { headers: { Authorization: token, 'Content-Type': 'application/json' }, timeout: 15_000 },
   )
 }

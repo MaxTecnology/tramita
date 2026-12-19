@@ -32,4 +32,17 @@ describe('sendEmail', () => {
       process.env.RESEND_API_KEY = saved
     }
   })
+
+  it('a send that never answers fails after 15 s instead of holding the notification worker', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(Resend.prototype, 'post').mockReturnValue(new Promise(() => {}))
+      const sending = sendEmail('to@test.com', 'subject', 'body')
+      const outcome = expect(sending).rejects.toThrow('E-mail: o provedor não respondeu em 15 s')
+      await vi.advanceTimersByTimeAsync(15_000)
+      await outcome
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

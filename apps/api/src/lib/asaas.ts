@@ -1,6 +1,7 @@
 import axios from 'axios'
 
-const asaasHttp = axios.create({
+export const asaasHttp = axios.create({
+  timeout: 15_000,
   baseURL: process.env.ASAAS_BASE_URL ?? 'https://api.asaas.com/v3',
   headers: { access_token: process.env.ASAAS_API_KEY ?? '' },
 })
