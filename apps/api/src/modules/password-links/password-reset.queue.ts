@@ -1,12 +1,12 @@
 import { Queue, Worker } from 'bullmq'
-import { bullmqRedis } from '@/lib/redis'
+import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { deliverPasswordReset } from './password-links.service'
 import { observeWorker } from '@/lib/queue-hygiene'
 
 // "Forgot my password" is answered at once and sent by the worker: the job lives in Redis, so a restart
 // in the middle does not lose the e-mail, and a failed send is tried again
-export const passwordResetQueue = new Queue('password-reset-queue', { connection: bullmqRedis })
+export const passwordResetQueue = new Queue('password-reset-queue', { connection: queueRedis })
 
 // 5 attempts, waiting 30s, 1min, 2min and 4min between them: about 7.5 minutes to ride out a mail
 // server that is down for a while (the link lives 60 minutes, so a late e-mail still works)

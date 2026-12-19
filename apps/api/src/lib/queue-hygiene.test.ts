@@ -3,6 +3,10 @@ import { vi } from 'vitest'
 import { logger } from '@/lib/logger'
 import { enqueueNotification, notificationQueue } from '@/lib/queue'
 import { documentReaderQueue, enqueueDocumentReader } from '@/lib/document-reader-queue'
+import { queueRedis } from '@/lib/redis'
+import { passwordResetQueue } from '@/modules/password-links/password-reset.queue'
+import { clientImportQueue } from '@/modules/client-imports/client-import.queue'
+import { pendingInvitesQueue } from '@/modules/client-users/pending-invites.queue'
 import { cleanFinishedJobs, JOB_RETENTION, observeWorker } from './queue-hygiene'
 
 afterEach(() => {
@@ -57,3 +61,20 @@ describe('observeWorker', () => {
     )
   })
 })
+
+describe('adding a job never hangs a request when Redis is down', () => {
+  it('the queues the API adds to use a connection that gives up after one retry', () => {
+    expect(queueRedis.options.maxRetriesPerRequest).toBe(1)
+    for (const queue of [notificationQueue, documentReaderQueue, passwordResetQueue, clientImportQueue, pendingInvitesQueue]) {
+      expect(queue.opts.connection).toBe(queueRedis)
+    }
+  })
+
+  it('a notification that cannot be queued is logged, never fails what was already saved', async () => {
+    vi.spyOn(notificationQueue, 'add').mockRejectedValue(new Error('Connection is closed.'))
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    await expect(enqueueNotification({ event: 'task.moved', organizationId: 'org', taskId: 'task', metadata: {} })).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledWith({ event: 'task.moved', organizationId: 'org', taskId: 'task', error: 'Error' }, 'notification not queued')
+  })
+})
+

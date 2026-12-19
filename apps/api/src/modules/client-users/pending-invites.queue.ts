@@ -1,11 +1,11 @@
 import { Queue, Worker } from 'bullmq'
-import { bullmqRedis } from '@/lib/redis'
+import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
 import { countNeverInvited, processPendingInvites, type PendingInvitesJob } from './pending-invites'
 import { observeWorker } from '@/lib/queue-hygiene'
 
-export const pendingInvitesQueue = new Queue<PendingInvitesJob>('client-invites-queue', { connection: bullmqRedis })
+export const pendingInvitesQueue = new Queue<PendingInvitesJob>('client-invites-queue', { connection: queueRedis })
 
 export const PENDING_INVITES_JOB_OPTIONS = {
   attempts: 3,

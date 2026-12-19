@@ -1,12 +1,12 @@
 import { Queue, UnrecoverableError, Worker } from 'bullmq'
-import { bullmqRedis } from '@/lib/redis'
+import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { failClientImport, runClientImport, type ClientImportJob } from './client-import-runner'
 import { observeWorker } from '@/lib/queue-hygiene'
 
 // The confirmed import is written by the worker: up to 2,000 clients do not fit in a request, and the
 // job survives a restart (rows already created are skipped on the retry)
-export const clientImportQueue = new Queue<ClientImportJob>('client-import-queue', { connection: bullmqRedis })
+export const clientImportQueue = new Queue<ClientImportJob>('client-import-queue', { connection: queueRedis })
 
 export const CLIENT_IMPORT_JOB_OPTIONS = {
   attempts: 3,

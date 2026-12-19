@@ -1,6 +1,7 @@
 import { Queue } from 'bullmq'
-import { bullmqRedis } from '@/lib/redis'
+import { queueRedis } from '@/lib/redis'
 import { JOB_RETENTION } from '@/lib/queue-hygiene'
+import { logger } from '@/lib/logger'
 import type { MessageChannel } from '@prisma/client'
 
 export interface NotificationJob {
@@ -19,12 +20,18 @@ export interface NotificationJob {
   forceChannels?: MessageChannel[]
 }
 
-export const notificationQueue = new Queue('notification-queue', { connection: bullmqRedis })
+export const notificationQueue = new Queue('notification-queue', { connection: queueRedis })
 
+// Called after what triggered the notice was saved: a Redis problem loses the notice (logged), never
+// turns a saved action into an error for the person
 export async function enqueueNotification(job: NotificationJob): Promise<void> {
-  await notificationQueue.add(job.event, job, {
-    attempts: 3,
-    backoff: { type: 'exponential', delay: 1000 },
-    ...JOB_RETENTION,
-  })
+  try {
+    await notificationQueue.add(job.event, job, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+      ...JOB_RETENTION,
+    })
+  } catch (err) {
+    logger.error({ event: job.event, organizationId: job.organizationId, taskId: job.taskId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued')
+  }
 }
