@@ -29,6 +29,18 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 60s
+    # Requests in flight finish on deploy (the API closes in up to 10 s)
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - dokploy-network
     restart: unless-stopped
@@ -39,6 +51,8 @@ services:
       dockerfile: apps/api/Dockerfile
     command: ["node", "dist/worker.js"]
     environment:
+      # Migrations run in the api container only
+      RUN_MIGRATIONS: "false"
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       B2_KEY_ID: ${B2_KEY_ID}
@@ -51,6 +65,24 @@ services:
       EMAIL_FROM: ${EMAIL_FROM}
       APP_URL: ${APP_URL}
       NODE_ENV: production
+    # The worker touches /tmp/worker-heartbeat every 30 s; stale for 2 min = stuck or dead
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now() - require('fs').statSync('/tmp/worker-heartbeat').mtimeMs < 120000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Running jobs finish on deploy (the worker waits up to 25 s for them)
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - dokploy-network
     restart: unless-stopped
@@ -68,6 +100,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - dokploy-network
     restart: unless-stopped
@@ -82,6 +119,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - dokploy-network
     restart: unless-stopped
@@ -96,6 +138,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - dokploy-network
     restart: unless-stopped

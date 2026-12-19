@@ -40,6 +40,7 @@ import { AppError } from '@/errors/AppError'
 import { buildLoggerOptions } from '@/lib/log-redaction'
 import { inboxRoutes } from '@/modules/inbox/inbox.routes'
 import { approvalsRoutes, portalApprovalsRoutes } from '@/modules/approvals/approvals.routes'
+import { checkReadiness } from '@/lib/readiness'
 
 export function buildApp() {
   const app = Fastify({
@@ -56,6 +57,10 @@ export function buildApp() {
   app.register(rateLimitPlugin)
 
   app.get('/health', { logLevel: 'silent' }, async () => ({ status: 'ok' }))
+  app.get('/health/ready', { logLevel: 'silent' }, async (_request, reply) => {
+    const readiness = await checkReadiness()
+    return reply.status(readiness.status === 'ok' ? 200 : 503).send(readiness)
+  })
 
   app.register(authRoutes, { prefix: '/auth' })
   app.register(masterRoutes, { prefix: '/master' })

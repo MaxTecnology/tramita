@@ -13,23 +13,45 @@ import { startClientImportWorker } from '@/modules/client-imports/client-import.
 import { startPendingInvitesWorker } from '@/modules/client-users/pending-invites.queue'
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
+import { recordWorkerHeartbeat } from '@/lib/readiness'
+import { closeWithin, onShutdownSignal } from '@/lib/shutdown'
+import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
+import { prisma } from '@/lib/prisma'
+
+const HEARTBEAT_INTERVAL_MS = 30_000
 import { notificationQueue } from '@/lib/queue'
 import { documentReaderQueue } from '@/lib/document-reader-queue'
 
 async function main() {
   // Jobs kept before the retention existed (they never expire on their own)
   await cleanFinishedJobs([notificationQueue, documentReaderQueue])
-  startNotificationWorker()
-  startPasswordResetWorker()
-  await startSlaDigestCronWorker()
-  await startRecurringTasksCronWorker()
-  startDocumentReaderWorker()
-  startClientImportWorker()
-  startPendingInvitesWorker()
-  await startDocumentReaderPurgeCronWorker()
-  await startInboxPurgeCronWorker()
-  await startPasswordLinksPurgeCronWorker()
-  await startClientImportsPurgeCronWorker()
+  const workers = [
+    startNotificationWorker(),
+    startPasswordResetWorker(),
+    await startSlaDigestCronWorker(),
+    await startRecurringTasksCronWorker(),
+    startDocumentReaderWorker(),
+    startClientImportWorker(),
+    startPendingInvitesWorker(),
+    await startDocumentReaderPurgeCronWorker(),
+    await startInboxPurgeCronWorker(),
+    await startPasswordLinksPurgeCronWorker(),
+    await startClientImportsPurgeCronWorker(),
+  ]
+
+  const beat = () => recordWorkerHeartbeat(redis).catch((err: unknown) => {
+    logger.warn({ error: err instanceof Error ? err.name : 'unknown' }, 'worker heartbeat not recorded')
+  })
+  await beat()
+  const heartbeat = setInterval(beat, HEARTBEAT_INTERVAL_MS)
+
+  // Deploy/restart: stop taking jobs and let the running ones finish (compose gives 30 s)
+  onShutdownSignal(async () => {
+    clearInterval(heartbeat)
+    await closeWithin(workers.map((w) => () => w.close()), 25_000)
+    await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
+  })
+
   logger.info({
     workers: ['notification', 'password-reset', 'document-reader', 'client-import', 'client-invites'],
     crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge'],

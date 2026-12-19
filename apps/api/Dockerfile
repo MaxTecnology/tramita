@@ -40,5 +40,9 @@ COPY apps/api/entrypoint.sh apps/api/entrypoint.sh
 RUN chmod +x apps/api/entrypoint.sh
 WORKDIR /repo/apps/api
 EXPOSE 3000
+# Never root: a hole in a parser (PDF, spreadsheet) would otherwise own the container. The Prisma CLI
+# (migrate deploy at start) writes next to its engines, so only those folders belong to `node`.
+RUN chown -R node:node /repo/node_modules/.pnpm/@prisma+engines@* /repo/node_modules/.pnpm/prisma@*
+USER node
 ENTRYPOINT ["./entrypoint.sh"]
 CMD ["node", "dist/app.js"]
