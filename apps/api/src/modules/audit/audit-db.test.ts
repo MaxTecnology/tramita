@@ -170,12 +170,18 @@ describe('audit trail in the database', () => {
     expect(rows[0].created).toBe(0)
   })
 
-  it('running the audit migration again does not fail', async () => {
+  // Every migration that defines the audit schema, in order: re-running only the first one would leave
+  // the database with its older ensure_partitions.
+  it('running the audit migrations again does not fail', async () => {
     const dir = join(__dirname, '../../../prisma/migrations')
-    const name = readdirSync(dir).find((d) => d.endsWith('_audit_schema'))
-    expect(name).toBeDefined()
-    const sql = readFileSync(join(dir, name as string, 'migration.sql'), 'utf8')
-    expect(sql).not.toContain('$migration$')
-    await prisma.$executeRawUnsafe(`DO $outer$ BEGIN EXECUTE $migration$${sql}$migration$; END $outer$`)
+    const names = readdirSync(dir)
+      .filter((d) => d.endsWith('_audit_schema') || d.endsWith('_audit_partitions_lock_guard'))
+      .sort()
+    expect(names).toHaveLength(2)
+    for (const name of names) {
+      const sql = readFileSync(join(dir, name, 'migration.sql'), 'utf8')
+      expect(sql).not.toContain('$migration$')
+      await prisma.$executeRawUnsafe(`DO $outer$ BEGIN EXECUTE $migration$${sql}$migration$; END $outer$`)
+    }
   })
 })
