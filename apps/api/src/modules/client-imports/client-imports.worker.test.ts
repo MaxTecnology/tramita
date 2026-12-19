@@ -1,0 +1,249 @@
+import { vi } from 'vitest'
+import { app } from '@/test/setup'
+import { prisma } from '@/lib/prisma'
+import { addUserToDepartment, createTestClient, createTestClientUser, createTestUser } from '@/test/helpers'
+import { clientRow, fill, office, template, upload, xlsx } from '@/test/client-import-helpers'
+import { clientImportQueue, markImportFailed, processClientImport } from './client-import.queue'
+
+type Office = Awaited<ReturnType<typeof office>>
+
+const spyAdd = () => vi.spyOn(clientImportQueue, 'add').mockResolvedValue({} as never)
+let add: ReturnType<typeof spyAdd>
+
+beforeEach(() => {
+  add = spyAdd()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+async function preview(o: Office, rows: Record<string, string>[]): Promise<string> {
+  const wb = await template(o.auth)
+  fill(wb, rows)
+  const res = await upload(o.auth, await xlsx(wb))
+  expect(res.statusCode).toBe(201)
+  return res.json().id
+}
+
+function confirm(o: Office, id: string) {
+  return app.inject({ method: 'POST', url: `/clients/import/${id}/confirm`, headers: { authorization: o.auth } })
+}
+
+async function confirmAndRun(o: Office, id: string) {
+  expect((await confirm(o, id)).statusCode).toBe(200)
+  await processClientImport({ importId: id, organizationId: o.org.id })
+}
+
+const rowsOf = (importId: string) => prisma.clientImportRow.findMany({ where: { importId }, orderBy: { rowNumber: 'asc' } })
+
+describe('confirm', () => {
+  it('confirm moves to QUEUED once; a second confirm is 409 and adds no second job', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+
+    const first = await confirm(o, id)
+    expect(first.statusCode).toBe(200)
+    expect(first.json()).toMatchObject({ id, status: 'QUEUED', canConfirm: false })
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(add.mock.calls[0][1]).toEqual({ importId: id, organizationId: o.org.id })
+    expect(add.mock.calls[0][2]).toMatchObject({ jobId: id, attempts: 3 })
+
+    const second = await confirm(o, id)
+    expect(second.statusCode).toBe(409)
+    expect(second.json().message).toBe('Esta importação já foi confirmada ou a prévia venceu.')
+    expect(add).toHaveBeenCalledTimes(1)
+  })
+
+  it('the queue failing on confirm → 503 and the import is back to PREVIEW, confirmable again', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    add.mockRejectedValueOnce(new Error('redis down'))
+
+    const failed = await confirm(o, id)
+    expect(failed.statusCode).toBe(503)
+    expect(failed.json().message).toBe('Não foi possível pôr a importação na fila agora. Tente confirmar de novo em instantes.')
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('PREVIEW')
+
+    expect((await confirm(o, id)).statusCode).toBe(200)
+  })
+
+  it('a preview older than 24h cannot be confirmed (409)', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    await prisma.clientImport.update({ where: { id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } })
+
+    const res = await confirm(o, id)
+    expect(res.statusCode).toBe(409)
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('no free slot at confirm time → 422 and stays PREVIEW', async () => {
+    const o = await office(1)
+    const id = await preview(o, [clientRow(o.admin.email)])
+    await createTestClient(o.org.id)
+
+    const res = await confirm(o, id)
+    expect(res.statusCode).toBe(422)
+    expect(res.json().message).toBe('O plano permite mais 0 clientes; a planilha tem 1 prontos. Nada será importado.')
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('PREVIEW')
+  })
+
+  it('another office cannot confirm the import (404)', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    const other = await office()
+    expect((await confirm(other, id)).statusCode).toBe(404)
+  })
+})
+
+describe('processClientImport', () => {
+  it('a job for an import still in PREVIEW writes nothing', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(0)
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('PREVIEW')
+  })
+
+  it('a job whose organizationId is not the import owner writes nothing', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    const other = await office()
+
+    await processClientImport({ importId: id, organizationId: other.org.id })
+
+    expect(await prisma.client.count({ where: { organizationId: { in: [o.org.id, other.org.id] } } })).toBe(0)
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id } })).status).toBe('QUEUED')
+  })
+
+  it('creates every READY row, contacts without invite: passwordSetAt null and no password link', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email), clientRow(o.admin.email, { Cidade: 'Aracaj' })])
+
+    await confirmAndRun(o, id)
+
+    const clients = await prisma.client.findMany({ where: { organizationId: o.org.id }, include: { clientAssignments: true } })
+    expect(clients).toHaveLength(2)
+    expect(clients[0].clientAssignments).toEqual([expect.objectContaining({ departmentId: o.fiscal.id, userId: o.admin.id })])
+    const contacts = await prisma.clientUser.findMany({ where: { organizationId: o.org.id } })
+    expect(contacts).toHaveLength(2)
+    expect(contacts.every((c) => c.passwordSetAt === null)).toBe(true)
+    expect(await prisma.passwordLink.count({ where: { clientUserId: { in: contacts.map((c) => c.id) } } })).toBe(0)
+    expect(await prisma.clientUserAccess.count({ where: { clientUserId: { in: contacts.map((c) => c.id) } } })).toBe(2)
+
+    const done = await prisma.clientImport.findUniqueOrThrow({ where: { id } })
+    expect(done).toMatchObject({ status: 'DONE', createdCount: 2, errorRows: 1 })
+    expect(done.startedAt).not.toBeNull()
+    expect(done.finishedAt).not.toBeNull()
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['CREATED', 'CREATED', 'ERROR'])
+    expect(rows.slice(0, 2).map((r) => r.clientId).sort()).toEqual(clients.map((c) => c.id).sort())
+    expect(rows[2].clientId).toBeNull()
+  })
+
+  it('same e-mail in two rows → one portal user with access to both clients', async () => {
+    const o = await office()
+    const email = `shared-${Date.now()}@cliente.com`
+    const id = await preview(o, [
+      clientRow(o.admin.email, { 'Contato do portal: e-mail': email, 'Contato do portal: nome': 'Joana' }),
+      clientRow(o.admin.email, { 'Contato do portal: e-mail': email, 'Contato do portal: nome': 'Joana' }),
+    ])
+
+    await confirmAndRun(o, id)
+
+    const contacts = await prisma.clientUser.findMany({ where: { organizationId: o.org.id } })
+    expect(contacts).toHaveLength(1)
+    expect(await prisma.clientUserAccess.count({ where: { clientUserId: contacts[0].id } })).toBe(2)
+  })
+
+  it('an existing active portal user is reused, not duplicated', async () => {
+    const o = await office()
+    const { clientUser } = await createTestClientUser(o.org.id, { email: `existente-${Date.now()}@cliente.com` })
+    const id = await preview(o, [clientRow(o.admin.email, { 'Contato do portal: e-mail': clientUser.email.toUpperCase() })])
+
+    await confirmAndRun(o, id)
+
+    expect(await prisma.clientUser.count({ where: { organizationId: o.org.id } })).toBe(1)
+    const client = await prisma.client.findFirstOrThrow({ where: { organizationId: o.org.id } })
+    expect(await prisma.clientUserAccess.count({ where: { clientUserId: clientUser.id, clientId: client.id } })).toBe(1)
+    expect((await prisma.clientUser.findUniqueOrThrow({ where: { id: clientUser.id } })).passwordSetAt).not.toBeNull()
+  })
+
+  it('running twice creates nothing twice (rows CREATED are skipped)', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    await confirmAndRun(o, id)
+    // A retry of the same job after a crash finds the import RUNNING
+    await prisma.clientImport.update({ where: { id }, data: { status: 'RUNNING' } })
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(2)
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DONE', createdCount: 2, errorRows: 0 })
+  })
+
+  it('a client created by hand with the same code after the preview → that row ERROR, the rest CREATED', async () => {
+    const o = await office()
+    const taken = clientRow(o.admin.email)
+    const id = await preview(o, [clientRow(o.admin.email), taken])
+    await createTestClient(o.org.id, { codigo: taken['Código'] })
+
+    await confirmAndRun(o, id)
+
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['CREATED', 'ERROR'])
+    expect(rows[1].problems).toEqual([{ column: null, message: 'Já existe um cliente com este código nesta organização', level: 'error' }])
+  })
+
+  it('responsible deactivated after the preview → only that row ERROR', async () => {
+    const o = await office()
+    const bia = await createTestUser(o.org.id, { role: 'ORG_MEMBER', name: 'Bia', email: `bia-${o.org.id}@x.com` })
+    await addUserToDepartment(bia.id, o.fiscal.id)
+    const id = await preview(o, [
+      clientRow(o.admin.email),
+      clientRow(o.admin.email, { 'Fiscal: responsável': `Bia (${bia.email})` }),
+    ])
+    await prisma.user.update({ where: { id: bia.id }, data: { isActive: false } })
+
+    await confirmAndRun(o, id)
+
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['CREATED', 'ERROR'])
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(1)
+  })
+
+  it('the plan runs out mid-job → remaining rows ERROR with the plan message, status DONE', async () => {
+    const o = await office(3)
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    await createTestClient(o.org.id)
+    await createTestClient(o.org.id)
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['CREATED', 'ERROR', 'ERROR'])
+    for (const row of rows.slice(1)) {
+      expect(row.problems).toEqual([{ column: null, message: 'Limite do plano atingido: este cliente não foi importado.', level: 'error' }])
+    }
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DONE', createdCount: 1, errorRows: 2 })
+  })
+
+  it('markImportFailed sets FAILED and keeps the created rows', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    await confirmAndRun(o, id)
+    await prisma.clientImport.update({ where: { id }, data: { status: 'RUNNING', finishedAt: null } })
+
+    await markImportFailed(id)
+
+    const failed = await prisma.clientImport.findUniqueOrThrow({ where: { id } })
+    expect(failed).toMatchObject({ status: 'FAILED', createdCount: 2 })
+    expect(failed.finishedAt).not.toBeNull()
+    expect((await rowsOf(id)).map((r) => r.status)).toEqual(['CREATED', 'CREATED'])
+  })
+})

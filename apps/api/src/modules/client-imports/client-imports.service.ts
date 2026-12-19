@@ -5,6 +5,8 @@ import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { buildTemplate, type TemplateDepartment } from './template'
 import { readImportSheet } from './read-sheet'
 import { assertHeaders, validateRows } from './validate-rows'
+import { enqueueClientImport } from './client-import.queue'
+import { logger } from '@/lib/logger'
 import type { RowProblem, ValidationContext } from './client-imports.types'
 
 const STAFF_IN_DEPARTMENT = ['ORG_MANAGER', 'ORG_MEMBER'] as const
@@ -121,6 +123,8 @@ export interface ImportSummary {
 }
 
 export const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000
+const PREVIEW_EXPIRED = 'Prévia vencida: envie a planilha de novo.'
+const NOT_CONFIRMABLE = 'Esta importação já foi confirmada ou a prévia venceu.'
 const MAX_FILE_NAME = 200
 const HISTORY_SIZE = 50
 
@@ -145,7 +149,7 @@ export function confirmBlockReason(
   now = new Date(),
 ): string | null {
   if (i.status !== 'PREVIEW') return null
-  if (now.getTime() - i.createdAt.getTime() >= PREVIEW_TTL_MS) return 'Prévia vencida: envie a planilha de novo.'
+  if (now.getTime() - i.createdAt.getTime() >= PREVIEW_TTL_MS) return PREVIEW_EXPIRED
   if (i.readyRows === 0) return 'Nenhuma linha pronta para importar.'
   if (i.readyRows > freeSlots) {
     return `O plano permite mais ${freeSlots} clientes; a planilha tem ${i.readyRows} prontos. Nada será importado.`
@@ -244,4 +248,31 @@ export async function listImports(organizationId: string): Promise<ImportSummary
     createdByName: i.createdBy?.name ?? null,
     totals: totalsOf(i),
   }))
+}
+
+// Puts the preview in the queue once. Slots are checked again (clients may have been registered since
+// the upload); the guarded update makes a double click or two tabs confirm only once.
+export async function confirmImport(id: string, organizationId: string): Promise<ImportView> {
+  const found = await prisma.clientImport.findFirst({ where: { id, organizationId }, select: { status: true, createdAt: true, readyRows: true } })
+  if (!found) throw new AppError(404, 'Importação não encontrada')
+  if (found.status !== 'PREVIEW') throw new AppError(409, NOT_CONFIRMABLE)
+  const reason = confirmBlockReason(found, await freeClientSlots(organizationId))
+  if (reason === PREVIEW_EXPIRED) throw new AppError(409, NOT_CONFIRMABLE)
+  if (reason) throw new AppError(422, reason)
+
+  const { count } = await prisma.clientImport.updateMany({
+    where: { id, organizationId, status: 'PREVIEW', createdAt: { gt: new Date(Date.now() - PREVIEW_TTL_MS) } },
+    data: { status: 'QUEUED' },
+  })
+  if (count === 0) throw new AppError(409, NOT_CONFIRMABLE)
+
+  try {
+    await enqueueClientImport({ importId: id, organizationId })
+  } catch (err) {
+    // Without a job the import would sit QUEUED forever: give the preview back so it can be confirmed again
+    await prisma.clientImport.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'PREVIEW' } })
+    logger.error({ importId: id, error: err instanceof Error ? err.name : 'unknown' }, 'client import could not be queued')
+    throw new AppError(503, 'Não foi possível pôr a importação na fila agora. Tente confirmar de novo em instantes.')
+  }
+  return getImport(id, organizationId)
 }

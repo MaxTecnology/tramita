@@ -23,6 +23,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /clients/:id/users': { summary: 'Usuários do portal ligados ao cliente' },
   'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe. Até 30 por hora por escritório.' },
   'POST /clients/import': { summary: 'Enviar planilha de importação de clientes (prévia)', description: 'Lê o modelo do escritório e guarda a prévia: linhas prontas, ignoradas (cliente já existe) e com erro, com os problemas por linha. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado ou coluna faltando → 422. Até 10 por hora por escritório.', upload: { file: 'Modelo .xlsx do Tramita, até 5 MB e 2.000 linhas' } },
+  'POST /clients/import/:id/confirm': { summary: 'Confirmar importação', description: 'Põe a prévia na fila; o worker cria os clientes. 409 se já confirmada ou vencida (24 h); 422 se o plano não comporta.' },
   'GET /clients/import': { summary: 'Histórico de importações de clientes', description: 'As 50 mais recentes do escritório, com quem enviou e os totais.' },
   'GET /clients/import/:id': { summary: 'Prévia ou andamento de uma importação', description: 'Totais, vagas livres no plano, se pode confirmar (e por que não) e os problemas por linha. 404 para importação de outro escritório.' },
   'GET /clients/:id/assignments': { summary: 'Departamentos que atendem o cliente e seus responsáveis' },

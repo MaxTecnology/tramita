@@ -6,7 +6,7 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { organizationRateLimit } from '@/plugins/rate-limit'
 import { readUpload } from '@/lib/read-upload'
 import { AppError } from '@/errors/AppError'
-import { createPreview, getImport, getTemplate, listImports } from './client-imports.service'
+import { confirmImport, createPreview, getImport, getTemplate, listImports } from './client-imports.service'
 import { importIdParamsSchema } from './client-imports.schema'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -38,6 +38,15 @@ export async function clientImportsRoutes(app: FastifyInstance) {
   })
 
   app.get('/', async (request) => listImports(request.user.organizationId!))
+
+  app.post('/:id/confirm', {
+    preHandler: [checkSubscription],
+    config: { rateLimit: organizationRateLimit(10, '1 hour', 'import-confirm') },
+  }, async (request) => {
+    const params = importIdParamsSchema.safeParse(request.params)
+    if (!params.success) throw new AppError(404, 'Importação não encontrada')
+    return confirmImport(params.data.id, request.user.organizationId!)
+  })
 
   app.get('/:id', async (request) => {
     const params = importIdParamsSchema.safeParse(request.params)

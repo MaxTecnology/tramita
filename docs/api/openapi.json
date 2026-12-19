@@ -2403,6 +2403,39 @@
         ]
       }
     },
+    "/clients/import/{id}/confirm": {
+      "post": {
+        "summary": "Confirmar importação",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Põe a prévia na fila; o worker cria os clientes. 409 se já confirmada ou vencida (24 h); 422 se o plano não comporta.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/clients/import/{id}": {
       "get": {
         "summary": "Prévia ou andamento de uma importação",
