@@ -12,6 +12,7 @@ import type { NotificationConfig, NotificationEvent, MessageChannel } from '@pri
 import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
+import { observeWorker } from '@/lib/queue-hygiene'
 
 const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
@@ -308,8 +309,8 @@ async function processUserNotification(
 }
 
 export function startNotificationWorker() {
-  return new Worker('notification-queue', processNotificationJob, {
+  return observeWorker(new Worker('notification-queue', processNotificationJob, {
     connection: bullmqRedis,
     concurrency: 5,
-  })
+  }), 'notification-queue')
 }

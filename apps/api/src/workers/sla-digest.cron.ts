@@ -6,6 +6,7 @@ import { enqueueNotification } from '@/lib/queue'
 import { computeSlaLevel, type SlaLevel } from '@/lib/sla'
 import { expireOverdueProtocols } from '@/modules/protocols/protocols.service'
 import { getFailedGenerations } from '@/modules/recurring-templates/recurring-templates.service'
+import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
 interface DigestEntry {
   kind: 'task' | 'protocol' | 'recurring_failure'
@@ -219,10 +220,11 @@ export async function startSlaDigestCronWorker() {
 
   await cronQueue.add('check', {}, {
     repeat: { pattern: '0 8 * * *', tz: DIGEST_TIMEZONE },
+    ...JOB_RETENTION,
     jobId: 'sla-digest-check',
   })
 
-  return new Worker('sla-digest-cron', async () => {
+  return observeWorker(new Worker('sla-digest-cron', async () => {
     await runSlaDigest()
-  }, { connection: bullmqRedis })
+  }, { connection: bullmqRedis }), 'sla-digest-cron')
 }

@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // A used link is kept a while as a record (who set the password, when); an expired reset link that nobody
@@ -26,10 +27,11 @@ export async function startPasswordLinksPurgeCronWorker() {
   const cronQueue = new Queue('password-links-purge-cron', { connection: bullmqRedis })
   await cronQueue.add('purge', {}, {
     repeat: { pattern: '45 3 * * *', tz: 'America/Sao_Paulo' }, // 3h45 BRT, after the other purges
+    ...JOB_RETENTION,
     jobId: 'password-links-purge',
   })
-  return new Worker('password-links-purge-cron', async () => {
+  return observeWorker(new Worker('password-links-purge-cron', async () => {
     const count = await purgeOldPasswordLinks()
     logger.info({ count }, 'Links de senha usados ou vencidos removidos')
-  }, { connection: bullmqRedis })
+  }, { connection: bullmqRedis }), 'password-links-purge-cron')
 }

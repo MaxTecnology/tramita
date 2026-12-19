@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { computeCompetencesToGenerate, computeDueMonthsToGenerate, type RecurrenceDateRules } from '@/modules/recurring-templates/recurrence-dates'
 import { generateTaskForAssignment } from '@/modules/recurring-templates/recurring-templates.service'
 import { startOfTodayInBRT } from '@/lib/date-only'
+import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
 // `today` é lido pelos getters UTC em recurrence-dates.ts (mesma convenção de todo campo
 // date-only do projeto) — por isso o default já entra convertido pro dia-calendário BRT
@@ -57,10 +58,11 @@ export async function startRecurringTasksCronWorker() {
   // pra uma tarefa recorrente gerada hoje já poder entrar no resumo da manhã.
   await cronQueue.add('generate', {}, {
     repeat: { pattern: '0 6 * * *', tz: 'America/Sao_Paulo' },
+    ...JOB_RETENTION,
     jobId: 'recurring-tasks-generate',
   })
 
-  return new Worker('recurring-tasks-cron', async () => {
+  return observeWorker(new Worker('recurring-tasks-cron', async () => {
     await runRecurringTasksGeneration()
-  }, { connection: bullmqRedis })
+  }, { connection: bullmqRedis }), 'recurring-tasks-cron')
 }

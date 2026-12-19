@@ -4,6 +4,7 @@ import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { deleteFile } from '@/lib/b2'
 import { logger } from '@/lib/logger'
+import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
 const DIAS_RETENCAO_REJECTED = 30
 
@@ -38,9 +39,10 @@ export async function startDocumentReaderPurgeCronWorker() {
   const cronQueue = new Queue('document-reader-purge-cron', { connection: bullmqRedis })
   await cronQueue.add('purge', {}, {
     repeat: { pattern: '0 3 * * *', tz: 'America/Sao_Paulo' }, // 3h BRT, fora do horário dos outros crons
+    ...JOB_RETENTION,
     jobId: 'document-reader-purge',
   })
-  return new Worker('document-reader-purge-cron', async () => {
+  return observeWorker(new Worker('document-reader-purge-cron', async () => {
     await purgeRejectedDocuments()
-  }, { connection: bullmqRedis })
+  }, { connection: bullmqRedis }), 'document-reader-purge-cron')
 }

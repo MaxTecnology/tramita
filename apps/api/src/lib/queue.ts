@@ -1,5 +1,6 @@
 import { Queue } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
+import { JOB_RETENTION } from '@/lib/queue-hygiene'
 import type { MessageChannel } from '@prisma/client'
 
 export interface NotificationJob {
@@ -24,5 +25,6 @@ export async function enqueueNotification(job: NotificationJob): Promise<void> {
   await notificationQueue.add(job.event, job, {
     attempts: 3,
     backoff: { type: 'exponential', delay: 1000 },
+    ...JOB_RETENTION,
   })
 }

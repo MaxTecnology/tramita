@@ -3,6 +3,7 @@ import { bullmqRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
 import { countNeverInvited, processPendingInvites, type PendingInvitesJob } from './pending-invites'
+import { observeWorker } from '@/lib/queue-hygiene'
 
 export const pendingInvitesQueue = new Queue<PendingInvitesJob>('client-invites-queue', { connection: bullmqRedis })
 
@@ -37,7 +38,7 @@ export async function requestPendingInvites(organizationId: string, importId?: s
 }
 
 export function startPendingInvitesWorker() {
-  return new Worker<PendingInvitesJob>('client-invites-queue', (job) => processPendingInvites(job.data), { connection: bullmqRedis })
+  return observeWorker(new Worker<PendingInvitesJob>('client-invites-queue', (job) => processPendingInvites(job.data), { connection: bullmqRedis }), 'client-invites-queue')
     .on('completed', (job, sent: number) => {
       logger.info({ organizationId: job.data.organizationId, sent }, 'pending invites sent')
     })

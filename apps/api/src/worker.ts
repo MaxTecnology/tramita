@@ -12,8 +12,13 @@ import { startPasswordResetWorker } from '@/modules/password-links/password-rese
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startPendingInvitesWorker } from '@/modules/client-users/pending-invites.queue'
 import { logger } from '@/lib/logger'
+import { cleanFinishedJobs } from '@/lib/queue-hygiene'
+import { notificationQueue } from '@/lib/queue'
+import { documentReaderQueue } from '@/lib/document-reader-queue'
 
 async function main() {
+  // Jobs kept before the retention existed (they never expire on their own)
+  await cleanFinishedJobs([notificationQueue, documentReaderQueue])
   startNotificationWorker()
   startPasswordResetWorker()
   await startSlaDigestCronWorker()

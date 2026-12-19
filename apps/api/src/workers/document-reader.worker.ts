@@ -2,6 +2,7 @@ import { Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { processarDocumento } from '@/modules/document-reader/document-reader.service'
+import { observeWorker } from '@/lib/queue-hygiene'
 
 export async function processDocumentReaderJob(job: { data: { receivedDocumentId: string } }): Promise<void> {
   await processarDocumento(job.data.receivedDocumentId)
@@ -24,10 +25,10 @@ export async function handleJobFailed(
 }
 
 export function startDocumentReaderWorker() {
-  const worker = new Worker('document-reader-queue', processDocumentReaderJob, {
+  const worker = observeWorker(new Worker('document-reader-queue', processDocumentReaderJob, {
     connection: bullmqRedis,
     concurrency: 2, // PDF é entrada não confiável — baixa concorrência, mesmo espírito do INTEGRACAO.md
-  })
+  }), 'document-reader-queue')
   worker.on('failed', (job, err) => {
     void handleJobFailed(job, err)
   })

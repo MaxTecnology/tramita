@@ -2,6 +2,7 @@ import { Queue, UnrecoverableError, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { failClientImport, runClientImport, type ClientImportJob } from './client-import-runner'
+import { observeWorker } from '@/lib/queue-hygiene'
 
 // The confirmed import is written by the worker: up to 2,000 clients do not fit in a request, and the
 // job survives a restart (rows already created are skipped on the retry)
@@ -35,7 +36,7 @@ export function isFinalFailure(job: AttemptInfo | undefined, err: Error): boolea
 const isLastAttempt = (job: AttemptInfo) => job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
 
 export function startClientImportWorker() {
-  return new Worker<ClientImportJob>('client-import-queue', (job) => processClientImport(job.data, { lastAttempt: isLastAttempt(job) }), { connection: bullmqRedis })
+  return observeWorker(new Worker<ClientImportJob>('client-import-queue', (job) => processClientImport(job.data, { lastAttempt: isLastAttempt(job) }), { connection: bullmqRedis }), 'client-import-queue')
     .on('failed', (job, err) => {
       const final = isFinalFailure(job, err)
       const importId = job?.data.importId
