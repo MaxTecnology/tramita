@@ -12,10 +12,19 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
 - **`notification_logs` fica para sempre (decisão do Max, 2026-12-19):** é prova do que foi avisado, a
   quem e quando, para pendências de anos anteriores. Sem limpeza automática. Índice `(organizationId,
   createdAt)` criado para as consultas por período não pesarem com o crescimento.
-- **Excluir tarefa apaga o histórico dela** (`DELETE /tasks/:id`, admin/gerente): o `task.delete` leva em
-  cascata histórico, comentários, anexos (registros), entregas, aprovações e pausas, e não fica registro
-  de quem excluiu. Só é recusado quando há protocolo. Os avisos (`notification_logs`) sobrevivem, sem FK.
-  Em aberto com o Max: exclusão lógica ou registro de auditoria com cópia da tarefa antes de apagar.
+- **Trilha de auditoria — Entrega 1 fechada (2026-12-19):** excluir tarefa só sem histórico (com cópia em
+  `task.deleted`), regenerar com `task.regenerated`, desconsiderar/reconsiderar com motivo, reconsiderar só
+  o admin. Fica para a **Entrega 2** (spec `docs/superpowers/specs/2026-12-19-prova-e-auditoria-design.md`):
+  - usuário de banco separado para a aplicação, sem `UPDATE`/`DELETE`/`TRUNCATE` em `audit.*` (hoje a
+    proteção é por gatilho; o dono das tabelas ainda consegue desligá-los);
+  - âncora diária externa (hash do topo de cada corrente num bucket B2 com Object Lock);
+  - cifragem por escritório dos dados pessoais gravados na trilha;
+  - eventos de prazo, responsável e departamento (`task.due_date_changed`, `task.assignee_changed`,
+    `task.department_changed`) e o resto do catálogo da spec (cliente, equipe, portal, acesso, configuração,
+    documentos, Master);
+  - as outras exclusões (Parte 3 da spec) e os arquivos removidos guardados.
+  Depois: Entrega 3 (consulta: `GET /audit`, exportação, telas e verificação da corrente), Entrega 4
+  (particionar `task_history`/`notification_logs`) e Entrega 5 (armazenamento por escritório).
 - **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com
   `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
