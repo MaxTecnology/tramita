@@ -9,8 +9,13 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
 
 - **Backup do Postgres e persistência do Redis ficam no Dokploy**, fora do repositório. Sem confirmação de
   que estão ligados (e de um teste de restauração), não há garantia de recuperação. Passo a passo em `docs/OPERACAO.md`.
-- **Retenção de `notification_logs`:** a tabela cresce sem limite (um registro por aviso). Índice
-  `(organizationId, createdAt)` criado; falta decidir o prazo (proposta: 12 meses) e a limpeza periódica.
+- **`notification_logs` fica para sempre (decisão do Max, 2026-12-19):** é prova do que foi avisado, a
+  quem e quando, para pendências de anos anteriores. Sem limpeza automática. Índice `(organizationId,
+  createdAt)` criado para as consultas por período não pesarem com o crescimento.
+- **Excluir tarefa apaga o histórico dela** (`DELETE /tasks/:id`, admin/gerente): o `task.delete` leva em
+  cascata histórico, comentários, anexos (registros), entregas, aprovações e pausas, e não fica registro
+  de quem excluiu. Só é recusado quando há protocolo. Os avisos (`notification_logs`) sobrevivem, sem FK.
+  Em aberto com o Max: exclusão lógica ou registro de auditoria com cópia da tarefa antes de apagar.
 - **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com
   `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece

@@ -7,23 +7,26 @@
 
 ## Fase 1 — Blindagem de produção (`fix/blindagem-producao`)
 
-- [ ] 1.1 Índices nas chaves quentes (migration aditiva): `tasks(columnId, position)`, `columns(boardId, position)`,
+- [x] 1.1 Índices nas chaves quentes (migration aditiva): `tasks(columnId, position)`, `columns(boardId, position)`,
       `boards(organizationId, type, isActive)`, `boards(clientId)`, `attachments(taskId)`,
       `notification_logs(organizationId, createdAt)`.
-- [ ] 1.2 Filas sem limpeza: `notification-queue` e `document-reader-queue` com `removeOnComplete`/`removeOnFail`
+- [x] 1.2 Filas sem limpeza: `notification-queue` e `document-reader-queue` com `removeOnComplete`/`removeOnFail`
       por idade; limpeza única dos jobs antigos ao subir o worker; listener `failed`/`error` em todo Worker.
-- [ ] 1.3 Timeout em todo fornecedor externo: MaximizeBot, Asaas, Resend, B2 (S3).
-- [ ] 1.4 Produtores de fila falham rápido (Redis fora não pendura a requisição); efeito colateral pós-commit
+- [x] 1.3 Timeout em todo fornecedor externo: MaximizeBot, Asaas, Resend, B2 (S3).
+- [x] 1.4 Produtores de fila falham rápido (Redis fora não pendura a requisição); efeito colateral pós-commit
       não vira 500 de algo já gravado.
-- [ ] 1.5 Saúde: `/health` continua "vivo"; `/health/ready` checa banco, Redis e batimento do worker (para
+- [x] 1.5 Saúde: `/health` continua "vivo"; `/health/ready` checa banco, Redis e batimento do worker (para
       monitor externo); worker com batimento e healthcheck no compose.
-- [ ] 1.6 Desligamento gracioso (SIGTERM) na API e no worker.
-- [ ] 1.7 Migration só no container da API (`RUN_MIGRATIONS`), não no worker.
-- [ ] 1.8 Variáveis de ambiente validadas na subida (conservador: só o que hoje já quebra sem a variável).
-- [ ] 1.9 Containers: usuário não-root, limite de memória, rotação de logs do Docker.
-- [ ] 1.10 Backup: runbook de backup/restauração (Dokploy → B2) + teste de restauração documentado.
+- [x] 1.6 Desligamento gracioso (SIGTERM) na API e no worker.
+- [x] 1.7 Migration só no container da API (`RUN_MIGRATIONS`), não no worker.
+- [x] 1.8 Variáveis de ambiente validadas na subida (conservador: só o que hoje já quebra sem a variável).
+- [x] 1.9 Containers: usuário não-root, limite de memória, rotação de logs do Docker.
+- [x] 1.10 Backup: runbook de backup/restauração (Dokploy → B2) + teste de restauração documentado.
       **Depende do Max**: backup do Postgres e persistência do Redis ficam no painel do Dokploy.
-- [ ] 1.11 Retenção de `notification_logs`. **Depende do Max**: prazo (proposta: 12 meses).
+- [x] 1.11 Retenção de `notification_logs`: **decisão do Max — fica para sempre** (prova de pendências de anos
+      anteriores). Sem limpeza; índice por período já criado.
+- [ ] 1.12 Excluir tarefa não pode apagar a prova de quem fez o quê (hoje o histórico vai junto em cascata).
+      **Depende do Max**: exclusão lógica ou auditoria com cópia antes de apagar.
 
 ## Fase 2 — Prazo e dinheiro
 
