@@ -36,7 +36,7 @@ const DEFAULT_LIST_TASKS_LIMIT = 200
 const MAX_LIST_TASKS_LIMIT = 500
 
 // Called BEFORE $transaction to avoid incompatible tx type
-async function resolveActorName(actorId: string, actorType: 'user' | 'client'): Promise<string> {
+export async function resolveActorName(actorId: string, actorType: 'user' | 'client'): Promise<string> {
   if (actorType === 'user') {
     const u = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true } })
     return u?.name ?? 'Unknown'

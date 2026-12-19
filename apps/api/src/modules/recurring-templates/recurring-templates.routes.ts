@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { actorFrom } from '@/modules/audit/actor-from'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -129,7 +130,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     const result = bulkRegenerateSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(
-      await regenerateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds),
+      await regenerateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, actorFrom(request)),
     )
   })
 

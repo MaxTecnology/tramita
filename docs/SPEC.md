@@ -419,6 +419,10 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → Checagem, cópia e exclusão numa transação só, com a tarefa travada (`SELECT … FOR UPDATE`). A exclusão grava `task.deleted` na trilha de auditoria com a cópia da tarefa. Trilha ocupada por mais de 5 s → 503 `'Muitas alterações ao mesmo tempo neste escritório. Tente de novo.'`
 → Uma coluna com tarefas não pode ser apagada (FK `RESTRICT`).
 
+### POST `/tasks/:id/regenerate` _(ORG_ADMIN)_ — e `POST /recurring-templates/:id/assignments/bulk-regenerate`
+→ Refaz uma tarefa recorrente com a configuração atual do modelo. Mesma regra de excluir: só tarefa sem histórico; senão 409 `'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente'`. Aviso já enviado ao cliente também impede (a tarefa só pode ser desconsiderada).
+→ A exclusão da antiga grava `task.regenerated` (com a cópia) na mesma transação; se a geração da nova falhar depois, a prova da exclusão continua lá. Em sucesso, `task.regenerated_linked` liga a antiga à nova (`changes.taskId: [antiga, nova]`).
+
 ### GET `/tasks/:id/actions` _(ORG_ADMIN | ORG_MANAGER | ORG_MEMBER)_
 ```json
 { "canDelete": false, "canReconsider": false }

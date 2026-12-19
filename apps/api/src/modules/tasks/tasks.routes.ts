@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
+import { actorFrom } from '@/modules/audit/actor-from'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, bodyIds, param } from '@/middlewares/staffScope'
@@ -6,21 +7,9 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createTaskSchema, updateTaskSchema, moveTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
-import { createTask, moveTask, updateTask, deleteTask, getTaskActions, getTaskHistory, listTasks, type Actor } from './tasks.service'
+import { createTask, moveTask, updateTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
 import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
-
-// Who is acting, as the audit trail records it: role at the time, IP and browser.
-export function actorFrom(request: FastifyRequest): Actor {
-  const userAgent = request.headers['user-agent']
-  return {
-    id: request.user.sub,
-    type: 'user',
-    role: request.user.role,
-    ip: request.ip,
-    userAgent: typeof userAgent === 'string' ? userAgent : null,
-  }
-}
 
 export async function tasksRoutes(app: FastifyInstance) {
   app.addHook('preHandler', verifyJWT)
@@ -118,6 +107,6 @@ export async function tasksRoutes(app: FastifyInstance) {
     preHandler: [requireRole('ORG_ADMIN')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    return reply.send(await regenerateTask(id, request.user.organizationId!))
+    return reply.send(await regenerateTask(id, request.user.organizationId!, actorFrom(request)))
   })
 }

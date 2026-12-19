@@ -34,7 +34,7 @@ export const WORK_DOCS: RouteDocs = {
   'GET /tasks/:id/history': { summary: 'Histórico da tarefa' },
   'DELETE /tasks/:id': { summary: 'Excluir tarefa', description: 'Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.' },
   'GET /tasks/:id/actions': { summary: 'O que a tela da tarefa pode oferecer', description: '`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).' },
-  'POST /tasks/:id/regenerate': { summary: 'Gerar de novo tarefa de recorrência', description: 'Refaz a tarefa a partir do modelo recorrente atual.' },
+  'POST /tasks/:id/regenerate': { summary: 'Gerar de novo tarefa de recorrência', description: 'Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.' },
   'POST /tasks/:id/release': { summary: 'Liberar OS antes da dependência', description: 'Com justificativa.', body: releaseEarlySchema, roles: ['Admin', 'Gerente'] },
   'PATCH /tasks/:id/delay-reason': { summary: 'Informar motivo de atraso da tarefa', body: setDelayReasonSchema },
 
@@ -91,7 +91,7 @@ export const WORK_DOCS: RouteDocs = {
   'PATCH /recurring-templates/:id/assignments/:assignmentId': { summary: 'Alterar cliente da recorrência', body: updateAssignmentSchema },
   'DELETE /recurring-templates/:id/assignments/:assignmentId': { summary: 'Tirar cliente da recorrência' },
   'POST /recurring-templates/:id/assignments/bulk-generate': { summary: 'Gerar a competência para todos os clientes da recorrência', body: bulkGenerateSchema },
-  'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', body: bulkRegenerateSchema },
+  'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', description: 'Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.', body: bulkRegenerateSchema },
   'POST /recurring-templates/bulk-generate': { summary: 'Gerar a competência de todas as recorrências', body: bulkGenerateAllSchema },
 
   'GET /holidays': { summary: 'Listar feriados', description: 'Os mesmos para todo o sistema; contam no prazo em dias úteis.', querystring: listHolidaysQuerySchema },

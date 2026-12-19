@@ -3569,7 +3569,7 @@
         "tags": [
           "Tarefas"
         ],
-        "description": "Refaz a tarefa a partir do modelo recorrente atual.\n\n**Quem pode:** Admin",
+        "description": "Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.\n\n**Quem pode:** Admin",
         "security": [
           {
             "bearerAuth": []
@@ -9303,6 +9303,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
+        "description": "Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9354,8 +9355,7 @@
         },
         "x-roles": [
           "Admin"
-        ],
-        "description": "**Quem pode:** Admin"
+        ]
       }
     },
     "/recurring-templates/bulk-generate": {

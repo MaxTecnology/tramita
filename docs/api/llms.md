@@ -2231,7 +2231,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T17:33:16.307Z"
+  "dueDate": "2026-12-19T17:40:34.109Z"
 }
 ```
 
@@ -2305,7 +2305,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T17:33:16.319Z"
+  "dueDate": "2026-12-19T17:40:34.165Z"
 }
 ```
 
@@ -2395,7 +2395,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:33:16.323Z",
+  "dueDate": "2026-12-19T17:40:34.193Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2672,14 +2672,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:33:16.338Z",
+  "dueDate": "2026-12-19T17:40:34.259Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-19T17:33:16.338Z",
-  "competence": "2026-12-19T17:33:16.338Z",
+  "targetDate": "2026-12-19T17:40:34.259Z",
+  "competence": "2026-12-19T17:40:34.260Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -2749,7 +2749,7 @@ no additional properties
 - **Path:** `/tasks/{id}/regenerate`
 - **Tags:** Tarefas
 
-Refaz a tarefa a partir do modelo recorrente atual.
+Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.
 
 **Quem pode:** Admin
 
@@ -4815,7 +4815,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-19T17:33:16.425Z",
+  "dueDate": "2026-12-19T17:40:34.650Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5822,7 +5822,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:33:16.514Z"
+  "dueDate": "2026-12-19T17:40:34.800Z"
 }
 ```
 
@@ -5879,7 +5879,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:33:16.517Z",
+  "dueDate": "2026-12-19T17:40:34.802Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6663,7 +6663,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:33:16.599Z",
+  "dueMonth": "2026-12-19T17:40:34.866Z",
   "assignmentIds": [
     ""
   ]
@@ -6681,6 +6681,8 @@ no additional properties
 - **Method:** `POST`
 - **Path:** `/recurring-templates/{id}/assignments/bulk-regenerate`
 - **Tags:** Tarefas recorrentes
+
+Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.
 
 **Quem pode:** Admin
 
@@ -6715,7 +6717,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:33:16.600Z",
+  "dueMonth": "2026-12-19T17:40:34.869Z",
   "assignmentIds": [
     ""
   ]
@@ -6758,7 +6760,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:33:16.602Z"
+  "dueMonth": "2026-12-19T17:40:34.873Z"
 }
 ```
 

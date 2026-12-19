@@ -6,7 +6,9 @@ import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.
 import { Prisma, type BusinessDayRoll, type MessageChannel } from '@prisma/client'
 import { enqueueNotification } from '@/lib/queue'
 import { logger } from '@/lib/logger'
-import { ensureRecurringSystemBoard } from '@/modules/tasks/tasks.service'
+import { ensureRecurringSystemBoard, resolveActorName, AUDITED_TX, type Actor } from '@/modules/tasks/tasks.service'
+import { isTaskPristine, lockTask } from '@/modules/tasks/task-pristine'
+import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
 import {
   computeDueDate,
@@ -751,15 +753,15 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
 /**
  * Regenera uma tarefa recorrente que nasceu com dados errados (ex: template mal configurado) —
  * apaga a tarefa atual e gera uma nova pra mesma competência, usando a config ATUAL do template
- * (já corrigida). Só permitido se a tarefa não teve nenhuma movimentação real: sem histórico além
- * do "created", sem comentário, sem anexo — "sem movimentação" aqui é literal, qualquer rastro de
- * uso trava a regeneração automática (a correção vira um caso manual, fora deste fluxo).
+ * (já corrigida). Só permitido se a tarefa é "virgem" (isTaskPristine, a mesma regra de excluir:
+ * nada feito por pessoa, nenhum aviso enviado ao cliente); com histórico, ela só pode ser
+ * desconsiderada. A cópia da tarefa antiga fica na trilha de auditoria (task.regenerated).
  *
  * Vive neste módulo (não em tasks.service.ts) pra evitar import circular: este arquivo já importa
  * de tasks.service.ts (ensureRecurringSystemBoard), então o caminho inverso quebraria a resolução
  * de módulos ESM/CJS.
  */
-export async function regenerateTask(taskId: string, organizationId: string) {
+export async function regenerateTask(taskId: string, organizationId: string, actor: Actor) {
   const task = await prisma.task.findFirst({
     where: { id: taskId },
     include: { column: { include: { board: { select: { organizationId: true, clientId: true } } } } },
@@ -772,16 +774,6 @@ export async function regenerateTask(taskId: string, organizationId: string) {
   }
   if (!task.competence) {
     throw new AppError(400, 'Tarefa recorrente sem competência registrada — não é possível regenerar')
-  }
-
-  const [historyCount, commentCount, attachmentCount, protocolCount] = await Promise.all([
-    prisma.taskHistory.count({ where: { taskId, action: { not: 'created' } } }),
-    prisma.comment.count({ where: { taskId } }),
-    prisma.attachment.count({ where: { taskId } }),
-    prisma.protocol.count({ where: { taskId } }),
-  ])
-  if (historyCount > 0 || commentCount > 0 || attachmentCount > 0 || protocolCount > 0) {
-    throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente')
   }
 
   const template = await prisma.recurringTaskTemplate.findUnique({ where: { id: task.recurringTemplateId } })
@@ -797,15 +789,38 @@ export async function regenerateTask(taskId: string, organizationId: string) {
 
   const dueMonth = computeDueMonthFromCompetence(task.competence, template)
 
-  // Apaga a tarefa e libera a chave de idempotência (templateId, clientId, competence) na mesma
-  // transação — se uma das duas falhar, as duas revertem, nunca fica um log liberado sem a tarefa
-  // correspondente removida (ou vice-versa).
-  await prisma.$transaction([
-    prisma.recurringGenerationLog.deleteMany({
-      where: { templateId: template.id, clientId, competence: task.competence },
-    }),
-    prisma.task.delete({ where: { id: taskId } }),
-  ])
+  const competence = task.competence
+  const auditActor = toAuditActor(actor, await resolveActorName(actor.id, actor.type))
+
+  // Same rule as deleting (isTaskPristine), checked with the task locked. Deleting the task, freeing the
+  // idempotency key (templateId, clientId, competence) and recording the copy of the old task go together:
+  // if generating the new one fails afterwards, the trail still says what was removed and by whom.
+  await prisma.$transaction(async (tx) => {
+    await lockTask(tx, taskId)
+    if (!(await isTaskPristine(tx, taskId))) {
+      throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente')
+    }
+    await tx.recurringGenerationLog.deleteMany({ where: { templateId: template.id, clientId, competence } })
+    await tx.task.delete({ where: { id: taskId } })
+    await recordAudit(tx, auditActor, {
+      organizationId,
+      action: 'task.regenerated',
+      entityType: 'task',
+      entityId: taskId,
+      clientId,
+      summary: `${auditActor.name} gerou de novo a tarefa "${task.title}"`,
+      snapshot: {
+        title: task.title,
+        clientId,
+        boardId: task.column.boardId,
+        columnTitle: task.column.title,
+        dueDate: task.dueDate?.toISOString() ?? null,
+        assigneeId: task.assigneeId,
+        competence: competence.toISOString(),
+        recurringTemplateId: task.recurringTemplateId,
+      },
+    })
+  }, AUDITED_TX)
 
   const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
   if (outcome.status === 'FAILED') {
@@ -817,6 +832,15 @@ export async function regenerateTask(taskId: string, organizationId: string) {
     // reportar como falha pro operador conferir o estado atual, não fingir sucesso.
     throw new AppError(409, 'Já existe outra tarefa gerada pra essa competência — confira o board')
   }
+  await prisma.$transaction((tx) => recordAudit(tx, auditActor, {
+    organizationId,
+    action: 'task.regenerated_linked',
+    entityType: 'task',
+    entityId: taskId,
+    clientId,
+    summary: `Nova tarefa "${task.title}" gerada no lugar da anterior`,
+    changes: { taskId: [taskId, outcome.taskId] },
+  }), AUDITED_TX)
   return { taskId: outcome.taskId }
 }
 
@@ -837,6 +861,7 @@ export async function regenerateBulkForTemplate(
   organizationId: string,
   dueMonthRaw: string,
   assignmentIds: string[],
+  actor: Actor,
 ): Promise<BulkRegenerationResult> {
   const template = await getTemplateById(templateId, organizationId)
   const dueMonth = normalizeToPeriodStart(new Date(dueMonthRaw), template.periodicity)
@@ -865,7 +890,7 @@ export async function regenerateBulkForTemplate(
         result.failed.push({ clientName: assignment.client.name, errorMessage: 'Nenhuma tarefa gerada pra essa competência' })
         continue
       }
-      await regenerateTask(log.taskId, organizationId)
+      await regenerateTask(log.taskId, organizationId, actor)
       result.regenerated++
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err)
