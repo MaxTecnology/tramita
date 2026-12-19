@@ -18,7 +18,7 @@ export function askReconsiderReason(): Promise<string | null> {
   return askText({
     ...REASON,
     title: 'Reconsiderar tarefa',
-    description: 'A tarefa volta para onde estava e o cliente passa a vê-la de novo, sem aviso. O motivo fica no histórico.',
+    description: 'A tarefa volta para onde estava antes de ser desconsiderada, sem aviso ao cliente. O motivo fica no histórico.',
     confirmLabel: 'Reconsiderar',
   })
 }
