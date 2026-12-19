@@ -35,6 +35,35 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
     de direitos), mas falta dizer isso na política de privacidade; a cifragem da Entrega 2 também cobre esses campos.
   Depois: Entrega 3 (consulta: `GET /audit`, exportação, telas e verificação da corrente), Entrega 4
   (particionar `task_history`/`notification_logs`) e Entrega 5 (armazenamento por escritório).
+- **Menores adiados da revisão final da Entrega 1 (2026-12-19; em produção desde o deploy da mesma noite).**
+  Nenhum perde dado nem quebra a prova; cada um vira pedido só se aparecer no uso:
+  1. **Dois cartões arrastados ao mesmo tempo na mesma coluna podem travar um no outro** (deadlock no
+     Postgres): um dos dois recebe 500 e precisa arrastar de novo. Ordenar as travas por id resolve.
+  2. **`lockTask` (`tasks/task-pristine.ts`) usa `FOR UPDATE`:** enquanto uma tarefa é movida, editada ou
+     reconsiderada, comentário e anexo novos nela esperam. Nesses caminhos `FOR NO KEY UPDATE` basta.
+  3. **A regra de tarefa "virgem" conta também avisos só para a equipe:** uma tarefa que só gerou aviso
+     interno deixa de poder ser excluída. Conservador (nunca apaga indevidamente); filtrar por destinatário
+     cliente se incomodar.
+  4. **A cópia gravada na trilha ao reconsiderar e ao regenerar usa campos lidos antes da trava:** numa
+     corrida rara a cópia pode mostrar o valor de milissegundos antes. Reler depois de `lockTask`.
+  5. **Reconsiderar para uma etapa de concluído grava `completedAt` = agora**, não a data original da
+     conclusão (que se perdeu ao desconsiderar).
+  6. **Falha ao gravar `task.regenerated_linked` responde erro com a regeneração já feita**
+     (`recurring-templates.service.ts`): o usuário vê erro, mas as tarefas foram geradas. Gravar o evento na
+     mesma transação ou só logar.
+  7. **`GET /tasks/:id/actions` roda dentro de uma transação** só para ler: segura conexão do pool à toa.
+  8. **`Requests.tsx` decide o 409 pelo texto da mensagem** (`'Essa tarefa já foi desconsiderada'`):
+     mudou o texto na API, a tela volta a mostrar o erro genérico. Trocar por um código de erro.
+- **Teste instável: `pending-invites.test.ts` › "processing sends one invite per person…"** (2026-12-19).
+  O `vi.spyOn(sendInvite)` sem mock faz chamada real ao Resend quando o `.env` local tem `RESEND_API_KEY`;
+  passa dos 5 s e falha por tempo. Mockar o envio no teste. Não afeta produção.
+- **Worker subia antes da API terminar as migrations** ✅ (visto no deploy de 2026-12-19, resolvido no mesmo
+  dia): no primeiro boot o worker logou `audit partitions not ensured` porque o schema `audit` ainda não
+  existia (sem impacto: a própria migration cria as partições). O worker agora tem
+  `depends_on: api: condition: service_healthy` no `docker-compose.prod.yml`; o deploy fica ~30 s mais
+  longo e os jobs esperam no Redis nesse intervalo. Vale só na subida (api que cai depois não derruba o
+  worker). Efeitos no roteiro de migration falha (`docs/OPERACAO.md` §1): liberar com a imagem nova num
+  container avulso, e migration acima de ~150 s exige subir o `start_period` da api antes.
 - **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com
   `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
@@ -44,7 +73,8 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   idempotência). Melhor que travar o worker; se aparecer duplicado, registrar o envio antes de tentar de novo.
 - **Limites de memória sem medição de produção:** api 1 GB e worker 1,5 GB foram escolhidos sem `docker stats`
   de produção com importação grande e leitura de PDF. Conferir antes do deploy (`docs/OPERACAO.md` §1);
-  passou de ~70 %, subir o limite.
+  passou de ~70 %, subir o limite. Em repouso (2026-12-19, após o deploy): api 72 MB e worker 47 MB; falta
+  medir durante uma importação grande (`ssh vps-ops tramita ps`).
 - **`/health/ready` com teto de 2 s por checagem:** banco com o pool cheio (importação grande) pode dar um 503
   isolado. O monitor deve alertar só após 2 falhas seguidas (como em `docs/OPERACAO.md`).
 - **Aviso perdido com o Redis fora:** `enqueueNotification` loga e segue (a ação do usuário não falha).

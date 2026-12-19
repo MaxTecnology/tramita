@@ -50,6 +50,11 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     command: ["node", "dist/worker.js"]
+    # Starts only after the api is healthy, i.e. after its migrations ran: the worker's
+    # boot tasks (e.g. audit partitions) need the schema the new migrations create
+    depends_on:
+      api:
+        condition: service_healthy
     environment:
       # Migrations run in the api container only
       RUN_MIGRATIONS: "false"

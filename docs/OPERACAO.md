@@ -19,13 +19,20 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
   1. Ver o erro no log da api (`docker logs --tail 100 autohubs-tramita-klglnj-api-1`).
      Se foi trava (`lock timeout`/`canceling statement due to lock timeout`), basta repetir em horário mais calmo.
      Se foi outra coisa, corrigir o código antes.
-  2. Liberar pelo container do **worker** (mesma imagem, não migra, continua no ar):
+  2. Liberar com a **imagem nova** da api, num container avulso que não migra (o worker novo não sobe enquanto
+     a api não fica healthy — `depends_on` no compose —, e o worker antigo que segue no ar tem a imagem anterior,
+     sem a pasta da migration nova). O `DATABASE_URL` sai da configuração do próprio container da api:
      ```bash
-     docker exec -it autohubs-tramita-klglnj-worker-1 \
-       node ./node_modules/prisma/build/index.js migrate resolve --rolled-back <nome_da_migration>
+     docker run --rm --network dokploy-network \
+       -e "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' autohubs-tramita-klglnj-api-1 | grep '^DATABASE_URL=')" \
+       --entrypoint node autohubs-tramita-klglnj-api \
+       ./node_modules/prisma/build/index.js migrate resolve --rolled-back <nome_da_migration>
      ```
      O nome é a pasta em `apps/api/prisma/migrations/` que aparece no erro.
-  3. Fazer o redeploy da api no Dokploy. A migration roda de novo do zero.
+  3. Fazer o redeploy no Dokploy. A migration roda de novo do zero; o worker sobe depois que a api fica healthy.
+  Enquanto a api não sobe, os jobs (avisos, leitura de PDF, importação) esperam no Redis: nada se perde, só atrasa.
+  Migration que passe de ~150 s (60 s de `start_period` + 3 checagens de 30 s) faz a api ser marcada unhealthy e o
+  deploy falhar mesmo dando certo no banco: para migration longa, subir o `start_period` antes.
   Migrations deste projeto são sempre aditivas: voltar o código para a versão anterior funciona sem desfazer a migration.
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).
