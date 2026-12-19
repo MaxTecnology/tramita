@@ -366,19 +366,42 @@ Não contam: histórico `system`, `TaskPause`, `TaskDependency`, entregas e pedi
   - `cancelling checks pristine inside the transaction with the task locked (ignoreRequestId = the request)`
   - `cancelling still refuses a task with a configured, unused document request or deliverable (rule kept from today)`
   - `a status changed between the first read and the lock is seen: history fromValue is the locked status`: a tarefa vai para `DONE` por outra chamada entre a leitura e o `lockTask` (`vi.spyOn` em `lockTask` mudando o status antes de travar). O histórico grava `fromValue = 'DONE'`.
+  - `moveTask sees a move made between the first read and the lock`: entre a leitura e o `lockTask`, outra chamada move a tarefa para a coluna de destino. O atalho "mesma coluna" é decidido pela releitura, e o histórico `moved_to` usa a coluna relida como origem.
+  - `post-commit effects get the locked previous status`: na mesma corrida do `updateTask`, `afterStatusChange` recebe `'DONE'` como status anterior (`vi.spyOn` no módulo que o exporta).
+  - `cancelling a request whose task was already disregarded → 409 "Essa tarefa já foi desconsiderada"`
 - [ ] **Step 2: Ver falhar.**
 - [ ] **Step 3: Implementar.**
   - **Esta task monta a estrutura da transação** de `updateTask` e `moveTask`; a Task 8 só acrescenta checagens dentro dela.
   - Fora da transação ficam só o que não depende do estado da tarefa: validação do corpo, leitura de coluna de destino e de responsável.
+  - **Regra geral:** depois do `lockTask`, nenhum trecho lê o `task` carregado antes. Tudo usa a releitura feita com `tx`.
   - Dentro de `prisma.$transaction(async (tx) => ..., { timeout: 15_000 })`, nesta ordem:
     1. `lockTask`;
-    2. reler a tarefa (`status`, `columnId`, `completedAt`, `releasedAt`) com `tx`;
-    3. derivar **desse** estado tudo o que hoje vem do `task` lido antes: `fromValue` do histórico, `completedAt`, `columnMove`, `isReopening`, `delayPlan`, `assertReleased`;
+    2. reler a tarefa com `tx`: `status`, `columnId` + coluna (`boardId`, `statusEffect`), `completedAt`, `releasedAt`, `priority`, `assigneeId`, `departmentId`, `visibleToClient`;
+    3. derivar **dessa** releitura tudo o que hoje vem do `task` antigo. Em `updateTask`:
+       - os `historyEntries` (`status_changed`, `priority_changed`, `assigned_to`, `department_changed`);
+       - `completedAt`, `columnMove` e `isReopening` (inclusive o `departmentId` da checagem de reabertura);
+       - `delayPlan`, `assertReleased`;
+       - a condição `!before.visibleToClient && updated.visibleToClient` do `syncProtocolsForTask`.
+
+       Em `moveTask`:
+       - o atalho "mesma coluna" (hoje `task.column.id === data.columnId`, ~158), que passa para dentro da transação;
+       - `fromColumn` e `nextStatus`;
+       - o `departmentId` da checagem de reabertura;
+       - o `fromColumn.id` do `placeInColumn`.
     4. checagens de status e motivo;
     5. updates e histórico;
     6. `recordAudit`, por último.
-  - Efeitos fora do banco (avisos, SSE, `releaseIfFree`, `syncProcessCompletion`) seguem depois do commit, como hoje.
-  - `cancelApprovedRequest` sai da transação em array para a interativa: `lockTask` → `isTaskPristine(tx, taskId, { ignoreRequestId })` → a checagem atual de pedido de documento e entrega (mesma mensagem 409 de hoje) → updates → `recordAudit`. Revisar `requests.service.test.ts:~450` para continuar valendo.
+  - Helpers que hoje leem com `prisma` e passam a rodar dentro da transação (`planDelayReasonsOnFinish`, `assertReleased`) recebem `tx` como parâmetro. Assim não pegam uma segunda conexão enquanto a linha está travada.
+  - A transação devolve `{ before, updated }`, onde `before` é a releitura. Os efeitos fora do banco seguem depois do commit, como hoje, mas usam `before` no lugar do `task` antigo: `notifyIfBlocked`, `afterStatusChange`, `onTaskAssigned`, `syncProtocolsForTask`, SSE, `releaseIfFree`, `syncProcessCompletion`.
+  - `cancelApprovedRequest` sai da transação em array para a interativa, nesta ordem:
+    1. `lockTask`;
+    2. reler `status` com `tx`; se já estiver `DISREGARDED`, recusar com 409 `Essa tarefa já foi desconsiderada`;
+    3. `isTaskPristine(tx, taskId, { ignoreRequestId })`;
+    4. **todas** as checagens atuais, sem afrouxar nenhuma e agora com `tx`: histórico ≠ `created` de qualquer autor, comentário, anexo, pedido de documento, entrega. A mensagem 409 é a de hoje;
+    5. updates, com `fromValue` = status relido;
+    6. `recordAudit`.
+
+    Revisar `requests.service.test.ts:~450` para continuar valendo.
 - [ ] **Step 4: Ver passar**, junto com `npx vitest run src/modules/tasks src/modules/requests src/modules/os`.
 - [ ] **Step 5: Catálogo e SPEC;** `audit:routes && docs:api`.
 - [ ] **Step 6: Commit.** Mensagem: `feat(tasks): desconsiderar exige motivo e fica no histórico e na trilha`.
