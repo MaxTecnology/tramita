@@ -53,6 +53,7 @@ async function main() {
   })
 
   // Remove stale E2E data to guarantee a clean slate
+  await prisma.clientImport.deleteMany({ where: { organizationId: org.id } })
   const staleBoards = await prisma.board.findMany({
     where: { organizationId: org.id, title: 'Processo E2E' },
     select: { id: true },
@@ -153,6 +154,19 @@ async function main() {
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     },
   })
+
+  // Registered without an invite (as the client import does): "Convite não enviado" in the portal list
+  const neverInvited = await prisma.clientUser.upsert({
+    where: { email_organizationId: { email: 'sem-convite-e2e@g2a.com.br', organizationId: org.id } },
+    update: { isActive: true, passwordSetAt: null },
+    create: { name: 'Sem Convite E2E', email: 'sem-convite-e2e@g2a.com.br', passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10), organizationId: org.id },
+  })
+  await prisma.clientUserAccess.upsert({
+    where: { clientUserId_clientId_departmentId: { clientUserId: neverInvited.id, clientId: client.id, departmentId: department.id } },
+    update: {},
+    create: { clientUserId: neverInvited.id, clientId: client.id, departmentId: department.id },
+  })
+  await prisma.passwordLink.deleteMany({ where: { clientUserId: neverInvited.id } })
 
   // Create board with 3 columns and 2 tasks in the first column
   const board = await prisma.board.create({

@@ -35,6 +35,8 @@ Em **Clientes › Novo cliente**, cadastre cada empresa ou pessoa. O cadastro te
 2. **Departamentos** — quais atendem o cliente e o responsável de cada um no escritório;
 3. **Acesso ao portal** — as pessoas da empresa que vão acompanhar, e de quais departamentos.
 
+Muitos clientes de uma vez? Use **Clientes › Importar planilha**: baixe o modelo do escritório, preencha uma linha por cliente e confira a prévia antes de importar. Os contatos entram sem convite; envie os convites quando o portal estiver pronto para os clientes. [Importar clientes por planilha](/escritorio/importar-clientes/).
+
 [Mais sobre clientes](/escritorio/clientes/).
 
 ## 8. Vincular as obrigações aos clientes

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Send, UserCog } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { mensagemDeErro } from '@/lib/utils'
+import { cn, mensagemDeErro } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
 import { EditLink, ListTable, StatusTag } from '@/components/ui/list-table'
@@ -112,7 +112,7 @@ export default function ClientUsers() {
                   <span className="truncate text-sm font-medium text-foreground">{u.name}</span>
                   {!u.isActive && <StatusTag>Inativo</StatusTag>}
                   {u.isActive && u.invitePending && (
-                    <span className="flex-shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
+                    <span className={cn('flex-shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium', u.inviteSent ? 'bg-info-bg text-info-text' : 'bg-warning-bg text-warning-text')}>
                       {u.inviteSent ? 'Convite enviado' : 'Convite não enviado'}
                     </span>
                   )}

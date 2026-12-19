@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -39,6 +39,12 @@ export default function ClientImport() {
     enabled: !!importId,
     refetchInterval: (query) => (query.state.data && isImportRunning(query.state.data.status) ? POLL_MS : false),
   })
+
+  // The history row of the import on screen follows its status (polling only refreshes the detail)
+  const currentStatus = current?.status
+  useEffect(() => {
+    if (currentStatus) queryClient.invalidateQueries({ queryKey: ['client-imports'] })
+  }, [currentStatus, queryClient])
 
   const show = (view: ClientImportView) => {
     queryClient.setQueryData(['client-import', view.id], view)

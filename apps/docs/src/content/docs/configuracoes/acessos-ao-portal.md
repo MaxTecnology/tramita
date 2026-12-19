@@ -1,6 +1,6 @@
 ---
 title: Acessos ao portal
-description: Quem, do lado do cliente, entra no portal — por empresa e departamento —, convite por link, senha definida pelo escritório, reenviar convite e desativar.
+description: Quem, do lado do cliente, entra no portal — por empresa e departamento —, convite por link, senha definida pelo escritório, enviar convites em lote, reenviar convite e desativar.
 sidebar:
   order: 3
 ---
@@ -10,7 +10,15 @@ sidebar:
 Um acesso é **uma pessoa**, não uma empresa: a mesma pessoa pode acompanhar várias empresas (um contador interno, um sócio de duas empresas). E o acesso a cada empresa é **por departamento** — quem cuida do financeiro de uma empresa pode ver só o Fiscal dela.
 
 ## A lista
-Cada linha mostra o contato (nome, e-mail, WhatsApp) e as **empresas e departamentos** que ele acessa, agrupados por empresa: "ACME — Fiscal, Pessoal". **Inativo** marca quem foi desativado; **Convite pendente**, quem ainda não criou a senha. A busca encontra por pessoa, e-mail ou empresa.
+Cada linha mostra o contato (nome, e-mail, WhatsApp) e as **empresas e departamentos** que ele acessa, agrupados por empresa: "ACME — Fiscal, Pessoal". **Inativo** marca quem foi desativado. Quem ainda não criou a senha aparece como:
+
+- **Convite não enviado** — cadastrado sem convite (por exemplo, pela [importação por planilha](/escritorio/importar-clientes/));
+- **Convite enviado** — recebeu o link e ainda não criou a senha (inclusive se o link venceu).
+
+A busca encontra por pessoa, e-mail ou empresa.
+
+## Enviar convites a quem nunca recebeu
+Quando há contatos com **Convite não enviado**, o topo da lista mostra quantos são e o botão **Enviar convites**. Depois de confirmar, o convite sai para cada um, aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório). Quem já foi convidado não recebe de novo — para essas pessoas use **Reenviar convite**. Só vale para contatos ativos que acompanham algum cliente ativo; enquanto um envio está em andamento, outro não começa.
 
 ## Novo acesso
 Em **Novo acesso**:
@@ -26,7 +34,7 @@ A mesma pessoa também pode ser criada direto no cadastro do cliente, na aba **A
 
 ## Ações
 - **Editar** — muda dados, acessos ou situação. O campo **Nova senha** começa vazio: deixado assim, a senha atual é mantida. Uma senha nova encerra as sessões abertas no portal e cancela um convite pendente.
-- **Reenviar convite** (em **⋯**, só com convite pendente) — manda um link novo; o anterior deixa de valer. Dá para reenviar de novo depois de um minuto.
+- **Reenviar convite** (em **⋯**, com **Convite enviado**) — manda um link novo; o anterior deixa de valer. Dá para reenviar de novo depois de um minuto. Com **Convite não enviado**, a mesma ação se chama **Enviar convite**.
 - **Desativar** — a pessoa deixa de entrar no portal na hora. O histórico continua registrado.
 
 Trocar o e-mail de alguém encerra as sessões e cancela links enviados ao endereço antigo; se havia convite pendente, um novo sai para o e-mail novo.

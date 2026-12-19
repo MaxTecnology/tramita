@@ -273,6 +273,19 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### GET `/clients/search-users` _(ORG_ADMIN | ORG_MANAGER)_ — `?q=` busca `ClientUser` da org por nome/email, pra reaproveitar um usuário já cadastrado ao vincular a um novo cliente
 ### GET `/clients/:id/users` _(ORG_ADMIN | ORG_MANAGER)_ — lista os `ClientUser` vinculados àquele cliente, com os departamentos de acesso de cada um
 
+### Importação de clientes por planilha (2026-12-19) _(ORG_ADMIN | ORG_MANAGER)_
+
+Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirmar → worker cria um cliente por linha. Tabelas `client_imports` (cabeçalho, status `PREVIEW → QUEUED → RUNNING → DONE | FAILED`, totais) e `client_import_rows` (`READY | SKIPPED | ERROR | CREATED`, `data` normalizado, `original` como enviado, `problems`). Rate limit por escritório, por hora, multiplicado por `RATE_LIMIT_IMPORT_FACTOR`.
+
+- **GET `/clients/import/template`** (30/h) — `.xlsx` gerado: aba Clientes (17 colunas base + uma `"<Departamento>: responsável"` por departamento com alguém que pode responder + 3 do contato), Instruções, Listas (oculta, `"Nome (e-mail)"` de admins ativos e membros ativos do departamento) e Meta (`veryHidden`: organizationId, versão `1`, id do departamento de cada coluna). Sem departamento com alguém → 409.
+- **POST `/clients/import`** (multipart `file`, `.xlsx` ≤ 5 MB, 10/h, `checkSubscription`) → 201 `ImportView`. Defesas: zip inspecionado antes de abrir (50 MB descompactado, 20 MB por aba, 200 entradas, razão 100:1 acima de 1 MB, inflate real; sem macros nem vínculos externos), leitura num worker isolado (20 s, 256 MB), ≤ 2.000 linhas e 60 colunas, células com fórmula/erro recusadas (nunca avaliadas). Meta de outro escritório/ausente ou versão antiga → 422; coluna faltando → 422 nomeando a coluna (ordem das colunas não importa). Regras por linha: obrigatórios, PJ com endereço completo, CNPJ/CPF válidos, cidade pela tabela do IBGE (sugere parecidas), responsável precisa poder responder pelo departamento, ao menos um departamento, e-mail do contato não pode ser da equipe nem de contato desativado; contato existente ativo é reaproveitado (aviso); mesmo e-mail em várias linhas = uma pessoa (vale o nome da primeira). Cliente ativo com o mesmo código/CNPJ/CPF → linha `SKIPPED` (só o aviso). Código/CNPJ/CPF repetidos dentro da planilha → erro em todas as linhas envolvidas.
+- **GET `/clients/import`** — 50 mais recentes `{ id, fileName, status, createdAt, createdByName, totals }`.
+- **GET `/clients/import/:id`** → `ImportView { id, fileName, status, createdAt, startedAt, finishedAt, totals{total,ready,skipped,error,created}, freeSlots, canConfirm, blockReason, problems[{rowNumber,column,message,level}] }`. `canConfirm` = PREVIEW, < 24 h, `ready > 0` e `ready ≤ freeSlots` (tudo ou nada). Outra org → 404.
+- **POST `/clients/import/:id/confirm`** (10/h) — reconfere vagas (422 com o motivo), `updateMany` guardado `PREVIEW → QUEUED` (409 `'Esta importação já foi confirmada ou a prévia venceu.'`), fila `client-import-queue` (jobId = importId, 3 tentativas, backoff exponencial 5 s); fila fora do ar → volta a PREVIEW e 503.
+- **Worker** — uma transação por linha `READY` (`createClientInTx`, o mesmo núcleo do cadastro), contato **sem convite** (`passwordSetAt` nulo, sem link). Erro de regra/duplicidade → linha `ERROR` com a mensagem; limite do plano no meio → essa e as restantes `ERROR` "Limite do plano atingido: este cliente não foi importado." e status `DONE`; erro inesperado → BullMQ tenta de novo (linhas `CREATED` puladas). Última tentativa falhou → `FAILED` com o que já foi criado. Job de org diferente da importação ou importação fora de QUEUED/RUNNING → não grava nada.
+- **GET `/clients/import/:id/errors.xlsx`** (30/h) — cabeçalhos enviados + coluna `Erro`, só linhas `ERROR`, toda célula texto (prefixo `'` em `= + - @ \t \r`). Sem linhas com erro → 404.
+- **Limpeza** (cron 4h15): prévias com mais de 7 dias apagadas; linhas de importações DONE/FAILED com mais de 90 dias apagadas (a importação fica com os totais).
+
 ---
 
 ## Usuários de Cliente
@@ -290,8 +303,10 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ```
 → `accesses` obrigatório (mínimo 1) — cada entrada é um par cliente+departamento que esse usuário pode ver no portal
 → Sem `password` (2026-11-30): a pessoa recebe convite para criar a senha (ver **Links de senha**) e a resposta traz `invite: { email, whatsapp }`; criada inativa, fica com o convite pendente e o recebe ao ser reativada. E-mail do portal gravado em minúsculas. Com `password`: segue a regra de senha. Vale também para o usuário novo criado no formulário do cliente (`POST/PATCH /clients`, convite depois de salvar).
-→ Listagem e detalhe trazem `invitePending`.
+→ Listagem e detalhe trazem `invitePending` (nunca criou senha) e `inviteSent` (algum link `INVITE` já foi gravado; convite não usado nunca é apagado pela limpeza). Na tela: pendente + não enviado = **Convite não enviado**; pendente + enviado = **Convite enviado**.
 ### POST `/client-users/:id/invite` _(ORG_ADMIN | ORG_MANAGER)_ — reenvia o convite (ativo, da própria org; 404 fora disso; 409 se já criou a senha; 429 se reenviado há menos de 1 min) → `{ email, whatsapp }`
+### POST `/client-users/invites/send-pending` _(ORG_ADMIN | ORG_MANAGER)_ — `{ importId?: string }` → `{ queued: number }` (2026-12-19)
+→ Convite em lote só para quem **nunca recebeu**: ativo, `passwordSetAt` nulo, sem nenhum link `INVITE`, com acesso a ao menos um cliente ativo; `importId` restringe aos clientes criados por aquela importação. 0 → `{ queued: 0 }` sem job. Fila `client-invites-queue`, jobId `send-pending-<organizationId>` (um lote por escritório; outro pedido com o lote esperando/rodando → 409 `'Os convites já estão sendo enviados. Aguarde terminar.'`), 3 tentativas a cada 30 s, `INVITE_BATCH_INTERVAL_MS` (padrão 2000) entre as pessoas. Idempotente: `sendInvite` grava o link, quem recebeu sai da busca. Rate limit 3/hora por escritório. Quem já foi convidado segue no reenvio individual.
 
 ### PATCH `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — mesmo payload, todos os campos opcionais; `accesses` quando enviado substitui os vínculos existentes
 ### DELETE `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — soft delete

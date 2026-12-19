@@ -80,6 +80,9 @@ describe('Importar clientes', () => {
     const totals = { total: 300, ready: 300, skipped: 0, error: 0, created: 0 }
     let current = view({ totals, problems: [] })
     server.use(
+      http.get(`${API}/clients/import`, () => HttpResponse.json([
+        { id: 'imp1', fileName: 'clientes.xlsx', status: current.status, createdAt: current.createdAt, createdByName: 'Ana', totals: current.totals },
+      ])),
       http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(current)),
       http.post(`${API}/clients/import/imp1/confirm`, () => {
         current = view({ status: 'RUNNING', canConfirm: false, totals: { ...totals, created: 120 }, problems: [] })
@@ -96,6 +99,9 @@ describe('Importar clientes', () => {
     expect(await screen.findByText('298 clientes criados, 2 com erro', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Enviar convites' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver clientes' })).toHaveAttribute('href', '/app/clients')
+    // The history follows the import it shows: no stale "Importando" once it finished
+    const history = screen.getByRole('list', { name: 'Importações anteriores' })
+    await waitFor(() => expect(within(history).getByText('Concluída')).toBeInTheDocument())
   })
 
   it('"Enviar convites" posts the importId and toasts how many will go', async () => {
