@@ -6,9 +6,9 @@
 
 ## Resumo
 
-- Rotas: **226**
+- Rotas: **227**
 - Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **2**
+- Sem uso no web nem chamador externo conhecido: **3**
 - Sem teste de rota: **54**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
@@ -18,6 +18,7 @@
 |---|---|---|---|
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
+| GET | `/tasks/:id/actions` | Admin, Gerente, Membro | sim |
 
 ## Cliente fora de /portal
 
@@ -368,6 +369,7 @@
 | GET | `/tasks` | Admin, Gerente, Membro | web | sim |
 | DELETE | `/tasks/:id` | Admin, Gerente | web (indireto) | sim |
 | PATCH | `/tasks/:id` | Admin, Gerente, Membro | web | sim |
+| GET | `/tasks/:id/actions` | Admin, Gerente, Membro | — | sim |
 | GET | `/tasks/:id/approvals` | Admin, Gerente, Membro | web | **não** |
 | POST | `/tasks/:id/approvals` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/assume` | Admin, Gerente, Membro | web | sim |

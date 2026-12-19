@@ -463,7 +463,7 @@ describe('deleteTask', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    const result = await deleteTask(task.id, org.id)
+    const result = await deleteTask(task.id, org.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })
 
     expect(result.ok).toBe(true)
     const stored = await prisma.task.findUnique({ where: { id: task.id } })
@@ -480,7 +480,7 @@ describe('deleteTask', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    await expect(deleteTask(task.id, orgB.id)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(deleteTask(task.id, orgB.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('throws 409 and keeps the task when it has a protocol — protocols are legal evidence and must not cascade-delete', async () => {
@@ -502,7 +502,10 @@ describe('deleteTask', () => {
       },
     })
 
-    await expect(deleteTask(task.id, org.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(deleteTask(task.id, org.id, { id: user.id, type: 'user', role: 'ORG_ADMIN' })).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.',
+    })
     const stored = await prisma.task.findUnique({ where: { id: task.id } })
     expect(stored).not.toBeNull()
   })

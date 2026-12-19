@@ -6,7 +6,8 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createTaskSchema, updateTaskSchema, moveTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
-import { createTask, moveTask, updateTask, deleteTask, getTaskHistory, listTasks, type Actor } from './tasks.service'
+import { createTask, moveTask, updateTask, deleteTask, getTaskActions, getTaskHistory, listTasks, type Actor } from './tasks.service'
+import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
 
 // Who is acting, as the audit trail records it: role at the time, IP and browser.
@@ -100,7 +101,17 @@ export async function tasksRoutes(app: FastifyInstance) {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'write')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    return reply.status(204).send(await deleteTask(id, request.user.organizationId!))
+    return reply.status(204).send(await deleteTask(id, request.user.organizationId!, actorFrom(request)))
+  })
+
+  // What the task screen may offer: delete (only without history) and reconsider (admin only)
+  app.get('/tasks/:id/actions', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), staffScope((r) => ({ taskIds: param(r, 'id') }), 'read')],
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const role = request.user.role
+    const scope = role === 'ORG_MANAGER' || role === 'ORG_MEMBER' ? await getStaffScope(request) : null
+    return reply.send(await getTaskActions(id, request.user.organizationId!, actorFrom(request), scope))
   })
 
   app.post('/tasks/:id/regenerate', {

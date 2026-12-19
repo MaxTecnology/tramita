@@ -3468,6 +3468,7 @@
         "tags": [
           "Tarefas"
         ],
+        "description": "Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -3491,8 +3492,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/tasks/{id}/history": {
@@ -3527,6 +3527,40 @@
           "Membro"
         ],
         "description": "**Quem pode:** Admin, Gerente, Membro"
+      }
+    },
+    "/tasks/{id}/actions": {
+      "get": {
+        "summary": "O que a tela da tarefa pode oferecer",
+        "tags": [
+          "Tarefas"
+        ],
+        "description": "`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).\n\n**Quem pode:** Admin, Gerente, Membro",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente",
+          "Membro"
+        ]
       }
     },
     "/tasks/{id}/regenerate": {

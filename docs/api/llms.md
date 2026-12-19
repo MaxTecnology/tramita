@@ -75,6 +75,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [DELETE /tasks/{id}](#scalar-operation-delete-tasksid)
 - [PATCH /tasks/{id}](#scalar-operation-patch-tasksid)
 - [GET /tasks/{id}/history](#scalar-operation-get-tasksidhistory)
+- [GET /tasks/{id}/actions](#scalar-operation-get-tasksidactions)
 - [POST /tasks/{id}/regenerate](#scalar-operation-post-tasksidregenerate)
 - [GET /tasks/{taskId}/comments](#scalar-operation-get-taskstaskidcomments)
 - [POST /tasks/{taskId}/comments](#scalar-operation-post-taskstaskidcomments)
@@ -2230,7 +2231,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:35:40.211Z"
+  "dueDate": "2026-12-19T17:33:16.307Z"
 }
 ```
 
@@ -2304,7 +2305,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:35:40.214Z"
+  "dueDate": "2026-12-19T17:33:16.319Z"
 }
 ```
 
@@ -2394,7 +2395,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:35:40.216Z",
+  "dueDate": "2026-12-19T17:33:16.323Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2596,6 +2597,8 @@ no additional properties
 - **Path:** `/tasks/{id}`
 - **Tags:** Tarefas
 
+Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.
+
 **Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -2669,14 +2672,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:35:40.224Z",
+  "dueDate": "2026-12-19T17:33:16.338Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-19T11:35:40.224Z",
-  "competence": "2026-12-19T11:35:40.224Z",
+  "targetDate": "2026-12-19T17:33:16.338Z",
+  "competence": "2026-12-19T17:33:16.338Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -2695,6 +2698,32 @@ no additional properties
 - **Method:** `GET`
 - **Path:** `/tasks/{id}/history`
 - **Tags:** Tarefas
+
+**Quem pode:** Admin, Gerente, Membro
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-get-tasksidactions"></a>
+
+### O que a tela da tarefa pode oferecer
+
+- **Method:** `GET`
+- **Path:** `/tasks/{id}/actions`
+- **Tags:** Tarefas
+
+`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).
 
 **Quem pode:** Admin, Gerente, Membro
 
@@ -4786,7 +4815,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-19T11:35:40.282Z",
+  "dueDate": "2026-12-19T17:33:16.425Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5793,7 +5822,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:35:40.312Z"
+  "dueDate": "2026-12-19T17:33:16.514Z"
 }
 ```
 
@@ -5850,7 +5879,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:35:40.313Z",
+  "dueDate": "2026-12-19T17:33:16.517Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6634,7 +6663,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:35:40.334Z",
+  "dueMonth": "2026-12-19T17:33:16.599Z",
   "assignmentIds": [
     ""
   ]
@@ -6686,7 +6715,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:35:40.335Z",
+  "dueMonth": "2026-12-19T17:33:16.600Z",
   "assignmentIds": [
     ""
   ]
@@ -6729,7 +6758,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:35:40.336Z"
+  "dueMonth": "2026-12-19T17:33:16.602Z"
 }
 ```
 

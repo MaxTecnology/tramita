@@ -18,6 +18,10 @@ import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import type { HolidaySet } from '@/lib/business-days'
 import { planDelayReasonsOnFinish, applyDelayReasons, type FinishPlan } from '@/modules/delay-reasons/delay-reasons.service'
 import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
+import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
+import { assertStaffSees } from '@/middlewares/staffScope'
+import type { StaffScope } from '@/modules/staff-scope/staff-scope'
+import { isTaskPristine, lockTask } from './task-pristine'
 
 export interface Actor {
   id: string
@@ -563,21 +567,65 @@ export async function updateTask(
   return updated
 }
 
-export async function deleteTask(id: string, organizationId: string) {
+const HAS_HISTORY = 'Essa tarefa já tem histórico e não pode ser excluída. Use Desconsiderar.'
+// Transactions that end with recordAudit may wait up to 5s for the office's chain.
+export const AUDITED_TX = { timeout: 15_000 } as const
+
+// Only a task nothing has happened to can go (isTaskPristine); with history, it is disregarded instead.
+// The check, the copy for the audit trail and the delete run in one transaction, with the task locked.
+export async function deleteTask(id: string, organizationId: string, actor: Actor) {
   await verifyTaskBelongsToOrg(id, organizationId)
-  const protocolCount = await prisma.protocol.count({ where: { taskId: id } })
-  if (protocolCount > 0) {
-    throw new AppError(409, 'Essa tarefa tem protocolos — eles são evidência legal e não podem ser apagados junto com a tarefa')
-  }
-  // OS of a process that waited only for this one are released; the process may now be complete
-  const [dependents, task] = await Promise.all([
-    prisma.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } }),
-    prisma.task.findUniqueOrThrow({ where: { id }, select: { column: { select: { board: { select: { id: true, type: true } } } } } }),
-  ])
-  await prisma.task.delete({ where: { id } })
+  const actorName = await resolveActorName(actor.id, actor.type)
+  const { dependents, board } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, id)
+    if (!(await isTaskPristine(tx, id))) throw new AppError(409, HAS_HISTORY)
+    const task = await tx.task.findUniqueOrThrow({
+      where: { id },
+      select: {
+        title: true, dueDate: true, assigneeId: true, competence: true, recurringTemplateId: true,
+        column: { select: { title: true, board: { select: { id: true, type: true, clientId: true } } } },
+      },
+    })
+    // OS of a process that waited only for this one are released after the commit
+    const dependents = await tx.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } })
+    await tx.task.delete({ where: { id } })
+    const board = task.column.board
+    await recordAudit(tx, toAuditActor(actor, actorName), {
+      organizationId,
+      action: 'task.deleted',
+      entityType: 'task',
+      entityId: id,
+      clientId: board.clientId,
+      summary: `${actorName} excluiu a tarefa "${task.title}"`,
+      snapshot: {
+        title: task.title,
+        clientId: board.clientId,
+        boardId: board.id,
+        columnTitle: task.column.title,
+        dueDate: task.dueDate?.toISOString() ?? null,
+        assigneeId: task.assigneeId,
+        competence: task.competence?.toISOString() ?? null,
+        recurringTemplateId: task.recurringTemplateId,
+      },
+    })
+    return { dependents, board }
+  }, AUDITED_TX)
   for (const d of dependents) await releaseIfFree(d.taskId, null)
-  if (task.column.board.type === 'PROCESS') await syncProcessCompletion(task.column.board.id)
+  if (board.type === 'PROCESS') await syncProcessCompletion(board.id)
   return { ok: true }
+}
+
+// What the task screen may offer. `scope` is the staff scope of a manager/member (null for admins):
+// deleting needs write access to the task.
+export async function getTaskActions(id: string, organizationId: string, actor: Actor, scope: StaffScope | null) {
+  const task = await verifyTaskBelongsToOrg(id, organizationId)
+  const canReconsider = actor.role === 'ORG_ADMIN' && task.status === 'DISREGARDED'
+  let canDelete = actor.role === 'ORG_ADMIN' || actor.role === 'ORG_MANAGER'
+  if (canDelete && scope) {
+    canDelete = await assertStaffSees(scope, organizationId, { taskIds: [id] }, 'write').then(() => true, () => false)
+  }
+  if (canDelete) canDelete = await prisma.$transaction((tx) => isTaskPristine(tx, id))
+  return { canDelete, canReconsider }
 }
 
 // Lista tarefas de forma flat, atravessando todos os boards da org (inclusive o board de
