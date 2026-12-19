@@ -1,5 +1,23 @@
 # Débito Técnico — Tramita
 
+## Blindagem de produção (2026-12-19)
+
+Resolvidos: índices nas FKs quentes, limpeza das filas por idade, erro de worker logado, timeout nas
+chamadas externas, produtores que não penduram com o Redis fora, `/health/ready` + batimento do worker,
+desligamento gracioso, migrations só na api, variáveis obrigatórias conferidas na subida, containers sem
+root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`.
+
+- **Backup do Postgres e persistência do Redis ficam no Dokploy**, fora do repositório. Sem confirmação de
+  que estão ligados (e de um teste de restauração), não há garantia de recuperação. Passo a passo em `docs/OPERACAO.md`.
+- **Retenção de `notification_logs`:** a tabela cresce sem limite (um registro por aviso). Índice
+  `(organizationId, createdAt)` criado; falta decidir o prazo (proposta: 12 meses) e a limpeza periódica.
+- **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com
+  `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
+- **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
+  enquanto a outra bate. Hoje roda uma réplica.
+- **Aviso perdido com o Redis fora:** `enqueueNotification` loga e segue (a ação do usuário não falha).
+  Não há fila de reenvio; se o Redis cair com frequência, gravar o aviso pendente no banco (outbox).
+
 ## Cliente troca/remove documento (2026-12-03)
 
 Resolvidos antes de subir: trava como condição da gravação, mensagens por caso, arquivo anexado pelo escritório fica com o escritório, acessibilidade do cartão (rótulos com o nome do documento, foco, "ocupado" por linha), aviso com tipo próprio (`DOCUMENT_REMOVED`), arquivos removidos e substituídos escondidos do portal, inventário de rotas.

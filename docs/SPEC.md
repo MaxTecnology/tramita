@@ -51,6 +51,23 @@ local `http://localhost:3000`.
   de um departamento onde é responsável → 409.
 - **Rate limit** global por IP: `RATE_LIMIT_MAX` requisições/minuto (padrão 100).
 
+## Operação (2026-12-19)
+
+- **`GET /health`** (público): processo vivo → 200 `{ status: 'ok' }`. É o healthcheck do Docker.
+- **`GET /health/ready`** (público, para o monitor externo): confere banco (`SELECT 1`), Redis (`PING`) e o
+  batimento do worker (chave `worker:heartbeat`, gravada a cada 30 s com validade de 120 s), cada um com
+  teto de 2 s. Tudo certo → 200 `{ status: 'ok', checks }`; algo caído → 503 `{ status: 'fail', checks }`,
+  com `checks.database|redis|worker` = `ok` | `falhou` | `parado`.
+- **Desligamento (SIGTERM/SIGINT):** a API para de aceitar conexões e espera até 10 s as requisições em
+  andamento; o worker espera até 25 s os jobs em andamento. Depois fecham Redis e Prisma.
+- **Subida:** variáveis obrigatórias faltando com `NODE_ENV=production` → o processo não sobe e loga só os
+  nomes (`api`: `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`; `worker`: `DATABASE_URL`,
+  `REDIS_URL`). B2, Resend e Asaas faltando viram aviso. Migrations rodam no entrypoint só com
+  `RUN_MIGRATIONS=true` (padrão; o worker sobe com `false`).
+- **Filas:** jobs concluídos saem do Redis após 1 dia e os falhos após 7. Aviso que não entra na fila
+  (Redis fora) não derruba a requisição: é logado como `notification not queued`. Chamadas externas
+  (MaximizeBot, Asaas, Resend: 15 s; B2: 5 s para conectar, 60 s por requisição) têm timeout.
+
 ## Assumir tarefa e escopo (2026-11-13)
 
 - `POST /tasks/:id/assume` `{ expectedAssigneeId: string | null }` — staff do departamento da tarefa

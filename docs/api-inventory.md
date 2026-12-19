@@ -8,7 +8,7 @@
 
 - Rotas: **226**
 - Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **9**
+- Sem uso no web nem chamador externo conhecido: **2**
 - Sem teste de rota: **54**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
@@ -16,13 +16,6 @@
 
 | Método | Rota | Quem passa | Teste de rota |
 |---|---|---|---|
-| POST | `/client-users/invites/send-pending` | Admin, Gerente | sim |
-| GET | `/clients/import` | Admin, Gerente | sim |
-| POST | `/clients/import` | Admin, Gerente | não |
-| GET | `/clients/import/:id` | Admin, Gerente | sim |
-| POST | `/clients/import/:id/confirm` | Admin, Gerente | sim |
-| GET | `/clients/import/:id/errors.xlsx` | Admin, Gerente | sim |
-| GET | `/clients/import/template` | Admin, Gerente | sim |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
 
@@ -91,7 +84,7 @@
 | GET | `/client-users/:id` | Admin, Gerente | web | sim |
 | PATCH | `/client-users/:id` | Admin, Gerente | web | sim |
 | POST | `/client-users/:id/invite` | Admin, Gerente | web | **não** |
-| POST | `/client-users/invites/send-pending` | Admin, Gerente | — | sim |
+| POST | `/client-users/invites/send-pending` | Admin, Gerente | web | sim |
 
 ### /clients
 
@@ -104,12 +97,12 @@
 | GET | `/clients/:id/assignments` | Admin, Gerente, Membro | web | **não** |
 | POST | `/clients/:id/reactivate` | Admin, Gerente | web | sim |
 | GET | `/clients/:id/users` | Admin, Gerente | web | sim |
-| GET | `/clients/import` | Admin, Gerente | — | sim |
-| POST | `/clients/import` | Admin, Gerente | — | **não** |
-| GET | `/clients/import/:id` | Admin, Gerente | — | sim |
-| POST | `/clients/import/:id/confirm` | Admin, Gerente | — | sim |
-| GET | `/clients/import/:id/errors.xlsx` | Admin, Gerente | — | sim |
-| GET | `/clients/import/template` | Admin, Gerente | — | sim |
+| GET | `/clients/import` | Admin, Gerente | web | sim |
+| POST | `/clients/import` | Admin, Gerente | web | **não** |
+| GET | `/clients/import/:id` | Admin, Gerente | web | sim |
+| POST | `/clients/import/:id/confirm` | Admin, Gerente | web | sim |
+| GET | `/clients/import/:id/errors.xlsx` | Admin, Gerente | web (indireto) | sim |
+| GET | `/clients/import/template` | Admin, Gerente | web (indireto) | sim |
 | GET | `/clients/lookup-cnpj/:cnpj` | Admin, Gerente | web | sim |
 | GET | `/clients/search-users` | Admin, Gerente | web | **não** |
 

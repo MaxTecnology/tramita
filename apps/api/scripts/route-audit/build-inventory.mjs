@@ -15,6 +15,7 @@ const EXTERNAL = {
   'POST /webhooks/asaas': 'Asaas (webhook)',
   'POST /auth/refresh': 'web (auth-refresh, fetch direto)',
   'GET /health': 'Docker/Traefik (healthcheck)',
+  'GET /health/ready': 'Monitor externo (uptime)',
 }
 
 function files(dir, keep) {

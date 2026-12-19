@@ -61,6 +61,11 @@ AutoHubs (Master)
 - **Deploy:** Dokploy + Traefik
 - **Servidor:** Ubuntu 24.04
 - **TLS:** Let's Encrypt via Traefik
+- **Postgres e Redis:** serviços gerenciados pelo Dokploy, fora do `docker-compose.prod.yml`
+- **Migrations:** aplicadas pelo entrypoint da `api` na subida (`RUN_MIGRATIONS=true`); o `worker` não migra
+- **Saúde:** `/health` (Docker) e `/health/ready` (monitor externo: banco, Redis e batimento do worker)
+- **Containers:** rodam como usuário `node`, com limite de memória (api 1 GB, worker 1,5 GB) e log rotacionado (5 × 10 MB)
+- **Operação:** backup, restauração, monitor e variáveis em `docs/OPERACAO.md`
 
 ---
 
