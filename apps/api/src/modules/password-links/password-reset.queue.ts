@@ -7,14 +7,18 @@ import { deliverPasswordReset } from './password-links.service'
 // in the middle does not lose the e-mail, and a failed send is tried again
 export const passwordResetQueue = new Queue('password-reset-queue', { connection: bullmqRedis })
 
+// 5 attempts, waiting 30s, 1min, 2min and 4min between them: about 7.5 minutes to ride out a mail
+// server that is down for a while (the link lives 60 minutes, so a late e-mail still works)
+export const PASSWORD_RESET_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential' as const, delay: 30_000 },
+  removeOnComplete: true,
+  // A failed job keeps the e-mail only long enough to look into it
+  removeOnFail: { age: 2 * 24 * 60 * 60 },
+}
+
 export async function enqueuePasswordReset(email: string): Promise<void> {
-  await passwordResetQueue.add('reset', { email }, {
-    attempts: 5,
-    backoff: { type: 'exponential', delay: 5000 },
-    removeOnComplete: true,
-    // A failed job keeps the e-mail only long enough to look into it
-    removeOnFail: { age: 2 * 24 * 60 * 60 },
-  })
+  await passwordResetQueue.add('reset', { email }, PASSWORD_RESET_JOB_OPTIONS)
 }
 
 interface PasswordResetJob { email: string; sent?: string[] }

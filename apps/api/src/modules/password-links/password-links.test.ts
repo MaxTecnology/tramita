@@ -122,7 +122,7 @@ describe('convite do portal', () => {
   it('a manager resends a portal invite', async () => {
     const o = await office()
     const manager = await createTestUser(o.org.id, { role: 'ORG_MANAGER' })
-    const { clientUser } = await createTestClientUser(o.org.id)
+    const { clientUser } = await createTestClientUser(o.org.id, { neverSetPassword: true })
     await holdInvite({ clientUserId: clientUser.id })
     const res = await post(`/client-users/${clientUser.id}/invite`, {}, await getAuthHeader(manager.email, 'Test@1234'))
     expect(res.statusCode).toBe(200)
@@ -227,7 +227,7 @@ describe('revisão de segurança', () => {
 
   it('the same for a portal user', async () => {
     const o = await office()
-    const { clientUser } = await createTestClientUser(o.org.id)
+    const { clientUser } = await createTestClientUser(o.org.id, { neverSetPassword: true })
     await holdInvite({ clientUserId: clientUser.id })
     await post(`/client-users/${clientUser.id}/invite`, {}, o.adminAuth)
     const old = linkIn(mails[0].text)
@@ -336,7 +336,7 @@ describe('esqueci minha senha pela fila', () => {
     vi.mocked(resetQueue.enqueuePasswordReset).mockRestore()
     const add = vi.spyOn(resetQueue.passwordResetQueue, 'add').mockResolvedValue({} as never)
     await resetQueue.enqueuePasswordReset('ana@exemplo.com')
-    expect(add).toHaveBeenCalledWith('reset', { email: 'ana@exemplo.com' }, expect.objectContaining({ attempts: 5, backoff: { type: 'exponential', delay: 5000 } }))
+    expect(add).toHaveBeenCalledWith('reset', { email: 'ana@exemplo.com' }, expect.objectContaining({ attempts: 5, backoff: { type: 'exponential', delay: 30_000 } }))
   })
 })
 
@@ -357,5 +357,64 @@ describe('nova tentativa do esqueci minha senha', () => {
     await resetQueue.processPasswordResetJob(job)
     expect(mails).toHaveLength(2)
     expect(job.data.sent).toHaveLength(2)
+  })
+})
+
+describe('validade dos links (texto das telas)', () => {
+  it('is public and follows the env, so the screens never promise a different time', async () => {
+    vi.stubEnv('INVITE_LINK_TTL_HOURS', '72')
+    vi.stubEnv('RESET_LINK_TTL_MINUTES', '30')
+    try {
+      const res = await app.inject({ method: 'GET', url: '/auth/password/link-validity' })
+      expect(res.statusCode).toBe(200)
+      expect(res.json()).toEqual({ inviteHours: 72, resetMinutes: 30 })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('falls back to 48 hours and 60 minutes', async () => {
+    const res = await app.inject({ method: 'GET', url: '/auth/password/link-validity' })
+    expect(res.json()).toEqual({ inviteHours: 48, resetMinutes: 60 })
+  })
+})
+
+describe('novas tentativas do "esqueci minha senha"', () => {
+  it('spread over minutes, not seconds: a mail server down for a few minutes still gets the e-mail out', () => {
+    const { attempts, backoff } = resetQueue.PASSWORD_RESET_JOB_OPTIONS
+    expect(attempts).toBe(5)
+    expect(backoff).toEqual({ type: 'exponential', delay: 30_000 })
+    // Waits between the 5 attempts: 30s, 1min, 2min, 4min
+    const totalWait = [0, 1, 2, 3].reduce((sum, i) => sum + backoff.delay * 2 ** i, 0)
+    expect(totalWait).toBe(7.5 * 60_000)
+  })
+})
+
+describe('quem nunca criou senha', () => {
+  it('stays "invite pending" and can be resent even if the old invite link is gone', async () => {
+    const o = await office()
+    const { clientUser } = await createTestClientUser(o.org.id, { neverSetPassword: true })
+    const list = await app.inject({ method: 'GET', url: `/client-users/${clientUser.id}`, headers: { authorization: o.adminAuth } })
+    expect(list.json().invitePending).toBe(true)
+    const res = await post(`/client-users/${clientUser.id}/invite`, {}, o.adminAuth)
+    expect(res.statusCode).toBe(200)
+    expect(mails[0].to).toBe(clientUser.email)
+  })
+
+  it('creating the password through the link records it: no longer pending, no resend', async () => {
+    const o = await office()
+    const { clientUser } = await createTestClientUser(o.org.id, { neverSetPassword: true })
+    await post(`/client-users/${clientUser.id}/invite`, {}, o.adminAuth)
+    expect((await post('/auth/password/token', { token: linkIn(mails[0].text), password: 'Nova@Senha2026' })).statusCode).toBe(200)
+    const saved = await prisma.clientUser.findUniqueOrThrow({ where: { id: clientUser.id } })
+    expect(saved.passwordSetAt).not.toBeNull()
+    expect((await post(`/client-users/${clientUser.id}/invite`, {}, o.adminAuth)).statusCode).toBe(409)
+  })
+
+  it('a person created with a password typed by the office is not pending', async () => {
+    const o = await office()
+    const { clientUser } = await createTestClientUser(o.org.id)
+    const res = await app.inject({ method: 'GET', url: `/client-users/${clientUser.id}`, headers: { authorization: o.adminAuth } })
+    expect(res.json().invitePending).toBe(false)
   })
 })

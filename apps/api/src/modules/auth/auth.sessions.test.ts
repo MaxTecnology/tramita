@@ -97,3 +97,55 @@ describe('sessão de quem foi desativado, rebaixado ou teve a senha trocada', ()
     expect((await refresh(two.refreshToken)).statusCode).toBe(200)
   })
 })
+
+// The access token lives 15 minutes and is not looked up in the database: ending the sessions only stopped
+// the refresh. Now the token issued before the change is refused right away.
+describe('access token emitido antes da troca de senha ou desativação', () => {
+  const me = (accessToken: string) => app.inject({ method: 'GET', url: '/auth/me', headers: { authorization: `Bearer ${accessToken}` } })
+
+  it('a password reset by the admin refuses the access token already in hand', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    expect((await me(s.accessToken)).statusCode).toBe(200)
+    await resetUserPassword(member.id, org.id)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+  })
+
+  it('changing my own password: the old access token stops, the kept session renews and works', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    const res = await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: 'Test@1234', newPassword: 'Nova@Senha2026', keepRefreshToken: s.refreshToken },
+    })
+    expect(res.statusCode).toBeLessThan(300)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    const renewed = JSON.parse((await refresh(s.refreshToken)).body) as { accessToken: string }
+    expect((await me(renewed.accessToken)).statusCode).toBe(200)
+  })
+
+  it('a new login right after the change works (same second included)', async () => {
+    const { org, member } = await office()
+    const { temporaryPassword } = await resetUserPassword(member.id, org.id)
+    const s = await session(member.email, temporaryPassword)
+    expect((await me(s.accessToken)).statusCode).toBe(200)
+  })
+
+  it('a portal user deactivated by the office loses the access token too', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    const s = await session(cu.email, password)
+    expect((await me(s.accessToken)).statusCode).toBe(200)
+    await updateClientUser(cu.id, org.id, { isActive: false })
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+  })
+
+  it('the password change is recorded on the person', async () => {
+    const { org, member } = await office()
+    const before = new Date()
+    await resetUserPassword(member.id, org.id)
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: member.id } })
+    expect(saved.passwordChangedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime())
+    expect(saved.passwordSetAt).not.toBeNull()
+  })
+})

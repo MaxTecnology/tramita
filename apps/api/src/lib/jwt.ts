@@ -5,6 +5,9 @@ export interface JwtPayload {
   sub: string
   role: Role
   organizationId: string | null
+  // Issue time in milliseconds (iat has whole seconds): a token issued right after a password change, in
+  // the same second, must not fall before the cutoff. Absent in tokens issued before it existed.
+  iatMs?: number
   iat?: number
   exp?: number
 }
@@ -28,8 +31,11 @@ function publicKey(): string {
   return decodeKey(process.env.JWT_PUBLIC_KEY ?? '')
 }
 
-export function generateAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, privateKey(), { algorithm: 'RS256', expiresIn: '15m' })
+// How long an access token lives (the cutoff of ended sessions must outlive it: auth.service)
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60
+
+export function generateAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp' | 'iatMs'>): string {
+  return jwt.sign({ ...payload, iatMs: Date.now() }, privateKey(), { algorithm: 'RS256', expiresIn: ACCESS_TOKEN_TTL_SECONDS })
 }
 
 export function verifyAccessToken(token: string): JwtPayload {

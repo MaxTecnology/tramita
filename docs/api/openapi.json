@@ -886,6 +886,24 @@
         "x-roles": []
       }
     },
+    "/auth/password/link-validity": {
+      "get": {
+        "summary": "Validade dos links de senha",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública. Devolve `{ inviteHours, resetMinutes }`: por quanto tempo valem o convite (`INVITE_LINK_TTL_HOURS`, padrão 48) e o link de redefinição (`RESET_LINK_TTL_MINUTES`, padrão 60), para as telas informarem o prazo certo.\n\n**Quem pode:** público",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
     "/auth/password/forgot": {
       "post": {
         "summary": "Esqueci minha senha",

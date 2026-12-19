@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { AppError } from '@/errors/AppError'
 import { forgotPasswordSchema, inspectLinkSchema, usePasswordLinkSchema } from './password-links.schema'
-import { inspectPasswordLink, requestPasswordReset, usePasswordLink } from './password-links.service'
+import { inspectPasswordLink, linkValidity, requestPasswordReset, usePasswordLink } from './password-links.service'
 import { enqueuePasswordReset } from './password-reset.queue'
 
 // Public: nobody is signed in here. Each route has its own per-IP budget, tighter than the global one.
@@ -12,6 +12,9 @@ function perMinute(): number {
 const limited = { config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }
 
 export async function passwordLinksRoutes(app: FastifyInstance) {
+  // Public: the login pages show it before anyone is signed in (no secret, only two numbers)
+  app.get('/link-validity', limited, async (_request, reply) => reply.send(linkValidity()))
+
   app.post('/forgot', limited, async (request, reply) => {
     const result = forgotPasswordSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)

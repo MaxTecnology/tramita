@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { InviteDelivery } from '@/types'
+import { useLinkValidity } from '@/lib/link-validity'
 
 export interface InviteResult {
   email: string
@@ -15,6 +16,7 @@ export function inviteChannelsLabel(d: InviteDelivery): string {
 // ifMissing: what to do if the link does not arrive or expires (defaults to resending from the list)
 export function InviteSentDialog({ result, onClose, ifMissing }: { result: InviteResult | null; onClose: () => void; ifMissing?: string }) {
   const sent = !!result && (result.delivery.email || result.delivery.whatsapp)
+  const linkValidity = useLinkValidity()
   return (
     <Dialog open={!!result} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
@@ -32,7 +34,7 @@ export function InviteSentDialog({ result, onClose, ifMissing }: { result: Invit
                 {!result.delivery.email && (
                   <p className="text-warning-text">O e-mail não saiu agora — confira se o endereço está certo.</p>
                 )}
-                <p>O link vale por 48 horas e só funciona uma vez. {ifMissing ?? 'Se não chegar, confira o e-mail cadastrado e use “Reenviar convite”.'}</p>
+                <p>O link vale por {linkValidity.invite} e só funciona uma vez. {ifMissing ?? 'Se não chegar, confira o e-mail cadastrado e use “Reenviar convite”.'}</p>
               </>
             ) : (
               <p>

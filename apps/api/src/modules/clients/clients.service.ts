@@ -68,6 +68,7 @@ async function upsertClientUserLinks(
           email: link.email,
           phone: link.phone ? normalizarTelefoneBr(link.phone) : null,
           passwordHash: link.password ? await hashPassword(link.password) : await unusablePasswordHash(),
+          passwordSetAt: link.password ? new Date() : null,
           organizationId,
         },
       })

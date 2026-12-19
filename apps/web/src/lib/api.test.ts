@@ -53,3 +53,13 @@ it('a refused session (401 on renewal) logs out', async () => {
   await expect(api.get('/tasks')).rejects.toBeTruthy()
   expect(localStorage.getItem('refreshToken')).toBeNull()
 })
+
+it('the signed-in auth routes (/auth/me) renew a token cut by a password change and repeat once', async () => {
+  let calls = 0
+  server.use(http.get(`${API}/auth/me`, () => {
+    calls++
+    return calls === 1 ? HttpResponse.json({ message: 'Token inválido ou expirado' }, { status: 401 }) : HttpResponse.json({ id: 'u1' })
+  }))
+  await expect(api.get('/auth/me')).resolves.toMatchObject({ data: { id: 'u1' } })
+  expect(refreshes).toBe(1)
+})

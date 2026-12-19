@@ -55,7 +55,7 @@ export async function register(data: RegisterOrgBody) {
     })
     const user = await tx.user.create({
       data: {
-        name: data.adminName, email: data.email, passwordHash,
+        name: data.adminName, email: data.email, passwordHash, passwordSetAt: new Date(),
         role: 'ORG_ADMIN', organizationId: organization.id,
       },
     })
@@ -118,7 +118,7 @@ export async function createOrganizationByMaster(data: CreateOrgByMasterInput) {
     })
     const user = await tx.user.create({
       data: {
-        name: data.adminName, email: data.email, passwordHash,
+        name: data.adminName, email: data.email, passwordHash, passwordSetAt: temporaryPassword ? new Date() : null,
         role: 'ORG_ADMIN', organizationId: organization.id,
       },
     })

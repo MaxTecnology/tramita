@@ -10,7 +10,7 @@ import { sendWhatsApp } from '@/lib/maximizebot'
 import { wrapEmailHtml } from '@/lib/email-template'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
-import { buildSession, clearLoginAttempts, hashPassword, revokeSessions } from '@/modules/auth/auth.service'
+import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
 
 // Who a link sets the password of: a staff member (User) or a portal user (ClientUser)
@@ -27,6 +27,11 @@ function positiveEnv(name: string, fallback: number): number {
 // An invite can be resent from the platform, so it does not need to live long; a reset is used right away
 const inviteTtlHours = () => positiveEnv('INVITE_LINK_TTL_HOURS', 48)
 const resetTtlMinutes = () => positiveEnv('RESET_LINK_TTL_MINUTES', 60)
+
+// How long the links live, for the screens that tell the person (they follow the env, never a fixed text)
+export function linkValidity(): { inviteHours: number; resetMinutes: number } {
+  return { inviteHours: inviteTtlHours(), resetMinutes: resetTtlMinutes() }
+}
 const FORGOT_WINDOW_SECONDS = 60 * 60
 // "Forgot my password": per e-mail and address asking (someone else asking cannot use up yours) and a
 // wider ceiling per e-mail (no flooding an inbox from many addresses)
@@ -58,8 +63,12 @@ export async function closeOpenLinks(subject: LinkSubject, db: Prisma.Transactio
   await db.passwordLink.deleteMany({ where: { ...subjectWhere(subject), usedAt: null } })
 }
 
-async function hasOpenInvite(subject: LinkSubject): Promise<boolean> {
-  return (await prisma.passwordLink.count({ where: { ...subjectWhere(subject), kind: 'INVITE', usedAt: null } })) > 0
+// Never created a password: the invite is what lets them in (it is issued again if the old one is gone)
+async function neverSetPassword(subject: LinkSubject): Promise<boolean> {
+  const row = 'userId' in subject
+    ? await prisma.user.findUnique({ where: { id: subject.userId }, select: { passwordSetAt: true } })
+    : await prisma.clientUser.findUnique({ where: { id: subject.clientUserId }, select: { passwordSetAt: true } })
+  return !!row && row.passwordSetAt === null
 }
 
 async function issue(subject: LinkSubject, kind: PasswordLinkKind): Promise<string> {
@@ -170,7 +179,7 @@ export async function holdInvite(subject: LinkSubject): Promise<void> {
 // Resend from the office: only to an active person of the office who has not created the password
 // yet, at most once a minute (staff resend is the admin's; the route checks the role)
 async function resend(subject: LinkSubject): Promise<Delivery> {
-  if (!(await hasOpenInvite(subject))) throw new AppError(409, 'Esta pessoa já criou a senha. Para trocar, use "Redefinir senha".')
+  if (!(await neverSetPassword(subject))) throw new AppError(409, 'Esta pessoa já criou a senha. Para trocar, use "Redefinir senha".')
   const fresh = await redis.set(`invite-resend:${subjectId(subject)}`, '1', 'EX', RESEND_COOLDOWN_SECONDS, 'NX')
   if (fresh !== 'OK') throw new AppError(429, 'Aguarde um minuto para reenviar o convite.')
   return sendInvite(subject)
@@ -274,8 +283,8 @@ export async function usePasswordLink(token: string, password: string): Promise<
     // Still active now (someone may have deactivated the person while the page was open)
     const where = { id: subjectId(subject), isActive: true }
     const saved = 'userId' in subject
-      ? await tx.user.updateMany({ where, data: { passwordHash } })
-      : await tx.clientUser.updateMany({ where, data: { passwordHash } })
+      ? await tx.user.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
+      : await tx.clientUser.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
     if (saved.count !== 1) throw new AppError(410, EXPIRED_MESSAGE)
     await closeOpenLinks(subject, tx)
   })

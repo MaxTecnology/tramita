@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { hashPassword, revokeSessions } from '@/modules/auth/auth.service'
+import { hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import { closeOpenLinks, holdInvite, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateClientUserBody, UpdateClientUserBody } from './client-users.schema'
@@ -9,7 +9,8 @@ import { assertAccessesServed, assertClientUserChangeKeepsCoverage, lockClients 
 
 const SELECT = {
   id: true, name: true, email: true, phone: true, isActive: true, createdAt: true,
-  passwordLinks: { where: { kind: 'INVITE' as const, usedAt: null }, select: { id: true }, take: 1 },
+  // Null: the person never created a password (the invite is pending)
+  passwordSetAt: true,
   accesses: {
     select: {
       id: true,
@@ -22,10 +23,9 @@ const SELECT = {
 }
 
 type ClientUserRow = Prisma.ClientUserGetPayload<{ select: typeof SELECT }>
-// An invite not used yet: the person never created a password
 function present(row: ClientUserRow) {
-  const { passwordLinks, ...rest } = row
-  return { ...rest, invitePending: passwordLinks.length > 0 }
+  const { passwordSetAt, ...rest } = row
+  return { ...rest, invitePending: passwordSetAt === null }
 }
 
 async function assertAccessesBelongToOrg(accesses: { clientId: string; departmentId: string }[], organizationId: string) {
@@ -71,6 +71,7 @@ export async function createClientUser(organizationId: string, data: CreateClien
         name: data.name,
         email: data.email,
         passwordHash,
+        passwordSetAt: data.password ? new Date() : null,
         phone: data.phone ? normalizarTelefoneBr(data.phone) : null,
         isActive: data.isActive,
         organizationId,
@@ -96,7 +97,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
 
   const emailChanged = !!data.email && data.email !== clientUser.email
   const reactivated = data.isActive === true && !clientUser.isActive
-  const invitePending = (emailChanged || reactivated) && (await prisma.passwordLink.count({ where: { clientUserId: id, kind: 'INVITE', usedAt: null } })) > 0
+  const invitePending = (emailChanged || reactivated) && clientUser.passwordSetAt === null
   if (emailChanged) {
     const existing = await prisma.clientUser.findFirst({ where: { email: data.email, organizationId } })
     if (existing) throw new AppError(409, 'E-mail já cadastrado nesta organização')
@@ -121,7 +122,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
         email: data.email,
         phone: data.phone === undefined ? undefined : data.phone ? normalizarTelefoneBr(data.phone) : null,
         isActive: data.isActive,
-        ...(data.password ? { passwordHash: await hashPassword(data.password) } : {}),
+        ...(data.password ? { passwordHash: await hashPassword(data.password), ...passwordWrittenNow() } : {}),
       },
     })
 
