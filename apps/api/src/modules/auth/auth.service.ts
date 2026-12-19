@@ -3,13 +3,30 @@ import { randomInt } from 'node:crypto'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
-import { generateAccessToken } from '@/lib/jwt'
+import { ACCESS_TOKEN_TTL_SECONDS, generateAccessToken } from '@/lib/jwt'
 import { AppError } from '@/errors/AppError'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
 import type { UpdateProfileBody } from '@/modules/auth/auth.schema'
 
 const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
 const sessionsKey = (sub: string) => `sessions:${sub}`
+// Access tokens (and stream tickets) issued before this moment (ms) are refused: ending the sessions
+// also stops the 15-minute token already in hand. Kept a minute longer than a token lives.
+const accessCutoffKey = (sub: string) => `access-cutoff:${sub}`
+const ACCESS_CUTOFF_TTL_SECONDS = ACCESS_TOKEN_TTL_SECONDS + 60
+
+// Were this person's sessions ended after `issuedAtMs`? (new password, deactivation, new role or e-mail)
+export async function sessionsEndedSince(sub: string, issuedAtMs: number): Promise<boolean> {
+  const cutoff = await redis.get(accessCutoffKey(sub))
+  return cutoff !== null && issuedAtMs < Number(cutoff)
+}
+
+// What every write of a real password records: someone with passwordSetAt has created a password (no
+// invite pending); passwordChangedAt is when the old one stopped
+export function passwordWrittenNow(): { passwordSetAt: Date; passwordChangedAt: Date } {
+  const now = new Date()
+  return { passwordSetAt: now, passwordChangedAt: now }
+}
 const PASSWORD_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%'
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz'
@@ -172,6 +189,7 @@ export async function revokeSessions(sub: string, keepRefreshToken?: string): Pr
   const tokens = await redis.smembers(sessionsKey(sub))
   const drop = tokens.filter((t) => t !== keepRefreshToken)
   const tx = redis.multi()
+  tx.set(accessCutoffKey(sub), String(Date.now()), 'EX', ACCESS_CUTOFF_TTL_SECONDS)
   for (const t of drop) tx.del(`refresh:${t}`)
   if (drop.length > 0) tx.srem(sessionsKey(sub), ...drop)
   await tx.exec()
@@ -235,7 +253,7 @@ export async function changePassword(
     const passwordHash = await hashPassword(newPassword)
     // A reset or invite link still open would overwrite the new password: it goes with it
     await prisma.$transaction([
-      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash } }),
+      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash, ...passwordWrittenNow() } }),
       prisma.passwordLink.deleteMany({ where: { clientUserId: sub, usedAt: null } }),
     ])
   } else {
@@ -246,7 +264,7 @@ export async function changePassword(
     }
     const passwordHash = await hashPassword(newPassword)
     await prisma.$transaction([
-      prisma.user.update({ where: { id: sub }, data: { passwordHash } }),
+      prisma.user.update({ where: { id: sub }, data: { passwordHash, ...passwordWrittenNow() } }),
       prisma.passwordLink.deleteMany({ where: { userId: sub, usedAt: null } }),
     ])
   }

@@ -13,6 +13,7 @@ import { BillingBadge, type BillingMode } from '@/components/master/BillingBadge
 import { formatPrice } from '@/lib/money'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
 import type { InviteDelivery } from '@/types'
+import { useLinkValidity } from '@/lib/link-validity'
 
 interface Org {
   id: string
@@ -50,7 +51,7 @@ const EMPTY_CREATE_ORG: CreateOrgForm = {
 }
 
 const ACCESS_OPTIONS: { value: CreateOrgForm['access']; label: string; description: string }[] = [
-  { value: 'invite', label: 'Enviar convite', description: 'O administrador recebe um link por e-mail e cria a própria senha. Vale por 48 horas.' },
+  { value: 'invite', label: 'Enviar convite', description: 'O administrador recebe um link por e-mail e cria a própria senha.' },
   { value: 'password', label: 'Gerar senha agora', description: 'O sistema cria uma senha provisória e mostra uma única vez para você repassar.' },
 ]
 
@@ -71,6 +72,7 @@ const STATUS_CLASS: Record<string, string> = {
 }
 
 export default function MasterOrganizations() {
+  const linkValidity = useLinkValidity()
   const qc = useQueryClient()
 
   const [showCreate, setShowCreate] = useState(false)
@@ -295,7 +297,7 @@ export default function MasterOrganizations() {
                       <input type="radio" name="o-access" value={o.value} checked={createForm.access === o.value} onChange={() => setCreateForm({ ...createForm, access: o.value })} className="mt-1" />
                       <span>
                         <span className="block text-sm font-medium text-foreground">{o.label}</span>
-                        <span className="block text-xs text-muted-foreground">{o.description}</span>
+                        <span className="block text-xs text-muted-foreground">{o.description}{o.value === 'invite' ? ` Vale por ${linkValidity.invite}.` : ''}</span>
                       </span>
                     </label>
                   ))}

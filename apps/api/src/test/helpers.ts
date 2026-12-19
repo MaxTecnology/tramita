@@ -57,6 +57,7 @@ export async function createTestUser(
       name: overrides?.name ?? 'Test User',
       email: overrides?.email ?? `user-${Date.now()}-${++testUserCounter}@test.com`,
       passwordHash: await bcrypt.hash(password, 10),
+      passwordSetAt: new Date(),
       role: overrides?.role ?? 'ORG_ADMIN',
       phone: overrides?.phone,
       isActive: overrides?.isActive ?? true,
@@ -121,7 +122,8 @@ let testClientUserCounter = 0
 
 export async function createTestClientUser(
   organizationId: string,
-  overrides?: Partial<{ name: string; email: string; password: string; isActive: boolean }>,
+  // neverSetPassword: someone still waiting on the invite (passwordSetAt empty)
+  overrides?: Partial<{ name: string; email: string; password: string; isActive: boolean; neverSetPassword: boolean }>,
 ) {
   const password = overrides?.password ?? 'ClientUser@1234'
   const clientUser = await prisma.clientUser.create({
@@ -129,6 +131,7 @@ export async function createTestClientUser(
       name: overrides?.name ?? 'Test Client User',
       email: overrides?.email ?? `client-user-${Date.now()}-${++testClientUserCounter}@test.com`,
       passwordHash: await bcrypt.hash(password, 10),
+      passwordSetAt: overrides?.neverSetPassword ? null : new Date(),
       isActive: overrides?.isActive ?? true,
       organizationId,
     },
@@ -166,6 +169,7 @@ export async function createMasterUser() {
       name: 'Master Test',
       email: `master-${Date.now()}@test.com`,
       passwordHash: await bcrypt.hash(password, 10),
+      passwordSetAt: new Date(),
       role: 'MASTER',
       organizationId: org.id,
     },

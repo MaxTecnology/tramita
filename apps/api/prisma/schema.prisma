@@ -106,6 +106,12 @@ model User {
   name                String
   email               String       @unique
   passwordHash        String
+  // When the person last set a password (null = never: only the invite lets them in). Set on every
+  // path that writes a real password, never by the unusable hash of an invite.
+  passwordSetAt       DateTime?
+  // When the password last changed (link, profile, admin/office). Record only for now: what refuses the
+  // access tokens issued before is the cutoff in Redis (auth.service, revokeSessions)
+  passwordChangedAt   DateTime?
   role                UserRole     @default(ORG_MEMBER)
   phone               String?
   organizationId      String
@@ -221,6 +227,12 @@ model ClientUser {
   name                String
   email               String
   passwordHash        String
+  // When the person last set a password (null = never: only the invite lets them in). Set on every
+  // path that writes a real password, never by the unusable hash of an invite.
+  passwordSetAt       DateTime?
+  // When the password last changed (link, profile, admin/office). Record only for now: what refuses the
+  // access tokens issued before is the cutoff in Redis (auth.service, revokeSessions)
+  passwordChangedAt   DateTime?
   phone               String?
   isActive            Boolean      @default(true)
   createdAt           DateTime     @default(now())

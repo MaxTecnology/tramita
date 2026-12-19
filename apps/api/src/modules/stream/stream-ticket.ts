@@ -3,6 +3,7 @@ import { redis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import type { JwtPayload } from '@/lib/jwt'
+import { sessionsEndedSince } from '@/modules/auth/auth.service'
 
 // EventSource can't send the Authorization header. Instead of the JWT in the URL (which ends up in
 // proxy logs, browser history, APM), the client trades its JWT for a random ticket that opens one
@@ -11,19 +12,23 @@ const TICKET_TTL_SECONDS = 30
 const key = (ticket: string) => `sse-ticket:${ticket}`
 
 export type StreamUser = Pick<JwtPayload, 'sub' | 'role' | 'organizationId'>
+// What the ticket carries: plus when it was issued, so sessions ended later also end the stream
+type TicketUser = StreamUser & { issuedAt: number }
 
 export async function issueStreamTicket(user: StreamUser): Promise<string> {
   const ticket = randomBytes(32).toString('base64url')
-  const value: StreamUser = { sub: user.sub, role: user.role, organizationId: user.organizationId }
+  const value: TicketUser = { sub: user.sub, role: user.role, organizationId: user.organizationId, issuedAt: Date.now() }
   await redis.set(key(ticket), JSON.stringify(value), 'EX', TICKET_TTL_SECONDS)
   return ticket
 }
 
-export async function consumeStreamTicket(ticket: string | undefined): Promise<StreamUser> {
+export async function consumeStreamTicket(ticket: string | undefined): Promise<TicketUser> {
   if (!ticket) throw new AppError(401, 'Ticket não fornecido')
   const stored = await redis.getdel(key(ticket))
   if (!stored) throw new AppError(401, 'Ticket inválido ou expirado')
-  return JSON.parse(stored) as StreamUser
+  const user = JSON.parse(stored) as TicketUser
+  if (await sessionsEndedSince(user.sub, user.issuedAt)) throw new AppError(401, 'Ticket inválido ou expirado')
+  return user
 }
 
 // The person behind an open stream is still allowed in (deactivated → stream closes on the next check)
@@ -35,10 +40,11 @@ export async function stillActive(user: StreamUser): Promise<boolean> {
 }
 
 // Re-check for attachSSESubscriber: active, plus whatever access the route checked at connection
-export function streamRecheck(user: StreamUser, access?: () => Promise<unknown>): { recheck: () => Promise<boolean> } {
+export function streamRecheck(user: TicketUser, access?: () => Promise<unknown>): { recheck: () => Promise<boolean> } {
   return {
     recheck: async () => {
       if (!(await stillActive(user))) return false
+      if (await sessionsEndedSince(user.sub, user.issuedAt)) return false
       if (access) {
         try { await access() } catch { return false }
       }

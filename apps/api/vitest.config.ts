@@ -12,7 +12,8 @@ export default defineConfig({
       DATABASE_URL:
         process.env.DATABASE_URL_TEST ??
         'postgresql://tramita:tramita@localhost:5433/tramita_test',
-      REDIS_URL: process.env.REDIS_URL ?? 'redis://localhost:6379',
+      // Its own Redis database, like the e2e (/1): test keys and jobs never land in the development one
+      REDIS_URL: process.env.REDIS_URL_TEST ?? 'redis://localhost:6379/2',
       NODE_ENV: 'test',
     },
     coverage: {

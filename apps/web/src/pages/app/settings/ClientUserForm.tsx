@@ -14,6 +14,7 @@ import { passwordOk } from '@/lib/password-policy'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { inviteChannelsLabel } from '@/components/InviteSentDialog'
 import { useServedDepartments } from '@/hooks/useServedDepartments'
+import { useLinkValidity } from '@/lib/link-validity'
 
 interface AccessRow { clientId: string; departmentId: string }
 
@@ -23,7 +24,7 @@ const ACCESS_OPTIONS: { value: AccessMode; label: string; description: string }[
   {
     value: 'invite',
     label: 'Enviar convite',
-    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado e ligado no escritório) e cria a própria senha. Vale por 48 horas.',
+    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado e ligado no escritório) e cria a própria senha.',
   },
   {
     value: 'password',
@@ -45,6 +46,7 @@ interface FormState {
 const EMPTY_FORM: FormState = { name: '', email: '', access: 'invite', password: '', phone: '', isActive: true, accesses: [] }
 
 export default function ClientUserForm() {
+  const linkValidity = useLinkValidity()
   const { id } = useParams<{ id: string }>()
   const isEditing = !!id
   const navigate = useNavigate()
@@ -163,7 +165,7 @@ export default function ClientUserForm() {
                     <input type="radio" name="cu-access" value={o.value} checked={selected} onChange={() => setForm({ ...form, access: o.value, password: '' })} className="mt-1 accent-[var(--color-accent)]" />
                     <span>
                       <span className="block text-sm font-medium text-foreground">{o.label}</span>
-                      <span className="block text-xs text-muted-foreground">{o.description}</span>
+                      <span className="block text-xs text-muted-foreground">{o.description}{o.value === 'invite' ? ` Vale por ${linkValidity.invite}.` : ''}</span>
                     </span>
                   </label>
                 )

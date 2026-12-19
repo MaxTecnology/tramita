@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { MailCheck } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useLinkValidity } from '@/lib/link-validity'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +11,7 @@ import { Label } from '@/components/ui/label'
 
 // "Forgot my password": the answer is the same whether the e-mail is registered or not
 export default function ForgotPassword() {
+  const linkValidity = useLinkValidity()
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -41,7 +43,7 @@ export default function ForgotPassword() {
         <h2 className="mt-5 text-2xl font-semibold text-foreground">Confira seu e-mail</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Se <strong className="font-medium text-foreground">{sentTo}</strong> estiver cadastrado no Tramita, enviamos
-          um link para você criar uma nova senha. O link vale por 60 minutos e só pode ser usado uma vez.
+          um link para você criar uma nova senha. O link vale por {linkValidity.reset} e só pode ser usado uma vez.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Não chegou em alguns minutos? Olhe a caixa de spam ou lixo eletrônico, ou peça ao escritório para

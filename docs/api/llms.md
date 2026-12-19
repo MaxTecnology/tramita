@@ -31,6 +31,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /org/subscription](#scalar-operation-get-orgsubscription)
 - [POST /org/subscription/change-plan](#scalar-operation-post-orgsubscriptionchange-plan)
 - [POST /webhooks/asaas](#scalar-operation-post-webhooksasaas)
+- [GET /auth/password/link-validity](#scalar-operation-get-authpasswordlink-validity)
 - [POST /auth/password/forgot](#scalar-operation-post-authpasswordforgot)
 - [POST /auth/password/token/inspect](#scalar-operation-post-authpasswordtokeninspect)
 - [POST /auth/password/token](#scalar-operation-post-authpasswordtoken)
@@ -995,6 +996,28 @@ Chamado pelo Asaas com o token no header `asaas-access-token`. Atualiza a situa�
 #### Authentication
 
 - **asaasToken**: API key in header `asaas-access-token`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-get-authpasswordlink-validity"></a>
+
+### Validade dos links de senha
+
+- **Method:** `GET`
+- **Path:** `/auth/password/link-validity`
+- **Tags:** Autenticação
+
+Pública. Devolve `{ inviteHours, resetMinutes }`: por quanto tempo valem o convite (`INVITE_LINK_TTL_HOURS`, padrão 48) e o link de redefinição (`RESET_LINK_TTL_MINUTES`, padrão 60), para as telas informarem o prazo certo.
+
+**Quem pode:** público
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+No authentication required.
 
 #### Responses
 
@@ -2036,7 +2059,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-18T03:49:24.886Z"
+  "dueDate": "2026-12-19T02:58:45.945Z"
 }
 ```
 
@@ -2110,7 +2133,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-18T03:49:24.889Z"
+  "dueDate": "2026-12-19T02:58:45.948Z"
 }
 ```
 
@@ -2200,7 +2223,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-18T03:49:24.891Z",
+  "dueDate": "2026-12-19T02:58:45.950Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2475,14 +2498,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-18T03:49:24.901Z",
+  "dueDate": "2026-12-19T02:58:45.959Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-18T03:49:24.901Z",
-  "competence": "2026-12-18T03:49:24.901Z",
+  "targetDate": "2026-12-19T02:58:45.959Z",
+  "competence": "2026-12-19T02:58:45.959Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4592,7 +4615,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-18T03:49:24.954Z",
+  "dueDate": "2026-12-19T02:58:46.013Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5599,7 +5622,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-18T03:49:24.978Z"
+  "dueDate": "2026-12-19T02:58:46.037Z"
 }
 ```
 
@@ -5656,7 +5679,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-18T03:49:24.979Z",
+  "dueDate": "2026-12-19T02:58:46.038Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6440,7 +6463,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-18T03:49:24.996Z",
+  "dueMonth": "2026-12-19T02:58:46.054Z",
   "assignmentIds": [
     ""
   ]
@@ -6492,7 +6515,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-18T03:49:24.997Z",
+  "dueMonth": "2026-12-19T02:58:46.055Z",
   "assignmentIds": [
     ""
   ]
@@ -6535,7 +6558,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-18T03:49:24.998Z"
+  "dueMonth": "2026-12-19T02:58:46.056Z"
 }
 ```
 

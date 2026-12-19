@@ -61,11 +61,12 @@ async function main() {
   )
   await prisma.user.upsert({
     where: { email: masterEmail },
-    update: { passwordHash: masterPasswordHash },
+    update: { passwordHash: masterPasswordHash, passwordSetAt: new Date() },
     create: {
       name: 'AutoHubs Master',
       email: masterEmail,
       passwordHash: masterPasswordHash,
+      passwordSetAt: new Date(),
       role: 'MASTER',
       organizationId: masterOrg.id,
     },

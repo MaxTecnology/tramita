@@ -233,3 +233,29 @@ describe('stream do board para o cliente: só o nome do evento', () => {
     expect(await optionsFor(c.board.id, c.adminAuth)).not.toMatchObject({ eventOnly: true })
   })
 })
+
+describe('SSE — sessões encerradas (senha trocada, desativação, papel)', () => {
+  it('a ticket issued before the sessions ended no longer opens a stream', async () => {
+    const { issueStreamTicket, consumeStreamTicket } = await import('./stream-ticket')
+    const { revokeSessions } = await import('@/modules/auth/auth.service')
+    const org = await createTestOrg((await createTestPlan()).id)
+    const user = await createTestUser(org.id)
+    const ticket = await issueStreamTicket({ sub: user.id, role: 'ORG_ADMIN', organizationId: org.id })
+    await new Promise((r) => setTimeout(r, 2))
+    await revokeSessions(user.id)
+    await expect(consumeStreamTicket(ticket)).rejects.toMatchObject({ statusCode: 401 })
+  })
+
+  it('an open stream closes on the next check after the sessions ended', async () => {
+    const { issueStreamTicket, consumeStreamTicket, streamRecheck } = await import('./stream-ticket')
+    const { revokeSessions } = await import('@/modules/auth/auth.service')
+    const org = await createTestOrg((await createTestPlan()).id)
+    const user = await createTestUser(org.id)
+    const streamUser = await consumeStreamTicket(await issueStreamTicket({ sub: user.id, role: 'ORG_ADMIN', organizationId: org.id }))
+    const { recheck } = streamRecheck(streamUser)
+    expect(await recheck()).toBe(true)
+    await new Promise((r) => setTimeout(r, 2))
+    await revokeSessions(user.id)
+    expect(await recheck()).toBe(false)
+  })
+})

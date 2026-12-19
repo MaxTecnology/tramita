@@ -1,8 +1,10 @@
-// The password rules, same as the API (apps/api/src/lib/password-policy.ts): the page shows each
-// one lighting up while the person types, and only sends a password that meets all of them.
-export const MIN_PASSWORD_LENGTH = 8
+import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, PASSWORD_RULES, passwordTooLong, type PasswordRuleKey } from '@tramita/shared/password-policy'
 
-export type PasswordRule = 'length' | 'letter' | 'digit' | 'special'
+// The rule lives in @tramita/shared, the same the API applies: the page shows each one lighting up
+// while the person types, and only sends a password that meets all of them.
+export { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, passwordTooLong }
+
+export type PasswordRule = PasswordRuleKey
 export interface PasswordCheck {
   key: PasswordRule
   label: string
@@ -12,18 +14,13 @@ export interface PasswordCheck {
 }
 
 export function passwordChecks(password: string): PasswordCheck[] {
-  const length = [...password].length
-  return [
-    { key: 'length', label: `Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`, met: length >= MIN_PASSWORD_LENGTH, progress: `${length}/${MIN_PASSWORD_LENGTH}` },
-    { key: 'letter', label: 'Uma letra', met: /\p{L}/u.test(password) },
-    { key: 'digit', label: 'Um número', met: /\d/.test(password) },
-    { key: 'special', label: 'Um caractere especial (como ! @ # $ %)', met: /[^\p{L}\d\s]/u.test(password) },
-  ]
+  return PASSWORD_RULES.map((rule) => ({
+    key: rule.key,
+    label: rule.label,
+    met: rule.test(password),
+    ...(rule.key === 'length' ? { progress: `${[...password].length}/${MIN_PASSWORD_LENGTH}` } : {}),
+  }))
 }
-
-// bcrypt (on the API) only uses the first 72 bytes: longer is refused there
-export const MAX_PASSWORD_BYTES = 72
-export const passwordTooLong = (password: string) => new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES
 
 export function passwordOk(password: string): boolean {
   return passwordChecks(password).every((c) => c.met) && !passwordTooLong(password)

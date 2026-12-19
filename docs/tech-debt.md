@@ -9,15 +9,18 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
   `UPDATE in_app_notifications SET type='DOCUMENT_UPLOADED' WHERE type='DOCUMENT_REMOVED';`
   Não manter as duas versões da API no ar ao mesmo tempo no deploy.
 
-## Convite e redefinição de senha — pendências (2026-11-30)
+## Convite e redefinição de senha — pendências (2026-11-30, revisto em 2026-12-19)
 
-- **"Convite pendente" inclui convite expirado** — de propósito: é exatamente quem precisa de "Reenviar convite". Se um dia a tela quiser distinguir "expirado", filtrar `expiresAt` no select.
-- **Textos "48 horas" / "60 minutos" na web** são fixos; a API lê `INVITE_LINK_TTL_HOURS`/`RESET_LINK_TTL_MINUTES`. Se mudar a env, ajustar os textos (ou expor a validade na resposta).
-- **Estado "nunca criou senha" derivado do link** (`invitePending` = convite não usado). Mais robusto: coluna `passwordSetAt` em `User`/`ClientUser` gravada em todo caminho que define senha. Hoje todos os caminhos (link, reset do admin, senha do escritório, troca no perfil) fecham os links.
-- **Regras de senha duplicadas** em `apps/api/src/lib/password-policy.ts` e `apps/web/src/lib/password-policy.ts` (com testes iguais dos dois lados). Mover para `packages/shared` quando existir.
+Resolvidos em 2026-12-19: regras de senha num pacote só (`packages/shared`), textos de validade dos links vindos da API (`GET /auth/password/link-validity`), "nunca criou senha" em coluna própria (`passwordSetAt`), access token recusado depois de troca de senha/desativação (`access-cutoff:<id>` + `passwordChangedAt`), novas tentativas do "esqueci minha senha" em ~7,5 min, worker sem `console.log`, testes e e2e em bancos próprios do Redis (`/2` e `/1`).
+
+- **"Convite pendente" inclui convite expirado** — de propósito: é exatamente quem precisa de "Reenviar convite".
 - **Remetente oficial com nome do escritório no texto:** um escritório controla `orgName` e o nome da pessoa no e-mail de convite (HTML escapado; risco é conteúdo/phishing). Hoje só o Master cria escritórios; se o cadastro público voltar, sanitizar URLs/`@` desses campos e pôr teto diário de convites por escritório.
-- **`passwordChangedAt`** para recusar access tokens emitidos antes de uma troca de senha (hoje valem até 15 min; refresh já cai).
 - **CHECK `password_links_one_subject_check`** só existe na migration (o Prisma não modela CHECK): não usar `prisma db push` neste banco.
+- **`verifyJWT` consulta o Redis a cada requisição** (`access-cutoff:<id>`, um GET). Decisão: falha fechada (Redis fora do ar → 500), como o refresh e as filas que já dependem dele. Se um dia pesar, guardar o corte em memória por alguns segundos.
+- **Corrida login/refresh × encerrar sessões** (auditoria 2026-12-19, médio): um login com a senha antiga cuja conferência do bcrypt (~100 ms) termina depois de `revokeSessions` emite uma sessão nova depois do corte; o refresh tem a mesma janela. Exige a senha ou o refresh já roubados e timing apertado. Correção possível: depois de emitir, reler `passwordChangedAt`/`isActive`/papel e revogar a sessão recém-criada se mudou.
+- **Senha gravada no banco e corte no Redis em passos separados**: se o Redis cair entre os dois, a senha muda e as sessões antigas continuam (até 7 dias pelo refresh). `passwordChangedAt` existe e hoje é só registro; usar como segunda trava no refresh fecharia isso sem custo por requisição.
+- **Relógios de réplicas diferentes** comparam `iatMs` com o corte (`Date.now()` de cada processo). Hoje roda uma réplica; com várias e relógios defasados, um token recém-emitido pode ser recusado uma vez (a web renova). Se acontecer, usar `redis.time()`.
+- **`packages/shared` é JavaScript puro com `.d.ts` escrito à mão** (sem build, para a API compilada carregar como está). Se crescer, trocar por TypeScript com build próprio nos Dockerfiles.
 
 ## Auditoria de segurança de 2026-11-16 ✅ (lotes 1, 2 e 3 resolvidos em 2026-11-17)
 

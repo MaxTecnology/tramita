@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SidePanel } from '@/components/ui/side-panel'
 import { cn } from '@/lib/utils'
+import { useLinkValidity } from '@/lib/link-validity'
 
 export type EditableRole = 'ORG_MEMBER' | 'ORG_MANAGER'
 export type AccessMode = 'invite' | 'password'
@@ -27,7 +28,7 @@ const ACCESS_OPTIONS: { value: AccessMode; label: string; description: string }[
   {
     value: 'invite',
     label: 'Enviar convite',
-    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado o telefone e ligado no escritório) e cria a própria senha. Vale por 48 horas.',
+    description: 'A pessoa recebe um link por e-mail (e WhatsApp, se informado o telefone e ligado no escritório) e cria a própria senha.',
   },
   {
     value: 'password',
@@ -63,6 +64,7 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
   onClose: () => void
   onSubmit: (values: UserFormValues) => void
 }) {
+  const linkValidity = useLinkValidity()
   const [form, setForm] = useState<UserFormValues>(initial)
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) => setForm((f) => ({ ...f, [key]: value }))
 
@@ -206,7 +208,7 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
                     />
                     <span>
                       <span className="block text-sm font-medium text-foreground">{o.label}</span>
-                      <span className="block text-xs text-muted-foreground">{o.description}</span>
+                      <span className="block text-xs text-muted-foreground">{o.description}{o.value === 'invite' ? ` Vale por ${linkValidity.invite}.` : ''}</span>
                     </span>
                   </label>
                 )

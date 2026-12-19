@@ -74,6 +74,9 @@ jobs:
       - name: Testes do frontend
         run: pnpm --filter web test
 
+      - name: Testes das regras compartilhadas (packages/shared)
+        run: pnpm --filter @tramita/shared test
+
       # The API reference is generated: a route changed without `audit:routes && docs:api` leaves it
       # stale, and the catalog test does not see the generated files
       - name: Documentação da API em dia

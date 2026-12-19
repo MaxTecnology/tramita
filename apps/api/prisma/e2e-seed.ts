@@ -40,6 +40,7 @@ async function main() {
       name: 'Admin G2A',
       email: 'admin@g2a.com.br',
       passwordHash: await bcrypt.hash('G2A@Admin2025', 10),
+      passwordSetAt: new Date(),
       role: 'ORG_ADMIN',
       organizationId: org.id,
     },
@@ -114,6 +115,7 @@ async function main() {
       email: 'cliente@g2a.com.br',
       phone: '5582999990000',
       passwordHash: await bcrypt.hash('Cliente@2025', 10),
+      passwordSetAt: new Date(),
       organizationId: org.id,
     },
   })
@@ -134,7 +136,7 @@ async function main() {
   // link with this known token (each run starts with the invite open again)
   const invited = await prisma.clientUser.upsert({
     where: { email_organizationId: { email: 'convite-e2e@g2a.com.br', organizationId: org.id } },
-    update: { isActive: true, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10) },
+    update: { isActive: true, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10), passwordSetAt: null },
     create: { name: 'Convidada E2E', email: 'convite-e2e@g2a.com.br', passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10), organizationId: org.id },
   })
   await prisma.clientUserAccess.upsert({
@@ -212,7 +214,7 @@ async function main() {
     const user = await prisma.user.upsert({
       where: { email },
       update: { isActive: true, name, organizationId: org.id, role: 'ORG_MEMBER', seesDepartmentWork: true },
-      create: { name, email, passwordHash: await bcrypt.hash('Equipe@2025', 10), role: 'ORG_MEMBER', organizationId: org.id },
+      create: { name, email, passwordHash: await bcrypt.hash('Equipe@2025', 10), passwordSetAt: new Date(), role: 'ORG_MEMBER', organizationId: org.id },
     })
     await prisma.userDepartment.upsert({
       where: { userId_departmentId: { userId: user.id, departmentId: department.id } },
@@ -292,7 +294,7 @@ async function main() {
   const portfolioUser = await prisma.clientUser.upsert({
     where: { email_organizationId: { email: 'carteira-e2e@g2a.com.br', organizationId: org.id } },
     update: { isActive: true },
-    create: { name: 'Carteira E2E', email: 'carteira-e2e@g2a.com.br', passwordHash: await bcrypt.hash('Cliente@2025', 10), organizationId: org.id },
+    create: { name: 'Carteira E2E', email: 'carteira-e2e@g2a.com.br', passwordHash: await bcrypt.hash('Cliente@2025', 10), passwordSetAt: new Date(), organizationId: org.id },
   })
   for (const [name, codigo, cnpj] of [['Carteira E2E A', 'E2E-101', '55101101000140'], ['Carteira E2E B', 'E2E-102', '55102202000136']]) {
     const c = await prisma.client.create({ data: { name, codigo, cnpj, organizationId: org.id, clientType: 'PJ', estado: 'AL', cidade: 'Arapiraca', ibgeCityCode: 2700300 } })

@@ -8,6 +8,7 @@ import { startDocumentReaderPurgeCronWorker } from '@/workers/document-reader-pu
 import { startInboxPurgeCronWorker } from '@/workers/inbox-purge.cron'
 import { startPasswordLinksPurgeCronWorker } from '@/workers/password-links-purge.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
+import { logger } from '@/lib/logger'
 
 async function main() {
   startNotificationWorker()
@@ -18,10 +19,14 @@ async function main() {
   await startDocumentReaderPurgeCronWorker()
   await startInboxPurgeCronWorker()
   await startPasswordLinksPurgeCronWorker()
-  console.log('[worker] Notification worker + password reset worker + SLA digest cron + recurring tasks cron + document reader worker + document reader purge cron + inbox purge cron + password links purge cron iniciados')
+  logger.info({
+    workers: ['notification', 'password-reset', 'document-reader'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge'],
+  }, 'worker started')
 }
 
 main().catch((err) => {
-  console.error('[worker] Fatal:', err)
-  process.exit(1)
+  logger.fatal({ err }, 'worker failed to start')
+  // Let pino write the line before leaving
+  logger.flush(() => process.exit(1))
 })

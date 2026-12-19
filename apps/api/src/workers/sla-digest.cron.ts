@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
+import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { enqueueNotification } from '@/lib/queue'
 import { computeSlaLevel, type SlaLevel } from '@/lib/sla'
@@ -52,7 +53,7 @@ export async function runSlaDigest(now: Date = new Date()): Promise<void> {
     } catch (err) {
       // Uma organização com erro (ex: dado inconsistente) nunca pode impedir o digest das demais —
       // cada execução diária é independente por organização.
-      console.error(`[sla-digest] falhou para a organização ${org.id}:`, err)
+      logger.error({ err, organizationId: org.id }, 'sla digest failed for organization')
     }
   }
 }

@@ -11,8 +11,9 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// A 401 from the auth routes is an answer (wrong password, invalid refresh), never an expired token
-const AUTH_ROUTE = /^\/?auth\//
+// A 401 from the sign-in routes is an answer (wrong password, invalid refresh or link), never an expired
+// token. The signed-in ones (/auth/me, /auth/change-password) renew like any other route.
+const AUTH_ROUTE = /^\/?auth\/(login|refresh|logout|register|password\/)/
 
 api.interceptors.response.use(
   (res) => res,
