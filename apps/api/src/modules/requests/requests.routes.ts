@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { actorFrom } from '@/modules/audit/actor-from'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -108,7 +109,7 @@ export async function requestsRoutes(app: FastifyInstance) {
       const result = cancelApprovedRequestSchema.safeParse(request.body)
       if (!result.success) throw new AppError(400, result.error.errors[0].message)
       return reply.send(
-        await cancelApprovedRequest(id, request.user.organizationId!, request.user.sub, result.data.reason),
+        await cancelApprovedRequest(id, request.user.organizationId!, request.user.sub, result.data.reason, actorFrom(request)),
       )
     })
   })

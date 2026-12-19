@@ -3249,7 +3249,7 @@
         "tags": [
           "Tarefas"
         ],
-        "description": "`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele.\n\n**Quem pode:** Admin, Gerente, Membro",
+        "description": "`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele. Coluna que desconsidera exige `reason` (5 a 500 caracteres, 422 sem ele).\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -3264,6 +3264,10 @@
                   "position": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
                   },
                   "delayReasonId": {
                     "type": "string",
@@ -3324,7 +3328,7 @@
         "tags": [
           "Tarefas"
         ],
-        "description": "Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente.\n\n**Quem pode:** Admin, Gerente, Membro",
+        "description": "Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente. `status: DISREGARDED` exige `reason` (5 a 500 caracteres, 422 sem ele); fica no histórico e na trilha de auditoria.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -3414,6 +3418,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
                   },
                   "delayReasonId": {
                     "type": "string",
@@ -6130,6 +6138,7 @@
         "tags": [
           "Solicitações"
         ],
+        "description": "Desconsidera a tarefa da solicitação com o mesmo motivo (histórico e trilha de auditoria). Só se a tarefa não teve movimentação; tarefa já desconsiderada → 409.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {
@@ -6174,8 +6183,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/requests/{requestId}/comments": {

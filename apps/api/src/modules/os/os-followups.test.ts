@@ -243,10 +243,11 @@ describe('concluir pelo drawer com move concorrente', () => {
     const board = json(await openProcess(c))
     const os = await prisma.task.findFirstOrThrow({ where: { column: { boardId: board.id } } })
     const cols = await prisma.column.findMany({ where: { boardId: board.id }, orderBy: { position: 'asc' } })
-    const gate = await import('@/modules/approvals/approval-gate')
-    const original = gate.assertNoPendingApproval
-    vi.spyOn(gate, 'assertNoPendingApproval').mockImplementation(async (tx, taskId) => {
-      // Someone moved it to "Prefeitura" while this request was on its way
+    // Someone moved it to "Prefeitura" while this request was on its way. It can only happen before
+    // this request locks the task (after that, the other move waits for the lock).
+    const pristine = await import('@/modules/tasks/task-pristine')
+    const original = pristine.lockTask
+    vi.spyOn(pristine, 'lockTask').mockImplementation(async (tx, taskId) => {
       await prisma.task.update({ where: { id: os.id }, data: { columnId: cols[1].id } })
       return original(tx, taskId)
     })

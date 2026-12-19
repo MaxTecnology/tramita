@@ -62,7 +62,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'POST /requests/:id/approve': { summary: 'Aceitar solicitação', description: 'Abre o processo ou a OS do serviço pedido.', body: approveRequestSchema },
   'POST /requests/:id/reject': { summary: 'Recusar solicitação', body: rejectRequestSchema },
   'POST /requests/:id/needs-info': { summary: 'Pedir mais informações ao cliente', body: needsInfoRequestSchema },
-  'POST /requests/:id/cancel': { summary: 'Cancelar solicitação já aceita', body: cancelApprovedRequestSchema },
+  'POST /requests/:id/cancel': { summary: 'Cancelar solicitação já aceita', description: 'Desconsidera a tarefa da solicitação com o mesmo motivo (histórico e trilha de auditoria). Só se a tarefa não teve movimentação; tarefa já desconsiderada → 409.', body: cancelApprovedRequestSchema },
   'GET /requests/:requestId/comments': { summary: 'Conversa da solicitação' },
   'POST /requests/:requestId/comments': { summary: 'Escrever na conversa da solicitação', body: createRequestCommentSchema },
   'DELETE /request-comments/:id': { summary: 'Apagar mensagem da solicitação' },

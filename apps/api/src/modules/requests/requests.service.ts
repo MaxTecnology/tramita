@@ -8,7 +8,9 @@ import { publishOrgEvent, publishBoardEvent } from '@/lib/sse'
 import { createBoard } from '@/modules/boards/boards.service'
 import { openOS, openProcess, addOSToProcess } from '@/modules/os/os.service'
 import { afterStatusChange } from '@/modules/os/os-deadline.service'
-import { createTask } from '@/modules/tasks/tasks.service'
+import { createTask, AUDITED_TX, type Actor } from '@/modules/tasks/tasks.service'
+import { isTaskPristine, lockTask } from '@/modules/tasks/task-pristine'
+import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertDepartmentServesClient } from '@/modules/clients/client-coverage'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import type { CreateRequestBody, ApproveRequestBody, RejectRequestBody } from './requests.schema'
@@ -217,49 +219,55 @@ export async function cancelApprovedRequest(
   organizationId: string,
   staffId: string,
   reason: string,
+  // Role, IP and browser of who cancels, for the audit trail
+  actor: Pick<Actor, 'role' | 'ip' | 'userAgent'> = {},
 ) {
   const request = await getRequestOrThrow(id, organizationId)
   if (request.status !== 'APPROVED') throw new AppError(422, 'Só solicitações aprovadas podem ser canceladas por este caminho')
   if (!request.taskId) throw new AppError(422, 'Solicitação aprovada sem tarefa associada — estado inconsistente')
-
-  const task = await prisma.task.findUniqueOrThrow({
-    where: { id: request.taskId },
-    include: { column: { select: { boardId: true } } },
-  })
-
-  const [historyCount, commentCount, attachmentCount, requirementCount, deliverableCount] = await Promise.all([
-    prisma.taskHistory.count({ where: { taskId: request.taskId, action: { not: 'created' } } }),
-    prisma.comment.count({ where: { taskId: request.taskId } }),
-    prisma.attachment.count({ where: { taskId: request.taskId } }),
-    // Mesmo furo do gate em regenerateTask (recurring-templates.service.ts): checklist de
-    // documentos a cobrar/entregáveis configurados via Template de OS também conta como
-    // "a tarefa já foi preparada", não só histórico/comentário/anexo.
-    prisma.taskDocumentRequirement.count({ where: { taskId: request.taskId } }),
-    prisma.taskDeliverable.count({ where: { taskId: request.taskId } }),
-  ])
-  if (historyCount > 0 || commentCount > 0 || attachmentCount > 0 || requirementCount > 0 || deliverableCount > 0) {
-    throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser cancelada por este caminho')
-  }
+  const taskId = request.taskId
 
   const staffUser = await prisma.user.findUnique({ where: { id: staffId }, select: { name: true } })
+  const staffName = staffUser?.name ?? 'Unknown'
 
-  const [, , updated] = await prisma.$transaction([
-    prisma.task.update({ where: { id: request.taskId }, data: { status: 'DISREGARDED' } }),
+  // Checked and written with the task locked: nothing can happen to it between "no movement" and
+  // "disregarded".
+  const { task, updated } = await prisma.$transaction(async (tx) => {
+    await lockTask(tx, taskId)
+    const task = await tx.task.findUniqueOrThrow({
+      where: { id: taskId },
+      select: { id: true, title: true, status: true, column: { select: { boardId: true } } },
+    })
+    if (task.status === 'DISREGARDED') throw new AppError(409, 'Essa tarefa já foi desconsiderada')
+    // Same rule as deleting (the request that created it doesn't count), plus what this path refused
+    // already: any history but 'created', and document requests or deliverables even if unused.
+    const [historyCount, requirementCount, deliverableCount] = [
+      await tx.taskHistory.count({ where: { taskId, action: { not: 'created' } } }),
+      await tx.taskDocumentRequirement.count({ where: { taskId } }),
+      await tx.taskDeliverable.count({ where: { taskId } }),
+    ]
+    const pristine = await isTaskPristine(tx, taskId, { ignoreRequestId: id })
+    if (!pristine || historyCount > 0 || requirementCount > 0 || deliverableCount > 0) {
+      throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser cancelada por este caminho')
+    }
+
+    await tx.task.update({ where: { id: taskId }, data: { status: 'DISREGARDED' } })
     // Mesma regra de updateTask/moveTask em tasks.service.ts: toda mudança real de status grava
     // status_changed — sem isso, Métricas de Produtividade (que lê esse histórico) nunca saberia
     // quando essa tarefa saiu do fluxo.
-    prisma.taskHistory.create({
+    await tx.taskHistory.create({
       data: {
-        taskId: request.taskId,
+        taskId,
         action: 'status_changed',
         fromValue: task.status,
         toValue: 'DISREGARDED',
+        reason,
         actorType: 'user',
         actorId: staffId,
-        actorName: staffUser?.name ?? 'Unknown',
+        actorName: staffName,
       },
-    }),
-    prisma.request.update({
+    })
+    const updated = await tx.request.update({
       where: { id },
       data: {
         status: 'CANCELLED',
@@ -267,16 +275,27 @@ export async function cancelApprovedRequest(
         cancelledById: staffId,
         cancellationReason: reason,
       },
-    }),
-  ])
+    })
+    await recordAudit(tx, toAuditActor({ id: staffId, type: 'user', ...actor }, staffName), {
+      organizationId,
+      action: 'task.disregarded',
+      entityType: 'task',
+      entityId: taskId,
+      clientId: request.clientId,
+      summary: `${staffName} desconsiderou a tarefa "${task.title}" ao cancelar a solicitação`,
+      reason,
+      changes: { status: [task.status, 'DISREGARDED'] },
+    })
+    return { task, updated }
+  }, AUDITED_TX)
   // An OS disregarded this way releases the OS waiting for it and updates its process
-  await afterStatusChange(request.taskId, task.status, 'DISREGARDED', { id: staffId, name: staffUser?.name ?? 'Escritório' })
+  await afterStatusChange(taskId, task.status, 'DISREGARDED', { id: staffId, name: staffUser?.name ?? 'Escritório' })
 
   // Board com essa tarefa pode estar aberto em outra aba — sem isso, quem está olhando o board
   // só veria a tarefa sair do status ao recarregar a página.
   await publishBoardEvent(task.column.boardId, {
     event: 'task:updated',
-    data: { taskId: request.taskId },
+    data: { taskId },
   })
 
   await enqueueNotification({

@@ -117,7 +117,7 @@ describe('uma OS libera a próxima', () => {
     expect(bb.targetDate).not.toBeNull()
     expect(c2.releasedAt).toBeNull()
     expect(await prisma.inAppNotification.count({ where: { taskId: b.id, type: 'OS_RELEASED', recipientUserId: c.member.id } })).toBe(1)
-    await app.inject({ method: 'PATCH', url: `/tasks/${b.id}`, headers: { authorization: c.auth }, payload: { status: 'DISREGARDED' } })
+    await app.inject({ method: 'PATCH', url: `/tasks/${b.id}`, headers: { authorization: c.auth }, payload: { status: 'DISREGARDED', reason: 'não se aplica mais' } })
     expect((await prisma.task.findUniqueOrThrow({ where: { id: cc.id } })).releasedAt).not.toBeNull()
   })
 

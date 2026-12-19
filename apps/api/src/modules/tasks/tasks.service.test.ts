@@ -553,7 +553,7 @@ describe('updateTask (status)', () => {
     const col = await createTestColumn(board.id, { position: 0 })
     const task = await createTestTask(col.id, user.id)
 
-    const updated = await updateTask(task.id, org.id, { status: 'DISREGARDED' }, { id: user.id, type: 'user' })
+    const updated = await updateTask(task.id, org.id, { status: 'DISREGARDED', reason: 'gerada em duplicidade' }, { id: user.id, type: 'user' })
     expect(updated.status).toBe('DISREGARDED')
 
     const history = await prisma.taskHistory.findMany({ where: { taskId: task.id, action: 'status_changed' } })

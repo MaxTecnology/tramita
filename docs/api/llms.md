@@ -2231,7 +2231,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T17:40:34.109Z"
+  "dueDate": "2026-12-19T17:50:25.979Z"
 }
 ```
 
@@ -2305,7 +2305,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T17:40:34.165Z"
+  "dueDate": "2026-12-19T17:50:25.982Z"
 }
 ```
 
@@ -2395,7 +2395,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:40:34.193Z",
+  "dueDate": "2026-12-19T17:50:25.984Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2541,7 +2541,7 @@ no additional properties
 - **Path:** `/tasks/{id}/move`
 - **Tags:** Tarefas
 
-`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele.
+`position` é o índice na coluna de destino. Na mesma coluna só reordena (sem histórico nem aviso); entre colunas dispara a notificação de etapa para o cliente quando a tarefa é visível a ele. Coluna que desconsidera exige `reason` (5 a 500 caracteres, 422 sem ele).
 
 **Quem pode:** Admin, Gerente, Membro
 
@@ -2569,6 +2569,7 @@ no additional properties
 - **`delayReasonId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`processDelayNote`**: `string`, maxLength: `500`
 - **`processDelayReasonId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
+- **`reason`**: `string`, maxLength: `500`
 
 <a id="scalar-example-27"></a>
 
@@ -2578,6 +2579,7 @@ no additional properties
 {
   "columnId": "",
   "position": 0,
+  "reason": "",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -2623,7 +2625,7 @@ Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na tril
 - **Path:** `/tasks/{id}`
 - **Tags:** Tarefas
 
-Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente.
+Título, prazo, prioridade, status, responsável (pode ser de outro departamento) e visibilidade para o cliente. `status: DISREGARDED` exige `reason` (5 a 500 caracteres, 422 sem ele); fica no histórico e na trilha de auditoria.
 
 **Quem pode:** Admin, Gerente, Membro
 
@@ -2655,6 +2657,7 @@ no additional properties
 - **`priority`**: `string`, possible values: `"LOW", "MEDIUM", "HIGH", "URGENT"`
 - **`processDelayNote`**: `string`, maxLength: `500`
 - **`processDelayReasonId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
+- **`reason`**: `string`, maxLength: `500`
 - **`status`**: `string`, possible values: `"OPEN", "STARTED", "DONE", "DISREGARDED", "BLOCKED"`
 - **`tags`**: `array of string`
 - **`targetDate`**: `string | null`, format: `date-time`
@@ -2672,14 +2675,15 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:40:34.259Z",
+  "dueDate": "2026-12-19T17:50:25.995Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-19T17:40:34.259Z",
-  "competence": "2026-12-19T17:40:34.260Z",
+  "targetDate": "2026-12-19T17:50:25.995Z",
+  "competence": "2026-12-19T17:50:25.995Z",
+  "reason": "",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4643,6 +4647,8 @@ no additional properties
 - **Path:** `/requests/{id}/cancel`
 - **Tags:** Solicitações
 
+Desconsidera a tarefa da solicitação com o mesmo motivo (histórico e trilha de auditoria). Só se a tarefa não teve movimentação; tarefa já desconsiderada → 409.
+
 **Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -4815,7 +4821,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-19T17:40:34.650Z",
+  "dueDate": "2026-12-19T17:50:26.056Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5822,7 +5828,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:40:34.800Z"
+  "dueDate": "2026-12-19T17:50:26.089Z"
 }
 ```
 
@@ -5879,7 +5885,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T17:40:34.802Z",
+  "dueDate": "2026-12-19T17:50:26.090Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6663,7 +6669,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:40:34.866Z",
+  "dueMonth": "2026-12-19T17:50:26.113Z",
   "assignmentIds": [
     ""
   ]
@@ -6717,7 +6723,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:40:34.869Z",
+  "dueMonth": "2026-12-19T17:50:26.114Z",
   "assignmentIds": [
     ""
   ]
@@ -6760,7 +6766,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T17:40:34.873Z"
+  "dueMonth": "2026-12-19T17:50:26.116Z"
 }
 ```
 
