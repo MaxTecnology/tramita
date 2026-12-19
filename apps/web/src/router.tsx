@@ -16,6 +16,7 @@ import MasterOrganizationDetail from '@/pages/master/OrganizationDetail'
 import OrgSubscription from '@/pages/org/Subscription'
 import Board from '@/pages/app/Board'
 import Clients from '@/pages/app/Clients'
+import ClientImport from '@/pages/app/clients/ClientImport'
 import Users from '@/pages/app/Users'
 import UserTransfer from '@/pages/app/UserTransfer'
 import SettingsHub from '@/pages/app/settings/SettingsHub'
@@ -110,6 +111,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute allowedRoles={MANAGER_ROLES}>
             <Clients />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'clients/import',
+        element: (
+          <ProtectedRoute allowedRoles={MANAGER_ROLES}>
+            <ClientImport />
           </ProtectedRoute>
         ),
       },

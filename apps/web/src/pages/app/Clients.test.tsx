@@ -56,6 +56,11 @@ describe('Clientes', () => {
     expect(await screen.findByRole('dialog', { name: 'Novo cliente' })).toBeInTheDocument()
   })
 
+  it('"Importar planilha" sits next to "Novo cliente" and opens the import page', async () => {
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Importar planilha' })).toHaveAttribute('href', '/app/clients/import')
+  })
+
   it('each row: code and name, formatted document, city/UF and contact', async () => {
     renderPage()
     const padaria = await row('Padaria Pão Quente')

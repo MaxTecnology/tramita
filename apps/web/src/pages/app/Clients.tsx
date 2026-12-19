@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn, mensagemDeErro } from '@/lib/utils'
-import { Plus, Users2 } from 'lucide-react'
+import { FileSpreadsheet, Plus, Users2 } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { SearchField } from '@/components/ui/search-field'
 import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
@@ -181,9 +181,17 @@ export default function Clients() {
         title="Clientes"
         description="As empresas e pessoas que o escritório atende, com os departamentos e quem acompanha pelo portal."
         actions={
-          <Button onClick={() => { setCreateKey((k) => k + 1); setShowCreate(true) }} className="gap-1.5">
-            <Plus size={16} aria-hidden /> Novo cliente
-          </Button>
+          <>
+            <Link
+              to="/app/clients/import"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-sm font-medium text-foreground hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <FileSpreadsheet size={16} aria-hidden /> Importar planilha
+            </Link>
+            <Button onClick={() => { setCreateKey((k) => k + 1); setShowCreate(true) }} className="gap-1.5">
+              <Plus size={16} aria-hidden /> Novo cliente
+            </Button>
+          </>
         }
       />
 

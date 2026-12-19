@@ -519,3 +519,33 @@ export interface DocumentoExtraido {
   paginas: DocumentoExtraidoPagina[]
   temTexto: boolean
 }
+
+// Client import by spreadsheet (API: /clients/import)
+export type ClientImportStatus = 'PREVIEW' | 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'
+
+export interface ClientImportTotals { total: number; ready: number; skipped: number; error: number; created: number }
+
+export interface ClientImportProblem { rowNumber: number; column: string | null; message: string; level: 'error' | 'warning' }
+
+export interface ClientImportView {
+  id: string
+  fileName: string
+  status: ClientImportStatus
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  totals: ClientImportTotals
+  freeSlots: number
+  canConfirm: boolean
+  blockReason: string | null
+  problems: ClientImportProblem[]
+}
+
+export interface ClientImportSummary {
+  id: string
+  fileName: string
+  status: ClientImportStatus
+  createdAt: string
+  createdByName: string | null
+  totals: ClientImportTotals
+}
