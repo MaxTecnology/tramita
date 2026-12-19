@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
+import { AppError } from '@/errors/AppError'
 import * as queue from '@/lib/queue'
 import * as coverage from '@/modules/clients/client-coverage'
 import { ensureServiceSystemBoard, ensureRecurringSystemBoard } from '@/modules/tasks/tasks.service'
@@ -315,5 +316,21 @@ describe('OS que nasce pedindo documento ao cliente', () => {
     const os = await prisma.task.findFirstOrThrow({ where: { column: { boardId: board.id } }, include: { pauses: true } })
     expect(os.pauses.filter((p) => !p.endedAt)).toHaveLength(1)
     expect(await prisma.boardPause.count({ where: { boardId: board.id, endedAt: null } })).toBe(1)
+  })
+})
+
+describe('desfazer a abertura do processo só cobre a transação das OS', () => {
+  it('an AppError after the OS were committed (afterOSCreated) keeps the board and its tasks', async () => {
+    const c = await setup()
+    // afterOSCreated announces the released OS to the client: it fails there, after the commit
+    vi.spyOn(queue, 'enqueueNotification').mockRejectedValue(new AppError(422, 'Falha depois de gravar'))
+
+    const res = await openProcess(c)
+
+    // The original error reaches the caller (not a foreign-key failure from deleting a board with tasks)
+    expect([res.statusCode, json(res).message]).toEqual([422, 'Falha depois de gravar'])
+    const boards = await prisma.board.findMany({ where: { clientId: c.client.id, type: 'PROCESS' }, include: { columns: { include: { tasks: true } } } })
+    expect(boards).toHaveLength(1)
+    expect(boards[0].columns.flatMap((col) => col.tasks)).toHaveLength(1)
   })
 })
