@@ -192,6 +192,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [POST /recurring-templates/bulk-generate](#scalar-operation-post-recurring-templatesbulk-generate)
 - [GET /client-users](#scalar-operation-get-client-users)
 - [POST /client-users](#scalar-operation-post-client-users)
+- [POST /client-users/invites/send-pending](#scalar-operation-post-client-usersinvitessend-pending)
 - [GET /client-users/{id}](#scalar-operation-get-client-usersid)
 - [PATCH /client-users/{id}](#scalar-operation-patch-client-usersid)
 - [DELETE /client-users/{id}](#scalar-operation-delete-client-usersid)
@@ -2229,7 +2230,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:32:36.662Z"
+  "dueDate": "2026-12-19T11:35:40.211Z"
 }
 ```
 
@@ -2303,7 +2304,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:32:36.666Z"
+  "dueDate": "2026-12-19T11:35:40.214Z"
 }
 ```
 
@@ -2393,7 +2394,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:32:36.668Z",
+  "dueDate": "2026-12-19T11:35:40.216Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2668,14 +2669,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:32:36.678Z",
+  "dueDate": "2026-12-19T11:35:40.224Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-19T11:32:36.678Z",
-  "competence": "2026-12-19T11:32:36.678Z",
+  "targetDate": "2026-12-19T11:35:40.224Z",
+  "competence": "2026-12-19T11:35:40.224Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4785,7 +4786,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-19T11:32:36.758Z",
+  "dueDate": "2026-12-19T11:35:40.282Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5792,7 +5793,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:32:36.785Z"
+  "dueDate": "2026-12-19T11:35:40.312Z"
 }
 ```
 
@@ -5849,7 +5850,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:32:36.786Z",
+  "dueDate": "2026-12-19T11:35:40.313Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6633,7 +6634,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:32:36.805Z",
+  "dueMonth": "2026-12-19T11:35:40.334Z",
   "assignmentIds": [
     ""
   ]
@@ -6685,7 +6686,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:32:36.806Z",
+  "dueMonth": "2026-12-19T11:35:40.335Z",
   "assignmentIds": [
     ""
   ]
@@ -6728,7 +6729,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:32:36.807Z"
+  "dueMonth": "2026-12-19T11:35:40.336Z"
 }
 ```
 
@@ -6819,6 +6820,48 @@ no additional properties
 
 ##### 200 Default Response
 
+<a id="scalar-operation-post-client-usersinvitessend-pending"></a>
+
+### Enviar convites a quem nunca recebeu
+
+- **Method:** `POST`
+- **Path:** `/client-users/invites/send-pending`
+- **Tags:** Usuários do portal
+
+Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.
+
+**Quem pode:** Admin, Gerente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Request body
+
+**Required:** `true`
+
+**Content type:** `application/json`
+
+no additional properties
+
+- **`importId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
+
+<a id="scalar-example-76"></a>
+
+**Generated example:**
+
+```json
+{
+  "importId": ""
+}
+```
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-get-client-usersid"></a>
 
 ### Detalhe do usuário do portal
@@ -6884,7 +6927,7 @@ no additional properties
 - **`password`**: `string`
 - **`phone`**: `string | null`
 
-<a id="scalar-example-76"></a>
+<a id="scalar-example-77"></a>
 
 **Generated example:**
 
@@ -7037,7 +7080,7 @@ no additional properties
 
     `integer`, minimum: `0`
 
-<a id="scalar-example-77"></a>
+<a id="scalar-example-78"></a>
 
 **Generated example:**
 
@@ -7180,7 +7223,7 @@ no additional properties
     `integer`, minimum: `0`
 - **`name`**: `string`, minLength: `1`
 
-<a id="scalar-example-78"></a>
+<a id="scalar-example-79"></a>
 
 **Generated example:**
 
@@ -7303,7 +7346,7 @@ no additional properties
 - **`targetWarningSound`**: `string`, possible values: `"CHIME", "BELL", "SOFT_PING", "MUTE", "ORG_CUSTOM"`
 - **`targetWarningVolume`**: `integer`, minimum: `0`, maximum: `100`
 
-<a id="scalar-example-79"></a>
+<a id="scalar-example-80"></a>
 
 **Generated example:**
 
@@ -7348,7 +7391,7 @@ O robô identifica cliente, obrigação e competência e sugere a tarefa.
 
   PDF de até 20 MB.
 
-<a id="scalar-example-80"></a>
+<a id="scalar-example-81"></a>
 
 **Generated example:**
 
@@ -7477,7 +7520,7 @@ no additional properties
 - **`code` (required)**: `string`, minLength: `1`
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-81"></a>
+<a id="scalar-example-82"></a>
 
 **Generated example:**
 
@@ -7542,7 +7585,7 @@ no additional properties
 
   `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-82"></a>
+<a id="scalar-example-83"></a>
 
 **Generated example:**
 
@@ -7590,7 +7633,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-83"></a>
+<a id="scalar-example-84"></a>
 
 **Generated example:**
 
@@ -7639,7 +7682,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-84"></a>
+<a id="scalar-example-85"></a>
 
 **Generated example:**
 
@@ -7801,7 +7844,7 @@ no additional properties
 
 - **`taskId` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-85"></a>
+<a id="scalar-example-86"></a>
 
 **Generated example:**
 
@@ -7925,7 +7968,7 @@ O arquivo a aprovar vai depois dos campos.
 
   O que o cliente deve aprovar (até 200 caracteres)
 
-<a id="scalar-example-86"></a>
+<a id="scalar-example-87"></a>
 
 **Generated example:**
 
@@ -7974,7 +8017,7 @@ no additional properties
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 - **`reason` (required)**: `string`, possible values: `"APPROVED_OUTSIDE", "NO_RESPONSE"`
 
-<a id="scalar-example-87"></a>
+<a id="scalar-example-88"></a>
 
 **Generated example:**
 
@@ -8019,7 +8062,7 @@ no additional properties
 
 - **`note`**: `string`, maxLength: `2000`
 
-<a id="scalar-example-88"></a>
+<a id="scalar-example-89"></a>
 
 **Generated example:**
 
@@ -8063,7 +8106,7 @@ no additional properties
 
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 
-<a id="scalar-example-89"></a>
+<a id="scalar-example-90"></a>
 
 **Generated example:**
 
@@ -8103,7 +8146,7 @@ no additional properties
 
   PDF de até 20 MB.
 
-<a id="scalar-example-90"></a>
+<a id="scalar-example-91"></a>
 
 **Generated example:**
 
@@ -8186,7 +8229,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-91"></a>
+<a id="scalar-example-92"></a>
 
 **Generated example:**
 
@@ -8274,7 +8317,7 @@ no additional properties
   - **`largura`**: `number`
 - **`excluirModeloId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-92"></a>
+<a id="scalar-example-93"></a>
 
 **Generated example:**
 
@@ -8365,7 +8408,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-93"></a>
+<a id="scalar-example-94"></a>
 
 **Generated example:**
 

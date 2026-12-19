@@ -11,6 +11,8 @@ const SELECT = {
   id: true, name: true, email: true, phone: true, isActive: true, createdAt: true,
   // Null: the person never created a password (the invite is pending)
   passwordSetAt: true,
+  // An INVITE link was ever written (unused invites are never purged): "Convite enviado"
+  _count: { select: { passwordLinks: { where: { kind: 'INVITE' as const } } } },
   accesses: {
     select: {
       id: true,
@@ -24,8 +26,13 @@ const SELECT = {
 
 type ClientUserRow = Prisma.ClientUserGetPayload<{ select: typeof SELECT }>
 function present(row: ClientUserRow) {
-  const { passwordSetAt, ...rest } = row
-  return { ...rest, invitePending: passwordSetAt === null }
+  const { passwordSetAt, _count, ...rest } = row
+  return { ...rest, invitePending: passwordSetAt === null, inviteSent: _count.passwordLinks > 0 }
+}
+
+// Right after sendInvite/holdInvite the row read before them is stale: ask again whether the link exists
+async function inviteWritten(clientUserId: string): Promise<boolean> {
+  return (await prisma.passwordLink.count({ where: { clientUserId, kind: 'INVITE' } })) > 0
 }
 
 async function assertAccessesBelongToOrg(accesses: { clientId: string; departmentId: string }[], organizationId: string) {
@@ -85,10 +92,10 @@ export async function createClientUser(organizationId: string, data: CreateClien
   if (data.password) return present(created)
   if (!created.isActive) {
     await holdInvite({ clientUserId: created.id })
-    return { ...present(created), invitePending: true }
+    return { ...present(created), invitePending: true, inviteSent: await inviteWritten(created.id) }
   }
   const invite = await sendInvite({ clientUserId: created.id })
-  return { ...present(created), invite }
+  return { ...present(created), invite, inviteSent: await inviteWritten(created.id) }
 }
 
 export async function updateClientUser(id: string, organizationId: string, data: UpdateClientUserBody) {
@@ -142,7 +149,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
   // password was just set
   if (invitePending && !data.password && updated.isActive) {
     const invite = await sendInvite({ clientUserId: id })
-    return { ...present(updated), invitePending: true, invite }
+    return { ...present(updated), invitePending: true, invite, inviteSent: await inviteWritten(id) }
   }
   return present(updated)
 }

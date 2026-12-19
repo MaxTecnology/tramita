@@ -9,6 +9,10 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
   `UPDATE in_app_notifications SET type='DOCUMENT_UPLOADED' WHERE type='DOCUMENT_REMOVED';`
   Não manter as duas versões da API no ar ao mesmo tempo no deploy.
 
+## Importação de clientes por planilha (2026-12-19)
+
+- **"Convite enviado" mesmo quando a entrega falhou:** `issue()` grava o link `INVITE` antes de mandar o e-mail/WhatsApp. Se os dois canais falharem, a pessoa aparece como "Convite enviado" e sai do envio em lote ("nunca recebeu"). O reenvio individual na lista de acessos resolve; o log `invite failed` / `password link e-mail failed` mostra quem foi. Correção possível: marcar a entrega no link (`deliveredAt`) e o lote considerar só links entregues.
+
 ## Convite e redefinição de senha — pendências (2026-11-30, revisto em 2026-12-19)
 
 Resolvidos em 2026-12-19: regras de senha num pacote só (`packages/shared`), textos de validade dos links vindos da API (`GET /auth/password/link-validity`), "nunca criou senha" em coluna própria (`passwordSetAt`), access token recusado depois de troca de senha/desativação (`access-cutoff:<id>` + `passwordChangedAt`), novas tentativas do "esqueci minha senha" em ~7,5 min, worker sem `console.log`, testes e e2e em bancos próprios do Redis (`/2` e `/1`).

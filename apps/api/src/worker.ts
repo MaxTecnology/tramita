@@ -9,6 +9,7 @@ import { startInboxPurgeCronWorker } from '@/workers/inbox-purge.cron'
 import { startPasswordLinksPurgeCronWorker } from '@/workers/password-links-purge.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
+import { startPendingInvitesWorker } from '@/modules/client-users/pending-invites.queue'
 import { logger } from '@/lib/logger'
 
 async function main() {
@@ -18,11 +19,12 @@ async function main() {
   await startRecurringTasksCronWorker()
   startDocumentReaderWorker()
   startClientImportWorker()
+  startPendingInvitesWorker()
   await startDocumentReaderPurgeCronWorker()
   await startInboxPurgeCronWorker()
   await startPasswordLinksPurgeCronWorker()
   logger.info({
-    workers: ['notification', 'password-reset', 'document-reader', 'client-import'],
+    workers: ['notification', 'password-reset', 'document-reader', 'client-import', 'client-invites'],
     crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge'],
   }, 'worker started')
 }

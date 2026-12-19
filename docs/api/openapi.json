@@ -9468,6 +9468,46 @@
         ]
       }
     },
+    "/client-users/invites/send-pending": {
+      "post": {
+        "summary": "Enviar convites a quem nunca recebeu",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.\n\n**Quem pode:** Admin, Gerente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "importId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/client-users/{id}": {
       "get": {
         "summary": "Detalhe do usuário do portal",

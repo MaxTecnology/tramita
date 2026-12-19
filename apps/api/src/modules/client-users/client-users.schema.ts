@@ -28,3 +28,6 @@ export const updateClientUserSchema = z.object({
 
 export type CreateClientUserBody = z.infer<typeof createClientUserSchema>
 export type UpdateClientUserBody = z.infer<typeof updateClientUserSchema>
+
+// Batch of invites to whoever never got one; importId narrows it to the clients of one import
+export const sendPendingInvitesSchema = z.object({ importId: z.string().cuid('Importação não encontrada').optional() })

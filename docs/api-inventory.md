@@ -6,9 +6,9 @@
 
 ## Resumo
 
-- Rotas: **225**
+- Rotas: **226**
 - Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **8**
+- Sem uso no web nem chamador externo conhecido: **9**
 - Sem teste de rota: **54**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
@@ -16,6 +16,7 @@
 
 | Método | Rota | Quem passa | Teste de rota |
 |---|---|---|---|
+| POST | `/client-users/invites/send-pending` | Admin, Gerente | sim |
 | GET | `/clients/import` | Admin, Gerente | sim |
 | POST | `/clients/import` | Admin, Gerente | não |
 | GET | `/clients/import/:id` | Admin, Gerente | sim |
@@ -90,6 +91,7 @@
 | GET | `/client-users/:id` | Admin, Gerente | web | sim |
 | PATCH | `/client-users/:id` | Admin, Gerente | web | sim |
 | POST | `/client-users/:id/invite` | Admin, Gerente | web | **não** |
+| POST | `/client-users/invites/send-pending` | Admin, Gerente | — | sim |
 
 ### /clients
 

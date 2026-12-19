@@ -3,7 +3,9 @@ import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
-import { createClientUserSchema, updateClientUserSchema } from './client-users.schema'
+import { createClientUserSchema, sendPendingInvitesSchema, updateClientUserSchema } from './client-users.schema'
+import { organizationRateLimit } from '@/plugins/rate-limit'
+import { requestPendingInvites } from './pending-invites.queue'
 import { resendClientUserInvite } from '@/modules/password-links/password-links.service'
 import { listClientUsers, getClientUserById, createClientUser, updateClientUser, deleteClientUser } from './client-users.service'
 
@@ -13,6 +15,16 @@ export async function clientUsersRoutes(app: FastifyInstance) {
 
   app.get('/', async (request, reply) => {
     return reply.send(await listClientUsers(request.user.organizationId!))
+  })
+
+  // Invites in batch to whoever never got one (registered without a password, e.g. by the import)
+  app.post('/invites/send-pending', {
+    preHandler: [checkSubscription],
+    config: { rateLimit: organizationRateLimit(3, '1 hour', 'invites-send-pending') },
+  }, async (request, reply) => {
+    const result = sendPendingInvitesSchema.safeParse(request.body ?? {})
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await requestPendingInvites(request.user.organizationId!, result.data.importId))
   })
 
   app.get('/:id', async (request, reply) => {
