@@ -1,0 +1,112 @@
+import ExcelJS from 'exceljs'
+import type { RawRow, RawSheet, SheetMeta } from './client-imports.types'
+import { inspectXlsxZip, UserFacingSheetError } from './xlsx-guard'
+
+export const MAX_DATA_ROWS = 2000
+export const MAX_COLUMNS = 60
+
+const CLIENTS_SHEET = 'Clientes'
+const META_SHEET = 'Meta'
+
+type Invalid = { invalid: true }
+const INVALID: Invalid = { invalid: true }
+
+function twoDigits(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function numberText(value: number): string {
+  if (Number.isSafeInteger(value)) return BigInt(value).toString()
+  return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })
+}
+
+function richText(parts: { text: string }[]): string {
+  return parts.map((p) => p.text).join('')
+}
+
+// What a cell says, as text. Formulas, errors and booleans are refused (never evaluated): the person
+// types the value. `numericPad` gives back the leading zeros Excel drops from a number (CNPJ, CEP).
+export function cellText(value: ExcelJS.CellValue, numericPad?: number): string | Invalid {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number') {
+    const text = numberText(value)
+    return numericPad ? text.padStart(numericPad, '0') : text
+  }
+  if (typeof value === 'boolean') return INVALID
+  if (value instanceof Date) {
+    return `${twoDigits(value.getUTCDate())}/${twoDigits(value.getUTCMonth() + 1)}/${value.getUTCFullYear()}`
+  }
+  if ('formula' in value || 'sharedFormula' in value || 'error' in value) return INVALID
+  if ('richText' in value) return richText(value.richText).trim()
+  if ('hyperlink' in value) {
+    const text = value.text as unknown
+    if (typeof text === 'string') return text.trim()
+    if (text && typeof text === 'object' && 'richText' in text) return richText((text as { richText: { text: string }[] }).richText).trim()
+    return ''
+  }
+  return INVALID
+}
+
+// Excel drops the leading zeros of a document typed as a number: the column says how many digits it has
+function padFor(header: string, value: ExcelJS.CellValue): number | undefined {
+  if (typeof value !== 'number') return undefined
+  if (header === 'CEP') return 8
+  if (header === 'CNPJ / CPF') return numberText(value).length > 11 ? 14 : 11
+  return undefined
+}
+
+function readMeta(sheet: ExcelJS.Worksheet | undefined): SheetMeta | null {
+  if (!sheet) return null
+  const meta: SheetMeta = { organizationId: '', version: '', departmentColumns: [] }
+  sheet.eachRow((row) => {
+    const text = (col: number) => {
+      const t = cellText(row.getCell(col).value)
+      return typeof t === 'string' ? t : ''
+    }
+    const key = text(1)
+    if (key === 'organizationId') meta.organizationId = text(2)
+    else if (key === 'version') meta.version = text(2)
+    else if (key === 'dept' && text(2) && text(3)) meta.departmentColumns.push({ header: text(2), departmentId: text(3) })
+  })
+  return meta
+}
+
+export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
+  const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+  inspectXlsxZip(buffer)
+
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(buffer as unknown as ArrayBuffer)
+  const sheet = wb.getWorksheet(CLIENTS_SHEET)
+  if (!sheet) throw new UserFacingSheetError('A planilha não segue o modelo: falta a aba "Clientes".')
+  if (sheet.actualColumnCount > MAX_COLUMNS || sheet.columnCount > MAX_COLUMNS) {
+    throw new UserFacingSheetError('A planilha tem colunas demais. Use o modelo do Tramita.')
+  }
+
+  const headerByColumn = new Map<number, string>()
+  sheet.getRow(1).eachCell((cell, col) => {
+    const text = cellText(cell.value)
+    if (typeof text === 'string' && text && ![...headerByColumn.values()].includes(text)) headerByColumn.set(col, text)
+  })
+
+  const rows: RawRow[] = []
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return
+    const cells: Record<string, string> = {}
+    const invalidColumns: string[] = []
+    for (const [col, header] of headerByColumn) {
+      const value = row.getCell(col).value
+      const text = cellText(value, padFor(header, value))
+      if (typeof text !== 'string') invalidColumns.push(header)
+      else if (text) cells[header] = text
+    }
+    if (Object.keys(cells).length === 0 && invalidColumns.length === 0) return
+    rows.push({ rowNumber, cells, invalidColumns })
+    if (rows.length > MAX_DATA_ROWS) {
+      throw new UserFacingSheetError('A planilha tem mais de 2.000 clientes. Divida em arquivos menores.')
+    }
+  })
+
+  return { meta: readMeta(wb.getWorksheet(META_SHEET)), headers: [...headerByColumn.values()], rows }
+}
