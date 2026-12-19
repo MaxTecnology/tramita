@@ -22,6 +22,10 @@ import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
 export interface Actor {
   id: string
   type: 'user' | 'client'
+  // Role at the time of the action. Checks made with it fail closed: undefined means no permission.
+  role?: string
+  ip?: string | null
+  userAgent?: string | null
 }
 
 const DEFAULT_LIST_TASKS_LIMIT = 200

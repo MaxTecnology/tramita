@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, bodyIds, param } from '@/middlewares/staffScope'
@@ -6,8 +6,20 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createTaskSchema, updateTaskSchema, moveTaskSchema, listTasksQuerySchema, assumeTaskSchema, assumeBulkSchema } from './tasks.schema'
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
-import { createTask, moveTask, updateTask, deleteTask, getTaskHistory, listTasks } from './tasks.service'
+import { createTask, moveTask, updateTask, deleteTask, getTaskHistory, listTasks, type Actor } from './tasks.service'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
+
+// Who is acting, as the audit trail records it: role at the time, IP and browser.
+export function actorFrom(request: FastifyRequest): Actor {
+  const userAgent = request.headers['user-agent']
+  return {
+    id: request.user.sub,
+    type: 'user',
+    role: request.user.role,
+    ip: request.ip,
+    userAgent: typeof userAgent === 'string' ? userAgent : null,
+  }
+}
 
 export async function tasksRoutes(app: FastifyInstance) {
   app.addHook('preHandler', verifyJWT)
@@ -19,7 +31,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     const { columnId } = request.params as { columnId: string }
     const result = createTaskSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.status(201).send(
       await createTask(columnId, request.user.organizationId!, result.data, actor),
     )
@@ -61,7 +73,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const result = moveTaskSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.send(await moveTask(id, request.user.organizationId!, result.data, actor))
   })
 
@@ -73,7 +85,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     // Anyone who may change the task hands it to anyone active of the team, also of another department
     // (the task stays in its department; updateTask checks the person belongs to this office)
-    const actor = { id: request.user.sub, type: 'user' as const }
+    const actor = actorFrom(request)
     return reply.send(await updateTask(id, request.user.organizationId!, result.data, actor))
   })
 
