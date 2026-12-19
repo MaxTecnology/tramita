@@ -566,28 +566,34 @@ export async function recalculateTaskStatus(taskId: string, opts: { silentToClie
 
   if (nextStatus && nextStatus !== task.status) {
     const completedAt = resolveCompletedAt(task.status, nextStatus, new Date())
-    await prisma.$transaction([
-      prisma.task.update({ where: { id: taskId }, data: { status: nextStatus, completedAt } }),
-      prisma.taskHistory.create({
+    const status = nextStatus
+    // Written only if the status is still the one read above: someone may have disregarded (or otherwise
+    // changed) the task in between, and the checklist must never overwrite a person's decision
+    const changed = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.task.updateMany({ where: { id: taskId, status: task.status }, data: { status, completedAt } })
+      if (count === 0) return false
+      await tx.taskHistory.create({
         data: {
           taskId,
           action: 'status_changed',
           fromValue: task.status,
-          toValue: nextStatus,
+          toValue: status,
           actorType: 'system',
           actorId: 'system',
           actorName: 'Sistema (checklist)',
         },
-      }),
-    ])
-
-    if (!opts.silentToClient) {
-      await notifyIfBlocked(
-        taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
-        task.visibleToClient,
-      )
+      })
+      return true
+    })
+    if (changed) {
+      if (!opts.silentToClient) {
+        await notifyIfBlocked(
+          taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
+          task.visibleToClient,
+        )
+      }
+      await afterStatusChange(taskId, task.status, nextStatus, null)
     }
-    await afterStatusChange(taskId, task.status, nextStatus, null)
   }
   // OS clock: a document pending or rejected on the client side pauses the internal deadline
   await syncPause(taskId)
