@@ -4,6 +4,7 @@ import type { Task } from '@/types'
 import { computeSlaLevel } from '@/lib/sla'
 import { useSlaConfig } from '@/hooks/useSlaConfig'
 import { DeadlineChip } from '@/components/shared/DeadlineChip'
+import { LockedBadge } from '@/components/shared/task-proof/LockedBadge'
 
 const PRIORITY_STYLES: Record<Task['priority'], string> = {
   LOW: 'bg-neutral-bg text-muted-foreground',
@@ -29,9 +30,11 @@ function daysOpen(dateStr: string): string {
 interface Props {
   task: Task
   onClick: () => void
+  // Disregarded and the viewer is not the admin: it cannot be dragged out
+  locked?: boolean
 }
 
-export function TaskCard({ task, onClick }: Props) {
+export function TaskCard({ task, onClick, locked = false }: Props) {
   const slaConfig = useSlaConfig()
   const slaLevel = computeSlaLevel(
     task.targetDate ? new Date(task.targetDate) : null,
@@ -74,6 +77,7 @@ export function TaskCard({ task, onClick }: Props) {
           <DeadlineChip deadline={task.deadline} waitingFor={task.waitingFor?.join(', ')} />
         )}
       </div>
+      {locked && <LockedBadge />}
       <p className="text-xs text-muted-foreground mt-1.5">{daysOpen(task.createdAt)}</p>
     </div>
   )

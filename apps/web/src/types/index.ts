@@ -159,7 +159,15 @@ export interface TaskHistory {
   fromValue: string | null
   toValue: string | null
   actorName: string
+  // Why it was disregarded or reconsidered (status_changed)
+  reason: string | null
   createdAt: string
+}
+
+// What the task screen may offer (GET /tasks/:id/actions)
+export interface TaskActions {
+  canDelete: boolean
+  canReconsider: boolean
 }
 
 export interface RequestAttachment {

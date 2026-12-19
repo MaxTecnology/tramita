@@ -1,9 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import type { Board } from '@/types'
+import type { Board, Task } from '@/types'
 import { toast } from 'sonner'
 import { mensagemDeErro } from '@/lib/utils'
 import { withDelayReason } from '@/components/shared/task-documents/delayReason'
+import { withStatusReason } from '@/components/shared/task-proof/taskReason'
 import { placeTask } from './boardOrder'
 
 class MoveCancelled extends Error {}
@@ -24,9 +25,16 @@ export function useBoard(boardId: string) {
   })
 
   const moveMutation = useMutation({
-    // Dropping a late OS on a done column asks the reason; giving up reverts the move
+    // Dropping on a disregard column (or taking a card out of DISREGARDED) asks why; a late OS on a done
+    // column asks the delay reason; giving up reverts the move. Runs after onMutate: the card is
+    // already in the new column, with the status it had.
     mutationFn: async ({ taskId, columnId, position }: MoveTaskPayload) => {
-      const result = await withDelayReason((extra) => api.patch(`/tasks/${taskId}/move`, { columnId, position, ...extra }).then((r) => r.data))
+      const board = queryClient.getQueryData<Board>(['board', boardId])
+      const from = board?.columns.flatMap((c) => c.tasks).find((t) => t.id === taskId)?.status ?? 'OPEN'
+      const effect = board?.columns.find((c) => c.id === columnId)?.statusEffect ?? 'NONE'
+      const to: Task['status'] = effect === 'NONE' ? from : effect
+      const result = await withStatusReason(from, to, (reasonExtra) =>
+        withDelayReason((extra) => api.patch(`/tasks/${taskId}/move`, { columnId, position, ...reasonExtra, ...extra }).then((r) => r.data)))
       if (result === null) throw new MoveCancelled()
       return result
     },

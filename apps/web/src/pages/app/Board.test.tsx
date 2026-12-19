@@ -97,3 +97,34 @@ it('search results say where each task is', async () => {
   expect(result).toHaveTextContent('A fazer')
   expect(result).toHaveTextContent('Aberto')
 })
+
+describe('tarefa desconsiderada no quadro', () => {
+  const withDisregarded = () => server.use(http.get(`${API}/boards/b1`, () => HttpResponse.json({
+    id: 'b1', title: 'Abertura ACME', type: 'PROCESS', clientId: 'cl1', client: { id: 'cl1', name: 'ACME' }, dueDate: null,
+    columns: [
+      { id: 'k0', title: 'A fazer', position: 0, statusEffect: 'OPEN', tasks: [task('t1', 'Registro na Junta', 'MEDIUM')] },
+      { id: 'k2', title: 'Desconsideradas', position: 1, statusEffect: 'DISREGARDED', tasks: [{ ...task('t3', 'Alvará', 'MEDIUM'), columnId: 'k2', status: 'DISREGARDED' }] },
+    ],
+  })))
+
+  it('a DISREGARDED card is not draggable for non-admin and shows "Só o administrador reconsidera"', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u2', name: 'Caio', role: 'ORG_MEMBER', organizationId: 'o1' }))
+    withDisregarded()
+    renderPage()
+    const dropped = await screen.findByRole('region', { name: 'Desconsideradas' })
+    const card = (await within(dropped).findByText('Alvará')).closest('[data-board-card]') as HTMLElement
+    expect(card).toHaveAttribute('aria-disabled', 'true')
+    expect(within(card).getByText('Só o administrador reconsidera')).toBeInTheDocument()
+    const open = (await screen.findByText('Registro na Junta')).closest('[data-board-card]') as HTMLElement
+    expect(open).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('the admin can still drag a DISREGARDED card (no lock)', async () => {
+    withDisregarded()
+    renderPage()
+    const dropped = await screen.findByRole('region', { name: 'Desconsideradas' })
+    const card = (await within(dropped).findByText('Alvará')).closest('[data-board-card]') as HTMLElement
+    expect(card).toHaveAttribute('aria-disabled', 'false')
+    expect(within(card).queryByText('Só o administrador reconsidera')).not.toBeInTheDocument()
+  })
+})

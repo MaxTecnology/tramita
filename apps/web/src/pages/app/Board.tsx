@@ -28,6 +28,7 @@ import { TaskDrawer, PRIORITY_LABEL, STATUS_LABEL } from '@/components/shared/Ta
 import { Button } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { useAuth } from '@/hooks/useAuth'
+import { lockedForRole } from '@/components/shared/task-proof/LockedBadge'
 import type { Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
@@ -44,9 +45,9 @@ function DroppableColumn({ id, title, highlighted, children }: { id: string; tit
   )
 }
 
-function SortableTaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
+function SortableTaskCard({ task, locked, onClick }: { task: Task; locked: boolean; onClick: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: task.id })
+    useSortable({ id: task.id, disabled: locked })
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -65,7 +66,7 @@ function SortableTaskCard({ task, onClick }: { task: Task; onClick: () => void }
         listeners?.onKeyDown?.(e)
       }}
     >
-      <TaskCard task={task} onClick={onClick} />
+      <TaskCard task={task} onClick={onClick} locked={locked} />
     </div>
   )
 }
@@ -261,6 +262,7 @@ export default function Board() {
                       <SortableTaskCard
                         key={task.id}
                         task={task}
+                        locked={lockedForRole(task, user?.role)}
                         onClick={() => setSelectedTaskId(task.id)}
                       />
                     ))}

@@ -126,3 +126,45 @@ it('moving a late OS to the done column asks the reason and moves with it', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   await waitFor(() => expect(bodies.at(-1)).toEqual({ columnId: 'col-2', position: 0, delayReasonId: 'r1' }))
 })
+
+const withDisregardColumn: Board = {
+  ...mockBoard,
+  columns: [...mockBoard.columns, { ...mockBoard.columns[1], id: 'col-3', title: 'Desconsideradas', position: 2, statusEffect: 'DISREGARDED', tasks: [] }],
+}
+
+it('dropping a card on a DISREGARDED column asks the reason and moves with it', async () => {
+  const bodies: unknown[] = []
+  server.use(
+    http.get('http://localhost:3000/boards/board-1', () => HttpResponse.json(withDisregardColumn)),
+    http.patch('http://localhost:3000/tasks/t1/move', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({})
+    }),
+  )
+  render(<AppDialogs />)
+  const { result } = renderHook(() => useBoard('board-1'), { wrapper })
+  await waitFor(() => expect(result.current.board).toBeDefined())
+  act(() => { result.current.moveTask({ taskId: 't1', columnId: 'col-3', position: 0 }) })
+  await screen.findByRole('dialog', { name: 'Desconsiderar tarefa' })
+  await userEvent.type(screen.getByLabelText('Motivo'), 'gerada em duplicidade')
+  await userEvent.click(screen.getByRole('button', { name: 'Desconsiderar' }))
+  await waitFor(() => expect(bodies).toEqual([{ columnId: 'col-3', position: 0, reason: 'gerada em duplicidade' }]))
+})
+
+it('cancelling the disregard reason puts the card back and sends nothing', async () => {
+  let calls = 0
+  server.use(
+    http.get('http://localhost:3000/boards/board-1', () => HttpResponse.json(withDisregardColumn)),
+    http.patch('http://localhost:3000/tasks/t1/move', () => { calls++; return HttpResponse.json({}) }),
+  )
+  render(<AppDialogs />)
+  const { result } = renderHook(() => useBoard('board-1'), { wrapper })
+  await waitFor(() => expect(result.current.board).toBeDefined())
+  act(() => { result.current.moveTask({ taskId: 't1', columnId: 'col-3', position: 0 }) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+  await waitFor(() => {
+    const col1 = result.current.board?.columns.find((c) => c.id === 'col-1')
+    expect(col1?.tasks.some((t) => t.id === 't1')).toBe(true)
+  })
+  expect(calls).toBe(0)
+})
