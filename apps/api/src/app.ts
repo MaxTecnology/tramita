@@ -4,7 +4,9 @@ import { buildApp } from '@/server'
 import { closeWithin, onShutdownSignal } from '@/lib/shutdown'
 import { prisma } from '@/lib/prisma'
 import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
+import { assertEnv } from '@/lib/env-check'
 
+assertEnv('api')
 const app = buildApp()
 
 app.listen({ port: Number(process.env.PORT ?? 3000), host: '0.0.0.0' }, (err) => {
