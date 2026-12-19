@@ -40,7 +40,8 @@ export function cellText(value: ExcelJS.CellValue, numericPad?: number): string 
   if ('formula' in value || 'sharedFormula' in value || 'error' in value) return INVALID
   if ('richText' in value) return richText(value.richText).trim()
   if ('hyperlink' in value) {
-    const text = value.text as unknown
+    // Typed as string, but Excel may store a rich text there
+    const text: unknown = value.text
     if (typeof text === 'string') return text.trim()
     if (text && typeof text === 'object' && 'richText' in text) return richText((text as { richText: { text: string }[] }).richText).trim()
     return ''
@@ -72,12 +73,18 @@ function readMeta(sheet: ExcelJS.Worksheet | undefined): SheetMeta | null {
   return meta
 }
 
+// exceljs types its input as an ArrayBuffer-like Buffer that Node's Buffer no longer matches; a plain
+// ArrayBuffer copy satisfies both the types and the runtime
+export function toArrayBuffer(data: Uint8Array): ArrayBuffer {
+  return Uint8Array.from(data).buffer
+}
+
 export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
   const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
   inspectXlsxZip(buffer)
 
   const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(buffer as unknown as ArrayBuffer)
+  await wb.xlsx.load(toArrayBuffer(buffer))
   const sheet = wb.getWorksheet(CLIENTS_SHEET)
   if (!sheet) throw new UserFacingSheetError('A planilha não segue o modelo: falta a aba "Clientes".')
   if (sheet.actualColumnCount > MAX_COLUMNS || sheet.columnCount > MAX_COLUMNS) {

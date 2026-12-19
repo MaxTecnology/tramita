@@ -21,6 +21,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'DELETE /clients/:id': { summary: 'Desativar cliente', description: 'Sai das listas e o portal dele é bloqueado; o histórico continua.' },
   'POST /clients/:id/reactivate': { summary: 'Reativar cliente', description: 'Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.' },
   'GET /clients/:id/users': { summary: 'Usuários do portal ligados ao cliente' },
+  'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe. Até 30 por hora por escritório.' },
   'GET /clients/:id/assignments': { summary: 'Departamentos que atendem o cliente e seus responsáveis' },
 
   'GET /municipalities': { summary: 'Cidades de um estado (IBGE)', description: 'Código IBGE e nome, em ordem alfabética. Usado no cadastro do cliente e nas exceções de vencimento.', querystring: listMunicipalitiesQuerySchema },

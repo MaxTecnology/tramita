@@ -7,7 +7,7 @@ import { redis } from '@/lib/redis'
 // Budgets per minute. Signed in: per person (an office shares one public IP — a per-IP budget would
 // throttle a whole team in normal use). Not signed in (login, sign-up, forged tokens): per IP and
 // tighter, against brute force. The E2E suite raises both (every spec runs from 127.0.0.1).
-function budget(name: 'RATE_LIMIT_MAX' | 'RATE_LIMIT_USER_MAX', fallback: number): number {
+function budget(name: 'RATE_LIMIT_MAX' | 'RATE_LIMIT_USER_MAX' | 'RATE_LIMIT_IMPORT_FACTOR', fallback: number): number {
   const raw = process.env[name]
   const value = raw ? Number(raw) : fallback
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} inválido: ${raw}`)
@@ -22,6 +22,35 @@ function signedInUser(request: FastifyRequest): string | null {
     return verifyAccessToken(auth.slice(7)).sub
   } catch {
     return null
+  }
+}
+
+// Spreadsheet import budgets are per office and per hour (an upload costs a parse in an isolated
+// thread): admins and managers of one office share them. Other roles cannot use these routes, so they
+// count per person — a stray token never spends the office budget. Checked before verifyJWT runs, so
+// the token is read here. RATE_LIMIT_IMPORT_FACTOR raises them for the E2E suite.
+const IMPORT_ROLES = new Set(['ORG_ADMIN', 'ORG_MANAGER'])
+
+export function importRateLimitKey(request: Pick<FastifyRequest, 'headers' | 'ip'>, tag: string): string {
+  const auth = request.headers.authorization
+  if (auth?.startsWith('Bearer ')) {
+    try {
+      const payload = verifyAccessToken(auth.slice(7))
+      if (IMPORT_ROLES.has(payload.role) && payload.organizationId) return `org:${payload.organizationId}:${tag}`
+      return `user:${payload.sub}:${tag}`
+    } catch {
+      // forged or expired: counted by IP like any anonymous request
+    }
+  }
+  return `ip:${request.ip}:${tag}`
+}
+
+export function organizationRateLimit(max: number, timeWindow: string, tag: string) {
+  const factor = budget('RATE_LIMIT_IMPORT_FACTOR', 1)
+  return {
+    max: max * factor,
+    timeWindow,
+    keyGenerator: (request: FastifyRequest) => importRateLimitKey(request, tag),
   }
 }
 

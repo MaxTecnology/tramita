@@ -2316,6 +2316,29 @@
         "description": "**Quem pode:** Admin, Gerente, Membro"
       }
     },
+    "/clients/import/template": {
+      "get": {
+        "summary": "Baixar modelo de importação de clientes",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe. Até 30 por hora por escritório.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/boards": {
       "get": {
         "summary": "Listar processos",

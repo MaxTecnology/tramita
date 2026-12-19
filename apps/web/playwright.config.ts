@@ -48,6 +48,7 @@ export default defineConfig({
         PORT: API_PORT,
         RATE_LIMIT_MAX: '5000', // all specs share 127.0.0.1
         RATE_LIMIT_USER_MAX: '5000',
+        RATE_LIMIT_IMPORT_FACTOR: '100', // the client import budgets are per hour and per office
       },
     },
     {
