@@ -60,6 +60,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [POST /clients/import](#scalar-operation-post-clientsimport)
 - [GET /clients/import](#scalar-operation-get-clientsimport)
 - [POST /clients/import/{id}/confirm](#scalar-operation-post-clientsimportidconfirm)
+- [GET /clients/import/{id}/errors.xlsx](#scalar-operation-get-clientsimportiderrorsxlsx)
 - [GET /clients/import/{id}](#scalar-operation-get-clientsimportid)
 - [GET /boards](#scalar-operation-get-boards)
 - [POST /boards](#scalar-operation-post-boards)
@@ -2100,6 +2101,32 @@ Põe a prévia na fila; o worker cria os clientes. 409 se já confirmada ou venc
 
 ##### 200 Default Response
 
+<a id="scalar-operation-get-clientsimportiderrorsxlsx"></a>
+
+### Baixar as linhas com erro da importação
+
+- **Method:** `GET`
+- **Path:** `/clients/import/{id}/errors.xlsx`
+- **Tags:** Clientes
+
+Planilha .xlsx com os cabeçalhos enviados e a coluna Erro, só com as linhas que não entram; todo valor como texto. 404 se não há linha com erro. Até 30 por hora por escritório.
+
+**Quem pode:** Admin, Gerente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-get-clientsimportid"></a>
 
 ### Prévia ou andamento de uma importação
@@ -2202,7 +2229,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:30:18.879Z"
+  "dueDate": "2026-12-19T11:32:36.662Z"
 }
 ```
 
@@ -2276,7 +2303,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-19T11:30:18.882Z"
+  "dueDate": "2026-12-19T11:32:36.666Z"
 }
 ```
 
@@ -2366,7 +2393,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:30:18.884Z",
+  "dueDate": "2026-12-19T11:32:36.668Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2641,14 +2668,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:30:18.893Z",
+  "dueDate": "2026-12-19T11:32:36.678Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-19T11:30:18.894Z",
-  "competence": "2026-12-19T11:30:18.894Z",
+  "targetDate": "2026-12-19T11:32:36.678Z",
+  "competence": "2026-12-19T11:32:36.678Z",
   "delayReasonId": "",
   "delayNote": "",
   "processDelayReasonId": "",
@@ -4758,7 +4785,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-19T11:30:18.961Z",
+  "dueDate": "2026-12-19T11:32:36.758Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5765,7 +5792,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:30:18.990Z"
+  "dueDate": "2026-12-19T11:32:36.785Z"
 }
 ```
 
@@ -5822,7 +5849,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-19T11:30:18.991Z",
+  "dueDate": "2026-12-19T11:32:36.786Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6606,7 +6633,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:30:19.009Z",
+  "dueMonth": "2026-12-19T11:32:36.805Z",
   "assignmentIds": [
     ""
   ]
@@ -6658,7 +6685,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:30:19.010Z",
+  "dueMonth": "2026-12-19T11:32:36.806Z",
   "assignmentIds": [
     ""
   ]
@@ -6701,7 +6728,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-19T11:30:19.011Z"
+  "dueMonth": "2026-12-19T11:32:36.807Z"
 }
 ```
 

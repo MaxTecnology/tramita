@@ -6,6 +6,7 @@ import { buildTemplate, type TemplateDepartment } from './template'
 import { readImportSheet } from './read-sheet'
 import { assertHeaders, validateRows } from './validate-rows'
 import { enqueueClientImport } from './client-import.queue'
+import { buildErrorsWorkbook } from './errors-file'
 import { logger } from '@/lib/logger'
 import type { RowProblem, ValidationContext } from './client-imports.types'
 
@@ -275,4 +276,33 @@ export async function confirmImport(id: string, organizationId: string): Promise
     throw new AppError(503, 'Não foi possível pôr a importação na fila agora. Tente confirmar de novo em instantes.')
   }
   return getImport(id, organizationId)
+}
+
+function storedHeaders(value: Prisma.JsonValue): string[] {
+  return Array.isArray(value) ? value.flatMap((h) => (typeof h === 'string' ? [h] : [])) : []
+}
+
+function storedOriginal(value: Prisma.JsonValue): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])))
+}
+
+// The rows not imported (preview or finished import), with the sheet's own headers, to fix and send again
+export async function getErrorsFile(id: string, organizationId: string): Promise<Buffer> {
+  const found = await prisma.clientImport.findFirst({
+    where: { id, organizationId },
+    select: {
+      headers: true,
+      rows: { where: { status: 'ERROR' }, orderBy: { rowNumber: 'asc' }, select: { original: true, problems: true } },
+    },
+  })
+  if (!found) throw new AppError(404, 'Importação não encontrada')
+  if (found.rows.length === 0) throw new AppError(404, 'Não há linhas com erro nesta importação')
+  return buildErrorsWorkbook(
+    storedHeaders(found.headers),
+    found.rows.map((r) => ({
+      original: storedOriginal(r.original),
+      messages: storedProblems(r.problems).filter((p) => p.level === 'error').map((p) => p.message),
+    })),
+  )
 }

@@ -2436,6 +2436,39 @@
         ]
       }
     },
+    "/clients/import/{id}/errors.xlsx": {
+      "get": {
+        "summary": "Baixar as linhas com erro da importação",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Planilha .xlsx com os cabeçalhos enviados e a coluna Erro, só com as linhas que não entram; todo valor como texto. 404 se não há linha com erro. Até 30 por hora por escritório.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/clients/import/{id}": {
       "get": {
         "summary": "Prévia ou andamento de uma importação",

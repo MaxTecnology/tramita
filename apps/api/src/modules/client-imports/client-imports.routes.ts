@@ -6,7 +6,7 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { organizationRateLimit } from '@/plugins/rate-limit'
 import { readUpload } from '@/lib/read-upload'
 import { AppError } from '@/errors/AppError'
-import { confirmImport, createPreview, getImport, getTemplate, listImports } from './client-imports.service'
+import { confirmImport, createPreview, getErrorsFile, getImport, getTemplate, listImports } from './client-imports.service'
 import { importIdParamsSchema } from './client-imports.schema'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -46,6 +46,18 @@ export async function clientImportsRoutes(app: FastifyInstance) {
     const params = importIdParamsSchema.safeParse(request.params)
     if (!params.success) throw new AppError(404, 'Importação não encontrada')
     return confirmImport(params.data.id, request.user.organizationId!)
+  })
+
+  app.get('/:id/errors.xlsx', {
+    config: { rateLimit: organizationRateLimit(30, '1 hour', 'import-errors') },
+  }, async (request, reply) => {
+    const params = importIdParamsSchema.safeParse(request.params)
+    if (!params.success) throw new AppError(404, 'Importação não encontrada')
+    const file = await getErrorsFile(params.data.id, request.user.organizationId!)
+    return reply
+      .header('Content-Type', XLSX)
+      .header('Content-Disposition', 'attachment; filename="linhas-com-erro.xlsx"')
+      .send(file)
   })
 
   app.get('/:id', async (request) => {
