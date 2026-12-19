@@ -1,6 +1,11 @@
+import type { ClientImportStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
+import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { buildTemplate, type TemplateDepartment } from './template'
+import { readImportSheet } from './read-sheet'
+import { assertHeaders, validateRows } from './validate-rows'
+import type { RowProblem, ValidationContext } from './client-imports.types'
 
 const STAFF_IN_DEPARTMENT = ['ORG_MANAGER', 'ORG_MEMBER'] as const
 
@@ -43,4 +48,200 @@ export async function getTemplate(organizationId: string): Promise<Buffer> {
     throw new AppError(409, 'Cadastre ao menos um departamento com alguém da equipe antes de baixar o modelo (Configurações › Departamentos e Usuários).')
   }
   return buildTemplate(organizationId, departments)
+}
+
+// Everything validateRows needs about the office, read once per upload. Every department is listed
+// (a column of a deleted department must be told apart from an unknown responsible).
+export async function buildValidationContext(organizationId: string, ufs: string[]): Promise<ValidationContext> {
+  const [departments, admins, cities, clients, portalUsers, staff] = await Promise.all([
+    prisma.department.findMany({
+      where: { organizationId },
+      select: {
+        id: true,
+        name: true,
+        members: {
+          where: { user: { organizationId, isActive: true, role: { in: [...STAFF_IN_DEPARTMENT] } } },
+          select: { user: { select: { id: true, email: true } } },
+        },
+      },
+    }),
+    prisma.user.findMany({ where: { organizationId, isActive: true, role: 'ORG_ADMIN' }, select: { id: true, email: true } }),
+    prisma.municipality.findMany({ where: { uf: { in: ufs } }, select: { ibgeCode: true, name: true, uf: true } }),
+    prisma.client.findMany({ where: { organizationId, isActive: true }, select: { codigo: true, cnpj: true, cpf: true } }),
+    prisma.clientUser.findMany({ where: { organizationId }, select: { id: true, name: true, email: true, isActive: true } }),
+    prisma.user.findMany({ where: { organizationId }, select: { email: true } }),
+  ])
+
+  const municipalities = new Map<string, { ibgeCode: number; name: string; key: string }[]>()
+  for (const c of cities) {
+    municipalities.set(c.uf, [...(municipalities.get(c.uf) ?? []), { ibgeCode: c.ibgeCode, name: c.name, key: normalizeName(c.name) }])
+  }
+
+  return {
+    organizationId,
+    departments: departments.map((d) => ({
+      id: d.id,
+      name: d.name,
+      responsibles: new Map([...admins, ...d.members.map((m) => m.user)].map((u) => [u.email.toLowerCase(), u.id])),
+    })),
+    municipalities,
+    activeClientKeys: {
+      codigos: new Set(clients.map((c) => c.codigo.trim())),
+      cnpjs: new Set(clients.flatMap((c) => (c.cnpj ? [c.cnpj] : []))),
+      cpfs: new Set(clients.flatMap((c) => (c.cpf ? [c.cpf] : []))),
+    },
+    portalUsers: new Map(portalUsers.map((u) => [u.email.toLowerCase(), { id: u.id, name: u.name, isActive: u.isActive }])),
+    staffEmails: new Set(staff.map((u) => u.email.toLowerCase())),
+  }
+}
+
+export interface ImportTotals { total: number; ready: number; skipped: number; error: number; created: number }
+
+export interface ImportView {
+  id: string
+  fileName: string
+  status: ClientImportStatus
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  totals: ImportTotals
+  freeSlots: number
+  canConfirm: boolean
+  blockReason: string | null
+  problems: (RowProblem & { rowNumber: number })[]
+}
+
+export interface ImportSummary {
+  id: string
+  fileName: string
+  status: ClientImportStatus
+  createdAt: string
+  createdByName: string | null
+  totals: ImportTotals
+}
+
+export const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000
+const MAX_FILE_NAME = 200
+const HISTORY_SIZE = 50
+
+type ImportCounts = { totalRows: number; readyRows: number; skippedRows: number; errorRows: number; createdCount: number }
+
+function totalsOf(i: ImportCounts): ImportTotals {
+  return { total: i.totalRows, ready: i.readyRows, skipped: i.skippedRows, error: i.errorRows, created: i.createdCount }
+}
+
+export async function freeClientSlots(organizationId: string): Promise<number> {
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { plan: { select: { maxClients: true } }, _count: { select: { clients: { where: { isActive: true } } } } },
+  })
+  return Math.max(0, org.plan.maxClients - org._count.clients)
+}
+
+// Why the preview cannot be confirmed now (null when it can, or when it is no longer a preview)
+export function confirmBlockReason(
+  i: { status: ClientImportStatus; createdAt: Date; readyRows: number },
+  freeSlots: number,
+  now = new Date(),
+): string | null {
+  if (i.status !== 'PREVIEW') return null
+  if (now.getTime() - i.createdAt.getTime() >= PREVIEW_TTL_MS) return 'Prévia vencida: envie a planilha de novo.'
+  if (i.readyRows === 0) return 'Nenhuma linha pronta para importar.'
+  if (i.readyRows > freeSlots) {
+    return `O plano permite mais ${freeSlots} clientes; a planilha tem ${i.readyRows} prontos. Nada será importado.`
+  }
+  return null
+}
+
+function isRowProblem(value: unknown): value is RowProblem {
+  if (typeof value !== 'object' || value === null) return false
+  const message: unknown = Reflect.get(value, 'message')
+  const level: unknown = Reflect.get(value, 'level')
+  const column: unknown = Reflect.get(value, 'column')
+  return typeof message === 'string' && (level === 'error' || level === 'warning') && (column === null || typeof column === 'string')
+}
+
+export function storedProblems(value: Prisma.JsonValue): RowProblem[] {
+  return Array.isArray(value) ? value.flatMap((p) => (isRowProblem(p) ? [p] : [])) : []
+}
+
+export async function getImport(id: string, organizationId: string): Promise<ImportView> {
+  const found = await prisma.clientImport.findFirst({
+    where: { id, organizationId },
+    include: { rows: { select: { rowNumber: true, problems: true }, orderBy: { rowNumber: 'asc' } } },
+  })
+  if (!found) throw new AppError(404, 'Importação não encontrada')
+  const freeSlots = await freeClientSlots(organizationId)
+  const blockReason = confirmBlockReason(found, freeSlots)
+  return {
+    id: found.id,
+    fileName: found.fileName,
+    status: found.status,
+    createdAt: found.createdAt.toISOString(),
+    startedAt: found.startedAt?.toISOString() ?? null,
+    finishedAt: found.finishedAt?.toISOString() ?? null,
+    totals: totalsOf(found),
+    freeSlots,
+    canConfirm: found.status === 'PREVIEW' && blockReason === null,
+    blockReason,
+    problems: found.rows.flatMap((r) => storedProblems(r.problems).map((p) => ({ rowNumber: r.rowNumber, ...p }))),
+  }
+}
+
+export async function createPreview(organizationId: string, userId: string, fileName: string, buffer: Buffer): Promise<ImportView> {
+  const sheet = await readImportSheet(buffer)
+  assertHeaders(sheet, organizationId)
+  const ufs = [...new Set(sheet.rows.map((r) => (r.cells['UF'] ?? '').trim().toUpperCase()).filter(Boolean))]
+  const rows = validateRows(sheet, await buildValidationContext(organizationId, ufs))
+  const count = (status: string) => rows.filter((r) => r.status === status).length
+
+  const created = await prisma.$transaction(async (tx) => {
+    const clientImport = await tx.clientImport.create({
+      data: {
+        organizationId,
+        createdById: userId,
+        fileName: fileName.slice(0, MAX_FILE_NAME),
+        totalRows: rows.length,
+        readyRows: count('READY'),
+        skippedRows: count('SKIPPED'),
+        errorRows: count('ERROR'),
+        headers: sheet.headers,
+      },
+    })
+    await tx.clientImportRow.createMany({
+      data: rows.map((r) => ({
+        importId: clientImport.id,
+        rowNumber: r.rowNumber,
+        status: r.status,
+        data: r.data === null ? undefined : toJson(r.data),
+        original: r.original,
+        problems: r.problems.map((p) => ({ column: p.column, message: p.message, level: p.level })),
+      })),
+    })
+    return clientImport
+  })
+  return getImport(created.id, organizationId)
+}
+
+// Plain JSON copy of the normalized row (company fields are strings, numbers and nulls only)
+function toJson(value: object): Prisma.InputJsonValue {
+  const parsed: Prisma.InputJsonValue = JSON.parse(JSON.stringify(value))
+  return parsed
+}
+
+export async function listImports(organizationId: string): Promise<ImportSummary[]> {
+  const imports = await prisma.clientImport.findMany({
+    where: { organizationId },
+    orderBy: { createdAt: 'desc' },
+    take: HISTORY_SIZE,
+    include: { createdBy: { select: { name: true } } },
+  })
+  return imports.map((i) => ({
+    id: i.id,
+    fileName: i.fileName,
+    status: i.status,
+    createdAt: i.createdAt.toISOString(),
+    createdByName: i.createdBy?.name ?? null,
+    totals: totalsOf(i),
+  }))
 }

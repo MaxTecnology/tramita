@@ -2339,6 +2339,103 @@
         ]
       }
     },
+    "/clients/import": {
+      "post": {
+        "summary": "Enviar planilha de importação de clientes (prévia)",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Lê o modelo do escritório e guarda a prévia: linhas prontas, ignoradas (cliente já existe) e com erro, com os problemas por linha. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado ou coluna faltando → 422. Até 10 por hora por escritório.\n\n**Quem pode:** Admin, Gerente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Modelo .xlsx do Tramita, até 5 MB e 2.000 linhas"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      },
+      "get": {
+        "summary": "Histórico de importações de clientes",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "As 50 mais recentes do escritório, com quem enviou e os totais.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/clients/import/{id}": {
+      "get": {
+        "summary": "Prévia ou andamento de uma importação",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Totais, vagas livres no plano, se pode confirmar (e por que não) e os problemas por linha. 404 para importação de outro escritório.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/boards": {
       "get": {
         "summary": "Listar processos",

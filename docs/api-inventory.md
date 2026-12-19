@@ -6,9 +6,9 @@
 
 ## Resumo
 
-- Rotas: **220**
+- Rotas: **223**
 - Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **3**
+- Sem uso no web nem chamador externo conhecido: **6**
 - Sem teste de rota: **53**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
@@ -16,6 +16,9 @@
 
 | Método | Rota | Quem passa | Teste de rota |
 |---|---|---|---|
+| GET | `/clients/import` | Admin, Gerente | sim |
+| POST | `/clients/import` | Admin, Gerente | sim |
+| GET | `/clients/import/:id` | Admin, Gerente | sim |
 | GET | `/clients/import/template` | Admin, Gerente | sim |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
@@ -97,6 +100,9 @@
 | GET | `/clients/:id/assignments` | Admin, Gerente, Membro | web | **não** |
 | POST | `/clients/:id/reactivate` | Admin, Gerente | web | sim |
 | GET | `/clients/:id/users` | Admin, Gerente | web | sim |
+| GET | `/clients/import` | Admin, Gerente | — | sim |
+| POST | `/clients/import` | Admin, Gerente | — | sim |
+| GET | `/clients/import/:id` | Admin, Gerente | — | sim |
 | GET | `/clients/import/template` | Admin, Gerente | — | sim |
 | GET | `/clients/lookup-cnpj/:cnpj` | Admin, Gerente | web | sim |
 | GET | `/clients/search-users` | Admin, Gerente | web | **não** |

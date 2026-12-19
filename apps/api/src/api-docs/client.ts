@@ -22,6 +22,9 @@ export const CLIENT_DOCS: RouteDocs = {
   'POST /clients/:id/reactivate': { summary: 'Reativar cliente', description: 'Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.' },
   'GET /clients/:id/users': { summary: 'Usuários do portal ligados ao cliente' },
   'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe. Até 30 por hora por escritório.' },
+  'POST /clients/import': { summary: 'Enviar planilha de importação de clientes (prévia)', description: 'Lê o modelo do escritório e guarda a prévia: linhas prontas, ignoradas (cliente já existe) e com erro, com os problemas por linha. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado ou coluna faltando → 422. Até 10 por hora por escritório.', upload: { file: 'Modelo .xlsx do Tramita, até 5 MB e 2.000 linhas' } },
+  'GET /clients/import': { summary: 'Histórico de importações de clientes', description: 'As 50 mais recentes do escritório, com quem enviou e os totais.' },
+  'GET /clients/import/:id': { summary: 'Prévia ou andamento de uma importação', description: 'Totais, vagas livres no plano, se pode confirmar (e por que não) e os problemas por linha. 404 para importação de outro escritório.' },
   'GET /clients/:id/assignments': { summary: 'Departamentos que atendem o cliente e seus responsáveis' },
 
   'GET /municipalities': { summary: 'Cidades de um estado (IBGE)', description: 'Código IBGE e nome, em ordem alfabética. Usado no cadastro do cliente e nas exceções de vencimento.', querystring: listMunicipalitiesQuerySchema },
