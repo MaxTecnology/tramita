@@ -388,6 +388,8 @@ export interface ClientUser {
   phone: string | null
   isActive: boolean
   invitePending?: boolean
+  // An invite was ever sent; pending + not sent = registered without invite (e.g. by the import)
+  inviteSent?: boolean
   createdAt: string
   accesses: ClientUserAccessItem[]
 }

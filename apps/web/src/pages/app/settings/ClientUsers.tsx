@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, UserCog } from 'lucide-react'
+import { Plus, Send, UserCog } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { mensagemDeErro } from '@/lib/utils'
@@ -13,6 +13,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import type { ClientUser, InviteDelivery } from '@/types'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
+import { invitesToast } from '@/pages/app/clients/clientImportStatus'
 
 // The accesses of a contact grouped by company: "ACME — Fiscal, Pessoal"
 function byCompany(u: ClientUser): { id: string; name: string; departments: string[] }[] {
@@ -24,6 +25,9 @@ function byCompany(u: ClientUser): { id: string; name: string; departments: stri
   }
   return [...map.values()].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'))
 }
+
+const neverInvited = (u: ClientUser) => u.isActive && !!u.invitePending && !u.inviteSent
+const contacts = (n: number) => (n === 1 ? '1 contato' : `${n} contatos`)
 
 // Configurações › Acessos ao portal: who, on the client side, follows the processes
 export default function ClientUsers() {
@@ -49,6 +53,22 @@ export default function ClientUsers() {
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível reenviar o convite')),
   })
 
+  const waiting = clientUsers.filter(neverInvited).length
+  const batchMutation = useMutation({
+    mutationFn: () => api.post<{ queued: number }>('/client-users/invites/send-pending', {}).then((r) => r.data),
+    onSuccess: ({ queued }) => { toast.success(invitesToast(queued)); qc.invalidateQueries({ queryKey: ['client-users'] }) },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
+  })
+
+  async function sendBatch() {
+    const ok = await askConfirm({
+      title: `Enviar o convite de acesso ao portal para ${contacts(waiting)}?`,
+      description: 'Quem já foi convidado não recebe de novo.',
+      confirmLabel: 'Enviar convites',
+    })
+    if (ok) batchMutation.mutate()
+  }
+
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/client-users/${id}`),
     onSuccess: () => { toast.success('Acesso desativado'); qc.invalidateQueries({ queryKey: ['client-users'] }) },
@@ -68,6 +88,14 @@ export default function ClientUsers() {
         description="Quem, de cada cliente, entra no portal para acompanhar os processos, enviar documentos e ver guias. O acesso é por empresa e departamento."
         actions={<Button onClick={() => navigate('/app/settings/client-users/new')} className="gap-1.5"><Plus size={16} aria-hidden /> Novo acesso</Button>}
       />
+      {waiting > 0 && (
+        <div role="status" aria-label="Contatos sem convite" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-text">
+          <span><span className="font-medium">{contacts(waiting)} sem convite</span> — cadastrados sem receber o link para criar a senha.</span>
+          <Button size="sm" onClick={() => void sendBatch()} disabled={batchMutation.isPending} className="gap-1.5">
+            <Send size={14} aria-hidden /> Enviar convites
+          </Button>
+        </div>
+      )}
       {clientUsers.length > 0 && <SearchField className="mb-3 max-w-sm" label="Buscar acessos" value={search} onChange={setSearch} placeholder="Buscar por pessoa, e-mail ou empresa" />}
       <ListTable<ClientUser>
         label="Acessos ao portal"
@@ -83,7 +111,11 @@ export default function ClientUsers() {
                 <span className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-foreground">{u.name}</span>
                   {!u.isActive && <StatusTag>Inativo</StatusTag>}
-                  {u.isActive && u.invitePending && <span className="flex-shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning-text">Convite pendente</span>}
+                  {u.isActive && u.invitePending && (
+                    <span className="flex-shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
+                      {u.inviteSent ? 'Convite enviado' : 'Convite não enviado'}
+                    </span>
+                  )}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
                 {u.phone && <span className="block truncate text-xs text-muted-foreground">{u.phone}</span>}
@@ -108,7 +140,7 @@ export default function ClientUsers() {
           <>
             <EditLink to={`/app/settings/client-users/${u.id}/edit`} name={u.name} />
             <ActionMenu label={`Mais ações de ${u.name}`} items={u.isActive ? [
-              ...(u.invitePending ? [{ label: 'Reenviar convite', onSelect: () => resendMutation.mutate(u), disabled: resendMutation.isPending }] : []),
+              ...(u.invitePending ? [{ label: u.inviteSent ? 'Reenviar convite' : 'Enviar convite', onSelect: () => resendMutation.mutate(u), disabled: resendMutation.isPending }] : []),
               { label: 'Desativar', onSelect: () => void deactivate(u), danger: true, separated: !!u.invitePending },
             ] : []} />
           </>
