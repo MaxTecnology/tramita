@@ -25,7 +25,7 @@ async function setup() {
 
 type Ctx = Awaited<ReturnType<typeof setup>>
 
-const pristine = (taskId: string, opts?: { ignoreRequestId?: string }) =>
+const pristine = (taskId: string, opts?: { ignoreRequestId?: string; countSentNotices?: boolean }) =>
   prisma.$transaction((tx) => isTaskPristine(tx, taskId, opts))
 
 async function attachment(c: Ctx, deleted = false) {
@@ -138,6 +138,16 @@ describe('isTaskPristine', () => {
       data: [{ taskId: task.id, dependsOnTaskId: other.id }, { taskId: other.id, dependsOnTaskId: task.id }],
     })
     expect(await pristine(task.id)).toBe(true)
+  })
+
+  it('countSentNotices: false (cancelling a request) lets a notice sent to the client pass, and nothing else', async () => {
+    const c = await setup()
+    await prisma.notificationLog.create({
+      data: { organizationId: c.org.id, taskId: c.task.id, event: 'TASK_CREATED', channel: 'WHATSAPP', recipient: '5511999999999', message: 'oi', status: 'SENT' },
+    })
+    expect(await pristine(c.task.id, { countSentNotices: false })).toBe(true)
+    await prisma.comment.create({ data: { taskId: c.task.id, content: 'oi', authorType: 'USER', userId: c.user.id } })
+    expect(await pristine(c.task.id, { countSentNotices: false })).toBe(false)
   })
 
   it('ignoreRequestId lets the request that created it pass', async () => {

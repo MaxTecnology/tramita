@@ -198,8 +198,26 @@ describe('cancelling an approved request', () => {
     await cancelApprovedRequest(requestId, c.org.id, c.admin.id, 'Cliente desistiu')
 
     expect(lock).toHaveBeenCalledWith(expect.anything(), taskId)
-    expect(check).toHaveBeenCalledWith(expect.anything(), taskId, { ignoreRequestId: requestId })
+    expect(check).toHaveBeenCalledWith(expect.anything(), taskId, { ignoreRequestId: requestId, countSentNotices: false })
     expect(lock.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0])
+  })
+
+  // Notices block deleting and regenerating only. Cancelling never looked at them: the approval notice of
+  // this very request (on by default) would otherwise block it seconds after approving.
+  it('notices already sent to the client (approval, task created) do not block it (rule kept from today)', async () => {
+    const c = await setup()
+    const { requestId, taskId } = await approved(c)
+    const sent = { organizationId: c.org.id, clientId: c.client.id, channel: 'WHATSAPP' as const, taskId,
+      recipient: '5511999999999', message: 'x', status: 'SENT' as const, sentAt: new Date() }
+    await prisma.notificationLog.createMany({ data: [
+      { ...sent, event: 'REQUEST_APPROVED', requestId },
+      { ...sent, event: 'TASK_CREATED' },
+    ] })
+
+    await cancelApprovedRequest(requestId, c.org.id, c.admin.id, 'Cliente desistiu')
+
+    expect(await statusOf(taskId)).toBe('DISREGARDED')
+    expect((await prisma.request.findUniqueOrThrow({ where: { id: requestId } })).status).not.toBe('APPROVED')
   })
 
   it('still refuses a task with a configured, unused document request or deliverable (rule kept from today)', async () => {

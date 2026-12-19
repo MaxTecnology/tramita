@@ -246,7 +246,7 @@ export async function cancelApprovedRequest(
       await tx.taskDocumentRequirement.count({ where: { taskId } }),
       await tx.taskDeliverable.count({ where: { taskId } }),
     ]
-    const pristine = await isTaskPristine(tx, taskId, { ignoreRequestId: id })
+    const pristine = await isTaskPristine(tx, taskId, { ignoreRequestId: id, countSentNotices: false })
     if (!pristine || historyCount > 0 || requirementCount > 0 || deliverableCount > 0) {
       throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser cancelada por este caminho')
     }

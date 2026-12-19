@@ -14,10 +14,12 @@ export async function lockTask(tx: Prisma.TransactionClient, taskId: string): Pr
 // notices already sent to the client, and a link to a client request.
 // Does not count: what the system did on its own (history by 'system', automatic pauses), dependencies
 // between OS, and deliverables/document requests configured but not used yet.
+// countSentNotices: false — cancelling an approved request. Notices block deleting and regenerating only;
+// cancelling never looked at them (the approval notice of that same request would block it otherwise).
 export async function isTaskPristine(
   tx: Prisma.TransactionClient,
   taskId: string,
-  opts: { ignoreRequestId?: string } = {},
+  opts: { ignoreRequestId?: string; countSentNotices?: boolean } = {},
 ): Promise<boolean> {
   const task = await tx.task.findUniqueOrThrow({ where: { id: taskId }, select: { sourceRequestId: true } })
   if (task.sourceRequestId && task.sourceRequestId !== opts.ignoreRequestId) return false
@@ -34,7 +36,9 @@ export async function isTaskPristine(
       select: { id: true },
     }),
     () => tx.receivedDocument.findFirst({ where: { taskId }, select: { id: true } }),
-    () => tx.notificationLog.findFirst({ where: { taskId, status: 'SENT' }, select: { id: true } }),
+    async () => opts.countSentNotices === false
+      ? null
+      : tx.notificationLog.findFirst({ where: { taskId, status: 'SENT' }, select: { id: true } }),
     () => tx.request.findFirst({
       where: { taskId, ...(opts.ignoreRequestId ? { id: { not: opts.ignoreRequestId } } : {}) },
       select: { id: true },
