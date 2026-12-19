@@ -59,7 +59,8 @@ local `http://localhost:3000`.
   teto de 2 s. Tudo certo → 200 `{ status: 'ok', checks }`; algo caído → 503 `{ status: 'fail', checks }`,
   com `checks.database|redis|worker` = `ok` | `falhou` | `parado`.
 - **Desligamento (SIGTERM/SIGINT):** a API para de aceitar conexões e espera até 10 s as requisições em
-  andamento; o worker espera até 25 s os jobs em andamento. Depois fecham Redis e Prisma.
+  andamento; o worker espera até 25 s os jobs em andamento. Depois fecham Redis e Prisma. Sai com 0 se
+  tudo fechou a tempo e com 1 se estourou o prazo; um segundo sinal durante o desligamento é ignorado.
 - **Subida:** variáveis obrigatórias faltando com `NODE_ENV=production` → o processo não sobe e loga só os
   nomes (`api`: `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`; `worker`: `DATABASE_URL`,
   `REDIS_URL`). B2, Resend e Asaas faltando viram aviso. Migrations rodam no entrypoint só com

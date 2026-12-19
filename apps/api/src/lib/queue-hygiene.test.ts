@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { UnrecoverableError } from 'bullmq'
 import { vi } from 'vitest'
 import { logger } from '@/lib/logger'
 import { enqueueNotification, notificationQueue } from '@/lib/queue'
@@ -35,6 +36,17 @@ describe('jobs do not pile up in Redis', () => {
     expect(queue.clean).toHaveBeenCalledWith(7 * DAY * 1000, 10_000, 'failed')
   })
 
+  it('cleanFinishedJobs keeps going while a batch comes back full (old backlog past 10 000 jobs)', async () => {
+    const full = Array.from({ length: 10_000 }, (_, i) => String(i))
+    const clean = vi.fn()
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce(['last'])
+      .mockResolvedValue([])
+    await cleanFinishedJobs([{ name: 'q', clean }])
+    expect(clean.mock.calls.filter((c) => c[2] === 'completed')).toHaveLength(2)
+    expect(clean.mock.calls.filter((c) => c[2] === 'failed')).toHaveLength(1)
+  })
+
   it('cleanFinishedJobs never stops the worker from starting (Redis error is logged)', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const queue = { name: 'q', clean: vi.fn().mockRejectedValue(new Error('down')) }
@@ -59,6 +71,23 @@ describe('observeWorker', () => {
       { worker: 'notification', jobId: 'j1', job: 'task.moved', attempts: 3, error: 'Error' },
       'queue job failed',
     )
+  })
+
+  it('a job that fails for good with attempts left (unrecoverable, stalled too often) is logged too', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    const worker = observeWorker(new EventEmitter(), 'document-reader')
+    worker.emit('failed', { id: 'j2', name: 'read', attemptsMade: 1, opts: { attempts: 3 } }, new UnrecoverableError('job stalled more than allowable limit'))
+    expect(error).toHaveBeenCalledWith(
+      { worker: 'document-reader', jobId: 'j2', job: 'read', attempts: 1, error: 'UnrecoverableError' },
+      'queue job failed',
+    )
+  })
+
+  it('an attempt that will be retried is not logged as a failure', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    const worker = observeWorker(new EventEmitter(), 'notification')
+    worker.emit('failed', { id: 'j3', name: 'task.moved', attemptsMade: 1, opts: { attempts: 3 } }, new Error('boom'))
+    expect(error).not.toHaveBeenCalled()
   })
 })
 

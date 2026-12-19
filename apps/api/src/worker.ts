@@ -14,14 +14,14 @@ import { startPendingInvitesWorker } from '@/modules/client-users/pending-invite
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
 import { recordWorkerHeartbeat } from '@/lib/readiness'
-import { closeWithin, onShutdownSignal } from '@/lib/shutdown'
+import { bothDone, closeWithin, onShutdownSignal } from '@/lib/shutdown'
 import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { assertEnv } from '@/lib/env-check'
-
-const HEARTBEAT_INTERVAL_MS = 30_000
 import { notificationQueue } from '@/lib/queue'
 import { documentReaderQueue } from '@/lib/document-reader-queue'
+
+const HEARTBEAT_INTERVAL_MS = 30_000
 
 async function main() {
   assertEnv('worker')
@@ -50,8 +50,9 @@ async function main() {
   // Deploy/restart: stop taking jobs and let the running ones finish (compose gives 30 s)
   onShutdownSignal(async () => {
     clearInterval(heartbeat)
-    await closeWithin(workers.map((w) => () => w.close()), 25_000)
-    await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
+    const jobs = await closeWithin(workers.map((w) => () => w.close()), 25_000)
+    const connections = await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
+    return bothDone(jobs, connections)
   })
 
   logger.info({

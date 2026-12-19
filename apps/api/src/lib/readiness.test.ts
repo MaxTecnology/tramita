@@ -5,7 +5,7 @@ import { vi } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
-import { recordWorkerHeartbeat, WORKER_HEARTBEAT_KEY } from './readiness'
+import { checkReadiness, recordWorkerHeartbeat, WORKER_HEARTBEAT_KEY } from './readiness'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -39,6 +39,17 @@ describe('GET /health/ready (for an outside monitor)', () => {
 
     expect(res.statusCode).toBe(503)
     expect(res.json().checks).toEqual({ database: 'falhou', redis: 'ok', worker: 'ok' })
+  })
+
+  it('Redis answering PING but hanging on the beat read → answers within the check limit, never hangs', async () => {
+    vi.spyOn(redis, 'get').mockReturnValue(new Promise(() => {}))
+    const started = Date.now()
+
+    const result = await checkReadiness()
+
+    expect(Date.now() - started).toBeLessThan(3_000)
+    expect(result.status).toBe('fail')
+    expect(result.checks).toMatchObject({ redis: 'ok', worker: 'falhou' })
   })
 
   it('the plain /health stays a liveness probe: 200 even with the worker stopped', async () => {

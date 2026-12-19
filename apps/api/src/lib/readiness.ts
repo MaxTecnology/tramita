@@ -41,8 +41,9 @@ export async function checkReadiness(): Promise<Readiness> {
   ])
   let worker: CheckResult = 'falhou'
   if (redisCheck === 'ok') {
-    const beat = await redis.get(WORKER_HEARTBEAT_KEY).catch(() => null)
-    worker = beat ? 'ok' : 'parado'
+    // Same limit as the other checks: a Redis that answers PING and then hangs must not hang the monitor
+    worker = await withTimeout(redis.get(WORKER_HEARTBEAT_KEY), CHECK_TIMEOUT_MS, 'readiness check timed out')
+      .then((value): CheckResult => (value ? 'ok' : 'parado'), (): CheckResult => 'falhou')
   }
   const checks = { database, redis: redisCheck, worker }
   return { status: Object.values(checks).every((c) => c === 'ok') ? 'ok' : 'fail', checks }

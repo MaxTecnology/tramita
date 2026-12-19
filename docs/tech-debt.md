@@ -15,6 +15,14 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
   enquanto a outra bate. Hoje roda uma réplica.
+- **Timeout pode duplicar aviso:** com 15 s de teto em MaximizeBot e Resend, o provedor pode ter entregue
+  quando o timeout dispara; a nova tentativa do BullMQ manda de novo (MaximizeBot não tem chave de
+  idempotência). Melhor que travar o worker; se aparecer duplicado, registrar o envio antes de tentar de novo.
+- **Limites de memória sem medição de produção:** api 1 GB e worker 1,5 GB foram escolhidos sem `docker stats`
+  de produção com importação grande e leitura de PDF. Conferir antes do deploy (`docs/OPERACAO.md` §1);
+  passou de ~70 %, subir o limite.
+- **`/health/ready` com teto de 2 s por checagem:** banco com o pool cheio (importação grande) pode dar um 503
+  isolado. O monitor deve alertar só após 2 falhas seguidas (como em `docs/OPERACAO.md`).
 - **Aviso perdido com o Redis fora:** `enqueueNotification` loga e segue (a ação do usuário não falha).
   Não há fila de reenvio; se o Redis cair com frequência, gravar o aviso pendente no banco (outbox).
 

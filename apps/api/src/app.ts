@@ -1,7 +1,7 @@
 import './load-env'
 
 import { buildApp } from '@/server'
-import { closeWithin, onShutdownSignal } from '@/lib/shutdown'
+import { bothDone, closeWithin, onShutdownSignal } from '@/lib/shutdown'
 import { prisma } from '@/lib/prisma'
 import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
 import { assertEnv } from '@/lib/env-check'
@@ -18,6 +18,7 @@ app.listen({ port: Number(process.env.PORT ?? 3000), host: '0.0.0.0' }, (err) =>
 
 // Deploy/restart: finish the requests in flight (open SSE streams are cut at the limit)
 onShutdownSignal(async () => {
-  await closeWithin([() => app.close()], 10_000)
-  await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
+  const requests = await closeWithin([() => app.close()], 10_000)
+  const connections = await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
+  return bothDone(requests, connections)
 })
