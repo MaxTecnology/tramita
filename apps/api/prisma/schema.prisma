@@ -65,6 +65,7 @@ model Organization {
   obligationTypes        ObligationType[]
   documentModels         DocumentModel[]
   receivedDocuments      ReceivedDocument[]
+  clientImports          ClientImport[]
 
   @@map("organizations")
 }
@@ -144,6 +145,7 @@ model User {
   createdDocumentModels        DocumentModel[]
   uploadedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentUploadedBy")
   reviewedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentReviewedBy")
+  clientImports                ClientImport[]
 
   @@map("users")
 }
@@ -210,6 +212,7 @@ model Client {
   clientAssignments        ClientAssignment[]
   recurringTaskAssignments RecurringTaskAssignment[]
   clientUserAccesses       ClientUserAccess[]
+  importRows               ClientImportRow[]
 
   // Garantias escritas à mão na migration 20261111120000_client_required_fields (o Prisma não
   // expressa CHECK nem índice parcial — `prisma migrate diff` não detecta drift neles):
@@ -1538,4 +1541,70 @@ model PasswordLink {
 enum PasswordLinkKind {
   INVITE
   RESET
+}
+
+// Importação de clientes por planilha (spec 2026-12-19-importacao-clientes). A importação guarda a
+// prévia e os totais; cada linha é um registro próprio para que a marca CREATED entre na mesma
+// transação que cria o cliente (retomar o job nunca duplica).
+enum ClientImportStatus {
+  PREVIEW
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ClientImportRowStatus {
+  READY
+  SKIPPED
+  ERROR
+  CREATED
+}
+
+model ClientImport {
+  id             String             @id @default(cuid())
+  organizationId String
+  createdById    String?
+  fileName       String
+  status         ClientImportStatus @default(PREVIEW)
+  totalRows      Int
+  readyRows      Int
+  skippedRows    Int
+  errorRows      Int
+  createdCount   Int                @default(0)
+  // Headers of the uploaded sheet, in order (rebuilds errors.xlsx as it was sent)
+  headers        Json
+  createdAt      DateTime           @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  rows         ClientImportRow[]
+
+  @@index([organizationId, createdAt])
+  @@map("client_imports")
+}
+
+model ClientImportRow {
+  id        String                @id @default(cuid())
+  importId  String
+  // Row number in the Excel sheet (header is row 1)
+  rowNumber Int
+  status    ClientImportRowStatus
+  // Normalized row, what goes to the client registration (null when the row has errors)
+  data      Json?
+  // Cells as sent, keyed by header
+  original  Json
+  // [{ column, message, level: error|warning }]
+  problems  Json
+  clientId  String?
+
+  import ClientImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  client Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@unique([importId, rowNumber])
+  @@index([importId, status])
+  @@index([clientId])
+  @@map("client_import_rows")
 }

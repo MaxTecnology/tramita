@@ -63,6 +63,7 @@ afterEach(async () => {
     prisma.obligationType.deleteMany(),
     prisma.column.deleteMany(),
     prisma.board.deleteMany(),
+    prisma.clientImport.deleteMany(), // rows cascade; before clients (row → client FK)
     prisma.client.deleteMany(),
     // Protocol/ProtocolEvent cascadeiam a partir de task.deleteMany() acima (onDelete: Cascade
     // na FK pra Task, e Protocol->ProtocolEvent). ProtocolCounter não tem relação com Task/
