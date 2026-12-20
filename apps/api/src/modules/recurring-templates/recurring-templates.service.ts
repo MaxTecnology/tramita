@@ -7,7 +7,7 @@ import { Prisma, type BusinessDayRoll, type MessageChannel } from '@prisma/clien
 import { enqueueNotification } from '@/lib/queue'
 import { logger } from '@/lib/logger'
 import { ensureRecurringSystemBoard, resolveActorName, AUDITED_TX, type Actor } from '@/modules/tasks/tasks.service'
-import { isTaskPristine, lockTask } from '@/modules/tasks/task-pristine'
+import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-pristine'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
 import {
@@ -797,7 +797,7 @@ export async function regenerateTask(taskId: string, organizationId: string, act
   // if generating the new one fails afterwards, the trail still says what was removed and by whom.
   // The copy is read with the task locked: it is the task as it was deleted, not as first read above.
   const title = await prisma.$transaction(async (tx) => {
-    await lockTask(tx, taskId)
+    await lockTaskForPristineCheck(tx, taskId)
     if (!(await isTaskPristine(tx, taskId))) {
       throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente')
     }
@@ -852,7 +852,8 @@ export async function regenerateTask(taskId: string, organizationId: string, act
       changes: { taskId: [taskId, outcome.taskId] },
     }), AUDITED_TX)
   } catch (error) {
-    logger.error({ error, organizationId, taskId, newTaskId: outcome.taskId }, 'audit link of regenerated task not recorded')
+    logger.error({ error: error instanceof Error ? error.name : 'unknown', organizationId, taskId, newTaskId: outcome.taskId },
+      'audit link of regenerated task not recorded')
   }
   return { taskId: outcome.taskId }
 }

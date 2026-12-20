@@ -228,4 +228,3 @@ describe('reconsidering a disregarded task', () => {
     expect(back.completedAt).toEqual(finishedAt)
   })
 })
-

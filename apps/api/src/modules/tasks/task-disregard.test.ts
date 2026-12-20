@@ -192,7 +192,7 @@ describe('cancelling an approved request', () => {
   it('checks pristine inside the transaction with the task locked (ignoreRequestId = the request)', async () => {
     const c = await setup()
     const { requestId, taskId } = await approved(c)
-    const lock = vi.spyOn(pristine, 'lockTask')
+    const lock = vi.spyOn(pristine, 'lockTaskForPristineCheck')
     const check = vi.spyOn(pristine, 'isTaskPristine')
 
     await cancelApprovedRequest(requestId, c.org.id, c.admin.id, 'Cliente desistiu')

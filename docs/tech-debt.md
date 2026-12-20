@@ -35,28 +35,28 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
     de direitos), mas falta dizer isso na política de privacidade; a cifragem da Entrega 2 também cobre esses campos.
   Depois: Entrega 3 (consulta: `GET /audit`, exportação, telas e verificação da corrente), Entrega 4
   (particionar `task_history`/`notification_logs`) e Entrega 5 (armazenamento por escritório).
-- **Menores adiados da revisão final da Entrega 1 (2026-12-19; em produção desde o deploy da mesma noite).**
-  Nenhum perde dado nem quebra a prova; cada um vira pedido só se aparecer no uso:
-  1. **Dois cartões arrastados ao mesmo tempo na mesma coluna podem travar um no outro** (deadlock no
-     Postgres): um dos dois recebe 500 e precisa arrastar de novo. Ordenar as travas por id resolve.
-  2. **`lockTask` (`tasks/task-pristine.ts`) usa `FOR UPDATE`:** enquanto uma tarefa é movida, editada ou
-     reconsiderada, comentário e anexo novos nela esperam. Nesses caminhos `FOR NO KEY UPDATE` basta.
-  3. **A regra de tarefa "virgem" conta também avisos só para a equipe:** uma tarefa que só gerou aviso
-     interno deixa de poder ser excluída. Conservador (nunca apaga indevidamente); filtrar por destinatário
-     cliente se incomodar.
-  4. **A cópia gravada na trilha ao reconsiderar e ao regenerar usa campos lidos antes da trava:** numa
-     corrida rara a cópia pode mostrar o valor de milissegundos antes. Reler depois de `lockTask`.
-  5. **Reconsiderar para uma etapa de concluído grava `completedAt` = agora**, não a data original da
-     conclusão (que se perdeu ao desconsiderar).
-  6. **Falha ao gravar `task.regenerated_linked` responde erro com a regeneração já feita**
-     (`recurring-templates.service.ts`): o usuário vê erro, mas as tarefas foram geradas. Gravar o evento na
-     mesma transação ou só logar.
-  7. **`GET /tasks/:id/actions` roda dentro de uma transação** só para ler: segura conexão do pool à toa.
-  8. **`Requests.tsx` decide o 409 pelo texto da mensagem** (`'Essa tarefa já foi desconsiderada'`):
-     mudou o texto na API, a tela volta a mostrar o erro genérico. Trocar por um código de erro.
-- **Teste instável: `pending-invites.test.ts` › "processing sends one invite per person…"** (2026-12-19).
-  O `vi.spyOn(sendInvite)` sem mock faz chamada real ao Resend quando o `.env` local tem `RESEND_API_KEY`;
-  passa dos 5 s e falha por tempo. Mockar o envio no teste. Não afeta produção.
+- **Menores da revisão final da Entrega 1** ✅ (registrados e resolvidos em 2026-12-19, branch `fix/debitos-entrega-1`):
+  1. Dois cartões arrastados ao mesmo tempo na mesma coluna travavam um no outro (deadlock, 500): mover,
+     editar e reconsiderar refazem a transação quando o Postgres a aborta por deadlock (`src/lib/tx-retry.ts`,
+     até 3 vezes, com 10–50 ms entre elas; cada deadlock custa ~1 s). Teste `task-lock.test.ts`. A causa
+     (renumerar a coluna sem travar os cartões em ordem de id) continua; se `transaction retried after
+     deadlock` aparecer muito no log, travar os cartões da coluna em ordem antes de renumerar.
+  2. `lockTask` agora é `FOR NO KEY UPDATE` (mover, editar, reconsiderar: comentário e anexo entram enquanto
+     isso); excluir, regenerar e cancelar solicitação usam `lockTaskForPristineCheck` (`FOR UPDATE`, segura
+     comentário/anexo novos até o fim — senão um comentário entraria e seria apagado junto, em cascata).
+  3. Avisos só para a equipe na regra de tarefa virgem: **fechado sem mudança**. Os únicos avisos internos
+     ligados a tarefa são "assumiu" (`TASK_ASSUMED`, que grava histórico `assumed`) e "pediu ajuste na
+     aprovação" (`APPROVAL_CHANGES_REQUESTED`, que tem `taskApproval`): os dois já bloqueiam por outra regra.
+     Rever se surgir aviso interno ligado a tarefa sem ação de pessoa.
+  4. Cópia na trilha ao reconsiderar e regenerar é lida depois da trava.
+  5. Reconsiderar (botão) uma tarefa concluída devolve a data de conclusão do histórico.
+  6. Falha ao gravar `task.regenerated_linked` vira log de erro (`audit link of regenerated task not
+     recorded`); a regeneração feita responde sucesso.
+  7. `GET /tasks/:id/actions` lê sem transação.
+  8. Cancelar solicitação: qualquer 409 fecha a janela e atualiza a lista, sem comparar o texto da API.
+- **Teste instável `pending-invites.test.ts`** ✅ (2026-12-19): a chave do Resend nos testes já é a falsa; a
+  chamada de rede era recusada pelo Resend e, quando demorava, estourava os 5 s. O teste simula o envio
+  (`Resend.prototype.post`).
 - **Worker subia antes da API terminar as migrations** ✅ (visto no deploy de 2026-12-19, resolvido no mesmo
   dia): no primeiro boot o worker logou `audit partitions not ensured` porque o schema `audit` ainda não
   existia (sem impacto: a própria migration cria as partições). O worker agora tem

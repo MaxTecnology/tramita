@@ -9,7 +9,7 @@ import { createBoard } from '@/modules/boards/boards.service'
 import { openOS, openProcess, addOSToProcess } from '@/modules/os/os.service'
 import { afterStatusChange } from '@/modules/os/os-deadline.service'
 import { createTask, AUDITED_TX, type Actor } from '@/modules/tasks/tasks.service'
-import { isTaskPristine, lockTask } from '@/modules/tasks/task-pristine'
+import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-pristine'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertDepartmentServesClient } from '@/modules/clients/client-coverage'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
@@ -233,7 +233,7 @@ export async function cancelApprovedRequest(
   // Checked and written with the task locked: nothing can happen to it between "no movement" and
   // "disregarded".
   const { task, updated } = await prisma.$transaction(async (tx) => {
-    await lockTask(tx, taskId)
+    await lockTaskForPristineCheck(tx, taskId)
     const task = await tx.task.findUniqueOrThrow({
       where: { id: taskId },
       select: { id: true, title: true, status: true, column: { select: { boardId: true } } },
