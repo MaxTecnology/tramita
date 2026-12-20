@@ -72,31 +72,187 @@ Quem descobre o problema tem que ser o monitor, não o cliente.
 
 ## 4. Backup do Postgres
 
-O repositório não faz backup: ele é configurado no Dokploy, no serviço do Postgres.
+O repositório não faz backup: ele é configurado no Dokploy, no serviço do Postgres compartilhado
+(`autohubs-postgres-vdplyl`, o mesmo do n8n e do fiscalhub). O banco é `db_tramita` e o usuário do app é
+`tramita_user`; o Dokploy usa o superusuário `admin`.
 
-**Configurar** (uma vez):
-1. Dokploy → *Settings → Destinations*: criar um destino S3 apontando para um **bucket B2 separado** do de
-   arquivos (ex.: `tramita-backups`), com chave de aplicação própria, só para esse bucket.
-2. Dokploy → serviço Postgres → *Backups*: diário (ex.: 3h), banco `tramita`, destino acima, manter
-   30 cópias.
-3. No B2, ligar *Object Lock* ou versionamento no bucket de backup: um backup apagado por engano ou por
-   invasão continua recuperável.
+**Configuração atual** (desde 2026-12-20, destino `autohubs-dokploy`):
 
-**Testar a restauração** (uma vez por mês, e sempre depois de mudar a configuração):
-1. Baixar o backup mais recente do B2 (`.sql.gz`).
-2. Subir um Postgres descartável e restaurar:
+| Backup  | Agenda (UTC)  | Pasta              | Manter |
+|---------|---------------|--------------------|--------|
+| Diário  | `30 3 * * *`  | `/tramita/diario`  | 30     |
+| Semanal | `30 4 * * 0`  | `/tramita/semanal` | 12     |
+
+- As pastas não começam com o mesmo nome de propósito: o "Keep Latest" apaga os arquivos antigos da pasta,
+  e uma pasta cujo nome começa igual ao da outra (`postgres` e `postgres-semanal`) pode entrar na limpeza.
+- O arquivo tem dados pessoais (CPF/CNPJ, e-mail, telefone): o bucket do destino tem que ser privado, com
+  chave de aplicação só para ele. Ligar *Object Lock* ou versionamento no bucket: um backup apagado por
+  engano ou por invasão continua recuperável.
+
+### O que a restauração do Dokploy faz (testado em 2026-12-20)
+
+- **Só restaura num banco que já existe.** Senão: `FATAL: database "..." does not exist`.
+- **Os objetos voltam com dono `admin`**, não `tramita_user`. O app não consegue ler o banco restaurado
+  (`permission denied for schema audit`) nem rodar migration. Depois de restaurar é obrigatório o
+  **ajuste de dono** abaixo.
+- **Nunca restaurar por cima do `db_tramita`.** Restaurar sempre num banco novo, conferir e só então trocar
+  os nomes: uma restauração que falha no meio não pode deixar a produção pela metade.
+
+Os comandos abaixo rodam no terminal da VPS, como `deploy`. O container do Postgres é achado por
+`docker ps -qf name=autohubs-postgres-vdply`: antes do primeiro comando, confira que essa busca devolve
+exatamente um ID (vazio ou mais de um dá erros confusos).
+
+**Ajuste de dono** — troque `<BANCO>` pelo banco restaurado. Passa banco, schema `audit`, tabelas,
+partições, enums e funções para `tramita_user`, numa transação. Esperado: `objetos passados para
+tramita_user: <n>` e `sobrou com outro dono|0`.
+```bash
+PG=$(docker ps -qf name=autohubs-postgres-vdply)
+docker exec -i $PG sh -c 'psql -U "$POSTGRES_USER" -d <BANCO> -v app=tramita_user -At' <<'SQL'
+\set ON_ERROR_STOP on
+SELECT set_config('restore.app_role', :'app', false);
+BEGIN;
+DO $$
+DECLARE
+  app text := current_setting('restore.app_role');
+  r record;
+  n int := 0;
+BEGIN
+  EXECUTE format('ALTER DATABASE %I OWNER TO %I', current_database(), app);
+  EXECUTE format('ALTER SCHEMA audit OWNER TO %I', app);
+  FOR r IN
+    SELECT c.oid::regclass AS obj, c.relkind FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+    WHERE s.nspname IN ('public', 'audit') AND c.relkind IN ('r', 'p', 'v', 'm', 'S') AND c.relowner <> app::regrole
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+      AND (c.relkind <> 'S' OR NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('a', 'i')))
+  LOOP
+    EXECUTE format('ALTER %s %s OWNER TO %I',
+      CASE r.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, r.obj, app);
+    n := n + 1;
+  END LOOP;
+  FOR r IN
+    SELECT t.oid::regtype AS obj, t.typtype FROM pg_type t JOIN pg_namespace s ON s.oid = t.typnamespace
+    WHERE s.nspname IN ('public', 'audit') AND t.typtype IN ('e', 'd') AND t.typowner <> app::regrole
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER %s %s OWNER TO %I', CASE r.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, r.obj, app);
+    n := n + 1;
+  END LOOP;
+  FOR r IN
+    SELECT p.oid::regprocedure AS obj FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
+    WHERE s.nspname IN ('public', 'audit') AND p.prokind IN ('f', 'p') AND p.proowner <> app::regrole
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER ROUTINE %s OWNER TO %I', r.obj, app);
+    n := n + 1;
+  END LOOP;
+  RAISE NOTICE 'objetos passados para %: %', app, n;
+END $$;
+COMMIT;
+SELECT 'sobrou com outro dono', count(*) FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+  WHERE s.nspname IN ('public', 'audit') AND c.relkind IN ('r', 'p', 'v', 'm', 'S') AND c.relowner <> current_setting('restore.app_role')::regrole;
+SQL
+```
+
+**Conferência** — roda como o usuário do app, então também prova que o ajuste de dono funcionou. Compara
+as contagens com o `db_tramita` atual (se ele estiver fora do ar, mostra só o restaurado), recalcula os
+hashes da trilha de auditoria e confere os gatilhos de imutabilidade. Esperado: `RESTORE_OK`.
+```bash
+docker exec -i -e RESTORE_DB=<BANCO> autohubs-tramita-klglnj-api-1 node - <<'EOF'
+const { PrismaClient } = require('@prisma/client')
+const url = new URL(process.env.DATABASE_URL); url.pathname = '/' + process.env.RESTORE_DB
+const prod = new PrismaClient()
+const rest = new PrismaClient({ datasourceUrl: url.toString() })
+const COUNTS = `SELECT (SELECT count(*) FROM organizations) orgs, (SELECT count(*) FROM users) users,
+  (SELECT count(*) FROM clients) clients, (SELECT count(*) FROM tasks) tasks,
+  (SELECT count(*) FROM task_history) history, (SELECT count(*) FROM notification_logs) avisos,
+  (SELECT count(*) FROM audit.events) auditoria, (SELECT count(*) FROM _prisma_migrations) migrations,
+  (SELECT max("createdAt") FROM task_history) ultima_acao`
+const fmt = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'bigint' ? Number(v) : v]))
+async function main() {
+  const [r] = await rest.$queryRawUnsafe(COUNTS)
+  const p = await prod.$queryRawUnsafe(COUNTS).then(([x]) => fmt(x), () => null)
+  console.table(p ? { atual: p, restaurado: fmt(r) } : { restaurado: fmt(r) })
+  const chains = await rest.$queryRawUnsafe(`SELECT h.chain_key, v.ok, v.broken_seq FROM audit.chain_heads h, LATERAL audit.verify_chain(h.chain_key) v`)
+  const broken = chains.filter((c) => !c.ok)
+  console.log(`correntes da auditoria: ${chains.length}, quebradas: ${broken.length}`)
+  const [t] = await rest.$queryRawUnsafe(`SELECT count(*) n FROM pg_trigger WHERE tgname IN ('events_no_change','chain_heads_no_delete') AND NOT tgisinternal`)
+  console.log(`gatilhos de imutabilidade: ${Number(t.n)}`)
+  console.log(broken.length === 0 && Number(t.n) > 0 ? 'RESTORE_OK' : 'RESTORE_FALHOU')
+}
+main().catch((e) => { console.error('ERRO:', e.message.split('\n').slice(-3).join(' ')); process.exitCode = 1 }).finally(() => Promise.all([prod.$disconnect(), rest.$disconnect()]))
+EOF
+```
+
+### Testar a restauração (uma vez por mês, e sempre depois de mudar a configuração)
+
+1. Criar o banco vazio:
    ```bash
-   docker run -d --name pg-restore-test -e POSTGRES_PASSWORD=teste postgres:16-alpine
-   sleep 5
-   gunzip -c backup.sql.gz | docker exec -i pg-restore-test psql -U postgres
-   docker exec pg-restore-test psql -U postgres -d tramita -c "select count(*) from organizations; select count(*) from tasks; select max(\"createdAt\") from tasks;"
-   docker rm -f pg-restore-test
+   docker exec -i $(docker ps -qf name=autohubs-postgres-vdply) sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE db_tramita_restore_teste"'
    ```
-   Usar a mesma versão maior do Postgres de produção.
-3. Conferir se as contagens batem com o esperado e se a data mais recente é a do dia do backup. Anotar a
-   data do teste.
+2. Dokploy → serviço Postgres → *Backups* → *Restore Backup*: destino `autohubs-dokploy`, arquivo mais
+   recente de `tramita/diario/`, Database Name `db_tramita_restore_teste`.
+3. Ajuste de dono e conferência (acima) com `<BANCO>` = `db_tramita_restore_teste`. As contagens podem ser
+   um pouco maiores no atual se o sistema foi usado depois do backup.
+4. Apagar o banco de teste (conferir o nome antes do Enter):
+   ```bash
+   docker exec -i $(docker ps -qf name=autohubs-postgres-vdply) sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE db_tramita_restore_teste"'
+   ```
+5. Anotar a data do teste aqui: **2026-12-20 — OK** (contagens iguais, 97 objetos ajustados, `RESTORE_OK`).
 
 Sem um teste de restauração que funcionou, não há backup.
+
+### Restaurar de verdade (perda ou corrupção de dados)
+
+Tudo o que aconteceu depois do horário do backup se perde (até 24 h com o diário). Arquivos enviados ao B2
+nesse intervalo continuam no bucket, mas sem registro no banco.
+
+**Passo 1 — preparar o banco restaurado**, com a produção ainda no ar. Criar o banco vazio:
+
+```bash
+docker exec -i $(docker ps -qf name=autohubs-postgres-vdply) sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE db_tramita_restaurado"'
+```
+
+Dokploy → serviço Postgres → *Backups* → *Restore Backup*: destino `autohubs-dokploy`, o arquivo escolhido,
+Database Name **`db_tramita_restaurado`**. Depois, o ajuste de dono e a conferência (acima) com `<BANCO>` =
+`db_tramita_restaurado`. Só seguir com `RESTORE_OK`.
+
+**Passo 2 — parar o app.** Dokploy → compose do Tramita: parar o `worker` e a `api`. Nada pode estar
+gravando no banco antigo.
+
+**Passo 3 — trocar os nomes**, guardando o banco atual (troque `AAAAMMDD` pela data). As duas trocas estão
+numa transação: se a segunda falhar, a primeira é desfeita e o `db_tramita` continua no lugar.
+
+```bash
+docker exec -i $(docker ps -qf name=autohubs-postgres-vdply) sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1' <<'SQL'
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+  WHERE datname IN ('db_tramita', 'db_tramita_restaurado') AND pid <> pg_backend_pid();
+BEGIN;
+ALTER DATABASE db_tramita RENAME TO db_tramita_antigo_AAAAMMDD;
+ALTER DATABASE db_tramita_restaurado RENAME TO db_tramita;
+COMMIT;
+SQL
+```
+
+Se for preciso voltar ao banco antigo depois (com a `api` e o `worker` parados de novo):
+
+```bash
+docker exec -i $(docker ps -qf name=autohubs-postgres-vdply) sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1' <<'SQL'
+BEGIN;
+ALTER DATABASE db_tramita RENAME TO db_tramita_restaurado;
+ALTER DATABASE db_tramita_antigo_AAAAMMDD RENAME TO db_tramita;
+COMMIT;
+SQL
+```
+
+**Passo 4 — subir.** Primeiro a `api` (as migrations rodam na subida); quando ela ficar healthy, o
+`worker`. Conferir `/health/ready`, os logs (§6) e entrar no sistema.
+
+- **Filas no Redis:** os jobs que estavam na fila continuam lá e o worker os processa ao subir. Aviso de
+  tarefa que não existe no banco restaurado é descartado sem envio (o worker confere a tarefa antes). Aviso
+  de uma ação perdida numa tarefa que ainda existe (ex.: comentário feito depois do backup) ainda pode sair;
+  é o único efeito visível para o cliente.
+
+**Passo 5 —** manter o `db_tramita_antigo_*` até ter certeza de que nada dele é necessário; só então apagá-lo.
 
 ## 5. Redis
 

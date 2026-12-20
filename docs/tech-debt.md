@@ -7,8 +7,12 @@ chamadas externas, produtores que não penduram com o Redis fora, `/health/ready
 desligamento gracioso, migrations só na api, variáveis obrigatórias conferidas na subida, containers sem
 root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`.
 
-- **Backup do Postgres e persistência do Redis ficam no Dokploy**, fora do repositório. Sem confirmação de
-  que estão ligados (e de um teste de restauração), não há garantia de recuperação. Passo a passo em `docs/OPERACAO.md`.
+- **Backup do Postgres ✅ (2026-12-20):** diário e semanal no Dokploy, restauração testada com
+  `RESTORE_OK` (a restauração do Dokploy devolve os objetos com dono `admin` — exige o ajuste de dono de
+  `docs/OPERACAO.md` §4). Pendentes: confirmar que o bucket do destino `autohubs-dokploy` é privado e só
+  para backups, e ligar Object Lock/versionamento nele; repetir o teste uma vez por mês.
+- **Persistência do Redis fica no Dokploy**, fora do repositório (Redis compartilhado com outros apps).
+  Sem `appendonly` e `noeviction`, um reinício perde os avisos na fila. Passo a passo em `docs/OPERACAO.md` §5.
 - **`notification_logs` fica para sempre (decisão do Max, 2026-12-19):** é prova do que foi avisado, a
   quem e quando, para pendências de anos anteriores. Sem limpeza automática. Índice `(organizationId,
   createdAt)` criado para as consultas por período não pesarem com o crescimento.
