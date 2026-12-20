@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
-import { updateTask, moveTask } from '@/modules/tasks/tasks.service'
+import { updateTask, moveTask, reconsiderTask } from '@/modules/tasks/tasks.service'
+import { afterFirstTaskFindFirst } from '@/test/race'
 import {
   createTestPlan,
   createTestOrg,
@@ -192,5 +193,38 @@ describe('reconsidering a disregarded task', () => {
     await reconsider(c, c.auth.admin, { reason: 'cliente voltou atrás' })
     const again = await reconsider(c, c.auth.admin, { reason: 'cliente voltou atrás' })
     expect([again.statusCode, JSON.parse(again.body).message]).toEqual([422, 'Essa tarefa não está desconsiderada'])
+  })
+
+  it('the audit copy carries the title as it is under the lock, not as read before it', async () => {
+    const c = await setup()
+    const restore = afterFirstTaskFindFirst(() =>
+      prisma.task.update({ where: { id: c.task.id }, data: { title: 'DAS 12/2026 (retificado)' } }))
+    try {
+      await reconsiderTask(c.task.id, c.org.id, 'cliente voltou atrás', c.actors.admin)
+    } finally {
+      restore()
+    }
+    const [event] = await prisma.$queryRaw<{ summary: string }[]>`
+      SELECT summary FROM audit.events WHERE entity_id = ${c.task.id} AND action = 'task.reconsidered'`
+    expect(event.summary).toBe('Ana Admin reconsiderou a tarefa "DAS 12/2026 (retificado)"')
+  })
+
+  it('reconsidering a task that was done gives back the original completion date, not now', async () => {
+    const c = await setup()
+    const done = await createTestColumn(c.board.id, { title: 'Concluídas', statusEffect: 'DONE', position: 4 })
+    const t = await createTestTask(c.open.id, c.admin.id, { title: 'DCTF 11/2026', departmentId: c.dept.id })
+    await moveTask(t.id, c.org.id, { columnId: done.id, position: 0 }, c.actors.admin)
+    // Finished on 30/11 (backdated: the test runs in one instant)
+    const finishedAt = new Date('2026-11-30T15:00:00.000Z')
+    await prisma.task.update({ where: { id: t.id }, data: { completedAt: finishedAt } })
+    await prisma.taskHistory.updateMany({ where: { taskId: t.id, action: 'status_changed', toValue: 'DONE' }, data: { createdAt: finishedAt } })
+    await moveTask(t.id, c.org.id, { columnId: c.dropped.id, position: 0, reason: 'lançada em duplicidade' }, c.actors.admin)
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: t.id } })).completedAt).toBeNull()
+
+    await reconsiderTask(t.id, c.org.id, 'não era duplicada', c.actors.admin)
+
+    const back = await prisma.task.findUniqueOrThrow({ where: { id: t.id } })
+    expect(back.status).toBe('DONE')
+    expect(back.completedAt).toEqual(finishedAt)
   })
 })

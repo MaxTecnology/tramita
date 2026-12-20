@@ -433,6 +433,7 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → Volta a tarefa para onde estava antes de ser desconsiderada: status = `fromValue` do último `status_changed` para `DISREGARDED` (dado antigo sem ele: `OPEN`); coluna = se o card está numa coluna de desconsideradas, a coluna de onde veio para ela (o último `moved_to`); senão fica onde está. Coluna apagada → primeira coluna `OPEN` do quadro, senão a primeira. Coluna com status próprio (não `NONE`) decide o status, como num mover.
 → Outros papéis → 403 `'Só o administrador pode reconsiderar uma tarefa desconsiderada'`; sem motivo → 422 `'Informe o motivo para reconsiderar a tarefa'`; tarefa que não está desconsiderada → 422 `'Essa tarefa não está desconsiderada'`.
 → Grava `moved_to` (se mudou de coluna), `status_changed` com o motivo e `task.reconsidered` na trilha, na mesma transação com a tarefa travada. Sem aviso ao cliente.
+→ Voltando para concluída, `completedAt` recebe a data em que ela tinha sido concluída (último `status_changed` para `DONE` no histórico), não a de agora; sem esse histórico (dados antigos), agora. Arrastar ou editar o status para concluída grava a data de agora.
 
 ### GET `/tasks/:id/actions` _(ORG_ADMIN | ORG_MANAGER | ORG_MEMBER)_
 ```json

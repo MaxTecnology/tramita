@@ -1,5 +1,6 @@
-import { vi } from 'vitest'
+import { vi, type MockInstance } from 'vitest'
 import { randomBytes } from 'node:crypto'
+import { Resend } from 'resend'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import {
@@ -42,6 +43,13 @@ function sendPending(auth: string, payload: Record<string, string> = {}) {
 }
 
 const orgsWithJobs: string[] = []
+
+// Invites go out by e-mail: the provider is stubbed, so no test waits on the network (with the dummy key
+// a real call is refused, and a slow refusal used to blow the 5 s test timeout).
+let emailPost: MockInstance<Resend['post']>
+beforeEach(() => {
+  emailPost = vi.spyOn(Resend.prototype, 'post').mockResolvedValue({ data: { id: 'test-id' }, error: null, headers: null })
+})
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -144,6 +152,7 @@ describe('processPendingInvites', () => {
 
     expect(await processPendingInvites({ organizationId: s.org.id })).toBe(0)
     expect(send).toHaveBeenCalledTimes(2)
+    expect(emailPost).toHaveBeenCalledTimes(2)
   })
 })
 

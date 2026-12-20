@@ -19,6 +19,9 @@ import {
   departmentNotServedFailureMessage,
 } from './recurring-templates.service'
 import * as tasksService from '@/modules/tasks/tasks.service'
+import * as auditService from '@/modules/audit/audit.service'
+import { logger } from '@/lib/logger'
+import { afterFirstTaskFindFirst } from '@/test/race'
 import {
   createTestOrg,
   createTestPlan,
@@ -1010,6 +1013,36 @@ describe('regenerateTask', () => {
 
     expect(await prisma.task.findUnique({ where: { id: taskId } })).toBeNull()
     expect((await auditOf(taskId)).map((e) => e.action)).toEqual(['task.regenerated'])
+  })
+
+  it('the task.regenerated copy is the task as it is under the lock, not as read before it', async () => {
+    const { org, taskId } = await setup()
+    const restore = afterFirstTaskFindFirst(() =>
+      prisma.task.update({ where: { id: taskId }, data: { title: 'DAS (retificado)' } }))
+    try {
+      await regenerateTask(taskId, org.id, await actorFor(org.id))
+    } finally {
+      restore()
+    }
+    const [copy] = await auditOf(taskId)
+    expect(copy.summary).toBe('Ana Admin gerou de novo a tarefa "DAS (retificado)"')
+    expect(copy.snapshot).toMatchObject({ title: 'DAS (retificado)' })
+  })
+
+  it('if recording task.regenerated_linked fails, the regeneration still answers success and the failure is logged', async () => {
+    const { org, taskId } = await setup()
+    const realRecord = auditService.recordAudit
+    vi.spyOn(auditService, 'recordAudit').mockImplementation((tx, actor, event) =>
+      event.action === 'task.regenerated_linked' ? Promise.reject(new Error('chain busy')) : realRecord(tx, actor, event))
+    const logError = vi.spyOn(logger, 'error')
+
+    const result = await regenerateTask(taskId, org.id, await actorFor(org.id))
+
+    expect(await prisma.task.findUnique({ where: { id: result.taskId } })).not.toBeNull()
+    expect((await auditOf(taskId)).map((e) => e.action)).toEqual(['task.regenerated'])
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId, newTaskId: result.taskId }), 'audit link of regenerated task not recorded')
+    vi.restoreAllMocks()
   })
 
   it('regenerating a task with a comment → 409 (message unchanged)', async () => {

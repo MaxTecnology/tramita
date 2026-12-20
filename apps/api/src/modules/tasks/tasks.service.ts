@@ -8,6 +8,7 @@ import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.
 import { recalculateTaskStatus, notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
 import { Prisma, type TaskStatus } from '@prisma/client'
 import { resolveCompletedAt } from '@/lib/task-completion'
+import { retryOnDeadlock } from '@/lib/tx-retry'
 import type { CreateTaskBody, UpdateTaskBody, MoveTaskBody, ListTasksQuery } from './tasks.schema'
 import { assertDepartmentServesClient, lockClients } from '@/modules/clients/client-coverage'
 import { syncProtocolsForTask } from '@/modules/protocols/protocol-from-deliverable'
@@ -21,7 +22,7 @@ import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertStaffSees } from '@/middlewares/staffScope'
 import type { StaffScope } from '@/modules/staff-scope/staff-scope'
-import { isTaskPristine, lockTask } from './task-pristine'
+import { isTaskPristine, lockTask, lockTaskForPristineCheck } from './task-pristine'
 import { assertDisregardReason } from './task-reason'
 import { assertCanTouchDisregarded, assertReconsiderReason, previousPlace, NOT_DISREGARDED } from './task-reconsider'
 
@@ -68,7 +69,7 @@ function readLockedTask(tx: Prisma.TransactionClient, id: string) {
   return tx.task.findUniqueOrThrow({
     where: { id },
     select: {
-      status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
+      title: true, status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
       completedAt: true, releasedAt: true,
       column: { select: { id: true, title: true, boardId: true, statusEffect: true } },
     },
@@ -223,7 +224,8 @@ export async function moveTask(
   const delayPlan: FinishPlan = plannedFinish ? await planDelayReasonsOnFinish(taskId, organizationId, data) : {}
 
   // Everything that depends on the task's state is decided from `before`, read with the task locked.
-  const result = await prisma.$transaction(async (tx) => {
+  // Two drags in the same column can deadlock (each renumbers the other's card): Postgres aborts one, retried.
+  const result = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     await lockTask(tx, taskId)
     const before = await readLockedTask(tx, taskId)
     // Same column: only the order changes — no status, history nor notice to the client
@@ -292,7 +294,7 @@ export async function moveTask(
 
     if (reason) await recordStatusAudit(tx, actor, actorName, { organizationId, task: updated, clientId: task.column.board.clientId, from: before.status, to: nextStatus, reason })
     return { reordered: false as const, before, updated, nextStatus }
-  }, AUDITED_TX)
+  }, AUDITED_TX))
 
   if (result.reordered) {
     await publishBoardEvent(task.column.board.id, {
@@ -495,7 +497,8 @@ export async function updateTask(
   const delayPlan: FinishPlan = plannedFinish ? await planDelayReasonsOnFinish(id, organizationId, data) : {}
 
   // Everything that depends on the task's state is decided from `before`, read with the task locked.
-  const { before, updated } = await prisma.$transaction(async (tx) => {
+  // Retried on deadlock: finishing upgrades the lock (approval gate, FOR UPDATE) and can cross another tx.
+  const { before, updated } = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     await lockTask(tx, id)
     const before = await readLockedTask(tx, id)
     const statusChanges = data.status !== undefined && data.status !== before.status
@@ -584,7 +587,7 @@ export async function updateTask(
 
     if (reason) await recordStatusAudit(tx, actor, actorName, { organizationId, task: result, clientId, from: before.status, to: data.status!, reason })
     return { before, updated: result }
-  }, AUDITED_TX)
+  }, AUDITED_TX))
 
   if (data.status !== undefined) {
     // Reconsidered: back without notices to the client
@@ -617,7 +620,7 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
   const clientId = task.column.board.clientId
   const actorName = await resolveActorName(actor.id, actor.type)
 
-  const { before, place } = await prisma.$transaction(async (tx) => {
+  const { before, place } = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     await lockTask(tx, id)
     const before = await readLockedTask(tx, id)
     assertCanTouchDisregarded(actor)
@@ -633,11 +636,20 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
     if (place.status === 'DONE') await assertNoPendingApproval(tx, id)
 
     const moves = place.column.id !== before.column.id
+    // Undoing the disregard: a task that was done gets back the date it was finished (its last move into
+    // DONE in the history), not today. Without that history (old data), today.
+    const completedAt = place.status === 'DONE'
+      ? (await tx.taskHistory.findFirst({
+          where: { taskId: id, action: 'status_changed', toValue: 'DONE' },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        }))?.createdAt ?? new Date()
+      : resolveCompletedAt(before.status, place.status, new Date())
     await tx.task.update({
       where: { id },
       data: {
         status: place.status,
-        completedAt: resolveCompletedAt(before.status, place.status, new Date()),
+        completedAt,
         ...(moves ? { columnId: place.column.id } : {}),
       },
     })
@@ -658,9 +670,9 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
         actorType: actor.type, actorId: actor.id, actorName,
       },
     })
-    await recordStatusAudit(tx, actor, actorName, { organizationId, task, clientId, from: before.status, to: place.status, reason })
+    await recordStatusAudit(tx, actor, actorName, { organizationId, task: { id, title: before.title }, clientId, from: before.status, to: place.status, reason })
     return { before, place }
-  }, AUDITED_TX)
+  }, AUDITED_TX))
 
   await afterStatusChange(id, before.status, place.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
   await publishBoardEvent(task.column.board.id, place.column.id !== before.column.id
@@ -679,7 +691,7 @@ export async function deleteTask(id: string, organizationId: string, actor: Acto
   await verifyTaskBelongsToOrg(id, organizationId)
   const actorName = await resolveActorName(actor.id, actor.type)
   const { dependents, board } = await prisma.$transaction(async (tx) => {
-    await lockTask(tx, id)
+    await lockTaskForPristineCheck(tx, id)
     if (!(await isTaskPristine(tx, id))) throw new AppError(409, HAS_HISTORY)
     const task = await tx.task.findUniqueOrThrow({
       where: { id },
@@ -726,7 +738,8 @@ export async function getTaskActions(id: string, organizationId: string, actor: 
   if (canDelete && scope) {
     canDelete = await assertStaffSees(scope, organizationId, { taskIds: [id] }, 'write').then(() => true, () => false)
   }
-  if (canDelete) canDelete = await prisma.$transaction((tx) => isTaskPristine(tx, id))
+  // A read: no transaction, no lock (deleting checks again, locked)
+  if (canDelete) canDelete = await isTaskPristine(prisma, id)
   return { canDelete, canReconsider }
 }
 

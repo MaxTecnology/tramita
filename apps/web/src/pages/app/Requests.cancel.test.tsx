@@ -53,3 +53,17 @@ it('a task with history keeps the message the API gives', async () => {
   await cancel()
   await waitFor(() => expect(toastError).toHaveBeenCalledWith('Essa tarefa já teve movimentação — não pode ser cancelada por este caminho'))
 })
+
+it('any 409 closes the dialog, whatever the wording: the screen does not depend on the API text', async () => {
+  renderPage({ status: 409, message: 'Texto reescrito pela API' })
+  await cancel()
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Texto reescrito pela API'))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cancelar solicitação aprovada' })).not.toBeInTheDocument())
+})
+
+it('an unexpected error keeps the dialog open to try again', async () => {
+  renderPage({ status: 500, message: 'Erro interno do servidor' })
+  await cancel()
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Erro interno do servidor'))
+  expect(screen.getByRole('dialog', { name: 'Cancelar solicitação aprovada' })).toBeInTheDocument()
+})
