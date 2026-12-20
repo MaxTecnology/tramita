@@ -726,7 +726,8 @@ export async function getTaskActions(id: string, organizationId: string, actor: 
   if (canDelete && scope) {
     canDelete = await assertStaffSees(scope, organizationId, { taskIds: [id] }, 'write').then(() => true, () => false)
   }
-  if (canDelete) canDelete = await prisma.$transaction((tx) => isTaskPristine(tx, id))
+  // A read: no transaction, no lock (deleting checks again, locked)
+  if (canDelete) canDelete = await isTaskPristine(prisma, id)
   return { canDelete, canReconsider }
 }
 

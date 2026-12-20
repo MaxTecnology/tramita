@@ -176,12 +176,12 @@ export default function Requests() {
       setCancelling(null)
       setCancelReason('')
     },
-    // The API says why (task with history, or already disregarded — e.g. a second click). Already
-    // disregarded: nothing left to do here, so the dialog closes and the list is refreshed.
+    // The API says why. A 409 (task with history, or already disregarded — e.g. a second click) means
+    // retrying here cannot work: the dialog closes and the list is refreshed. Any other error keeps it open.
     onError: (err: unknown) => {
       const status = (err as { response?: { status?: number } }).response?.status
       toast.error(mensagemDeErro(err, 'Erro ao cancelar solicitação'))
-      if (status === 409 && mensagemDeErro(err, '') === 'Essa tarefa já foi desconsiderada') {
+      if (status === 409) {
         qc.invalidateQueries({ queryKey: ['requests'] })
         setCancelling(null)
         setCancelReason('')
