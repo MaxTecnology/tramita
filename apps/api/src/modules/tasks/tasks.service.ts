@@ -68,7 +68,7 @@ function readLockedTask(tx: Prisma.TransactionClient, id: string) {
   return tx.task.findUniqueOrThrow({
     where: { id },
     select: {
-      status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
+      title: true, status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
       completedAt: true, releasedAt: true,
       column: { select: { id: true, title: true, boardId: true, statusEffect: true } },
     },
@@ -633,11 +633,20 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
     if (place.status === 'DONE') await assertNoPendingApproval(tx, id)
 
     const moves = place.column.id !== before.column.id
+    // Undoing the disregard: a task that was done gets back the date it was finished (its last move into
+    // DONE in the history), not today. Without that history (old data), today.
+    const completedAt = place.status === 'DONE'
+      ? (await tx.taskHistory.findFirst({
+          where: { taskId: id, action: 'status_changed', toValue: 'DONE' },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        }))?.createdAt ?? new Date()
+      : resolveCompletedAt(before.status, place.status, new Date())
     await tx.task.update({
       where: { id },
       data: {
         status: place.status,
-        completedAt: resolveCompletedAt(before.status, place.status, new Date()),
+        completedAt,
         ...(moves ? { columnId: place.column.id } : {}),
       },
     })
@@ -658,7 +667,7 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
         actorType: actor.type, actorId: actor.id, actorName,
       },
     })
-    await recordStatusAudit(tx, actor, actorName, { organizationId, task, clientId, from: before.status, to: place.status, reason })
+    await recordStatusAudit(tx, actor, actorName, { organizationId, task: { id, title: before.title }, clientId, from: before.status, to: place.status, reason })
     return { before, place }
   }, AUDITED_TX)
 
