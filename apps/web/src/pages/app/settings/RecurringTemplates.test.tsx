@@ -28,6 +28,7 @@ function renderPage() {
           <Route path="/app/settings/recurring-templates/:id/manage" element={<p>tela de vínculos</p>} />
           <Route path="/app/settings/recurring-templates/:id/edit" element={<p>tela de edição</p>} />
           <Route path="/app/settings/recurring-templates/new" element={<p>nova recorrente</p>} />
+          <Route path="/app/settings/template-import" element={<p>tela de importação</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -82,5 +83,11 @@ describe('lista de tarefas recorrentes', () => {
     await userEvent.type(screen.getByLabelText('Buscar tarefas recorrentes'), 'folha')
     expect(screen.queryByText('ICMS')).not.toBeInTheDocument()
     expect(screen.getByText('Folha de pagamento')).toBeInTheDocument()
+  })
+
+  it('"Importar planilha" opens the import of tasks and OS', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Importar planilha' }))
+    expect(await screen.findByText('tela de importação')).toBeInTheDocument()
   })
 })

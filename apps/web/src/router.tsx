@@ -30,6 +30,7 @@ import Holidays from '@/pages/app/settings/Holidays'
 import OSModels from '@/pages/app/settings/OSModels'
 import DelayReasons from '@/pages/app/settings/DelayReasons'
 import OSModelForm from '@/pages/app/settings/OSModelForm'
+import TemplateImport from '@/pages/app/settings/TemplateImport'
 import RecurringTemplates from '@/pages/app/settings/RecurringTemplates'
 import RecurringTemplateForm from '@/pages/app/settings/RecurringTemplateForm'
 import RecurringTemplateManage from '@/pages/app/settings/RecurringTemplateManage'
@@ -263,6 +264,14 @@ export const router = createBrowserRouter([
             element: (
               <ProtectedRoute allowedRoles={ADMIN_ROLES}>
                 <OSModelForm />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: 'settings/template-import',
+            element: (
+              <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+                <TemplateImport />
               </ProtectedRoute>
             ),
           },
