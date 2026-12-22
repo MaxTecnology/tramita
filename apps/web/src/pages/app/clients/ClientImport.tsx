@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { FilePicker } from '@/components/ui/file-picker'
 import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
 import type { ClientImportSummary, ClientImportView } from '@/types'
-import { importProgress, importStatusLabel, invitesToast, isImportRunning } from './clientImportStatus'
+import { importProgress, importStatusLabel, invitesToast, isImportRunning, type PendingInvitesAnswer } from './clientImportStatus'
 
 const POLL_MS = 2000
 const XLSX_ACCEPT = '.xlsx'
@@ -315,8 +315,11 @@ function ProgressStep({ view }: { view: ClientImportView }) {
 
 function ResultStep({ view, errorsButton }: { view: ClientImportView; errorsButton: React.ReactNode }) {
   const sendInvites = useMutation({
-    mutationFn: async () => (await api.post<{ queued: number }>('/client-users/invites/send-pending', { importId: view.id })).data,
-    onSuccess: ({ queued }) => toast.success(invitesToast(queued)),
+    mutationFn: async () => (await api.post<PendingInvitesAnswer>('/client-users/invites/send-pending', { importId: view.id })).data,
+    onSuccess: (answer) => {
+      const { level, message } = invitesToast(answer)
+      toast[level](message)
+    },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
   })
   const created = view.totals.created

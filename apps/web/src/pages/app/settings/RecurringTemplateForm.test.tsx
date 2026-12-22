@@ -83,3 +83,15 @@ it('marks which delivered document the robot handles (obligation per document)',
   expect(saved()!.documentDeliveries).toEqual([{ name: 'Extrato' }, { name: 'Guia DAS', obligationTypeId: 'ob-das' }])
   expect(saved()).not.toHaveProperty('obligationTypeId')
 })
+
+it('previews the target with last year\'s holidays too (a target before a January due date falls in December)', async () => {
+  const asked: { from: string | null; to: string | null }[] = []
+  server.use(http.get(`${API}/holidays/days`, ({ request }) => {
+    const url = new URL(request.url)
+    asked.push({ from: url.searchParams.get('from'), to: url.searchParams.get('to') })
+    return HttpResponse.json([])
+  }))
+  renderForm()
+  const year = new Date().getFullYear()
+  await waitFor(() => expect(asked).toContainEqual({ from: String(year - 1), to: String(year + 3) }))
+})

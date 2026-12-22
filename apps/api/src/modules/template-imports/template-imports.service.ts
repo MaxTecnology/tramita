@@ -194,10 +194,12 @@ function countsOf(payload: CatalogPayload, rows: CatalogRowView[]): ImportCounts
 const payloadJson = (payload: CatalogPayload) =>
   (payload.recurring.length + payload.os.length > 0 ? toJson(payload) : Prisma.DbNull)
 
-// Read before any transaction: the confirmation must not hold a second pool connection for them
+// Read before any transaction: the confirmation must not hold a second pool connection for them.
+// Last year: a target before a January due date falls in December. Two years ahead: an annual
+// due date next year can still roll into the year after
 async function previewHolidays(organizationId: string): Promise<HolidaySet> {
   const year = new Date().getUTCFullYear()
-  return loadHolidaySet(organizationId, [year, year + 1])
+  return loadHolidaySet(organizationId, [year - 1, year, year + 1, year + 2])
 }
 
 // Next dates of each recurring task, as "Gerar agora" would create them today

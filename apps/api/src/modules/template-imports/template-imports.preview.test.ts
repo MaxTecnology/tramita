@@ -250,4 +250,36 @@ describe('preview = real generation', { timeout: 20_000 }, () => {
     const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
     expect(task.dueDate && day(task.dueDate)).toBe(sp.dueDate)
   })
+
+  it('a target that falls back into last year skips last year\'s office holiday, in the preview and in the generation', async () => {
+    const { org, admin } = await catalogOffice()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(Date.UTC(2027, 0, 3, 12)))
+    // Due 05/01/2027; 6 days before is 30/12/2026, an office holiday: "Antecipar" moves the target to 29/12
+    await prisma.holiday.create({ data: { organizationId: org.id, date: new Date('2026-12-30'), name: 'Recesso' } })
+
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(toArrayBuffer(await getCatalogTemplate(org.id)))
+    fillCatalog(wb, {
+      recurring: [{
+        ...FOLHA, 'Dia do vencimento*': '5', 'Do (mês anterior ao vencimento)': 'mesmo mês do vencimento', 'Criar a tarefa no dia (20)': '1',
+        'Meta interna em dias (0)': '-6', 'Se a meta cair no fim de semana (Manter)': 'Antecipar',
+      }],
+    })
+    const preview = await createPreview(org.id, admin.id, 'folha.xlsx', await catalogXlsx(wb))
+    expect(preview.preview.problems).toEqual([])
+    const [entry] = preview.preview.next[2] ?? []
+    if (!entry || entry.noTask) throw new Error('no next date')
+    expect(entry).toMatchObject({ dueDate: '2027-01-05', target: '2026-12-29' })
+
+    const stored = await prisma.templateImport.findUniqueOrThrow({ where: { id: preview.id } })
+    const input = catalogPayloadSchema.parse(stored.payload).recurring[0]?.input
+    if (!input) throw new Error('nothing to create')
+    const template = await createTemplate(org.id, input)
+    const client = await createTestClient(org.id)
+    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
+    const { taskId } = await generateManually(template.id, assignment.id, org.id)
+    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+    expect(task.targetDate && day(task.targetDate)).toBe('2026-12-29')
+  })
 })

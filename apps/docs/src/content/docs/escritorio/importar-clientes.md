@@ -49,7 +49,7 @@ A importação **não envia convite**: os contatos são cadastrados sem senha e 
 - no resumo da importação, **Enviar convites** manda para os contatos dos clientes daquela importação;
 - em Acessos ao portal, **Enviar convites** manda para todos que nunca receberam.
 
-O envio sai aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório). Quem já recebeu um convite não recebe de novo pelo envio em lote — para essas pessoas use **Reenviar convite** na linha. Se o e-mail e o WhatsApp de alguém falharem, a pessoa continua como **Convite não enviado** e entra no próximo envio em lote.
+O envio sai aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório) e vai até **500 convites por dia**. Passando disso, o aviso mostra quantos saíram e quantos ficaram: no dia seguinte, clique de novo em **Enviar convites** para mandar o restante. Os reenvios feitos na linha também contam nesses 500. Quem já recebeu um convite não recebe de novo pelo envio em lote — para essas pessoas use **Reenviar convite** na linha. Se o e-mail e o WhatsApp de alguém falharem, a pessoa continua como **Convite não enviado** e entra no próximo envio em lote.
 
 ## Histórico
 **Importações anteriores** lista cada envio com a data, quem enviou, a situação (Prévia, Na fila, Importando, Concluída, Falhou) e os totais. Clique no arquivo para abrir a importação.

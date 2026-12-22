@@ -107,11 +107,12 @@ Resolvidos em 2026-12-22 (branch `fix/debitos-importacoes`):
 - **Menores da revisão** ✅ — `padFor` pela coluna Tipo; assinatura suspensa/cancelada para o worker (início e a cada 25 linhas); `GET /clients/import/:id` não lê as linhas enquanto roda; 409 do "Importar" recarrega a importação sem toast.
 
 Pendente:
-- **Teto diário de convites por escritório** — aguarda decisão do Max sobre o número (hoje: 3 envios em lote por hora, sem teto de pessoas por dia; uma importação de 2.000 clientes manda 2.000 mensagens em ~67 min, uma a cada 2 s).
+- ~~**Teto diário de convites por escritório**~~ — resolvido em 2026-12-22: 500 convites entregues por escritório por dia de Brasília (`INVITE_DAILY_LIMIT`); o envio em lote para no teto e o resto fica para um novo envio no dia seguinte.
+- **Teto diário: dois limites conhecidos** (baixa prioridade) — quem falha sempre nos dois canais volta à frente do lote todo dia (ordem por cadastro) e só atrasa os demais se forem centenas; `password_links` não tem índice por `deliveredAt`, criar se a tabela crescer.
 
-## Meta de tarefa recorrente ignora feriado do ano anterior (encontrado em 2026-12-22)
+## ~~Meta de tarefa recorrente ignora feriado do ano anterior~~ (encontrado e resolvido em 2026-12-22)
 
-A geração (`recurring-templates.service.ts`, `loadHolidaySet(..., [ano do vencimento, +1])`) e a prévia da importação de tarefas (`template-imports.service.ts`, `[ano, ano + 1]`) não carregam o ano anterior. Uma meta interna com dias negativos que volta para dezembro do ano anterior (vencimento no começo de janeiro) não enxerga os feriados de dezembro (25/12, feriados do escritório) e pode cair num feriado. O vencimento só é afetado no caso raro de "Antecipar" a partir do começo de janeiro até um feriado do escritório no fim de dezembro. Correção: incluir `ano - 1` nas duas chamadas, com teste de meta cruzando o Natal. Muda a data meta gravada em tarefas geradas a partir daí; as já geradas ficam como estão.
+Resolvido: a geração carrega `[ano - 1, ano, ano + 1]`, a prévia da importação `[ano - 1 … ano + 2]` e a prévia do formulário do modelo (web) `[ano - 1 … ano + 3]`. Tarefas geradas antes continuam com a meta que tinham.
 
 ## Convite e redefinição de senha — pendências (2026-11-30, revisto em 2026-12-19)
 

@@ -32,9 +32,9 @@ async function contact(s: Setup, opts: { neverSetPassword?: boolean; isActive?: 
   return clientUser
 }
 
-async function invited(clientUserId: string) {
+async function invited(clientUserId: string, deliveredAt: Date | null = new Date()) {
   await prisma.passwordLink.create({
-    data: { kind: 'INVITE', clientUserId, tokenHash: randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 3_600_000), deliveredAt: new Date() },
+    data: { kind: 'INVITE', clientUserId, tokenHash: randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 3_600_000), deliveredAt },
   })
 }
 
@@ -52,6 +52,8 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
+  delete process.env.INVITE_DAILY_LIMIT
   vi.restoreAllMocks()
   for (const id of orgsWithJobs.splice(0)) await (await pendingInvitesQueue.getJob(pendingInvitesJobId(id)))?.remove()
 })
@@ -94,7 +96,7 @@ describe('POST /client-users/invites/send-pending', () => {
     const empty = await setup()
     const none = await sendPending(empty.auth)
     expect(none.statusCode).toBe(200)
-    expect(none.json()).toEqual({ queued: 0 })
+    expect(none.json()).toEqual({ queued: 0, waiting: 0, dailyLimit: 500 })
     expect(add).not.toHaveBeenCalled()
 
     const s = await setup()
@@ -102,7 +104,7 @@ describe('POST /client-users/invites/send-pending', () => {
     await contact(s)
     const res = await sendPending(s.auth)
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ queued: 2 })
+    expect(res.json()).toEqual({ queued: 2, waiting: 0, dailyLimit: 500 })
     expect(add).toHaveBeenCalledTimes(1)
     expect(add.mock.calls[0][1]).toEqual({ organizationId: s.org.id })
     expect(add.mock.calls[0][2]).toMatchObject({ jobId: `send-pending-${s.org.id}`, attempts: 3 })
@@ -124,7 +126,7 @@ describe('POST /client-users/invites/send-pending', () => {
     await contact(s)
     orgsWithJobs.push(s.org.id)
 
-    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1 })
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1, waiting: 0, dailyLimit: 500 })
 
     const job = await pendingInvitesQueue.getJob(pendingInvitesJobId(s.org.id))
     expect(job?.data).toEqual({ organizationId: s.org.id })
@@ -203,5 +205,110 @@ describe('convite que não chegou (os dois canais falharam)', () => {
     expect(await processPendingInvites({ organizationId: s.org.id })).toBe(1)
     expect((await link(failed.id)).deliveredAt).not.toBeNull()
     expect(await countNeverInvited(s.org.id)).toBe(0)
+  })
+})
+
+describe('teto diário de convites por escritório', () => {
+  it('the batch takes only what fits in the day; the rest stays "never invited" for tomorrow', async () => {
+    process.env.INVITE_DAILY_LIMIT = '3'
+    const add = vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    const s = await setup()
+    await invited((await contact(s)).id) // delivered today: counts toward the limit
+    for (let i = 0; i < 4; i++) await contact(s)
+
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 2, waiting: 2, dailyLimit: 3 })
+    expect(add).toHaveBeenCalledTimes(1)
+
+    expect(await processPendingInvites({ organizationId: s.org.id })).toBe(2)
+    expect(await countNeverInvited(s.org.id)).toBe(2)
+    expect(await processPendingInvites({ organizationId: s.org.id })).toBe(0)
+    expect(emailPost).toHaveBeenCalledTimes(2)
+  })
+
+  it('with the day used up nothing is queued and the answer says how many wait', async () => {
+    process.env.INVITE_DAILY_LIMIT = '1'
+    const add = vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    const s = await setup()
+    await invited((await contact(s)).id)
+    await contact(s)
+
+    const res = await sendPending(s.auth)
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ queued: 0, waiting: 1, dailyLimit: 1 })
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('the day is the Brasília day; undelivered invites and other offices do not count', async () => {
+    process.env.INVITE_DAILY_LIMIT = '2'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T12:00:00Z'))
+    const s = await setup()
+    const other = await setup()
+    await invited((await contact(s)).id, new Date('2026-12-22T02:59:00Z')) // 23:59 of the 21st in Brasília
+    await invited((await contact(s)).id, new Date('2026-12-22T03:00:00Z')) // 00:00 of the 22nd: counts
+    await invited((await contact(other)).id, new Date('2026-12-22T11:00:00Z')) // another office
+    const failed = await contact(s)
+    await invited(failed.id, null) // written, not delivered: still "never invited", not counted
+
+    const add = vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    await contact(s)
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1, waiting: 1, dailyLimit: 2 })
+    expect(add).toHaveBeenCalledTimes(1)
+  })
+
+  it('an invite sent again to the same person counts again, although it replaces the earlier link', async () => {
+    process.env.INVITE_DAILY_LIMIT = '3'
+    vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    const s = await setup()
+    const person = await contact(s)
+    await passwordLinks.sendInvite({ clientUserId: person.id })
+    await passwordLinks.sendInvite({ clientUserId: person.id })
+    await contact(s)
+    await contact(s)
+
+    expect(await prisma.passwordLink.count({ where: { clientUserId: person.id } })).toBe(1)
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1, waiting: 1, dailyLimit: 3 })
+  })
+
+  it('an invite that reached nobody does not count', async () => {
+    process.env.INVITE_DAILY_LIMIT = '1'
+    vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    const s = await setup()
+    const person = await contact(s)
+    emailPost.mockRejectedValueOnce(new Error('provider down'))
+    await passwordLinks.sendInvite({ clientUserId: person.id })
+
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1, waiting: 0, dailyLimit: 1 })
+  })
+
+  it('individual invites sent while the batch runs take its room: the day never passes the limit', async () => {
+    process.env.INVITE_DAILY_LIMIT = '3'
+    const s = await setup()
+    const resent = await contact(s)
+    await invited(resent.id)
+    for (let i = 0; i < 3; i++) await contact(s)
+    const real = passwordLinks.sendInvite
+    let first = true
+    vi.spyOn(passwordLinks, 'sendInvite').mockImplementation(async (subject) => {
+      const result = await real(subject)
+      if (first) {
+        first = false
+        await real({ clientUserId: resent.id })
+        await real({ clientUserId: resent.id })
+      }
+      return result
+    })
+
+    expect(await processPendingInvites({ organizationId: s.org.id })).toBe(1)
+    expect(emailPost).toHaveBeenCalledTimes(3)
+    expect(await countNeverInvited(s.org.id)).toBe(2)
+  })
+
+  it('an invalid INVITE_DAILY_LIMIT falls back to 500', async () => {
+    process.env.INVITE_DAILY_LIMIT = 'abc'
+    vi.spyOn(pendingInvitesQueue, 'add').mockResolvedValue({} as never)
+    const s = await setup()
+    await contact(s)
+    expect(await requestPendingInvites(s.org.id)).toEqual({ queued: 1, waiting: 0, dailyLimit: 500 })
   })
 })

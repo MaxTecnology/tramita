@@ -11,7 +11,8 @@ import ClientImport from './ClientImport'
 const API = 'http://localhost:3000'
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
-vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), info: (m: string) => toastSuccess(m) } }))
+const toastWarning = vi.fn()
+vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), info: (m: string) => toastSuccess(m), warning: (m: string) => toastWarning(m) } }))
 
 function view(overrides: Partial<ClientImportView> = {}): ClientImportView {
   return {
@@ -31,6 +32,7 @@ beforeEach(() => {
   posts = []
   toastSuccess.mockReset()
   toastError.mockReset()
+  toastWarning.mockReset()
   server.use(http.get(`${API}/clients/import`, () => HttpResponse.json([])))
 })
 
@@ -127,7 +129,7 @@ describe('Importar clientes', () => {
       http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(view({ status: 'DONE', canConfirm: false, totals: { total: 3, ready: 3, skipped: 0, error: 0, created: 3 }, problems: [] }))),
       http.post(`${API}/client-users/invites/send-pending`, async ({ request }) => {
         posts.push({ url: request.url, body: await request.json() })
-        return HttpResponse.json({ queued: 3 })
+        return HttpResponse.json({ queued: 3, waiting: 0, dailyLimit: 500 })
       }),
     )
     renderPage('/app/clients/import?id=imp1')
@@ -136,6 +138,19 @@ describe('Importar clientes', () => {
 
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('3 convites serão enviados'))
     expect(posts).toEqual([{ url: `${API}/client-users/invites/send-pending`, body: { importId: 'imp1' } }])
+  })
+
+  it('"Enviar convites" past the daily limit warns that the rest goes tomorrow', async () => {
+    server.use(
+      http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(view({ status: 'DONE', canConfirm: false, totals: { total: 3, ready: 3, skipped: 0, error: 0, created: 3 }, problems: [] }))),
+      http.post(`${API}/client-users/invites/send-pending`, () => HttpResponse.json({ queued: 2, waiting: 1, dailyLimit: 2 })),
+    )
+    renderPage('/app/clients/import?id=imp1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar convites' }))
+
+    await waitFor(() => expect(toastWarning).toHaveBeenCalledWith('2 convites serão enviados hoje. O limite é de 2 por dia: envie de novo amanhã para o contato que falta.'))
+    expect(toastSuccess).not.toHaveBeenCalled()
   })
 
   it('the template 409 shows the guidance with links to Departments and Users', async () => {

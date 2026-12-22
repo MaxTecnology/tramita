@@ -12,6 +12,7 @@ import { normalizarTelefoneBr } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
 import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
+import { countPortalInvite } from './portal-invite-budget'
 
 // Who a link sets the password of: a staff member (User) or a portal user (ClientUser)
 export type LinkSubject = { userId: string } | { clientUserId: string }
@@ -169,6 +170,10 @@ async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: stri
     // The message went out: a failure here must not turn a delivered invite into "not sent"
     await prisma.passwordLink.updateMany({ where: { tokenHash: hashToken(token) }, data: { deliveredAt: new Date() } })
       .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'password link delivery not recorded'))
+    if (kind === 'INVITE' && 'clientUserId' in subject && who.organizationId) {
+      await countPortalInvite(who.organizationId)
+        .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'portal invite not counted in the daily limit'))
+    }
   }
   return result
 }

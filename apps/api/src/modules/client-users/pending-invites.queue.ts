@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
+import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
 import { countNeverInvited, processPendingInvites, type PendingInvitesJob } from './pending-invites'
 import { observeWorker } from '@/lib/queue-hygiene'
 
@@ -21,9 +22,15 @@ export function pendingInvitesJobId(organizationId: string): string {
 
 const RUNNING_STATES = new Set(['active', 'waiting', 'delayed', 'prioritized', 'waiting-children'])
 
-export async function requestPendingInvites(organizationId: string, importId?: string): Promise<{ queued: number }> {
-  const queued = await countNeverInvited(organizationId, importId)
-  if (queued === 0) return { queued }
+// queued: go out now; waiting: beyond today's limit, sent by a new request tomorrow
+export interface PendingInvitesAnswer { queued: number; waiting: number; dailyLimit: number }
+
+export async function requestPendingInvites(organizationId: string, importId?: string): Promise<PendingInvitesAnswer> {
+  const total = await countNeverInvited(organizationId, importId)
+  const dailyLimit = inviteDailyLimit()
+  const queued = total === 0 ? 0 : Math.min(total, await invitesLeftToday(organizationId))
+  const answer = { queued, waiting: total - queued, dailyLimit }
+  if (queued === 0) return answer
 
   const jobId = pendingInvitesJobId(organizationId)
   const previous = await pendingInvitesQueue.getJob(jobId)
@@ -34,7 +41,7 @@ export async function requestPendingInvites(organizationId: string, importId?: s
   }
   const job: PendingInvitesJob = importId ? { organizationId, importId } : { organizationId }
   await pendingInvitesQueue.add('send-pending', job, { ...PENDING_INVITES_JOB_OPTIONS, jobId })
-  return { queued }
+  return answer
 }
 
 export function startPendingInvitesWorker() {

@@ -7055,7 +7055,7 @@ no additional properties
 - **Path:** `/client-users/invites/send-pending`
 - **Tags:** Usuários do portal
 
-Só contatos ativos, sem senha e sem convite entregue (um convite cujo e-mail e WhatsApp falharam conta como não enviado), com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento; 503 com o Redis fora do ar.
+Só contatos ativos, sem senha e sem convite entregue (um convite cujo e-mail e WhatsApp falharam conta como não enviado), com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas, até o teto diário do escritório (500 convites entregues por dia de Brasília, reenvios individuais incluídos): a resposta traz `queued` (saem agora), `waiting` (ficam para um novo envio amanhã) e `dailyLimit`. 409 se um envio já está em andamento; 503 com o Redis fora do ar.
 
 **Quem pode:** Admin, Gerente
 
