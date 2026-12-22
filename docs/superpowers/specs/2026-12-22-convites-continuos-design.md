@@ -55,7 +55,7 @@ Próximos convites saem amanhã às 9h.
 - No resumo da importação, "Enviar convites" cria o envio daquela importação, ou acrescenta os contatos ao que está aberto, e leva para o andamento.
 - No fim: "1.988 enviados, 12 não entregues", com a lista dos não entregues para corrigir o contato.
 
-**Link vencido**: a página já tem "Pedir um novo link", mas ela exige digitar o e-mail. Passa a ter um botão que manda um link novo direto para o e-mail cadastrado, sem mostrar qual é. Só funciona se o link era o último convite da pessoa e ela está ativa e sem senha. Nos demais casos fica o caminho atual, com a mesma resposta na tela. Limites: 1 por minuto por pessoa e o limite por IP que já existe. Sai apenas por e-mail e não consome o teto do dia. A mensagem do convite deixa de dizer só "peça um novo ao escritório".
+**Link vencido**: a página já tem "Pedir um novo link", mas ela exige digitar o e-mail. Passa a ter um botão que manda um link novo direto para o e-mail cadastrado, sem mostrar qual é. Só funciona se o link era o último convite da pessoa e ela está ativa e sem senha. Nos demais casos fica o caminho atual, com a mesma resposta na tela. Limites: 1 por minuto por pessoa e o limite por IP que já existe. Sai apenas por e-mail. Conta no teto do dia como um reenvio individual, mas nunca é barrado por ele. A mensagem do convite deixa de dizer só "peça um novo ao escritório".
 
 ## API (ORG_ADMIN e ORG_MANAGER)
 - `POST /client-users/invites/runs` `{ importId? , clientIds? }`: cria (201) ou acrescenta ao aberto (200); responde quantos entraram.

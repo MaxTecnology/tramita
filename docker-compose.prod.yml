@@ -21,6 +21,7 @@ services:
       EMAIL_FROM: ${EMAIL_FROM}
       APP_URL: ${APP_URL}
       # Portal invites per office per day: the api answers how many go, the worker enforces it
+      INVITE_BATCH_INTERVAL_MS: ${INVITE_BATCH_INTERVAL_MS:-10000}
       INVITE_DAILY_LIMIT: ${INVITE_DAILY_LIMIT:-500}
       MASTER_EMAIL: ${MASTER_EMAIL}
       MASTER_PASSWORD: ${MASTER_PASSWORD}
@@ -73,7 +74,7 @@ services:
       APP_URL: ${APP_URL}
       # Portal invites per office per day: the api answers how many go, the worker enforces it
       INVITE_DAILY_LIMIT: ${INVITE_DAILY_LIMIT:-500}
-      INVITE_BATCH_INTERVAL_MS: ${INVITE_BATCH_INTERVAL_MS:-2000}
+      INVITE_BATCH_INTERVAL_MS: ${INVITE_BATCH_INTERVAL_MS:-10000}
       NODE_ENV: production
     # The worker touches /tmp/worker-heartbeat every 30 s; stale for 2 min = stuck or dead
     healthcheck:

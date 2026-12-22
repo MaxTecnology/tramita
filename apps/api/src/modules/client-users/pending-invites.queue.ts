@@ -1,57 +1,60 @@
 import { Queue, Worker } from 'bullmq'
 import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
-import { AppError } from '@/errors/AppError'
-import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
-import { countNeverInvited, processPendingInvites, type PendingInvitesJob } from './pending-invites'
-import { observeWorker } from '@/lib/queue-hygiene'
+import { prisma } from '@/lib/prisma'
+import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
+import { processRunSlice } from './invite-runs.processor'
+import { startOrExtendRun } from './invite-runs.service'
 
-export const pendingInvitesQueue = new Queue<PendingInvitesJob>('client-invites-queue', { connection: queueRedis })
+// The queue only says "go on with this run": the run itself is in the database, so losing Redis loses
+// nothing. Its name is new on purpose: during a deploy the previous worker still listens to
+// client-invites-queue and would read a job without organizationId as "every office".
+export const inviteRunsQueue = new Queue<{ runId: string }>('portal-invite-runs-queue', { connection: queueRedis })
 
-export const PENDING_INVITES_JOB_OPTIONS = {
-  attempts: 3,
-  backoff: { type: 'fixed' as const, delay: 30_000 },
-  removeOnComplete: true,
-  removeOnFail: { age: 7 * 24 * 60 * 60 },
+// Offices sending at the same time; each job lasts under a minute
+const CONCURRENCY = 10
+const TICK_MS = 60_000
+
+// One job per run at a time (same id: BullMQ ignores the second one). No ":" allowed in the id.
+export const inviteRunJobId = (runId: string) => `invite-run-${runId}`
+
+export async function enqueueRunSlice(runId: string): Promise<void> {
+  await inviteRunsQueue.add('slice', { runId }, { jobId: inviteRunJobId(runId), removeOnComplete: true, removeOnFail: true })
 }
 
-// One batch per office at a time (BullMQ ids cannot contain ":")
-export function pendingInvitesJobId(organizationId: string): string {
-  return `send-pending-${organizationId}`
+// Right after a click, not to wait for the next tick; if it fails, the tick picks the run up
+export async function enqueueRunSliceSafely(runId: string): Promise<void> {
+  await enqueueRunSlice(runId).catch((err: unknown) => {
+    logger.warn({ runId, error: err instanceof Error ? err.name : 'unknown' }, 'invite run not queued now; the next tick will')
+  })
 }
 
-const RUNNING_STATES = new Set(['active', 'waiting', 'delayed', 'prioritized', 'waiting-children'])
-
-// queued: go out now; waiting: beyond today's limit, sent by a new request tomorrow
-export interface PendingInvitesAnswer { queued: number; waiting: number; dailyLimit: number }
-
-export async function requestPendingInvites(organizationId: string, importId?: string): Promise<PendingInvitesAnswer> {
-  const total = await countNeverInvited(organizationId, importId)
-  const dailyLimit = inviteDailyLimit()
-  const queued = total === 0 ? 0 : Math.min(total, await invitesLeftToday(organizationId))
-  const answer = { queued, waiting: total - queued, dailyLimit }
-  if (queued === 0) return answer
-
-  const jobId = pendingInvitesJobId(organizationId)
-  const previous = await pendingInvitesQueue.getJob(jobId)
-  if (previous) {
-    if (RUNNING_STATES.has(await previous.getState())) throw new AppError(409, 'Os convites já estão sendo enviados. Aguarde terminar.')
-    // A finished batch kept by BullMQ (failed ones are) would make add() a silent no-op with the same id
-    await previous.remove()
-  }
-  const job: PendingInvitesJob = importId ? { organizationId, importId } : { organizationId }
-  await pendingInvitesQueue.add('send-pending', job, { ...PENDING_INVITES_JOB_OPTIONS, jobId })
-  return answer
+export async function enqueueOpenRuns(): Promise<number> {
+  const runs = await prisma.portalInviteRun.findMany({ where: { status: 'RUNNING' }, select: { id: true } })
+  for (const run of runs) await enqueueRunSlice(run.id)
+  return runs.length
 }
 
-export function startPendingInvitesWorker() {
-  return observeWorker(new Worker<PendingInvitesJob>('client-invites-queue', (job) => processPendingInvites(job.data), { connection: bullmqRedis }), 'client-invites-queue')
-    .on('completed', (job, sent: number) => {
-      logger.info({ organizationId: job.data.organizationId, sent }, 'pending invites sent')
-    })
-    .on('failed', (job, err) => {
-      const final = (job?.attemptsMade ?? 0) >= (job?.opts.attempts ?? 1)
-      const log = final ? logger.error.bind(logger) : logger.warn.bind(logger)
-      log({ organizationId: job?.data.organizationId, attempts: job?.attemptsMade, final, error: err.name }, 'pending invites batch failed')
-    })
+export function startInviteRunsWorker() {
+  return observeWorker(new Worker<{ runId: string }>('portal-invite-runs-queue', async (job) => {
+    const sent = await processRunSlice(job.data.runId)
+    if (sent > 0) logger.info({ runId: job.data.runId, sent }, 'portal invites sent')
+    return sent
+  }, { connection: bullmqRedis, concurrency: CONCURRENCY }), 'portal-invite-runs-queue')
+}
+
+export async function startInviteRunsCronWorker() {
+  const cronQueue = new Queue('portal-invite-runs-cron', { connection: bullmqRedis })
+  await cronQueue.add('tick', {}, { repeat: { every: TICK_MS }, ...JOB_RETENTION, jobId: 'portal-invite-runs-tick' })
+  return observeWorker(new Worker('portal-invite-runs-cron', () => enqueueOpenRuns(), { connection: bullmqRedis }), 'portal-invite-runs-cron')
+}
+
+// TODO: remove after the 2026-12 deploy. A batch asked to the previous version and still queued becomes a run.
+export async function adoptLegacyBatch(data: { organizationId?: string; importId?: string }): Promise<void> {
+  if (!data.organizationId) return
+  await startOrExtendRun(data.organizationId, null, data.importId ? { importId: data.importId } : {})
+}
+
+export function startLegacyInvitesWorker() {
+  return observeWorker(new Worker<{ organizationId?: string; importId?: string }>('client-invites-queue', (job) => adoptLegacyBatch(job.data), { connection: bullmqRedis }), 'client-invites-queue')
 }

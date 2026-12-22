@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { subscriptionStopped } from '@/lib/subscription'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
 import { clientBodySchema, type ClientBody, type ClientUserLink } from '@/modules/clients/clients.schema'
@@ -94,15 +95,6 @@ async function bodyFor(organizationId: string, data: Prisma.JsonValue): Promise<
   const body = clientBodySchema.safeParse({ ...company, departments, clientUsers: [link] })
   if (!body.success) return body.error.issues[0]?.message ?? 'Linha inválida: envie a planilha de novo.'
   return body.data
-}
-
-// Same rule as checkSubscription: suspended, cancelled or a grace period that ran out stop the writes.
-// Checked when the job starts and at every progress recount.
-async function subscriptionStopped(organizationId: string): Promise<boolean> {
-  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { subscriptionStatus: true, gracePeriodEndsAt: true } })
-  if (!org) return true
-  if (org.subscriptionStatus === 'SUSPENDED' || org.subscriptionStatus === 'CANCELLED') return true
-  return org.subscriptionStatus === 'GRACE_PERIOD' && !!org.gracePeriodEndsAt && org.gracePeriodEndsAt < new Date()
 }
 
 type RowOutcome = 'DONE' | 'PLAN_FULL' | 'STOPPED'

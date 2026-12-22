@@ -66,6 +66,7 @@ model Organization {
   documentModels         DocumentModel[]
   receivedDocuments      ReceivedDocument[]
   clientImports          ClientImport[]
+  portalInviteRuns       PortalInviteRun[]
   templateImports        TemplateImport[]
 
   @@map("organizations")
@@ -147,6 +148,7 @@ model User {
   uploadedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentUploadedBy")
   reviewedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentReviewedBy")
   clientImports                ClientImport[]
+  portalInviteRuns             PortalInviteRun[]
   createdTemplateImports       TemplateImport[]          @relation("TemplateImportCreatedBy")
   confirmedTemplateImports     TemplateImport[]          @relation("TemplateImportConfirmedBy")
 
@@ -250,6 +252,7 @@ model ClientUser {
   approvalsDecided TaskApproval[]      @relation("ApprovalDecidedByClientUser")
   paidProtocols    Protocol[]
   passwordLinks    PasswordLink[]
+  inviteRunRecipients PortalInviteRunRecipient[]
 
   @@unique([email, organizationId])
   @@map("client_users")
@@ -1600,6 +1603,7 @@ model ClientImport {
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
   rows         ClientImportRow[]
+  inviteRuns   PortalInviteRun[]
 
   @@index([organizationId, createdAt])
   @@map("client_imports")
@@ -1663,4 +1667,67 @@ model TemplateImport {
 
   @@index([organizationId, createdAt])
   @@map("template_imports")
+}
+
+// A batch of portal invites: one click, sent over the next business days until nobody is left. The
+// state lives here, not in Redis: a restart or a deploy never loses who still has to be invited.
+// At most one open run (RUNNING or PAUSED) per office — partial unique index in the migration
+// (portal_invite_runs_one_open), which Prisma cannot express here.
+model PortalInviteRun {
+  id             String                @id @default(cuid())
+  organizationId String
+  createdById    String?
+  // Import whose summary started it (null: started from the portal access list)
+  importId       String?
+  status         PortalInviteRunStatus @default(RUNNING)
+  createdAt      DateTime              @default(now())
+  finishedAt     DateTime?
+
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?                      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  import       ClientImport?              @relation(fields: [importId], references: [id], onDelete: SetNull)
+  recipients   PortalInviteRunRecipient[]
+
+  @@index([organizationId, createdAt])
+  @@index([status])
+  @@map("portal_invite_runs")
+}
+
+model PortalInviteRunRecipient {
+  id            String                      @id @default(cuid())
+  runId         String
+  clientUserId  String
+  // Order of the queue: people added later go to the end
+  position      Int                         @default(autoincrement())
+  status        PortalInviteRecipientStatus @default(PENDING)
+  // Written BEFORE sending (claims the person): two workers never take the same one, and a crash in
+  // the middle leaves it for the next business day
+  attempts      Int                         @default(0)
+  lastAttemptAt DateTime?
+  finishedAt    DateTime?
+
+  run        PortalInviteRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  clientUser ClientUser      @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, clientUserId])
+  @@index([runId, status, position])
+  @@index([clientUserId])
+  @@map("portal_invite_run_recipients")
+}
+
+enum PortalInviteRunStatus {
+  RUNNING
+  PAUSED
+  DONE
+  CANCELLED
+}
+
+enum PortalInviteRecipientStatus {
+  PENDING
+  // Got the invite in this run
+  SENT
+  // Three attempts on different days and neither e-mail nor WhatsApp went out
+  FAILED
+  // No longer needed it: invited one by one meanwhile, created the password, deactivated
+  SKIPPED
 }

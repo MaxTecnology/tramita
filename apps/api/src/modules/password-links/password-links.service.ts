@@ -42,7 +42,7 @@ const RESEND_COOLDOWN_SECONDS = 60
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 // Only the hash is stored: someone reading the database cannot use an open link
-const hashToken = sha256
+export const hashToken = sha256
 const subjectWhere = (s: LinkSubject): { userId: string } | { clientUserId: string } =>
   'userId' in s ? { userId: s.userId } : { clientUserId: s.clientUserId }
 const subjectId = (s: LinkSubject) => ('userId' in s ? s.userId : s.clientUserId)
@@ -119,7 +119,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
           ? `Você recebeu acesso ao portal${where} no Tramita, onde acompanha seus processos, envia documentos e vê as guias.`
           : `Você foi convidado para a equipe${where} no Tramita.`,
         `Para entrar, crie sua senha neste link: ${link}`,
-        `O link vale por ${inviteTtlHours()} horas e só pode ser usado uma vez. Se ele expirar, peça um novo ao escritório.`,
+        `O link vale por ${inviteTtlHours()} horas e só pode ser usado uma vez. Se ele expirar, abra-o mesmo assim e toque em "Receber um novo link".`,
       ].join('\n'),
       cta: 'Criar minha senha',
     }
@@ -138,7 +138,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
 
 // Sends the link by e-mail and, for an invite, also by WhatsApp when the office has it on and the
 // person has a phone. A channel that fails is logged and reported, never thrown.
-async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: string, who: Recipient): Promise<Delivery> {
+async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: string, who: Recipient, emailOnly = false): Promise<Delivery> {
   const link = `${appUrl()}/senha?token=${token}`
   const org = who.organizationId
     ? await prisma.organization.findUnique({
@@ -157,7 +157,7 @@ async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: stri
   }
 
   const config = org?.notificationConfig
-  if (kind === 'INVITE' && who.phone && config?.whatsappEnabled && config.maximizebotToken) {
+  if (kind === 'INVITE' && !emailOnly && who.phone && config?.whatsappEnabled && config.maximizebotToken) {
     try {
       // Staff phones are stored as typed: the WhatsApp API wants digits with the country code
       await sendWhatsApp(config.maximizebotToken, { number: normalizarTelefoneBr(who.phone), body: `*${msg.subject}*\n\n${msg.text}` })
@@ -218,6 +218,31 @@ export async function resendClientUserInvite(clientUserId: string, organizationI
   const clientUser = await prisma.clientUser.findFirst({ where: { id: clientUserId, organizationId, isActive: true }, select: { id: true } })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
   return resend({ clientUserId })
+}
+
+// Whose invite this link is, when it can be renewed: the last invite of an active person who never
+// created a password (a replaced link no longer exists), at most once a minute. null: nothing to send.
+export async function invitedByLink(tokenHash: string): Promise<LinkSubject | null> {
+  const link = await prisma.passwordLink.findUnique({
+    where: { tokenHash },
+    select: {
+      kind: true, usedAt: true, userId: true, clientUserId: true,
+      user: { select: { isActive: true, passwordSetAt: true } }, clientUser: { select: { isActive: true, passwordSetAt: true } },
+    },
+  })
+  const person = link?.user ?? link?.clientUser
+  if (!link || link.kind !== 'INVITE' || link.usedAt || !person?.isActive || person.passwordSetAt) return null
+  const subject: LinkSubject | null = link.userId ? { userId: link.userId } : link.clientUserId ? { clientUserId: link.clientUserId } : null
+  if (!subject) return null
+  const fresh = await redis.set(`invite-resend:${subjectId(subject)}`, '1', 'EX', RESEND_COOLDOWN_SECONDS, 'NX')
+  return fresh === 'OK' ? subject : null
+}
+
+// A new invite asked by the person, to the registered e-mail only. false: the e-mail failed (try again)
+export async function renewInvite(subject: LinkSubject): Promise<boolean> {
+  const who = await recipientOf(subject)
+  if (!who || !(await neverSetPassword(subject))) return true
+  return (await deliver(subject, 'INVITE', await issue(subject, 'INVITE'), who, true)).email
 }
 
 // Counts one request in a window; the key starts with its expiry in the same step (a crash between

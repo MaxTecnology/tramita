@@ -3,6 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { forgotPasswordSchema, inspectLinkSchema, usePasswordLinkSchema } from './password-links.schema'
 import { inspectPasswordLink, linkValidity, requestPasswordReset, usePasswordLink } from './password-links.service'
 import { enqueuePasswordReset } from './password-reset.queue'
+import { enqueueInviteRenewal } from './invite-renewal.queue'
 
 // Public: nobody is signed in here. Each route has its own per-IP budget, tighter than the global one.
 function perMinute(): number {
@@ -28,6 +29,13 @@ export async function passwordLinksRoutes(app: FastifyInstance) {
     const result = inspectLinkSchema.safeParse(request.body)
     if (!result.success) throw new AppError(410, 'Este link não vale mais. Peça um novo link.')
     return reply.send(await inspectPasswordLink(result.data.token))
+  })
+
+  // Always the same answer: it never says whether the link existed or whose it was
+  app.post('/token/renew', limited, async (request, reply) => {
+    const result = inspectLinkSchema.safeParse(request.body)
+    if (result.success) await enqueueInviteRenewal(result.data.token)
+    return reply.status(202).send({ message: 'Se este convite ainda puder ser renovado, enviamos um novo link para o seu e-mail.' })
   })
 
   app.post('/token', limited, async (request, reply) => {

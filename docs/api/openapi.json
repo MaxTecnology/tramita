@@ -982,6 +982,45 @@
         ]
       }
     },
+    "/auth/password/token/renew": {
+      "post": {
+        "summary": "Receber um novo convite",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública. Para quem abriu um convite vencido: manda um link novo ao e-mail cadastrado (só e-mail). Vale se o link era o último convite de uma pessoa ativa que ainda não criou a senha, no máximo uma vez por minuto. Resposta sempre igual (202), exista o link ou não.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
     "/auth/password/token": {
       "post": {
         "summary": "Criar a senha pelo link",
@@ -9707,13 +9746,184 @@
         ]
       }
     },
-    "/client-users/invites/send-pending": {
+    "/client-users/invites/runs": {
       "post": {
-        "summary": "Enviar convites a quem nunca recebeu",
+        "summary": "Enviar convites em lote",
         "tags": [
           "Usuários do portal"
         ],
-        "description": "Só contatos ativos, sem senha e sem convite entregue (um convite cujo e-mail e WhatsApp falharam conta como não enviado), com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas, até o teto diário do escritório (500 convites entregues por dia de Brasília, reenvios individuais incluídos): a resposta traz `queued` (saem agora), `waiting` (ficam para um novo envio amanhã) e `dailyLimit`. 409 se um envio já está em andamento; 503 com o Redis fora do ar.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Cria um envio com quem nunca recebeu convite (ativos, sem senha, com algum cliente ativo): todos, os de uma importação (`importId`) ou os dos clientes em `clientIds`. Com um envio já aberto, acrescenta os novos ao fim dele. O envio segue sozinho em dias úteis, das 9h às 18h de Brasília, até o teto diário do escritório (500). Responde `{ created, added, run }`: 201 quando cria, 200 quando acrescenta ou não há ninguém (`added` 0). 404 se a importação ou algum cliente não é do escritório; 503 com o Redis fora do ar.\n\n**Quem pode:** Admin, Gerente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "importId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
+                  },
+                  "clientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[cC][^\\s-]{8,}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/client-users/invites/runs/current": {
+      "get": {
+        "summary": "Andamento do envio de convites",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Responde `{ run }`: o envio aberto ou, por 7 dias, o último que terminou; `null` se não há. Traz totais, `waitingNextWindow` (quando saem os próximos, se nenhum pode sair agora), `estimatedEnd` e `failures` (quem não recebeu após 3 tentativas em dias diferentes).\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/client-users/invites/runs/{id}/pause": {
+      "post": {
+        "summary": "Pausar o envio de convites",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "409 se não está em andamento.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/client-users/invites/runs/{id}/cancel": {
+      "post": {
+        "summary": "Cancelar o envio de convites",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Quem já recebeu continua com o convite. 409 se já terminou.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/client-users/invites/runs/{id}/resume": {
+      "post": {
+        "summary": "Continuar o envio de convites",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "409 se não está pausado.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/client-users/invites/send-pending": {
+      "post": {
+        "summary": "Enviar convites a quem nunca recebeu (versão anterior)",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Mantida por uma versão, para telas abertas antes da atualização. Cria ou acrescenta ao envio, como `POST /client-users/invites/runs`, e responde `{ queued, waiting, dailyLimit }`.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {

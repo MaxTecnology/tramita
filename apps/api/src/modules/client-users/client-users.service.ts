@@ -13,6 +13,8 @@ const SELECT = {
   passwordSetAt: true,
   // An INVITE link that reached the person (unused invites are never purged): "Convite enviado"
   _count: { select: { passwordLinks: { where: { kind: 'INVITE' as const, deliveredAt: { not: null } } } } },
+  // Already in the open batch of invites (waiting its turn, or listed there as not delivered)
+  inviteRunRecipients: { where: { status: { in: ['PENDING' as const, 'FAILED' as const] }, run: { status: { in: ['RUNNING' as const, 'PAUSED' as const] } } }, select: { id: true }, take: 1 },
   accesses: {
     select: {
       id: true,
@@ -26,8 +28,8 @@ const SELECT = {
 
 type ClientUserRow = Prisma.ClientUserGetPayload<{ select: typeof SELECT }>
 function present(row: ClientUserRow) {
-  const { passwordSetAt, _count, ...rest } = row
-  return { ...rest, invitePending: passwordSetAt === null, inviteSent: _count.passwordLinks > 0 }
+  const { passwordSetAt, _count, inviteRunRecipients, ...rest } = row
+  return { ...rest, invitePending: passwordSetAt === null, inviteSent: _count.passwordLinks > 0, inviteQueued: inviteRunRecipients.length > 0 }
 }
 
 // Right after sendInvite/holdInvite the row read before them is stale: ask again whether an invite got there
