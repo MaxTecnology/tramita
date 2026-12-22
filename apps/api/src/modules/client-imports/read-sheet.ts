@@ -14,11 +14,16 @@ let readsInFlight = 0
 
 // Same as the PDF reader: tsx in dev/tests loads the .ts worker, the build runs the compiled .js
 const RUNNING_AS_TS = import.meta.url.endsWith('.ts')
-const WORKER_PATH = new URL(`./read-sheet-worker${RUNNING_AS_TS ? '.ts' : '.js'}`, import.meta.url)
+const WORKER_PATH = workerUrl(import.meta.url, 'read-sheet-worker')
 const WORKER_OPTIONS = {
   ...(RUNNING_AS_TS ? { execArgv: ['--import', 'tsx'] } : {}),
   // The parsed workbook lives on this heap; the zip guard bounds the Buffers before it
   resourceLimits: { maxOldGenerationSizeMb: 256 },
+}
+
+// Path of a sibling worker module, .ts under tsx and .js in the build (`base` is the caller's import.meta.url)
+export function workerUrl(base: string, name: string): URL {
+  return new URL(`./${name}${base.endsWith('.ts') ? '.ts' : '.js'}`, base)
 }
 
 function userFacingMessage(raw: string): string | null {
@@ -33,20 +38,27 @@ function userFacingMessage(raw: string): string | null {
   return null
 }
 
-// Reads the "Clientes" sheet of an uploaded workbook in an isolated thread, with time and memory
-// limits: a hostile file kills that thread, never the API
-export async function readImportSheet(buffer: Buffer, opts: { timeoutMs?: number } = {}): Promise<RawSheet> {
+// Reads an uploaded workbook in an isolated thread, with time and memory limits: a hostile file kills
+// that thread, never the API. The concurrency bound is shared by every spreadsheet import.
+export async function readWorkbookIsolated<T>(
+  workerPath: URL, buffer: Buffer, opts: { timeoutMs?: number; logEvent: string },
+): Promise<T> {
   if (readsInFlight >= MAX_CONCURRENT_READS) throw new AppError(503, BUSY)
   readsInFlight++
   try {
-    return await executarIsolado<RawSheet>(WORKER_PATH, new Uint8Array(buffer), opts.timeoutMs ?? TIMEOUT_MS, WORKER_OPTIONS)
+    return await executarIsolado<T>(workerPath, new Uint8Array(buffer), opts.timeoutMs ?? TIMEOUT_MS, WORKER_OPTIONS)
   } catch (err) {
     const message = err instanceof Error ? userFacingMessage(err.message) : null
     if (message) throw new AppError(422, message)
     // Only the error kind: a parser message may quote the file's content
-    logger.warn({ event: 'client_import_read_failed', reason: err instanceof Error ? err.name : 'unknown' }, 'spreadsheet could not be read')
+    logger.warn({ event: opts.logEvent, reason: err instanceof Error ? err.name : 'unknown' }, 'spreadsheet could not be read')
     throw new AppError(422, READING_FAILED)
   } finally {
     readsInFlight--
   }
+}
+
+// Reads the "Clientes" sheet of an uploaded workbook
+export async function readImportSheet(buffer: Buffer, opts: { timeoutMs?: number } = {}): Promise<RawSheet> {
+  return readWorkbookIsolated<RawSheet>(WORKER_PATH, buffer, { ...opts, logEvent: 'client_import_read_failed' })
 }

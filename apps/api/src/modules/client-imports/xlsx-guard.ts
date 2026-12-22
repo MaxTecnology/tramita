@@ -95,7 +95,17 @@ function inflatedSize(data: Buffer, method: number, limit: number): number {
   }
 }
 
-export function inspectXlsxZip(buffer: Buffer): void {
+// `tooBigMessage` lets each import name its own size limit in the refusal
+export function inspectXlsxZip(buffer: Buffer, tooBigMessage = TOO_BIG): void {
+  try {
+    inspectEntries(buffer)
+  } catch (err) {
+    if (err instanceof UserFacingSheetError && err.message === TOO_BIG) throw new UserFacingSheetError(tooBigMessage)
+    throw err
+  }
+}
+
+function inspectEntries(buffer: Buffer): void {
   const entries = readEntries(buffer)
   if (entries.some((e) => FORBIDDEN.some((re) => re.test(e.name)))) throw new UserFacingSheetError(MACROS)
 
