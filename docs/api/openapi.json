@@ -2502,6 +2502,154 @@
         ]
       }
     },
+    "/template-imports/template": {
+      "get": {
+        "summary": "Baixar modelo de importação de tarefas recorrentes e modelos de OS",
+        "tags": [
+          "Outros"
+        ],
+        "description": "Planilha .xlsx gerada para o escritório: abas Recorrentes, OS, Vencimento local e Documentos, com listas de departamentos e dos tipos do robô ativos (globais e do escritório). 409 sem departamento. Só o admin; até 30 por hora por escritório.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/template-imports": {
+      "post": {
+        "summary": "Enviar planilha de tarefas recorrentes e modelos de OS (prévia)",
+        "tags": [
+          "Outros"
+        ],
+        "description": "Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Modelo .xlsx do Tramita, até 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "summary": "Histórico de importações de tarefas e OS",
+        "tags": [
+          "Outros"
+        ],
+        "description": "As 50 mais recentes do escritório, com quem enviou, quem confirmou e as contagens. Prévia com mais de 7 dias aparece como EXPIRED.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/template-imports/{id}/confirm": {
+      "post": {
+        "summary": "Confirmar importação de tarefas e OS",
+        "tags": [
+          "Outros"
+        ],
+        "description": "Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/template-imports/{id}": {
+      "get": {
+        "summary": "Prévia ou resultado de uma importação de tarefas e OS",
+        "tags": [
+          "Outros"
+        ],
+        "description": "Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. 404 para importação de outro escritório.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
     "/boards": {
       "get": {
         "summary": "Listar processos",
@@ -9565,7 +9713,7 @@
         "tags": [
           "Usuários do portal"
         ],
-        "description": "Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.\n\n**Quem pode:** público",
+        "description": "Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {
@@ -9594,7 +9742,8 @@
           }
         },
         "x-roles": [
-          "público"
+          "Admin",
+          "Gerente"
         ]
       }
     },

@@ -6,12 +6,13 @@ export type AuditAction =
   | 'task.regenerated_linked'
   | 'task.disregarded'
   | 'task.reconsidered'
+  | 'template_import.confirmed'
 
 export interface AuditEvent {
   // null: events without an office (Master, system) — they go to the '_system' chain.
   organizationId: string | null
   action: AuditAction
-  entityType: 'task'
+  entityType: 'task' | 'template_import'
   entityId: string
   clientId: string | null
   // Ready-to-show pt-BR sentence.

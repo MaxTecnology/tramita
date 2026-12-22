@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ListChecks, Plus } from 'lucide-react'
+import { ListChecks, Plus, FileSpreadsheet } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { mensagemDeErro } from '@/lib/utils'
@@ -57,7 +57,14 @@ export default function OSModels() {
         back={SETTINGS_BACK}
         title="Modelos de OS"
         description="Cada serviço avulso do escritório: documentos pedidos e entregues, prazo interno e conferência do robô."
-        actions={<Button onClick={() => navigate('/app/settings/os-models/new')} className="gap-1.5"><Plus size={16} aria-hidden /> Novo modelo</Button>}
+        actions={(
+          <>
+            <Button variant="outline" onClick={() => navigate('/app/settings/template-import')} className="gap-1.5">
+              <FileSpreadsheet size={16} aria-hidden /> Importar planilha
+            </Button>
+            <Button onClick={() => navigate('/app/settings/os-models/new')} className="gap-1.5"><Plus size={16} aria-hidden /> Novo modelo</Button>
+          </>
+        )}
       />
       {models.length > 0 && <SearchField className="mb-3 max-w-sm" label="Buscar modelos de OS" value={search} onChange={setSearch} placeholder="Buscar pelo nome" />}
       <ListTable<OSModel>

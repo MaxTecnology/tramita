@@ -32,6 +32,7 @@ import { delayReasonsRoutes } from '@/modules/delay-reasons/delay-reasons.routes
 import { recurringTemplatesRoutes } from '@/modules/recurring-templates/recurring-templates.routes'
 import { clientUsersRoutes } from '@/modules/client-users/client-users.routes'
 import { clientImportsRoutes } from '@/modules/client-imports/client-imports.routes'
+import { templateImportsRoutes } from '@/modules/template-imports/template-imports.routes'
 import { processTemplatesRoutes } from '@/modules/process-templates/process-templates.routes'
 import { slaRoutes } from '@/modules/sla/sla.routes'
 import { documentReaderRoutes } from '@/modules/document-reader/document-reader.routes'
@@ -71,6 +72,7 @@ export function buildApp() {
   app.register(usersRoutes, { prefix: '/users' })
   app.register(clientsRoutes, { prefix: '/clients' })
   app.register(clientImportsRoutes, { prefix: '/clients/import' })
+  app.register(templateImportsRoutes, { prefix: '/template-imports' })
   app.register(boardsRoutes, { prefix: '/boards' })
   app.register(tasksRoutes)
   app.register(commentsRoutes)

@@ -3,6 +3,7 @@ import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
+import { purgeTemplateImports } from '@/modules/template-imports/template-imports.service'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // A preview not confirmed in a week was given up (it expires in 24 h anyway). The rows of a finished
@@ -36,5 +37,7 @@ export async function startClientImportsPurgeCronWorker() {
   return observeWorker(new Worker('client-imports-purge-cron', async () => {
     const result = await purgeClientImports()
     logger.info(result, 'Prévias e linhas antigas de importação de clientes removidas')
+    const templates = await purgeTemplateImports()
+    logger.info(templates, 'Conteúdo das prévias vencidas de importação de tarefas e OS removido')
   }, { connection: bullmqRedis }), 'client-imports-purge-cron')
 }

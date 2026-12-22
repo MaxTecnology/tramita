@@ -559,3 +559,43 @@ export interface ClientImportSummary {
   createdByName: string | null
   totals: ClientImportTotals
 }
+
+// Recurring task and OS model import by spreadsheet (API: /template-imports)
+export type TemplateImportSheet = 'Recorrentes' | 'OS' | 'Vencimento local' | 'Documentos'
+export type TemplateImportStatus = 'PREVIEW' | 'IMPORTED' | 'EXPIRED'
+export type TemplateImportRowOutcome = 'create' | 'skip' | 'ignored' | 'error'
+
+export interface TemplateImportProblem {
+  sheet: TemplateImportSheet | null
+  rowNumber: number | null
+  column: string | null
+  message: string
+  level: 'error' | 'warning'
+}
+
+export interface TemplateImportRow { sheet: TemplateImportSheet; rowNumber: number; name: string; outcome: TemplateImportRowOutcome }
+
+// Next task a recurring row would create, per place (dates as YYYY-MM-DD, competence as YYYY-MM or YYYY-MM-DD)
+export type TemplateImportNext =
+  | { place: string | null; noTask: false; dueDate: string; competence: string; createdOn: string; target: string | null; bornLate: boolean }
+  | { place: 'demais locais'; noTask: true }
+
+export interface TemplateImportCounts { recurringToCreate: number; osToCreate: number; skipped: number; errors: number }
+
+export interface TemplateImportSummary {
+  id: string
+  fileName: string
+  status: TemplateImportStatus
+  createdAt: string
+  confirmedAt: string | null
+  createdBy: string | null
+  confirmedBy: string | null
+  counts: TemplateImportCounts
+}
+
+export interface TemplateImportView extends TemplateImportSummary {
+  canConfirm: boolean
+  // `next` is keyed by the Recorrentes row number
+  preview: { rows: TemplateImportRow[]; problems: TemplateImportProblem[]; next: Record<string, TemplateImportNext[]> }
+  result: { recurring: { id: string; name: string }[]; os: { id: string; name: string }[] } | null
+}

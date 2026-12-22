@@ -80,18 +80,12 @@ export function toArrayBuffer(data: Uint8Array): ArrayBuffer {
   return Uint8Array.from(data).buffer
 }
 
-export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
-  const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
-  inspectXlsxZip(buffer)
-
-  const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(toArrayBuffer(buffer))
-  const sheet = wb.getWorksheet(CLIENTS_SHEET)
-  if (!sheet) throw new UserFacingSheetError('A planilha não segue o modelo: falta a aba "Clientes".')
-  if (sheet.actualColumnCount > MAX_COLUMNS || sheet.columnCount > MAX_COLUMNS) {
-    throw new UserFacingSheetError('A planilha tem colunas demais. Use o modelo do Tramita.')
-  }
-
+// Header row (first occurrence of each name) and the data rows of one sheet, cells as text; rows with
+// no value at all are skipped. Used by both spreadsheet imports.
+export function readSheetRows(
+  sheet: ExcelJS.Worksheet,
+  opts: { maxRows: number; tooManyRows: string; padFor?: (header: string, value: ExcelJS.CellValue) => number | undefined },
+): { headers: string[]; rows: RawRow[] } {
   const headerByColumn = new Map<number, string>()
   sheet.getRow(1).eachCell((cell, col) => {
     const text = cellText(cell.value)
@@ -105,16 +99,33 @@ export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
     const invalidColumns: string[] = []
     for (const [col, header] of headerByColumn) {
       const value = row.getCell(col).value
-      const text = cellText(value, padFor(header, value))
+      const text = cellText(value, opts.padFor?.(header, value))
       if (typeof text !== 'string') invalidColumns.push(header)
       else if (text) cells[header] = text
     }
     if (Object.keys(cells).length === 0 && invalidColumns.length === 0) return
     rows.push({ rowNumber, cells, invalidColumns })
-    if (rows.length > MAX_DATA_ROWS) {
-      throw new UserFacingSheetError('A planilha tem mais de 2.000 clientes. Divida em arquivos menores.')
-    }
+    if (rows.length > opts.maxRows) throw new UserFacingSheetError(opts.tooManyRows)
   })
+  return { headers: [...headerByColumn.values()], rows }
+}
 
-  return { meta: readMeta(wb.getWorksheet(META_SHEET)), headers: [...headerByColumn.values()], rows }
+export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
+  const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+  inspectXlsxZip(buffer)
+
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(toArrayBuffer(buffer))
+  const sheet = wb.getWorksheet(CLIENTS_SHEET)
+  if (!sheet) throw new UserFacingSheetError('A planilha não segue o modelo: falta a aba "Clientes".')
+  if (sheet.actualColumnCount > MAX_COLUMNS || sheet.columnCount > MAX_COLUMNS) {
+    throw new UserFacingSheetError('A planilha tem colunas demais. Use o modelo do Tramita.')
+  }
+
+  const { headers, rows } = readSheetRows(sheet, {
+    maxRows: MAX_DATA_ROWS,
+    tooManyRows: 'A planilha tem mais de 2.000 clientes. Divida em arquivos menores.',
+    padFor,
+  })
+  return { meta: readMeta(wb.getWorksheet(META_SHEET)), headers, rows }
 }

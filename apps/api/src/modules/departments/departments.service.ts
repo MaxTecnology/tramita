@@ -1,10 +1,16 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
+import type { AssertCache } from '@/lib/catalog-lock'
 import type { CreateDepartmentInput, UpdateDepartmentInput } from './departments.schema'
 
-export async function assertDepartmentBelongsToOrg(departmentId: string, organizationId: string) {
-  const department = await prisma.department.findFirst({ where: { id: departmentId, organizationId } })
+export async function assertDepartmentBelongsToOrg(
+  departmentId: string, organizationId: string, db: Prisma.TransactionClient = prisma, cache?: AssertCache,
+) {
+  if (cache?.departments.has(departmentId)) return
+  const department = await db.department.findFirst({ where: { id: departmentId, organizationId } })
   if (!department) throw new AppError(404, 'Departamento não encontrado')
+  cache?.departments.add(departmentId)
 }
 
 export async function listDepartments(organizationId: string) {

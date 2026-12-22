@@ -61,17 +61,17 @@ const INSTRUCTIONS: [string, string, string][] = [
   ['Contato do portal: telefone', 'Não', 'WhatsApp do contato, para os avisos.'],
 ]
 
-interface WithDataValidations {
+export interface WithDataValidations {
   dataValidations: { add(address: string, validation: ExcelJS.DataValidation): void }
 }
 
 // exceljs keeps range validations (one <dataValidation sqref="C2:C2001">) but does not type them
-function hasDataValidations(ws: ExcelJS.Worksheet): ws is ExcelJS.Worksheet & WithDataValidations {
+export function hasDataValidations(ws: ExcelJS.Worksheet): ws is ExcelJS.Worksheet & WithDataValidations {
   const candidate: unknown = Reflect.get(ws, 'dataValidations')
   return typeof candidate === 'object' && candidate !== null && typeof Reflect.get(candidate, 'add') === 'function'
 }
 
-function listValidation(formula: string, error: string): ExcelJS.DataValidation {
+export function listValidation(formula: string, error: string): ExcelJS.DataValidation {
   return { type: 'list', allowBlank: true, formulae: [formula], showErrorMessage: true, errorStyle: 'error', error }
 }
 

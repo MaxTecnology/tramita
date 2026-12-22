@@ -4,17 +4,18 @@ import { AppError } from '@/errors/AppError'
 import { assertDeliveryObligations } from '@/modules/recurring-templates/recurring-templates.service'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import type { CreateOSModelBody, UpdateOSModelBody } from './os-models.schema'
+import { CATALOG_TX, lockOrgCatalog, withCatalogLock, type AssertCache } from '@/lib/catalog-lock'
 
 const INCLUDE = {
   documentRequests: { orderBy: { position: 'asc' as const } },
   documentDeliveries: { orderBy: { position: 'asc' as const } },
 } satisfies Prisma.OSModelInclude
 
-type Rules = Pick<CreateOSModelBody, 'usableStandalone' | 'usableInProcess' | 'requiresCompetence' | 'documentDeliveries'>
+export type OSModelRules = Pick<CreateOSModelBody, 'usableStandalone' | 'usableInProcess' | 'requiresCompetence' | 'documentDeliveries'>
 
 // An OS is used somewhere; the robot matches by client + obligation + competence, so a model with a
 // robot delivery must ask for the competence
-function assertModelRules(m: Rules) {
+export function assertModelRules(m: OSModelRules) {
   if (!m.usableStandalone && !m.usableInProcess) throw new AppError(422, 'Marque onde essa OS é usada')
   if (m.documentDeliveries.some((d) => d.obligationTypeId) && !m.requiresCompetence) {
     throw new AppError(422, 'OS com robô precisa pedir competência')
@@ -43,11 +44,16 @@ export async function getOSModelForOrg(id: string, organizationId: string) {
 }
 
 export async function createOSModel(organizationId: string, data: CreateOSModelBody) {
-  await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
-  await assertDeliveryObligations(data.documentDeliveries, organizationId)
+  return withCatalogLock(organizationId, (tx) => insertOSModel(tx, organizationId, data))
+}
+
+// Checks and writes one model with the caller's transaction (screen and spreadsheet import)
+export async function insertOSModel(tx: Prisma.TransactionClient, organizationId: string, data: CreateOSModelBody, cache?: AssertCache) {
+  await assertDepartmentBelongsToOrg(data.departmentId, organizationId, tx, cache)
+  await assertDeliveryObligations(data.documentDeliveries, organizationId, tx, cache)
   assertModelRules(data)
   const { documentRequests, documentDeliveries, ...fields } = data
-  return prisma.oSModel.create({
+  return tx.oSModel.create({
     data: {
       ...fields,
       organizationId,
@@ -60,8 +66,6 @@ export async function createOSModel(organizationId: string, data: CreateOSModelB
 
 export async function updateOSModel(id: string, organizationId: string, data: UpdateOSModelBody) {
   const current = await getOSModelForOrg(id, organizationId)
-  if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
-  if (data.documentDeliveries) await assertDeliveryObligations(data.documentDeliveries, organizationId)
   assertModelRules({
     usableStandalone: data.usableStandalone ?? current.usableStandalone,
     usableInProcess: data.usableInProcess ?? current.usableInProcess,
@@ -71,6 +75,10 @@ export async function updateOSModel(id: string, organizationId: string, data: Up
   const { documentRequests, documentDeliveries, ...fields } = data
   // Lists are replaced whole; OS already opened keep their own copy (copied at creation)
   return prisma.$transaction(async (tx) => {
+    // Renaming must not race with a create or an import of the same name
+    await lockOrgCatalog(tx, organizationId)
+    if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId, tx)
+    if (documentDeliveries) await assertDeliveryObligations(documentDeliveries, organizationId, tx)
     await tx.oSModel.update({ where: { id }, data: fields })
     if (documentRequests) {
       await tx.oSModelDocument.deleteMany({ where: { requestModelId: id } })
@@ -81,7 +89,7 @@ export async function updateOSModel(id: string, organizationId: string, data: Up
       await tx.oSModelDocument.createMany({ data: documentRows(documentDeliveries).map((r) => ({ ...r, deliveryModelId: id })) })
     }
     return tx.oSModel.findUniqueOrThrow({ where: { id }, include: INCLUDE })
-  })
+  }, CATALOG_TX)
 }
 
 // A model already used (an OS or a process template item points to it) is deactivated, not deleted:

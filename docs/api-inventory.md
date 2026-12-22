@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **228**
-- Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `POST /client-users/invites/send-pending`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **4**
-- Sem teste de rota: **54**
+- Rotas: **233**
+- Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
+- Sem uso no web nem chamador externo conhecido: **2**
+- Sem teste de rota: **55**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -18,8 +18,6 @@
 |---|---|---|---|
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
-| GET | `/tasks/:id/actions` | Admin, Gerente, Membro | sim |
-| POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | sim |
 
 ## Cliente fora de /portal
 
@@ -86,7 +84,7 @@
 | GET | `/client-users/:id` | Admin, Gerente | web | sim |
 | PATCH | `/client-users/:id` | Admin, Gerente | web | sim |
 | POST | `/client-users/:id/invite` | Admin, Gerente | web | **não** |
-| POST | `/client-users/invites/send-pending` | **público** | web | sim |
+| POST | `/client-users/invites/send-pending` | Admin, Gerente | web | sim |
 
 ### /clients
 
@@ -368,9 +366,9 @@
 | Método | Rota | Quem passa | Usada por | Teste de rota |
 |---|---|---|---|---|
 | GET | `/tasks` | Admin, Gerente, Membro | web | sim |
-| DELETE | `/tasks/:id` | Admin, Gerente | web (indireto) | sim |
+| DELETE | `/tasks/:id` | Admin, Gerente | web | sim |
 | PATCH | `/tasks/:id` | Admin, Gerente, Membro | web | sim |
-| GET | `/tasks/:id/actions` | Admin, Gerente, Membro | — | sim |
+| GET | `/tasks/:id/actions` | Admin, Gerente, Membro | web | sim |
 | GET | `/tasks/:id/approvals` | Admin, Gerente, Membro | web | **não** |
 | POST | `/tasks/:id/approvals` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/assume` | Admin, Gerente, Membro | web | sim |
@@ -387,7 +385,7 @@
 | POST | `/tasks/:id/documents/requests/:reqId/upload` | Admin, Gerente, Membro | web (indireto) | **não** |
 | GET | `/tasks/:id/history` | Admin, Gerente, Membro | web (indireto) | **não** |
 | PATCH | `/tasks/:id/move` | Admin, Gerente, Membro | web | sim |
-| POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | — | sim |
+| POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/regenerate` | Admin | web | **não** |
 | POST | `/tasks/:id/release` | Admin, Gerente, Membro | web | sim |
 | GET | `/tasks/:taskId/comments` | Admin, Gerente, Membro, Cliente | web (indireto) | sim |
@@ -395,6 +393,16 @@
 | GET | `/tasks/:taskId/protocols` | Admin, Gerente, Membro | web | **não** |
 | POST | `/tasks/:taskId/protocols` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/assume-bulk` | Admin, Gerente, Membro | web | sim |
+
+### /template-imports
+
+| Método | Rota | Quem passa | Usada por | Teste de rota |
+|---|---|---|---|---|
+| GET | `/template-imports` | Admin | web | sim |
+| POST | `/template-imports` | Admin | web | **não** |
+| GET | `/template-imports/:id` | Admin | web | sim |
+| POST | `/template-imports/:id/confirm` | Admin | web | sim |
+| GET | `/template-imports/template` | Admin | web (indireto) | sim |
 
 ### /users
 

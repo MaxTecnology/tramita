@@ -3,6 +3,7 @@ import type { ClientImportStatus } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { createTestOrg, createTestPlan } from '@/test/helpers'
 import { purgeClientImports } from './client-imports-purge.cron'
+import { purgeTemplateImports } from '@/modules/template-imports/template-imports.service'
 
 const DAY = 24 * 60 * 60 * 1000
 const now = new Date('2026-12-19T07:00:00Z')
@@ -49,5 +50,31 @@ describe('limpeza das importações de clientes', () => {
     expect(await rowCount(oldFailed.id)).toBe(0)
     expect(await rowCount(recentDone.id)).toBe(2)
     expect(await prisma.clientImport.findUniqueOrThrow({ where: { id: oldDone.id } })).toMatchObject({ totalRows: 2, createdCount: 2, status: 'DONE' })
+  })
+})
+
+describe('limpeza das importações de tarefas e OS', () => {
+  async function templateImport(organizationId: string, status: 'PREVIEW' | 'IMPORTED', createdAt: Date) {
+    return prisma.templateImport.create({
+      data: {
+        organizationId, fileName: `${status}.xlsx`, fileSha256: 'ab'.repeat(32), status, createdAt,
+        payload: { recurring: [], os: [] }, preview: { rows: [], problems: [], next: {} },
+        recurringToCreate: 1, osToCreate: 0, skipped: 0, errors: 0,
+      },
+    })
+  }
+
+  it('clears the payload of previews older than 7 days, keeping the preview for the history', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const old = await templateImport(org.id, 'PREVIEW', at(8))
+    const recent = await templateImport(org.id, 'PREVIEW', at(1))
+    const imported = await templateImport(org.id, 'IMPORTED', at(30))
+
+    expect(await purgeTemplateImports(now)).toEqual({ payloads: 1 })
+
+    expect(await prisma.templateImport.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ payload: null, preview: { rows: [] } })
+    for (const kept of [recent, imported]) {
+      expect((await prisma.templateImport.findUniqueOrThrow({ where: { id: kept.id } })).payload).toEqual({ recurring: [], os: [] })
+    }
   })
 })

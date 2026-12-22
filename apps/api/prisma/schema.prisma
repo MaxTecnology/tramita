@@ -66,6 +66,7 @@ model Organization {
   documentModels         DocumentModel[]
   receivedDocuments      ReceivedDocument[]
   clientImports          ClientImport[]
+  templateImports        TemplateImport[]
 
   @@map("organizations")
 }
@@ -146,6 +147,8 @@ model User {
   uploadedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentUploadedBy")
   reviewedDocuments            ReceivedDocument[]        @relation("ReceivedDocumentReviewedBy")
   clientImports                ClientImport[]
+  createdTemplateImports       TemplateImport[]          @relation("TemplateImportCreatedBy")
+  confirmedTemplateImports     TemplateImport[]          @relation("TemplateImportConfirmedBy")
 
   @@map("users")
 }
@@ -1617,4 +1620,41 @@ model ClientImportRow {
   @@index([importId, status])
   @@index([clientId])
   @@map("client_import_rows")
+}
+
+// Importação de tarefas recorrentes e modelos de OS por planilha (spec 2026-12-21-importacao-tarefas-os).
+// Guarda a prévia e o histórico; a confirmação é síncrona (tudo ou nada). "Expirada" é calculada na
+// leitura (PREVIEW com mais de 7 dias), não gravada.
+enum TemplateImportStatus {
+  PREVIEW
+  IMPORTED
+}
+
+model TemplateImport {
+  id                String               @id @default(cuid())
+  organizationId    String
+  createdById       String?
+  confirmedById     String?
+  fileName          String
+  fileSha256        String
+  status            TemplateImportStatus @default(PREVIEW)
+  // CatalogPayload: what will be created; null once confirmed or after the preview expired (purge)
+  payload           Json?
+  // CatalogPreview: rows, problems and next dates, as shown on screen
+  preview           Json
+  recurringToCreate Int
+  osToCreate        Int
+  skipped           Int
+  errors            Int
+  // { recurring: {id,name}[], os: {id,name}[] } after confirmation
+  result            Json?
+  createdAt         DateTime             @default(now())
+  confirmedAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("TemplateImportCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedBy  User?        @relation("TemplateImportConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("template_imports")
 }
