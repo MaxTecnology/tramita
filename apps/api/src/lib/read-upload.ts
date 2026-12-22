@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { MultipartFile } from '@fastify/multipart'
 import { AppError } from '@/errors/AppError'
 import { resolveUploadMimeType, UPLOAD_TYPE_NOT_ALLOWED, contentMatchesType, UPLOAD_CONTENT_MISMATCH } from './upload-policy'
+import { isPartLimitError, TOO_MANY_PARTS } from './multipart-limits'
 
 export const DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
@@ -21,9 +22,11 @@ function limitLabel(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${Math.round(bytes / (1024 * 1024))}MB` : `${Math.round(bytes / 1024)}KB`
 }
 
-function isTooLarge(err: unknown): boolean {
+// The file went over the route's size limit (not the part limits, which have their own message)
+export function isFileTooLarge(err: unknown): boolean {
   const e = err as { statusCode?: number; code?: string }
-  return e?.statusCode === 413 || e?.code === 'FST_FILES_LIMIT' || e?.code === 'FST_REQ_FILE_TOO_LARGE'
+  // The part limits are 413 too, with their own message (multipart-limits)
+  return !isPartLimitError(err) && (e?.statusCode === 413 || e?.code === 'FST_REQ_FILE_TOO_LARGE')
 }
 
 // Reads the single file of a multipart request applying the upload policy (allowlisted extension,
@@ -45,7 +48,8 @@ export async function readUpload(request: FastifyRequest, opts: ReadUploadOption
   try {
     file = await request.file()
   } catch (err) {
-    if (isTooLarge(err)) throw tooLarge()
+    if (isPartLimitError(err)) throw new AppError(413, TOO_MANY_PARTS)
+    if (isFileTooLarge(err)) throw tooLarge()
     throw err
   }
   if (!file) {
@@ -64,7 +68,7 @@ export async function readUpload(request: FastifyRequest, opts: ReadUploadOption
     // toBuffer() is where @fastify/multipart actually throws the size overflow
     buffer = await file.toBuffer()
   } catch (err) {
-    if (isTooLarge(err)) throw tooLarge()
+    if (isFileTooLarge(err)) throw tooLarge()
     throw err
   }
   if (buffer.length > maxBytes) throw tooLarge()

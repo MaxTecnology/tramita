@@ -406,8 +406,10 @@ export async function generateTaskForAssignment(
     const systemBoard = await ensureRecurringSystemBoard(assignment.clientId, template.organizationId)
     const columnId = systemBoard.columns[0].id
 
-    // One business-day calendar: national + office holidays (the due date can roll into next year)
-    const holidays = await loadHolidaySet(template.organizationId, [dueMonth.getUTCFullYear(), dueMonth.getUTCFullYear() + 1])
+    // One business-day calendar: national + office holidays. The due date can roll into next year and
+    // a target before it can fall back into last year (due in early January, target in December)
+    const dueYear = dueMonth.getUTCFullYear()
+    const holidays = await loadHolidaySet(template.organizationId, [dueYear - 1, dueYear, dueYear + 1])
     const dueDate = clientRules.periodicity === 'WEEKLY' ? computeDueDate(dueMonth, clientRules, holidays) : computeDueDateFromMonth(dueMonth, clientRules, holidays)
     const targetDate = computeTargetDate(dueDate, clientRules, holidays)
     const initialStatus = template.documentRequests.length > 0 ? 'BLOCKED' : 'OPEN'

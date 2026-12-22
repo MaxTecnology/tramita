@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, byMethod, param } from '@/middlewares/staffScope'
@@ -11,7 +12,7 @@ import { createAttachment, listAttachments, deleteAttachment } from './attachmen
 const MAX_FILE_SIZE = DEFAULT_MAX_UPLOAD_BYTES
 
 export async function attachmentsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: MAX_FILE_SIZE } })
+  await app.register(multipart, multipartOptions(MAX_FILE_SIZE))
 
   app.addHook('preHandler', verifyJWT)
   app.addHook('preHandler', staffScope((r) => ({ taskIds: param(r, 'id') }), byMethod))

@@ -24,7 +24,17 @@ export function importProgress(t: ClientImportTotals): { done: number; of: numbe
   return { done: Math.min(done, t.ready), of: t.ready }
 }
 
-export function invitesToast(queued: number): string {
-  if (queued === 0) return 'Nenhum contato sem convite'
-  return queued === 1 ? '1 convite será enviado' : `${queued} convites serão enviados`
+// Answer of POST /client-users/invites/send-pending: queued go out now; waiting are past the office's
+// daily limit and go with a new click tomorrow. Optional: during a deploy the API may still be the old one
+export interface PendingInvitesAnswer { queued: number; waiting?: number; dailyLimit?: number }
+
+export function invitesToast({ queued, waiting, dailyLimit }: PendingInvitesAnswer): { level: 'success' | 'warning'; message: string } {
+  const going = queued === 1 ? '1 convite será enviado' : `${queued} convites serão enviados`
+  if (!waiting) return { level: 'success', message: queued === 0 ? 'Nenhum contato sem convite' : going }
+  if (queued === 0) {
+    const rest = waiting === 1 ? 'o contato que falta' : `os ${waiting} que faltam`
+    return { level: 'warning', message: `O limite de ${dailyLimit} convites por dia já foi atingido. Envie de novo amanhã para ${rest}.` }
+  }
+  const rest = waiting === 1 ? 'o contato que falta' : `os outros ${waiting}`
+  return { level: 'warning', message: `${going} hoje. O limite é de ${dailyLimit} por dia: envie de novo amanhã para ${rest}.` }
 }

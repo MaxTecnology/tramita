@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { utcDayLabel, todayInBRT, startOfTodayInBRT, startOfMonthInBRT } from './date-only'
+import { utcDayLabel, todayInBRT, startOfTodayInBRT, startOfMonthInBRT, brtMidnightInstant } from './date-only'
 
 describe('utcDayLabel', () => {
   it('lê o rótulo pelos getters UTC, sem reconverter fuso', () => {
@@ -31,5 +31,15 @@ describe('startOfMonthInBRT', () => {
 
   it('vira pro mês novo a partir de 03:00 UTC do dia 1 (meia-noite BRT)', () => {
     expect(startOfMonthInBRT(new Date('2026-11-01T03:00:00Z')).toISOString()).toBe('2026-11-01T00:00:00.000Z')
+  })
+})
+
+describe('brtMidnightInstant', () => {
+  it('é o instante real da meia-noite de Brasília (03:00 UTC), não o rótulo', () => {
+    expect(brtMidnightInstant(new Date('2026-12-22T12:00:00Z')).toISOString()).toBe('2026-12-22T03:00:00.000Z')
+  })
+
+  it('entre 00:00 e 03:00 UTC ainda é o dia anterior em Brasília', () => {
+    expect(brtMidnightInstant(new Date('2026-12-22T02:59:00Z')).toISOString()).toBe('2026-12-21T03:00:00.000Z')
   })
 })

@@ -5,6 +5,12 @@ import { unescapeCellText } from './cell-escape'
 
 export const MAX_DATA_ROWS = 2000
 export const MAX_COLUMNS = 60
+// What is typed is kept (preview, errors file): a cell is cut at its limit and reported, a longer
+// header refuses the sheet (department names make headers, so it is generous)
+export const MAX_CELL_LENGTH = 500
+export const MAX_NOTES_LENGTH = 2000
+export const MAX_HEADER_LENGTH = 500
+export const cellLimit = (header: string): number => (header === 'Observações' ? MAX_NOTES_LENGTH : MAX_CELL_LENGTH)
 
 const CLIENTS_SHEET = 'Clientes'
 const META_SHEET = 'Meta'
@@ -50,12 +56,17 @@ export function cellText(value: ExcelJS.CellValue, numericPad?: number): string 
   return INVALID
 }
 
-// Excel drops the leading zeros of a document typed as a number: the column says how many digits it has
-function padFor(header: string, value: ExcelJS.CellValue): number | undefined {
+// Excel drops the leading zeros of a document typed as a number: the column says how many digits it
+// has; for CNPJ / CPF the Tipo of the row decides (a CNPJ that lost 3+ zeros looks like a CPF by length)
+function padFor(header: string, value: ExcelJS.CellValue, cellOf: (header: string) => ExcelJS.CellValue): number | undefined {
   if (typeof value !== 'number') return undefined
   if (header === 'CEP') return 8
-  if (header === 'CNPJ / CPF') return numberText(value).length > 11 ? 14 : 11
-  return undefined
+  if (header !== 'CNPJ / CPF') return undefined
+  const type = cellText(cellOf('Tipo (PF/PJ)'))
+  const kind = typeof type === 'string' ? type.toUpperCase() : ''
+  if (kind === 'PJ') return 14
+  if (kind === 'PF') return 11
+  return numberText(value).length > 11 ? 14 : 11
 }
 
 function readMeta(sheet: ExcelJS.Worksheet | undefined): SheetMeta | null {
@@ -84,11 +95,21 @@ export function toArrayBuffer(data: Uint8Array): ArrayBuffer {
 // no value at all are skipped. Used by both spreadsheet imports.
 export function readSheetRows(
   sheet: ExcelJS.Worksheet,
-  opts: { maxRows: number; tooManyRows: string; padFor?: (header: string, value: ExcelJS.CellValue) => number | undefined },
+  opts: {
+    maxRows: number
+    tooManyRows: string
+    // How many digits a number in this column has; cellOf reads another column of the same row
+    padFor?: (header: string, value: ExcelJS.CellValue, cellOf: (header: string) => ExcelJS.CellValue) => number | undefined
+    maxCellLength?: (header: string) => number
+    maxHeaderLength?: number
+  },
 ): { headers: string[]; rows: RawRow[] } {
   const headerByColumn = new Map<number, string>()
   sheet.getRow(1).eachCell((cell, col) => {
     const text = cellText(cell.value)
+    if (typeof text === 'string' && opts.maxHeaderLength !== undefined && text.length > opts.maxHeaderLength) {
+      throw new UserFacingSheetError(`Um título de coluna passa de ${opts.maxHeaderLength} caracteres. Use o modelo do Tramita.`)
+    }
     if (typeof text === 'string' && text && ![...headerByColumn.values()].includes(text)) headerByColumn.set(col, text)
   })
 
@@ -97,14 +118,23 @@ export function readSheetRows(
     if (rowNumber === 1) return
     const cells: Record<string, string> = {}
     const invalidColumns: string[] = []
+    const tooLongColumns: string[] = []
+    const cellOf = (wanted: string): ExcelJS.CellValue => {
+      const col = [...headerByColumn].find(([, h]) => h === wanted)?.[0]
+      return col === undefined ? null : row.getCell(col).value
+    }
     for (const [col, header] of headerByColumn) {
       const value = row.getCell(col).value
-      const text = cellText(value, opts.padFor?.(header, value))
+      const text = cellText(value, opts.padFor?.(header, value, cellOf))
+      const limit = opts.maxCellLength?.(header)
       if (typeof text !== 'string') invalidColumns.push(header)
-      else if (text) cells[header] = text
+      else if (limit !== undefined && text.length > limit) {
+        tooLongColumns.push(header)
+        cells[header] = text.slice(0, limit)
+      } else if (text) cells[header] = text
     }
     if (Object.keys(cells).length === 0 && invalidColumns.length === 0) return
-    rows.push({ rowNumber, cells, invalidColumns })
+    rows.push({ rowNumber, cells, invalidColumns, ...(tooLongColumns.length > 0 && { tooLongColumns }) })
     if (rows.length > opts.maxRows) throw new UserFacingSheetError(opts.tooManyRows)
   })
   return { headers: [...headerByColumn.values()], rows }
@@ -126,6 +156,8 @@ export async function parseWorkbook(data: Uint8Array): Promise<RawSheet> {
     maxRows: MAX_DATA_ROWS,
     tooManyRows: 'A planilha tem mais de 2.000 clientes. Divida em arquivos menores.',
     padFor,
+    maxCellLength: cellLimit,
+    maxHeaderLength: MAX_HEADER_LENGTH,
   })
   return { meta: readMeta(wb.getWorksheet(META_SHEET)), headers, rows }
 }

@@ -323,6 +323,82 @@ describe('processClientImport', () => {
   })
 })
 
+describe('acompanhar a importação (polling a cada 2 s)', () => {
+  it('while QUEUED/RUNNING the view carries totals only, no row problems; once DONE the problems come back', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email, { UF: 'XX' })])
+    const get = async () => (await app.inject({ method: 'GET', url: `/clients/import/${id}`, headers: { authorization: o.auth } })).json()
+    expect((await get()).problems.length).toBeGreaterThan(0)
+
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    expect(await get()).toMatchObject({ status: 'QUEUED', problems: [], totals: { ready: 1, error: 1 } })
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+    const done = await get()
+    expect(done.status).toBe('DONE')
+    expect(done.problems.length).toBeGreaterThan(0)
+  })
+})
+
+describe('assinatura suspensa ou cancelada durante a importação', () => {
+  it('a job that starts after the subscription was suspended creates nothing; the rows go to the errors file', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    await prisma.organization.update({ where: { id: o.org.id }, data: { subscriptionStatus: 'SUSPENDED' } })
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+
+    expect(await prisma.client.count({ where: { organizationId: o.org.id } })).toBe(0)
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['ERROR', 'ERROR'])
+    expect(rows[0].problems).toEqual([{ column: null, message: 'Assinatura suspensa ou cancelada: este cliente não foi importado.', level: 'error' }])
+    expect(await prisma.clientImport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DONE', createdCount: 0, errorRows: 2 })
+  })
+
+  it('a grace period still running does not stop it', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    expect((await confirm(o, id)).statusCode).toBe(200)
+    await prisma.organization.update({ where: { id: o.org.id }, data: { subscriptionStatus: 'GRACE_PERIOD', gracePeriodEndsAt: new Date(Date.now() + 86_400_000) } })
+
+    await processClientImport({ importId: id, organizationId: o.org.id })
+
+    expect((await rowsOf(id)).map((r) => r.status)).toEqual(['CREATED'])
+  })
+})
+
+describe('retenção das linhas (LGPD): só as linhas com erro guardam o que foi digitado', () => {
+  it('when the import ends, CREATED and SKIPPED rows lose the typed cells and the normalized data; ERROR rows keep them for the errors file', async () => {
+    const o = await office()
+    const existing = await createTestClient(o.org.id, { codigo: `EX-${o.org.id.slice(-6)}` })
+    const taken = clientRow(o.admin.email)
+    const id = await preview(o, [clientRow(o.admin.email), clientRow(o.admin.email, { 'Código': existing.codigo }), taken])
+    await createTestClient(o.org.id, { codigo: taken['Código'] })
+
+    await confirmAndRun(o, id)
+
+    const rows = await rowsOf(id)
+    expect(rows.map((r) => r.status)).toEqual(['CREATED', 'SKIPPED', 'ERROR'])
+    for (const row of rows.slice(0, 2)) expect(row).toMatchObject({ original: {}, data: null })
+    expect(rows[1].problems).not.toEqual([])
+    expect(rows[2].original).toMatchObject({ 'Código': taken['Código'] })
+    expect((await app.inject({ method: 'GET', url: `/clients/import/${id}/errors.xlsx`, headers: { authorization: o.auth } })).statusCode).toBe(200)
+  })
+
+  it('an import marked FAILED also clears the rows that were created', async () => {
+    const o = await office()
+    const id = await preview(o, [clientRow(o.admin.email)])
+    await confirmAndRun(o, id)
+    await prisma.clientImport.update({ where: { id }, data: { status: 'RUNNING', finishedAt: null } })
+    await prisma.clientImportRow.updateMany({ where: { importId: id }, data: { original: { 'Código': 'X' } } })
+
+    await markImportFailed(id)
+
+    expect((await rowsOf(id))[0]).toMatchObject({ status: 'CREATED', original: {}, data: null })
+  })
+})
+
 describe('a stalled job that comes back after the import was marked FAILED', () => {
   it('creates nothing more and does not turn FAILED into DONE', async () => {
     const o = await office()

@@ -42,6 +42,12 @@ describe('Criar senha pelo link', () => {
     expect(await screen.findByRole('heading', { name: 'Olá, Ana! Crie sua senha' })).toBeInTheDocument()
   })
 
+  it('without a usable name (the API sends it empty) the greeting has no blank', async () => {
+    server.use(http.post(`${API}/auth/password/token/inspect`, () => HttpResponse.json({ kind: 'INVITE', firstName: '' })))
+    renderAt('ok')
+    expect(await screen.findByRole('heading', { name: 'Olá! Crie sua senha' })).toBeInTheDocument()
+  })
+
   it('shows what is typed on request, and each rule lights up as it is met', async () => {
     renderAt('ok')
     const field = await screen.findByLabelText('Nova senha')

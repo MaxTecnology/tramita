@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import type { FastifyError } from 'fastify'
 import corsPlugin from '@/plugins/cors'
-import rateLimitPlugin from '@/plugins/rate-limit'
+import rateLimitPlugin, { isRedisUnavailable, REDIS_UNAVAILABLE } from '@/plugins/rate-limit'
 import helmet from '@fastify/helmet'
 import openapiPlugin from '@/plugins/openapi'
 import { authRoutes } from '@/modules/auth/auth.routes'
@@ -42,6 +42,7 @@ import { buildLoggerOptions } from '@/lib/log-redaction'
 import { inboxRoutes } from '@/modules/inbox/inbox.routes'
 import { approvalsRoutes, portalApprovalsRoutes } from '@/modules/approvals/approvals.routes'
 import { checkReadiness } from '@/lib/readiness'
+import { isPartLimitError, TOO_MANY_PARTS } from '@/lib/multipart-limits'
 
 export function buildApp() {
   const app = Fastify({
@@ -104,6 +105,13 @@ export function buildApp() {
   app.setErrorHandler((error: FastifyError, _request, reply) => {
     if (error instanceof AppError) {
       return reply.status(error.statusCode).send({ message: error.message })
+    }
+    if (isPartLimitError(error)) {
+      return reply.status(413).send({ message: TOO_MANY_PARTS })
+    }
+    if (isRedisUnavailable(error)) {
+      app.log.error({ error: error.name }, 'redis unavailable')
+      return reply.status(503).send({ message: REDIS_UNAVAILABLE })
     }
     if (error.statusCode) {
       return reply.status(error.statusCode).send({ message: error.message })

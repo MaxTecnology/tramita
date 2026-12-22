@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { AppError } from '@/errors/AppError'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { DC, LC, OC, RC, COLUMNS_BY_SHEET, type SheetName } from './catalog-columns'
-import { cityKeysOf, validateCatalog } from './validate-catalog'
+import { cityKeysOf, validateCatalog, robotLabelKey } from './validate-catalog'
 import type { CatalogContext, RawCatalog } from './template-imports.types'
 
 type Cells = Record<string, string>
@@ -26,7 +26,7 @@ function raw(data: { recurring?: Cells[]; os?: Cells[]; local?: Cells[]; documen
 const ctx = (extra: Partial<CatalogContext> = {}): CatalogContext => ({
   organizationId: 'org',
   departmentsByName: new Map([[normalizeName('Fiscal'), 'dept-fiscal']]),
-  obligationsByLabel: new Map([[normalizeName('DAS – Documento de Arrecadação do Simples'), 'ob-das']]),
+  obligationsByLabel: new Map([[robotLabelKey('DAS – Documento de Arrecadação do Simples'), 'ob-das']]),
   existingNames: new Set(),
   cities: new Map([['campinas/SP', 3509502], ['sao paulo/SP', 3550308]]),
   ...extra,
@@ -70,14 +70,33 @@ describe('validateCatalog — the workbook as a whole', () => {
     expect(refusal(() => validateCatalog(r, ctx())).message).toBe('A planilha não segue o modelo: falta a aba "OS".')
   })
 
-  it('refuses a missing required column, accepts a missing optional one', () => {
+  it('refuses a missing required column, accepts a missing optional one with a warning', () => {
     const r = raw({ recurring: [monthly()] })
     const recurring = r.sheets.Recorrentes
     if (!recurring) throw new Error('sheet')
     recurring.headers = recurring.headers.filter((h) => h !== RC.visibleToClient)
-    expect(validateCatalog(r, ctx()).problems).toEqual([])
+    const v = validateCatalog(r, ctx())
+    expect(v.problems).toEqual([{
+      sheet: 'Recorrentes', rowNumber: null, column: RC.visibleToClient, level: 'warning',
+      message: 'A coluna não está na aba: vale o valor entre parênteses para todas as linhas.',
+    }])
+    expect(v.rows[0]?.outcome).toBe('create')
     recurring.headers = recurring.headers.filter((h) => h !== RC.periodicity)
     expect(refusal(() => validateCatalog(r, ctx())).message).toBe('A aba "Recorrentes" não tem a coluna "Periodicidade*".')
+  })
+})
+
+describe('validateCatalog — renamed or unknown columns', () => {
+  it('a renamed optional column is warned twice: the model column is missing and the new name is ignored', () => {
+    const r = raw({ recurring: [monthly({ 'Cliente vê': 'Não' })] })
+    const recurring = r.sheets.Recorrentes
+    if (!recurring) throw new Error('sheet')
+    recurring.headers = [...recurring.headers.filter((h) => h !== RC.visibleToClient), 'Cliente vê', '']
+    const v = validateCatalog(r, ctx())
+    expect(v.problems).toEqual([
+      { sheet: 'Recorrentes', rowNumber: null, column: RC.visibleToClient, level: 'warning', message: 'A coluna não está na aba: vale o valor entre parênteses para todas as linhas.' },
+      { sheet: 'Recorrentes', rowNumber: null, column: 'Cliente vê', level: 'warning', message: 'Esta coluna não faz parte do modelo e foi ignorada.' },
+    ])
   })
 })
 
@@ -273,6 +292,16 @@ describe('validateCatalog — Documentos and OS', () => {
       [2, DC.robot, 'Tipo do robô não encontrado.'],
       [3, DC.payment, 'Pedido ao cliente não tem guia de pagamento nem tipo do robô.'],
     ])
+  })
+
+  it('the robot label typed with a plain hyphen, another dash or other spacing is the same robot type', () => {
+    const v = validateCatalog(raw({
+      recurring: [monthly()],
+      documents: ['DAS - Documento de Arrecadação do Simples', 'das—documento de arrecadacao do simples', 'DAS-Documento de Arrecadação do Simples']
+        .map((label, i) => ({ [DC.owner]: 'Folha', [DC.kind]: 'Entregue', [DC.document]: `Guia ${i}`, [DC.robot]: label })),
+    }), ctx())
+    expect(v.problems).toEqual([])
+    expect(v.payload.recurring[0]?.input.documentDeliveries?.map((d) => d.obligationTypeId)).toEqual(['ob-das', 'ob-das', 'ob-das'])
   })
 
   it('OS defaults are the screen ones', () => {

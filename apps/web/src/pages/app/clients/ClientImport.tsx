@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { isAxiosError } from 'axios'
 import { Download, FileSpreadsheet, Send } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
@@ -11,7 +12,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { FilePicker } from '@/components/ui/file-picker'
 import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
 import type { ClientImportSummary, ClientImportView } from '@/types'
-import { importProgress, importStatusLabel, invitesToast, isImportRunning } from './clientImportStatus'
+import { importProgress, importStatusLabel, invitesToast, isImportRunning, type PendingInvitesAnswer } from './clientImportStatus'
 
 const POLL_MS = 2000
 const XLSX_ACCEPT = '.xlsx'
@@ -65,7 +66,15 @@ export default function ClientImport() {
   const confirm = useMutation({
     mutationFn: async (id: string) => (await api.post<ClientImportView>(`/clients/import/${id}/confirm`)).data,
     onSuccess: show,
-    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível confirmar a importação')),
+    onError: (err, id) => {
+      // Already confirmed (double click, another tab) or expired: the import as it is now says which
+      if (isAxiosError(err) && err.response?.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['client-import', id] })
+        void queryClient.invalidateQueries({ queryKey: ['client-imports'] })
+        return
+      }
+      toast.error(mensagemDeErro(err, 'Não foi possível confirmar a importação'))
+    },
   })
 
   const download = async (url: string, name: string, onError: (e: DownloadError) => void) => {
@@ -306,8 +315,11 @@ function ProgressStep({ view }: { view: ClientImportView }) {
 
 function ResultStep({ view, errorsButton }: { view: ClientImportView; errorsButton: React.ReactNode }) {
   const sendInvites = useMutation({
-    mutationFn: async () => (await api.post<{ queued: number }>('/client-users/invites/send-pending', { importId: view.id })).data,
-    onSuccess: ({ queued }) => toast.success(invitesToast(queued)),
+    mutationFn: async () => (await api.post<PendingInvitesAnswer>('/client-users/invites/send-pending', { importId: view.id })).data,
+    onSuccess: (answer) => {
+      const { level, message } = invitesToast(answer)
+      toast[level](message)
+    },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
   })
   const created = view.totals.created

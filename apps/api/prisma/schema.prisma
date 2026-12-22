@@ -1542,6 +1542,9 @@ model PasswordLink {
   expiresAt    DateTime
   usedAt       DateTime?
   createdAt    DateTime         @default(now())
+  // When the e-mail or the WhatsApp with the link went out. Null: written but not delivered (both
+  // channels failed, or an invite held for someone deactivated): the person counts as not invited
+  deliveredAt  DateTime?
 
   user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   clientUser ClientUser? @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
@@ -1590,6 +1593,9 @@ model ClientImport {
   createdAt      DateTime           @default(now())
   startedAt      DateTime?
   finishedAt     DateTime?
+  // Last write (confirm, progress recount, end): the daily purge fails an import QUEUED/RUNNING
+  // with no activity for hours (job lost in Redis, or FAILED never written)
+  updatedAt      DateTime           @default(now()) @updatedAt
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)

@@ -39,7 +39,7 @@ beforeEach(() => {
       batch = await request.json()
       return batchStatus === 409
         ? HttpResponse.json({ message: 'Os convites já estão sendo enviados. Aguarde terminar.' }, { status: 409 })
-        : HttpResponse.json({ queued: 2 })
+        : HttpResponse.json({ queued: 2, waiting: 0, dailyLimit: 500 })
     }),
     http.post(`${API}/client-users/:id/invite`, ({ params }) => { invited = String(params.id); return HttpResponse.json({ email: true, whatsapp: true }) }),
   )

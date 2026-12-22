@@ -1,6 +1,8 @@
 // apps/api/src/modules/document-reader/document-reader-models.routes.ts
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
+import { isFileTooLarge } from '@/lib/read-upload'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -14,7 +16,7 @@ import { createObligationTypeSchema, criarModeloSchema, atualizarModeloSchema, v
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 
 export async function documentReaderModelsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: MAX_FILE_SIZE } })
+  await app.register(multipart, multipartOptions(MAX_FILE_SIZE))
   app.addHook('preHandler', verifyJWT)
   // Toda rota deste arquivo é ORG_ADMIN-only (inclusive leitura) — só quem administra o
   // escritório mexe em modelo. Ao contrário de process-templates.routes.ts (que mistura leitura
@@ -33,8 +35,7 @@ export async function documentReaderModelsRoutes(app: FastifyInstance) {
     try {
       file = await request.file()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_FILES_LIMIT' || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 20MB')
       }
       throw err
@@ -53,8 +54,7 @@ export async function documentReaderModelsRoutes(app: FastifyInstance) {
     try {
       buffer = await file.toBuffer()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 20MB')
       }
       throw err

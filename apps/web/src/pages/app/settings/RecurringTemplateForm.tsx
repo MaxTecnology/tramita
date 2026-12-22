@@ -184,7 +184,8 @@ export default function RecurringTemplateForm() {
 
   const isWeekly = form.periodicity === 'WEEKLY'
   const dayOptions = isWeekly ? [1, 2, 3, 4, 5, 6, 7] : Array.from({ length: 31 }, (_, i) => i + 1)
-  const holidayDays = useHolidayDays(new Date().getFullYear(), new Date().getFullYear() + 3)
+  // Last year too: a target before a January due date falls in December (5 years, the route's limit)
+  const holidayDays = useHolidayDays(new Date().getFullYear() - 1, new Date().getFullYear() + 3)
   const occurrences = nextOccurrences(form, new Date(), 3, holidayDays)
   const sentence = describeRule(form)
   const departmentName = departments.find((d) => d.id === form.departmentId)?.name

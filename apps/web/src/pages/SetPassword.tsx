@@ -104,7 +104,7 @@ export default function SetPassword() {
         <KeyRound className="h-5 w-5" />
       </span>
       <h2 className="mt-5 text-2xl font-semibold text-foreground">
-        Olá, {link.firstName}! {invite ? 'Crie sua senha' : 'Crie uma nova senha'}
+        {link.firstName ? `Olá, ${link.firstName}!` : 'Olá!'} {invite ? 'Crie sua senha' : 'Crie uma nova senha'}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         {invite

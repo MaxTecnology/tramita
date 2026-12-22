@@ -70,4 +70,10 @@ describe('nextOccurrences', () => {
   it('the internal target shows only when it differs from the due date', () => {
     expect(nextOccurrences(base({ targetOffsetDays: -2 }), TODAY, NONE, new Map())[0]).toMatchObject({ target: '2027-01-13' })
   })
+
+  it('a target with no offset still shows when its own roll moves it (due kept on Saturday, target postponed)', () => {
+    const input = base({ dueDayOfPeriod: 16, dueBusinessDayRoll: 'NONE', targetBusinessDayRoll: 'FORWARD' })
+    expect(nextOccurrences(input, TODAY, NONE, new Map())[0]).toMatchObject({ dueDate: '2027-01-16', target: '2027-01-18' })
+    expect(nextOccurrences(base({ dueDayOfPeriod: 16 }), TODAY, NONE, new Map())[0]).toMatchObject({ target: null })
+  })
 })

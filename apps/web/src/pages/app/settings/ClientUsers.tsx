@@ -13,7 +13,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import type { ClientUser, InviteDelivery } from '@/types'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
-import { invitesToast } from '@/pages/app/clients/clientImportStatus'
+import { invitesToast, type PendingInvitesAnswer } from '@/pages/app/clients/clientImportStatus'
 
 // The accesses of a contact grouped by company: "ACME — Fiscal, Pessoal"
 function byCompany(u: ClientUser): { id: string; name: string; departments: string[] }[] {
@@ -55,8 +55,12 @@ export default function ClientUsers() {
 
   const waiting = clientUsers.filter(neverInvited).length
   const batchMutation = useMutation({
-    mutationFn: () => api.post<{ queued: number }>('/client-users/invites/send-pending', {}).then((r) => r.data),
-    onSuccess: ({ queued }) => { toast.success(invitesToast(queued)); qc.invalidateQueries({ queryKey: ['client-users'] }) },
+    mutationFn: () => api.post<PendingInvitesAnswer>('/client-users/invites/send-pending', {}).then((r) => r.data),
+    onSuccess: (answer) => {
+      const { level, message } = invitesToast(answer)
+      toast[level](message)
+      qc.invalidateQueries({ queryKey: ['client-users'] })
+    },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
   })
 

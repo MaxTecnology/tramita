@@ -38,3 +38,19 @@ export function startOfMonthInBRT(now: Date): Date {
   const { year, month } = brtParts(now)
   return new Date(Date.UTC(year, month - 1, 1))
 }
+
+// Brasília offset from UTC at an instant, in minutes ("GMT-03:00" → -180), from the time zone database
+function brtOffsetMinutes(at: Date): number {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: BRT_TIMEZONE, timeZoneName: 'longOffset' })
+    .formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT'
+  const match = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name)
+  if (!match) return 0
+  const minutes = Number(match[2]) * 60 + Number(match[3])
+  return match[1] === '-' ? -minutes : minutes
+}
+
+// The real instant today began in Brasília (00:00 BRT = 03:00 UTC) — to compare with a real instant
+// such as deliveredAt. startOfTodayInBRT is the day LABEL (midnight UTC), for date-only fields.
+export function brtMidnightInstant(now: Date): Date {
+  return new Date(todayInBRT(now) - brtOffsetMinutes(now) * 60_000)
+}

@@ -200,6 +200,12 @@ describe('validateRows', () => {
     const [row] = validateRows(sheet([{ rowNumber: 2, cells: pj({ 'Observações': '' }), invalidColumns: ['Observações'] }]), context())
     expect(row.problems).toContainEqual({ column: 'Observações', message: 'Observações: fórmulas não são aceitas; digite o valor', level: 'error' })
   })
+
+  it('a cell cut for being too long is an error on its column', () => {
+    const [row] = validateRows(sheet([{ rowNumber: 2, cells: pj({ Logradouro: 'x'.repeat(500) }), invalidColumns: [], tooLongColumns: ['Logradouro'] }]), context())
+    expect(row.status).toBe('ERROR')
+    expect(row.problems).toContainEqual({ column: 'Logradouro', message: 'Logradouro: texto acima de 500 caracteres', level: 'error' })
+  })
 })
 
 describe('assertHeaders', () => {

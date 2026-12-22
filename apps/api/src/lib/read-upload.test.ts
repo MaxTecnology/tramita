@@ -1,6 +1,7 @@
 import { describe, it, expect, afterAll, beforeAll } from 'vitest'
 import Fastify from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions, TOO_MANY_PARTS } from './multipart-limits'
 import { AppError } from '@/errors/AppError'
 import { readUpload } from './read-upload'
 import { readMultipartField } from './multipart-fields'
@@ -10,7 +11,7 @@ import { multipartBody } from '@/test/multipart'
 const app = Fastify()
 
 beforeAll(async () => {
-  await app.register(multipart, { limits: { fileSize: 1024 } })
+  await app.register(multipart, multipartOptions(1024))
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof AppError) return reply.status(err.statusCode).send({ message: err.message })
     return reply.status(500).send({ message: String(err) })
@@ -31,6 +32,27 @@ const post = (url: string, mp: ReturnType<typeof multipartBody>) =>
   app.inject({ method: 'POST', url, headers: mp.headers, payload: mp.body })
 
 describe('readUpload', () => {
+  it('a request with more fields than any form sends is refused with 413 in Portuguese', async () => {
+    const fields = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`f${i}`, 'x']))
+    const res = await post('/required', multipartBody(fields, { filename: 'nota.pdf' }))
+
+    expect(res.statusCode).toBe(413)
+    expect(JSON.parse(res.body).message).toBe(TOO_MANY_PARTS)
+  })
+
+  it('a second file in the same request is skipped by the parser: only the first one is read', async () => {
+    const one = multipartBody({}, { filename: 'a.pdf' })
+    const boundary = one.headers['content-type'].split('boundary=')[1]
+    const second = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file2"; filename="b.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n`, 'utf8')
+    const end = Buffer.from(`--${boundary}--`, 'utf8')
+    const body = Buffer.concat([one.body.subarray(0, one.body.length - end.length), second, end])
+
+    const res = await app.inject({ method: 'POST', url: '/required', headers: one.headers, payload: body })
+
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(res.body)).toMatchObject({ filename: 'a.pdf' })
+  })
+
   it('returns the file with the type decided by the extension, plus fields sent before it', async () => {
     const res = await post('/required', multipartBody({ amount: '10.00' }, { filename: 'nota.xml', contentType: 'text/html', content: '<x/>' }))
 

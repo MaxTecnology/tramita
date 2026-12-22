@@ -18,10 +18,10 @@ import { assertModelRules, insertOSModel } from '@/modules/os-models/os-models.s
 import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { createOSModelSchema } from '@/modules/os-models/os-models.schema'
-import { SHEETS, type SheetName } from './catalog-columns'
+import { RC, SHEETS, type SheetName } from './catalog-columns'
 import { buildCatalogTemplate, obligationLabel, type CatalogObligationOption } from './catalog-template'
 import { readCatalogWorkbook } from './read-catalog'
-import { cityKeysOf, validateCatalog } from './validate-catalog'
+import { cityKeysOf, robotLabelKey, validateCatalog } from './validate-catalog'
 import { nextOccurrences, type NextOccurrence } from './catalog-dates'
 import { catalogPayloadSchema, catalogPreviewSchema, importResultSchema } from './template-imports.schema'
 import type {
@@ -36,9 +36,9 @@ const PREVIEW_TTL_MS = PREVIEW_TTL_DAYS * 24 * 60 * 60 * 1000
 const MAX_FILE_NAME = 200
 const HISTORY_SIZE = 50
 const NOT_FOUND = 'Importação não encontrada'
-const INVALID_JSON = 'Importação com dados inválidos.'
 const STALE_PAYLOAD = 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.'
 const BUSY = 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.'
+const NOT_DONE = 'Não foi possível concluir a importação e nada foi gravado. Tente de novo.'
 const TOO_SLOW = 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.'
 const BORN_LATE = 'A tarefa seria criada depois do próprio vencimento.'
 const ALREADY_CONFIRMED = 'Esta importação já foi confirmada.'
@@ -82,7 +82,7 @@ async function loadCatalogData(db: Prisma.TransactionClient, organizationId: str
   const ctx: CatalogContext = {
     organizationId,
     departmentsByName: new Map(departments.map((d) => [normalizeName(d.name), d.id])),
-    obligationsByLabel: new Map(obligations.map((o) => [normalizeName(o.label), o.id])),
+    obligationsByLabel: new Map(obligations.map((o) => [robotLabelKey(o.label), o.id])),
     existingNames: new Set([...templates.map((t) => t.title), ...models.map((m) => m.name)].map(normalizeName)),
     cities: new Map(cities.map((c) => [`${normalizeName(c.name)}/${c.uf}`, c.ibgeCode])),
   }
@@ -138,8 +138,16 @@ async function osRuleError(
 }
 
 const newCache = (): AssertCache => ({ departments: new Set(), obligations: new Set() })
-const ruleProblem = (sheet: SheetName, rowNumber: number, message: string): SheetProblem =>
-  ({ sheet, rowNumber, column: null, message, level: 'error' })
+// Screen messages that have a spreadsheet wording (and column): the person reads the sheet's terms
+const RULE_IN_SHEET = new Map<string, { message: string; column: string | null }>([
+  ['Departamento não encontrado', { message: 'Departamento não encontrado.', column: RC.department }],
+  ['Obrigação não encontrada', { message: 'Tipo do robô não encontrado (aba Documentos): ele foi desativado ou excluído.', column: null }],
+])
+
+function ruleProblem(sheet: SheetName, rowNumber: number, message: string): SheetProblem {
+  const inSheet = RULE_IN_SHEET.get(message)
+  return { sheet, rowNumber, column: inSheet?.column ?? null, message: inSheet?.message ?? message, level: 'error' }
+}
 
 // The rules of the screen on each item the sheet would create: what the screen refuses, the preview
 // shows as an error on that row, and the item leaves the payload
@@ -186,10 +194,12 @@ function countsOf(payload: CatalogPayload, rows: CatalogRowView[]): ImportCounts
 const payloadJson = (payload: CatalogPayload) =>
   (payload.recurring.length + payload.os.length > 0 ? toJson(payload) : Prisma.DbNull)
 
-// Read before any transaction: the confirmation must not hold a second pool connection for them
+// Read before any transaction: the confirmation must not hold a second pool connection for them.
+// Last year: a target before a January due date falls in December. Two years ahead: an annual
+// due date next year can still roll into the year after
 async function previewHolidays(organizationId: string): Promise<HolidaySet> {
   const year = new Date().getUTCFullYear()
-  return loadHolidaySet(organizationId, [year, year + 1])
+  return loadHolidaySet(organizationId, [year - 1, year, year + 1, year + 2])
 }
 
 // Next dates of each recurring task, as "Gerar agora" would create them today
@@ -229,14 +239,6 @@ export async function createPreview(organizationId: string, userId: string, file
   return getImport(created.id, organizationId)
 }
 
-// Json read back from the table; a stored value that no longer fits is a server fault, never shown half-read
-function readJson<T extends z.ZodTypeAny>(schema: T, value: Prisma.JsonValue, importId: string): z.infer<T> {
-  const parsed = schema.safeParse(value)
-  if (parsed.success) return parsed.data
-  logger.error({ importId }, 'template_import.invalid_json')
-  throw new AppError(500, INVALID_JSON)
-}
-
 type StoredImport = TemplateImport & { createdBy: { name: string } | null; confirmedBy: { name: string } | null }
 const PEOPLE = { createdBy: { select: { name: true } }, confirmedBy: { select: { name: true } } } satisfies Prisma.TemplateImportInclude
 
@@ -257,15 +259,30 @@ function summaryOf(i: StoredImport): TemplateImportSummary {
   }
 }
 
+// What the screen shows for a preview stored by an older version (its Json no longer fits the schemas)
+const STALE_PREVIEW: CatalogPreview = {
+  rows: [], next: {}, problems: [{ sheet: null, rowNumber: null, column: null, message: STALE_PAYLOAD, level: 'error' }],
+}
+
 export async function getImport(id: string, organizationId: string): Promise<TemplateImportView> {
   const found = await prisma.templateImport.findFirst({ where: { id, organizationId }, include: PEOPLE })
   if (!found) throw new AppError(404, NOT_FOUND)
   const summary = summaryOf(found)
+  const preview = catalogPreviewSchema.safeParse(found.preview)
+  // Only a preview still to be confirmed carries a payload (purged after 7 days, cleared on import)
+  const payloadOk = found.payload === null || catalogPayloadSchema.safeParse(found.payload).success
+  const stale = !preview.success || !payloadOk
+  if (stale) logger.warn({ importId: found.id }, 'template_import.stale_preview')
+  // A result an older version wrote: the counts still tell what was created, only the links are lost
+  const result = found.result === null ? null : importResultSchema.safeParse(found.result)
+  if (result && !result.success) logger.warn({ importId: found.id }, 'template_import.stale_result')
   return {
     ...summary,
-    canConfirm: summary.status === 'PREVIEW' && found.errors === 0 && found.recurringToCreate + found.osToCreate > 0,
-    preview: readJson(catalogPreviewSchema, found.preview, found.id),
-    result: found.result === null ? null : readJson(importResultSchema, found.result, found.id),
+    canConfirm: summary.status === 'PREVIEW' && !stale && found.errors === 0 && found.recurringToCreate + found.osToCreate > 0,
+    preview: !preview.success ? STALE_PREVIEW
+      : payloadOk ? preview.data
+      : { ...preview.data, problems: [...STALE_PREVIEW.problems, ...preview.data.problems] },
+    result: result?.success ? result.data : null,
   }
 }
 
@@ -357,11 +374,22 @@ function storedPayload(value: Prisma.JsonValue, importId: string): CatalogPayloa
   throw new AppError(409, STALE_PAYLOAD)
 }
 
-// Prisma's P2028 covers both a transaction that ran out of time (CATALOG_TX) and one that could not
-// start because the pool gave no connection in time: only the first is about the size of the sheet
-function transactionFailure(err: unknown): AppError | null {
+function storedPreview(value: Prisma.JsonValue, importId: string): CatalogPreview {
+  const parsed = catalogPreviewSchema.safeParse(value)
+  if (parsed.success) return parsed.data
+  logger.warn({ importId }, 'template_import.stale_preview')
+  throw new AppError(409, STALE_PAYLOAD)
+}
+
+// Prisma's P2028 covers a transaction that ran out of time (CATALOG_TX: "expired transaction"), one
+// that could not start because the pool gave no connection in time ("Unable to start") and rarer
+// engine failures. Only the first is about the size of the sheet. The texts are the engine's (Prisma
+// 6.19): transaction-failure.test.ts runs both real cases, so an upgrade that changes them fails there.
+export function transactionFailure(err: unknown): AppError | null {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2028') return null
-  return err.message.includes('Unable to start') ? new AppError(503, BUSY) : new AppError(422, TOO_SLOW)
+  if (err.message.includes('Unable to start')) return new AppError(503, BUSY)
+  if (err.message.includes('expired transaction')) return new AppError(422, TOO_SLOW)
+  return new AppError(503, NOT_DONE)
 }
 
 // All or nothing, in one transaction that holds the import row and the office catalog lock: nothing
@@ -381,7 +409,7 @@ export async function confirmImport(id: string, organizationId: string, actor: A
     await lockOrgCatalog(tx, organizationId)
 
     const payload = storedPayload(row.payload, id)
-    const stored = readJson(catalogPreviewSchema, row.preview, id)
+    const stored = storedPreview(row.preview, id)
     const checked = await revalidatePayload(tx, organizationId, payload)
     if (previewChanged(stored, checked)) {
       const preview = await updatedPreview(tx, stored, checked, holidays)

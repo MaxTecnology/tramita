@@ -128,7 +128,7 @@ describe('POST /template-imports/:id/confirm', { timeout: 30_000 }, () => {
     expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
     const now = await getImport(imported.id, org.id)
     expect(now).toMatchObject({ status: 'PREVIEW', canConfirm: false, counts: { recurringToCreate: 0, osToCreate: 1, errors: 1 } })
-    expect(now.preview.problems).toContainEqual({ sheet: 'Recorrentes', rowNumber: 2, column: null, message: 'Departamento não encontrado', level: 'error' })
+    expect(now.preview.problems).toContainEqual({ sheet: 'Recorrentes', rowNumber: 2, column: 'Departamento*', message: 'Departamento não encontrado.', level: 'error' })
     expect(now.preview.rows).toContainEqual({ sheet: 'Recorrentes', rowNumber: 2, name: 'Folha', outcome: 'error' })
   })
 
@@ -145,7 +145,7 @@ describe('POST /template-imports/:id/confirm', { timeout: 30_000 }, () => {
     expect(res.statusCode).toBe(409)
     expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
     expect((await getImport(imported.id, org.id)).preview.problems).toContainEqual(
-      { sheet: 'Recorrentes', rowNumber: 2, column: null, message: 'Obrigação não encontrada', level: 'error' })
+      { sheet: 'Recorrentes', rowNumber: 2, column: null, message: 'Tipo do robô não encontrado (aba Documentos): ele foi desativado ou excluído.', level: 'error' })
   })
 
   it('a task with the same name created on screen since the preview: 409, the row is skipped, and confirming again creates the rest', async () => {
@@ -274,7 +274,7 @@ describe('confirmation failures that are not in the sheet', { timeout: 30_000 },
     const imported = await preview(auth, { recurring: [FOLHA], os: [ABERTURA] })
     // What Prisma throws when the interactive transaction's time is up
     vi.spyOn(osModels, 'insertOSModel').mockRejectedValueOnce(
-      new Prisma.PrismaClientKnownRequestError('Transaction already closed', { code: 'P2028', clientVersion: 'test' }),
+      new Prisma.PrismaClientKnownRequestError('Transaction already closed: A query cannot be executed on an expired transaction.', { code: 'P2028', clientVersion: 'test' }),
     )
 
     const res = await confirm(auth, imported.id)
@@ -298,6 +298,7 @@ describe('confirmation failures that are not in the sheet', { timeout: 30_000 },
     expect(res.statusCode).toBe(503)
     expect(JSON.parse(res.body)).toMatchObject({ message: 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.' })
     expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
+    expect((await getImport(imported.id, org.id)).status).toBe('PREVIEW')
   })
 
   it('the holidays for the updated preview are read before the transaction (no second connection while it holds the first)', async () => {

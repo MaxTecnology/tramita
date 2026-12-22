@@ -12,6 +12,7 @@ import { normalizarTelefoneBr } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
 import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
+import { countPortalInvite } from './portal-invite-budget'
 
 // Who a link sets the password of: a staff member (User) or a portal user (ClientUser)
 export type LinkSubject = { userId: string } | { clientUserId: string }
@@ -95,7 +96,17 @@ async function recipientOf(subject: LinkSubject): Promise<Recipient | null> {
   return row && row.isActive ? row : null
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+// The greeting goes out from the office's number and e-mail: only a word made of letters (with hyphen
+// or apostrophe) is used, so a "name" typed as a link or anything else never travels in the message
+const NAME_WORD = /^\p{L}[\p{L}\p{M}'’-]{0,39}$/u
+const firstName = (name: string): string => {
+  const word = name.trim().split(/\s+/)[0] ?? ''
+  return NAME_WORD.test(word) ? word : ''
+}
+const greeting = (name: string): string => {
+  const first = firstName(name)
+  return first ? `Olá, ${first}!` : 'Olá!'
+}
 
 function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null, link: string, portal: boolean) {
   const where = orgName ? ` de ${orgName}` : ''
@@ -103,7 +114,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
     return {
       subject: 'Crie sua senha no Tramita',
       text: [
-        `Olá, ${firstName(name)}!`,
+        greeting(name),
         portal
           ? `Você recebeu acesso ao portal${where} no Tramita, onde acompanha seus processos, envia documentos e vê as guias.`
           : `Você foi convidado para a equipe${where} no Tramita.`,
@@ -116,7 +127,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
   return {
     subject: 'Redefina sua senha no Tramita',
     text: [
-      `Olá, ${firstName(name)}!`,
+      greeting(name),
       `Recebemos um pedido para criar uma nova senha no Tramita${where}.`,
       `Crie a nova senha neste link: ${link}`,
       `O link vale por ${resetTtlMinutes()} minutos e só pode ser usado uma vez. Se não foi você quem pediu, ignore esta mensagem: sua senha continua a mesma.`,
@@ -153,6 +164,15 @@ async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: stri
       result.whatsapp = true
     } catch (err) {
       logger.error({ kind, subject, ...failure(err) }, 'password link WhatsApp failed')
+    }
+  }
+  if (result.email || result.whatsapp) {
+    // The message went out: a failure here must not turn a delivered invite into "not sent"
+    await prisma.passwordLink.updateMany({ where: { tokenHash: hashToken(token) }, data: { deliveredAt: new Date() } })
+      .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'password link delivery not recorded'))
+    if (kind === 'INVITE' && 'clientUserId' in subject && who.organizationId) {
+      await countPortalInvite(who.organizationId)
+        .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'portal invite not counted in the daily limit'))
     }
   }
   return result

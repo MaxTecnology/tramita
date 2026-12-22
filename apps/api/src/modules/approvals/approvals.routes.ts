@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -22,7 +23,7 @@ function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
 const staff = (request: FastifyRequest) => ({ id: request.user.sub, role: request.user.role })
 
 export async function approvalsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: DEFAULT_MAX_UPLOAD_BYTES } })
+  await app.register(multipart, multipartOptions(DEFAULT_MAX_UPLOAD_BYTES))
   app.addHook('preHandler', verifyJWT)
   app.addHook('preHandler', requireRole(...STAFF))
 
