@@ -44,7 +44,7 @@ export default defineConfig({
         DATABASE_URL: process.env.DATABASE_URL_TEST ?? '',
         // Its own Redis database: sessions, rate limits and queued jobs ("forgot my password") stay out
         // of the development one, where a running worker would pick them up
-        REDIS_URL: process.env.REDIS_URL_E2E ?? 'redis://localhost:6379/1',
+        REDIS_URL: process.env.REDIS_URL_E2E ?? 'redis://localhost:6390/1',
         PORT: API_PORT,
         RATE_LIMIT_MAX: '5000', // all specs share 127.0.0.1
         RATE_LIMIT_USER_MAX: '5000',

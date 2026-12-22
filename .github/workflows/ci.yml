@@ -28,7 +28,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 6390:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s
@@ -36,7 +36,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL_TEST: postgresql://tramita:tramita@localhost:5433/tramita_test
-      REDIS_URL: redis://localhost:6379
+      REDIS_URL: redis://localhost:6390
     steps:
       - uses: actions/checkout@v4
 
@@ -105,7 +105,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 6390:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s
@@ -140,7 +140,7 @@ jobs:
           cat > .env <<EOF
           DATABASE_URL=postgresql://tramita:tramita@localhost:5433/tramita_test
           DATABASE_URL_TEST=postgresql://tramita:tramita@localhost:5433/tramita_test
-          REDIS_URL=redis://localhost:6379
+          REDIS_URL=redis://localhost:6390
           JWT_PRIVATE_KEY=$JWT_PRIVATE_KEY
           JWT_PUBLIC_KEY=$JWT_PUBLIC_KEY
           ASAAS_API_KEY=ci-dummy
