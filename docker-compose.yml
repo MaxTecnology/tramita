@@ -39,7 +39,8 @@ services:
     mem_limit: 256m
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      # 6390 on the host: 6379 is left to the other local projects
+      - "6390:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

@@ -191,7 +191,7 @@ Dependências: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`.
 DATABASE_URL=postgresql://user:pass@localhost:5432/tramita
 
 # Redis
-REDIS_URL=redis://localhost:6379
+REDIS_URL=redis://localhost:6390
 
 # JWT
 JWT_PRIVATE_KEY=<RS256 PEM — \n como separador de linha>
