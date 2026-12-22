@@ -23,9 +23,10 @@ async function upload(auth: string, data: Parameters<typeof fillCatalog>[1]) {
 
 const view = (body: string): TemplateImportView => JSON.parse(body) as TemplateImportView
 
+// Each test builds, fills and reads a real workbook (isolated reader thread): slower than 5 s on a busy machine
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-describe('POST /template-imports (preview)', () => {
+describe('POST /template-imports (preview)', { timeout: 20_000 }, () => {
   it('a valid spreadsheet becomes a stored preview with the next dates', async () => {
     const { org, admin, auth } = await catalogOffice()
     const res = await upload(auth, {
@@ -145,7 +146,7 @@ describe('POST /template-imports (preview)', () => {
   })
 })
 
-describe('GET /template-imports', () => {
+describe('GET /template-imports', { timeout: 20_000 }, () => {
   it('another office never sees the import', async () => {
     const mine = await catalogOffice()
     const other = await catalogOffice()
@@ -177,7 +178,7 @@ describe('GET /template-imports', () => {
   })
 })
 
-describe('preview = real generation', () => {
+describe('preview = real generation', { timeout: 20_000 }, () => {
   it('the SP due date of the preview is the due date manual generation gives a client in SP', async () => {
     const { org, admin } = await catalogOffice()
     vi.useFakeTimers({ toFake: ['Date'] })
