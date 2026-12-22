@@ -39,6 +39,9 @@ describe('nextLine', () => {
   it('shows a weekly competence as a day', () => {
     expect(nextLine({ ...base, place: null, competence: '2027-01-11' })).toBe('vence 15/01/2027 · competência 11/01/2027 · criada em 20/12/2026')
   })
+  it('shows the internal target when there is one', () => {
+    expect(nextLine({ ...base, place: null, target: '2027-01-13' })).toBe('vence 15/01/2027 · meta 13/01/2027 · competência 12/2026 · criada em 20/12/2026')
+  })
   it('says when the other places get no task', () => {
     expect(nextLine({ place: 'demais locais', noTask: true })).toBe('demais locais: sem tarefa')
   })

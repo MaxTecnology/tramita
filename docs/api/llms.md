@@ -2191,7 +2191,7 @@ Planilha .xlsx gerada para o escritório: abas Recorrentes, OS, Vencimento local
 - **Path:** `/template-imports`
 - **Tags:** Outros
 
-Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Só o admin; até 10 por hora por escritório.
+Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Coluna opcional faltando ou coluna fora do modelo viram aviso (não erro). Só o admin; até 10 por hora por escritório.
 
 **Quem pode:** Admin
 
@@ -2255,7 +2255,7 @@ As 50 mais recentes do escritório, com quem enviou, quem confirmou e as contage
 - **Path:** `/template-imports/{id}/confirm`
 - **Tags:** Outros
 
-Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.
+Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar ou a transação falhou por outro motivo (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.
 
 **Quem pode:** Admin
 
@@ -2281,7 +2281,7 @@ Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida
 - **Path:** `/template-imports/{id}`
 - **Tags:** Outros
 
-Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. 404 para importação de outro escritório.
+Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. Prévia gravada por uma versão anterior do sistema vem sem linhas, com canConfirm falso e o aviso para enviar a planilha de novo. 404 para importação de outro escritório.
 
 **Quem pode:** Admin
 
@@ -2375,7 +2375,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T10:26:51.727Z"
+  "dueDate": "2026-01-15T12:00:00.000Z"
 }
 ```
 
@@ -2449,7 +2449,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T10:26:51.730Z"
+  "dueDate": "2026-01-15T12:00:00.000Z"
 }
 ```
 
@@ -2539,7 +2539,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-22T10:26:51.732Z",
+  "dueDate": "2026-01-15T12:00:00.000Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2819,14 +2819,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-22T10:26:51.740Z",
+  "dueDate": "2026-01-15T12:00:00.000Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-22T10:26:51.741Z",
-  "competence": "2026-12-22T10:26:51.741Z",
+  "targetDate": "2026-01-15T12:00:00.000Z",
+  "competence": "2026-01-15T12:00:00.000Z",
   "reason": "",
   "delayReasonId": "",
   "delayNote": "",
@@ -5011,7 +5011,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-22T10:26:51.792Z",
+  "dueDate": "2026-01-15T12:00:00.000Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -6018,7 +6018,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T10:26:51.818Z"
+  "dueDate": "2026-01-15T12:00:00.000Z"
 }
 ```
 
@@ -6075,7 +6075,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T10:26:51.819Z",
+  "dueDate": "2026-01-15T12:00:00.000Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6859,7 +6859,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T10:26:51.842Z",
+  "dueMonth": "2026-01-15T12:00:00.000Z",
   "assignmentIds": [
     ""
   ]
@@ -6913,7 +6913,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T10:26:51.844Z",
+  "dueMonth": "2026-01-15T12:00:00.000Z",
   "assignmentIds": [
     ""
   ]
@@ -6956,7 +6956,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T10:26:51.845Z"
+  "dueMonth": "2026-01-15T12:00:00.000Z"
 }
 ```
 

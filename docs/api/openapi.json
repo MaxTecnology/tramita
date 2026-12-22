@@ -2530,7 +2530,7 @@
         "tags": [
           "Outros"
         ],
-        "description": "Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
+        "description": "Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Coluna opcional faltando ou coluna fora do modelo viram aviso (não erro). Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -2592,7 +2592,7 @@
         "tags": [
           "Outros"
         ],
-        "description": "Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
+        "description": "Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar ou a transação falhou por outro motivo (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.\n\n**Quem pode:** Admin",
         "security": [
           {
             "bearerAuth": []
@@ -2624,7 +2624,7 @@
         "tags": [
           "Outros"
         ],
-        "description": "Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. 404 para importação de outro escritório.\n\n**Quem pode:** Admin",
+        "description": "Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. Prévia gravada por uma versão anterior do sistema vem sem linhas, com canConfirm falso e o aviso para enviar a planilha de novo. 404 para importação de outro escritório.\n\n**Quem pode:** Admin",
         "security": [
           {
             "bearerAuth": []

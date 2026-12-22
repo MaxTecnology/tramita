@@ -9,6 +9,7 @@ import { createMarkdownFromOpenApi } from '@scalar/openapi-to-markdown'
 import { buildApp } from '@/server'
 import { withRoles, type Probe, type Spec } from '@/api-docs/roles'
 import { ROUTE_DOCS } from '@/api-docs/catalog'
+import { withFixedDateExamples } from '@/api-docs/date-examples'
 
 // The committed file must not depend on who generated it
 const PUBLIC_API_URL = 'https://api.tramita.autohubs.com.br'
@@ -36,6 +37,6 @@ const finalSpec: Spec = { ...withWho, servers: [{ url: PUBLIC_API_URL, descripti
 
 mkdirSync(outDir, { recursive: true })
 writeFileSync(resolve(outDir, 'openapi.json'), `${JSON.stringify(finalSpec, null, 2)}\n`)
-writeFileSync(resolve(outDir, 'llms.md'), await createMarkdownFromOpenApi(finalSpec))
+writeFileSync(resolve(outDir, 'llms.md'), await createMarkdownFromOpenApi(withFixedDateExamples(finalSpec) as Spec))
 console.log(`Documentação da API gerada em ${outDir}`)
 process.exit(0)

@@ -32,9 +32,11 @@ function occurrence(rules: RecurrenceDateRules, today: Date, holidays: HolidaySe
   const due = weekly ? computeDueDate(period, rules, holidays) : computeDueDateFromMonth(period, rules, holidays)
   const competence = weekly ? day(period) : month(computeCompetenceFromDueMonth(period, rules))
   const createdOn = generationDate(period, rules.generationMonthOffset, rules.generationDayOfPeriod)
+  // The target generation stores, shown only when it is not the due date itself
+  const target = day(computeTargetDate(due, rules, holidays))
   return {
     place, noTask: false, dueDate: day(due), competence, createdOn: day(createdOn),
-    target: rules.targetOffsetDays === 0 ? null : day(computeTargetDate(due, rules, holidays)),
+    target: target === day(due) ? null : target,
     bornLate: createdOn > due,
   }
 }

@@ -18,13 +18,13 @@ Nada é gravado antes de você conferir a **prévia**. Na confirmação, ou tudo
 1. **Baixar modelo**: a planilha é gerada para o seu escritório, com listas para escolher o departamento, a periodicidade, os tipos do robô e os demais valores. Use sempre o modelo mais recente: um modelo de outro escritório é recusado.
 2. **Preencha as abas** (detalhes abaixo). A aba **Instruções** resume o que pôr em cada coluna.
 3. **Enviar planilha** (.xlsx, até 5 MB). A prévia mostra os totais (**Tarefas a criar**, **OS a criar**, **Puladas (já existem)**, **Com erro**) e um quadro por aba com as linhas e o que vai acontecer com cada uma.
-4. Confira as **próximas datas**. Embaixo de cada tarefa recorrente aparece quando a próxima tarefa vence, a competência e o dia em que ela será criada. Por exemplo: "SP: vence 10/01/2027 · competência 12/2026 · criada em 20/12/2026". Quando há vencimento local, aparece uma linha por local e uma para os **demais locais**. A conta é a mesma da geração automática, com fins de semana e feriados.
+4. Confira as **próximas datas**. Embaixo de cada tarefa recorrente aparece quando a próxima tarefa vence, a meta interna (quando cai num dia diferente do vencimento), a competência e o dia em que ela será criada. Por exemplo: "SP: vence 15/01/2027 · meta 13/01/2027 · competência 12/2026 · criada em 20/12/2026". Quando há vencimento local, aparece uma linha por local e uma para os **demais locais**. A conta é a mesma da geração automática, com fins de semana e feriados.
 5. **Importar N tarefas e N OS**: cria tudo de uma vez. Em seguida a tela lista o que foi criado, com um link para cada cadastro.
 
 A prévia vale **7 dias**. Depois disso, envie a planilha de novo.
 
 ## As abas
-Colunas com `*` são obrigatórias. Uma coluna com um valor entre parênteses, como "Prioridade (Média)", pode ficar em branco: vale o valor entre parênteses, o mesmo que a tela de cadastro sugere.
+Colunas com `*` são obrigatórias. Uma coluna com um valor entre parênteses, como "Prioridade (Média)", pode ficar em branco: vale o valor entre parênteses, o mesmo que a tela de cadastro sugere. Se você apagar uma dessas colunas, a prévia avisa e o valor entre parênteses vale para todas as linhas. Uma coluna que não faz parte do modelo (renomeada ou acrescentada) é ignorada, também com aviso: confira se não era uma coluna do modelo com o nome trocado.
 
 ### Recorrentes
 Uma tarefa recorrente por linha.
@@ -55,7 +55,7 @@ Cada problema da prévia diz a aba, a linha e a coluna. Por exemplo: "Recorrente
 
 Erros comuns:
 - **Cidade não encontrada em SP**: a cidade é conferida com a tabela do IBGE. Escreva o nome como na lista oficial.
-- **Tipo do robô não encontrado**: o tipo foi desativado ou o nome foi digitado. Escolha na lista do modelo.
+- **Tipo do robô não encontrado**: o tipo foi desativado ou o nome foi digitado. Escolha na lista do modelo. Maiúsculas, acentos e o tipo de traço entre o código e o nome ("DAS - Simples" ou "DAS – Simples") não importam.
 - **OS com robô precisa pedir competência**: marque Sim em "Pede competência" nessa OS.
 - **Digite o valor (fórmulas não são aceitas)**: escreva o valor na célula, sem "=".
 

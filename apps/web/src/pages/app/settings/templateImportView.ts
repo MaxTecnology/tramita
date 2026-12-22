@@ -27,7 +27,8 @@ function brDate(iso: string): string {
 
 export function nextLine(o: TemplateImportNext): string {
   if (o.noTask) return `${o.place}: sem tarefa`
-  const line = `vence ${brDate(o.dueDate)} · competência ${brDate(o.competence)} · criada em ${brDate(o.createdOn)}`
+  const target = o.target ? ` · meta ${brDate(o.target)}` : ''
+  const line = `vence ${brDate(o.dueDate)}${target} · competência ${brDate(o.competence)} · criada em ${brDate(o.createdOn)}`
   return o.place ? `${o.place}: ${line}` : line
 }
 

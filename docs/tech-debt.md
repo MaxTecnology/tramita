@@ -105,6 +105,10 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
 - **Rate limit some com o Redis fora** (`skipOnError` global, auditoria baixo): para upload e convites, preferir falha fechada.
 - **Revisão de código 2026-12-19, menores:** `padFor` decide 11/14 dígitos pela quantidade e não pela coluna Tipo (CNPJ digitado como número que começa com 3+ zeros sobra com ≤ 11 dígitos, recebe padding de CPF e vira erro de documento na prévia — a pessoa corrige); assinatura suspensa no meio da importação não interrompe o worker; `GET /clients/import/:id` refaz contagens a cada polling (2 s); duplo clique em "Importar" mostra um toast 409 (a importação segue certa).
 
+## Meta de tarefa recorrente ignora feriado do ano anterior (encontrado em 2026-12-22)
+
+A geração (`recurring-templates.service.ts`, `loadHolidaySet(..., [ano do vencimento, +1])`) e a prévia da importação de tarefas (`template-imports.service.ts`, `[ano, ano + 1]`) não carregam o ano anterior. Uma meta interna com dias negativos que volta para dezembro do ano anterior (vencimento no começo de janeiro) não enxerga os feriados de dezembro (25/12, feriados do escritório) e pode cair num feriado. O vencimento só é afetado no caso raro de "Antecipar" a partir do começo de janeiro até um feriado do escritório no fim de dezembro. Correção: incluir `ano - 1` nas duas chamadas, com teste de meta cruzando o Natal. Muda a data meta gravada em tarefas geradas a partir daí; as já geradas ficam como estão.
+
 ## Convite e redefinição de senha — pendências (2026-11-30, revisto em 2026-12-19)
 
 Resolvidos em 2026-12-19: regras de senha num pacote só (`packages/shared`), textos de validade dos links vindos da API (`GET /auth/password/link-validity`), "nunca criou senha" em coluna própria (`passwordSetAt`), access token recusado depois de troca de senha/desativação (`access-cutoff:<id>` + `passwordChangedAt`), novas tentativas do "esqueci minha senha" em ~7,5 min, worker sem `console.log`, testes e e2e em bancos próprios do Redis (`/2` e `/1`).

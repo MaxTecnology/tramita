@@ -17,6 +17,13 @@ import type {
 // Pure: the workbook as read + what the database says → what will be created, and every problem with
 // sheet, row and column. The service runs the same Zod schemas and service assertions afterwards.
 
+
+// Key of a robot type label ("DAS – Nome"): typed with a plain hyphen, another dash or other spacing
+// around it, it is the same label
+export function robotLabelKey(label: string): string {
+  return normalizeName(label.replace(/[\u2010-\u2015\u2212]/g, '-')).replace(/\s*-\s*/g, '-')
+}
+
 const NOT_THIS_OFFICE = 'Esta planilha é de outro escritório. Baixe o modelo de novo.'
 const MAX_DUE_RULES = 5600
 
@@ -51,6 +58,8 @@ const MSG = {
   noOwner: 'Não há tarefa nem OS com esse nome na planilha.',
   kind: 'Escolha Pedido ao cliente ou Entregue.',
   robot: 'Tipo do robô não encontrado.',
+  optionalMissing: 'A coluna não está na aba: vale o valor entre parênteses para todas as linhas.',
+  unknownColumn: 'Esta coluna não faz parte do modelo e foi ignorada.',
   requestExtras: 'Pedido ao cliente não tem guia de pagamento nem tipo do robô.',
 } as const
 
@@ -178,6 +187,21 @@ function assertShape(raw: RawCatalog, organizationId: string): void {
     const missing = COLUMNS_BY_SHEET[name].find((c) => c.endsWith('*') && !present.has(c))
     if (missing) throw new AppError(422, `A aba "${name}" não tem a coluna "${missing}".`)
   }
+}
+
+// A missing optional column means its default for every row, and a column the template does not have
+// is never read: both are warned, so a renamed column does not silently fall back to the default
+function columnWarnings(raw: RawCatalog): SheetProblem[] {
+  return DATA_SHEETS.flatMap((name) => {
+    const headers = (raw.sheets[name]?.headers ?? []).map((h) => h.trim()).filter((h) => h !== '')
+    const present = new Set(headers)
+    const known = new Set(COLUMNS_BY_SHEET[name])
+    const warn = (column: string, message: string): SheetProblem => ({ sheet: name, rowNumber: null, column, level: 'warning', message })
+    return [
+      ...COLUMNS_BY_SHEET[name].filter((c) => !c.endsWith('*') && !present.has(c)).map((c) => warn(c, MSG.optionalMissing)),
+      ...headers.filter((h) => !known.has(h)).map((h) => warn(h, MSG.unknownColumn)),
+    ]
+  })
 }
 
 type Place = { kind: 'uf'; uf: UF } | { kind: 'city'; ibgeCityCode: number }
@@ -405,7 +429,7 @@ export function validateCatalog(raw: RawCatalog, ctx: CatalogContext): CatalogVa
     const document = r.required(DC.document)
     const requiresPayment = r.yesNo(DC.payment, false)
     const robot = r.text(DC.robot)
-    const obligationTypeId = robot === undefined ? null : (ctx.obligationsByLabel.get(key(robot)) ?? null)
+    const obligationTypeId = robot === undefined ? null : (ctx.obligationsByLabel.get(robotLabelKey(robot)) ?? null)
     if (robot !== undefined && obligationTypeId === null) r.error(DC.robot, MSG.robot)
     if (kind === 'request' && (requiresPayment || robot !== undefined)) r.error(requiresPayment ? DC.payment : DC.robot, MSG.requestExtras)
     if (!r.failed && document !== undefined) {
@@ -436,5 +460,5 @@ export function validateCatalog(raw: RawCatalog, ctx: CatalogContext): CatalogVa
   const problems = [...parents, ...locals, ...documents]
     .filter((x) => x.outcome !== 'skip' && x.outcome !== 'ignored')
     .flatMap((x) => x.reader.problems)
-  return { payload: { recurring: recurringItems, os: osItems }, rows, problems }
+  return { payload: { recurring: recurringItems, os: osItems }, rows, problems: [...columnWarnings(raw), ...problems] }
 }

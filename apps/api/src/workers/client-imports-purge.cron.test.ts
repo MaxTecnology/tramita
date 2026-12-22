@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ClientImportStatus } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { createTestOrg, createTestPlan } from '@/test/helpers'
-import { purgeClientImports } from './client-imports-purge.cron'
+import { purgeClientImports, runPurgeSteps } from './client-imports-purge.cron'
 import { purgeTemplateImports } from '@/modules/template-imports/template-imports.service'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -76,5 +76,26 @@ describe('limpeza das importações de tarefas e OS', () => {
     for (const kept of [recent, imported]) {
       expect((await prisma.templateImport.findUniqueOrThrow({ where: { id: kept.id } })).payload).toEqual({ recurring: [], os: [] })
     }
+  })
+})
+
+describe('passos da limpeza', () => {
+  it('a failing step does not stop the next ones, and the job still fails at the end', async () => {
+    const ran: string[] = []
+    const steps = [
+      { name: 'clientes', run: async () => { ran.push('clientes'); throw new Error('banco fora') } },
+      { name: 'tarefas e OS', run: async () => { ran.push('tarefas e OS'); return { payloads: 1 } } },
+    ]
+
+    await expect(runPurgeSteps(steps)).rejects.toThrow('1 passo(s) da limpeza falharam: clientes')
+    expect(ran).toEqual(['clientes', 'tarefas e OS'])
+  })
+
+  it('all steps ok: resolves with each result by name', async () => {
+    const result = await runPurgeSteps([
+      { name: 'a', run: async () => ({ n: 1 }) },
+      { name: 'b', run: async () => ({ n: 2 }) },
+    ])
+    expect(result).toEqual({ a: { n: 1 }, b: { n: 2 } })
   })
 })

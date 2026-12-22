@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import ExcelJS from 'exceljs'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
+import { toJson } from '@/lib/json'
 import { createTestClient, createTestOrg, createTestPlan, createTestRecurringAssignment, createTestUser, getAuthHeader } from '@/test/helpers'
 import { catalogOffice, catalogTemplate, catalogXlsx, fillCatalog, uploadCatalog } from '@/test/template-import-helpers'
 import { toArrayBuffer } from '@/modules/client-imports/read-sheet-core'
@@ -175,6 +176,38 @@ describe('GET /template-imports', { timeout: 20_000 }, () => {
     const auth = await getAuthHeader(manager.email, 'Test@1234')
     const res = await app.inject({ method: 'GET', url: '/template-imports/template', headers: { authorization: auth } })
     expect(res.statusCode).toBe(403)
+  })
+})
+
+describe('previews stored by an older version of the system', { timeout: 20_000 }, () => {
+  const STALE = 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.'
+  const get = (auth: string, id: string) => app.inject({ method: 'GET', url: `/template-imports/${id}`, headers: { authorization: auth } })
+
+  it('a stored preview the screen can no longer read opens with the message instead of a server error', async () => {
+    const { auth } = await catalogOffice()
+    const created = view((await upload(auth, { recurring: [FOLHA] })).body)
+    await prisma.templateImport.update({ where: { id: created.id }, data: { preview: { rows: [{ sheet: 'Recorrentes', outcome: 'talvez' }] } } })
+
+    const res = await get(auth, created.id)
+    expect(res.statusCode).toBe(200)
+    const body = view(res.body)
+    expect(body).toMatchObject({ status: 'PREVIEW', canConfirm: false })
+    expect(body.preview).toEqual({ rows: [], next: {}, problems: [{ sheet: null, rowNumber: null, column: null, message: STALE, level: 'error' }] })
+  })
+
+  it('a stored payload the current rules reject turns the confirm button off', async () => {
+    const { auth } = await catalogOffice()
+    const created = view((await upload(auth, { recurring: [FOLHA] })).body)
+    const row = await prisma.templateImport.findUniqueOrThrow({ where: { id: created.id } })
+    const payload = catalogPayloadSchema.parse(row.payload)
+    await prisma.templateImport.update({
+      where: { id: created.id },
+      data: { payload: toJson({ ...payload, recurring: payload.recurring.map((i) => ({ ...i, input: { ...i.input, periodicity: 'DAILY' } })) }) },
+    })
+
+    const body = view((await get(auth, created.id)).body)
+    expect(body.canConfirm).toBe(false)
+    expect(body.preview.problems).toContainEqual({ sheet: null, rowNumber: null, column: null, message: STALE, level: 'error' })
   })
 })
 
