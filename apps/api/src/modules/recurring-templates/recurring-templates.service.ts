@@ -28,20 +28,25 @@ import type {
   UpdateAssignmentBody,
 } from './recurring-templates.schema'
 import { assertDepartmentServesClient, lockClients } from '@/modules/clients/client-coverage'
+import { CATALOG_TX, lockOrgCatalog, withCatalogLock, type AssertCache } from '@/lib/catalog-lock'
 
 // Antes do Plano B (modelagem de documentos) só existia ObligationType global, então vincular
 // qualquer id aqui era seguro por construção. Desde que orgs passaram a criar ObligationType
 // privados, um actor podia gravar o id de uma obrigação privada de outra org aqui sem nenhuma
 // checagem de escopo — mesmo padrão de `obterObligationTypeOuFalhar` em
 // document-reader-models.service.ts.
-async function assertObligationTypeAccessible(obligationTypeId: string, organizationId: string) {
-  const obrigacao = await prisma.obligationType.findFirst({
+async function assertObligationTypeAccessible(
+  obligationTypeId: string, organizationId: string, db: Prisma.TransactionClient = prisma, cache?: AssertCache,
+) {
+  if (cache?.obligations.has(obligationTypeId)) return
+  const obrigacao = await db.obligationType.findFirst({
     where: { id: obligationTypeId, isActive: true, OR: [{ organizationId: null }, { organizationId }] },
   })
   if (!obrigacao) throw new AppError(404, 'Obrigação não encontrada')
+  cache?.obligations.add(obligationTypeId)
 }
 
-function assertDayOfPeriodValid(periodicity: string, dueDayOfPeriod: number, generationDayOfPeriod: number) {
+export function assertDayOfPeriodValid(periodicity: string, dueDayOfPeriod: number, generationDayOfPeriod: number) {
   if (periodicity === 'WEEKLY') {
     if (dueDayOfPeriod > 7) {
       throw new AppError(400, 'Periodicidade semanal: dia do vencimento deve ser de 1 (segunda) a 7 (domingo)')
@@ -74,9 +79,12 @@ export async function getTemplateById(id: string, organizationId: string) {
 }
 
 // Each robot obligation on a delivery must be global or this office's own
-export async function assertDeliveryObligations(deliveries: { obligationTypeId?: string | null }[], organizationId: string) {
+export async function assertDeliveryObligations(
+  deliveries: { obligationTypeId?: string | null }[], organizationId: string,
+  db: Prisma.TransactionClient = prisma, cache?: AssertCache,
+) {
   for (const id of new Set(deliveries.map((d) => d.obligationTypeId).filter((v): v is string => !!v))) {
-    await assertObligationTypeAccessible(id, organizationId)
+    await assertObligationTypeAccessible(id, organizationId, db, cache)
   }
 }
 
@@ -88,12 +96,12 @@ const DUE_RULES_INCLUDE = {
 type DueScope = 'FEDERAL' | 'STATE' | 'CITY'
 type RuleShape = { uf?: string; ibgeCityCode?: number; dueDayOfPeriod: number; dueBusinessDayRoll: BusinessDayRoll }
 // Location fields are optional to callers: without them the template is federal, as before
-type NewTemplate = Omit<CreateTemplateBody, 'dueScope' | 'onlyListedLocations' | 'dueRules'> &
+export type NewTemplate = Omit<CreateTemplateBody, 'dueScope' | 'onlyListedLocations' | 'dueRules'> &
   Partial<Pick<CreateTemplateBody, 'dueScope' | 'onlyListedLocations' | 'dueRules'>>
 
 // Rules must fit the scope (state rules only name a UF, city rules only a city), name each place
 // once, point to an existing city and use a day valid for the periodicity
-async function assertDueRulesValid(
+export async function assertDueRulesValid(
   scope: DueScope, onlyListedLocations: boolean, rules: RuleShape[], periodicity: string,
   db: Prisma.TransactionClient = prisma,
 ) {
@@ -132,15 +140,20 @@ const toRuleRows = (rules: RuleShape[]) =>
   rules.map((r) => ({ uf: r.uf ?? null, ibgeCityCode: r.ibgeCityCode ?? null, dueDayOfPeriod: r.dueDayOfPeriod, dueBusinessDayRoll: r.dueBusinessDayRoll }))
 
 export async function createTemplate(organizationId: string, input: NewTemplate) {
+  return withCatalogLock(organizationId, (tx) => insertTemplate(tx, organizationId, input))
+}
+
+// Checks and writes one template with the caller's transaction (screen and spreadsheet import)
+export async function insertTemplate(tx: Prisma.TransactionClient, organizationId: string, input: NewTemplate, cache?: AssertCache) {
   const data = { ...input, dueScope: input.dueScope ?? 'FEDERAL', onlyListedLocations: input.onlyListedLocations ?? false, dueRules: input.dueRules ?? [] }
-  await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
-  await assertDeliveryObligations(data.documentDeliveries, organizationId)
+  await assertDepartmentBelongsToOrg(data.departmentId, organizationId, tx, cache)
+  await assertDeliveryObligations(data.documentDeliveries, organizationId, tx, cache)
   assertDayOfPeriodValid(data.periodicity, data.dueDayOfPeriod, data.generationDayOfPeriod)
-  await assertDueRulesValid(data.dueScope, data.onlyListedLocations, data.dueRules, data.periodicity)
+  await assertDueRulesValid(data.dueScope, data.onlyListedLocations, data.dueRules, data.periodicity, tx)
 
   const { documentRequests, documentDeliveries, dueRules, ...templateData } = data
 
-  return prisma.recurringTaskTemplate.create({
+  return tx.recurringTaskTemplate.create({
     data: {
       ...templateData,
       organizationId,
@@ -160,6 +173,8 @@ export async function updateTemplate(id: string, organizationId: string, data: U
   const { documentRequests, documentDeliveries, dueRules, ...rest } = data
 
   return prisma.$transaction(async (tx) => {
+    // Renaming must not race with a create or an import of the same name
+    await lockOrgCatalog(tx, organizationId)
     // Scope, periodicity and rules are checked against the stored row under its lock: two edits at
     // the same time are applied one after the other, never mixing one's scope with the other's rules
     // NO KEY UPDATE: serializes the editors without holding up rows that only point to the template
@@ -221,7 +236,7 @@ export async function updateTemplate(id: string, organizationId: string, data: U
       data: templateData,
       include: { documentRequests: true, documentDeliveries: true, dueRules: DUE_RULES_INCLUDE },
     })
-  })
+  }, CATALOG_TX)
 }
 
 export async function deleteTemplate(id: string, organizationId: string) {
