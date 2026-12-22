@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { DocumentoExtraido } from './types'
-import { executarIsolado } from '@/lib/isolated-worker'
+import { executarIsolado, tsWorkerOptions } from '@/lib/isolated-worker'
 import { logger } from '@/lib/logger'
 
 const TIMEOUT_MS = 15_000
@@ -10,7 +10,7 @@ const TIMEOUT_MS = 15_000
 // conseguir carregar um módulo TypeScript puro; em produção o arquivo já é JS compilado.
 const RODANDO_COMO_TS = import.meta.url.endsWith('.ts')
 const WORKER_PATH = new URL(`./extrair-texto-worker${RODANDO_COMO_TS ? '.ts' : '.js'}`, import.meta.url)
-const WORKER_OPTIONS = RODANDO_COMO_TS ? { execArgv: ['--import', 'tsx'] } : {}
+const WORKER_OPTIONS = RODANDO_COMO_TS ? tsWorkerOptions() : {}
 
 /**
  * Lê o PDF e devolve cada trecho de texto com posição normalizada (0..1).

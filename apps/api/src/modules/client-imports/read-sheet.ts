@@ -1,4 +1,4 @@
-import { executarIsolado } from '@/lib/isolated-worker'
+import { executarIsolado, tsWorkerOptions } from '@/lib/isolated-worker'
 import { AppError } from '@/errors/AppError'
 import { logger } from '@/lib/logger'
 import type { RawSheet } from './client-imports.types'
@@ -16,7 +16,7 @@ let readsInFlight = 0
 const RUNNING_AS_TS = import.meta.url.endsWith('.ts')
 const WORKER_PATH = workerUrl(import.meta.url, 'read-sheet-worker')
 const WORKER_OPTIONS = {
-  ...(RUNNING_AS_TS ? { execArgv: ['--import', 'tsx'] } : {}),
+  ...(RUNNING_AS_TS ? tsWorkerOptions() : {}),
   // The parsed workbook lives on this heap; the zip guard bounds the Buffers before it
   resourceLimits: { maxOldGenerationSizeMb: 256 },
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { executarIsolado } from './isolated-worker'
+import { executarIsolado, tsWorkerOptions } from './isolated-worker'
 
-const TSX_EXEC_ARGV = { execArgv: ['--import', 'tsx'] }
+const TSX_EXEC_ARGV = tsWorkerOptions()
 
 function fixture(nome: string): URL {
   return new URL(`./__fixtures__/${nome}.fixture.ts`, import.meta.url)

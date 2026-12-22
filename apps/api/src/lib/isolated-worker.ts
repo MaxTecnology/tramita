@@ -1,8 +1,19 @@
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { Worker, type WorkerOptions } from 'node:worker_threads'
 
 export type ResultadoWorker<T> =
   | { ok: true; resultado: T }
   | { ok: false; erro: string }
+
+// Lets a worker thread load .ts files (dev and tests; the build runs the compiled .js and never calls
+// this). `--import tsx` alone is not enough: on Node 22, the CI and production version, it does not
+// resolve the relative imports of a .ts worker. Registering tsx inside the thread works on 22 and 24.
+export function tsWorkerOptions(): WorkerOptions {
+  const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx/esm/api')).href
+  const code = `import { register } from ${JSON.stringify(tsx)}; register()`
+  return { execArgv: ['--import', `data:text/javascript,${encodeURIComponent(code)}`] }
+}
 
 /**
  * Roda `workerPath` numa worker_thread isolada e espera uma única mensagem de volta no formato
