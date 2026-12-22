@@ -1,5 +1,6 @@
 import type { ClientImportStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { toJson } from '@/lib/json'
 import { AppError } from '@/errors/AppError'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { buildTemplate, departmentHeader, type TemplateDepartment } from './template'
@@ -226,12 +227,6 @@ export async function createPreview(organizationId: string, userId: string, file
     return clientImport
   })
   return getImport(created.id, organizationId)
-}
-
-// Plain JSON copy of the normalized row (company fields are strings, numbers and nulls only)
-function toJson(value: object): Prisma.InputJsonValue {
-  const parsed: Prisma.InputJsonValue = JSON.parse(JSON.stringify(value))
-  return parsed
 }
 
 export async function listImports(organizationId: string): Promise<ImportSummary[]> {
