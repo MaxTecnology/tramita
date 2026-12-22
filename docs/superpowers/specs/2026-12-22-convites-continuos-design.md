@@ -22,7 +22,7 @@ um clique só: o sistema termina sozinho, em horário decente, e mostra o andame
 ## Abordagens
 | Opção | A favor | Contra |
 |---|---|---|
-| **A. Envio e destinatários no Postgres, com um verificador a cada 5 min (escolhida)** | Sobrevive a deploy e a queda do Redis (hoje sem persistência); dá andamento, falhas e histórico | Uma migration e duas tabelas |
+| **A. Envio e destinatários no Postgres, com um verificador a cada minuto (escolhida)** | Sobrevive a deploy e a queda do Redis (hoje sem persistência); dá andamento, falhas e histórico | Uma migration e duas tabelas |
 | B. Jobs adiados no BullMQ para o dia seguinte | Menos código | Redis reiniciado perde o resto do envio em silêncio; andamento difícil |
 | C. Manter o clique diário e só lembrar | Quase nada a fazer | Continua dependendo de alguém |
 
@@ -33,7 +33,7 @@ um clique só: o sistema termina sozinho, em horário decente, e mostra o andame
 
 **Ao clicar**: a lista de pessoas é gravada na hora. Se já houver um envio aberto, as pessoas novas entram no fim da fila dele (pausado continua pausado); quem já está na lista não se repete. Ninguém entra sem o escritório pedir: contato cadastrado depois aparece na faixa "sem convite" até alguém clicar.
 
-**Processamento**: a cada 5 min, e logo após o clique, um job por escritório com envio `RUNNING`:
+**Processamento**: a cada minuto, um job curto (até 50 s) por escritório com envio `RUNNING`:
 1. Fora do horário ou sem espaço no dia: não faz nada; tenta na próxima verificação.
 2. Assinatura suspensa ou cancelada: não envia; volta sozinho quando regularizar.
 3. Antes de cada pessoa, reconfere situação do envio, horário, teto do dia e se ela ainda precisa do convite. Quem já recebeu, criou a senha ou foi desativado vira `SKIPPED`. Isso elimina o convite duplicado.
