@@ -38,6 +38,7 @@ const HISTORY_SIZE = 50
 const NOT_FOUND = 'Importação não encontrada'
 const INVALID_JSON = 'Importação com dados inválidos.'
 const STALE_PAYLOAD = 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.'
+const BUSY = 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.'
 const TOO_SLOW = 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.'
 const BORN_LATE = 'A tarefa seria criada depois do próprio vencimento.'
 const ALREADY_CONFIRMED = 'Esta importação já foi confirmada.'
@@ -347,9 +348,6 @@ async function updatedPreview(
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-// All or nothing, in one transaction that holds the import row and the office catalog lock: nothing
-// else creates or renames a task/OS of the office between the revalidation and the writes. When the
-// revalidation finds a change, the new preview is committed and the person is told to look again.
 // A payload the current schemas reject was stored by an older version (the schemas changed since):
 // the person sends the sheet again, nothing is half-read
 function storedPayload(value: Prisma.JsonValue, importId: string): CatalogPayload {
@@ -359,9 +357,16 @@ function storedPayload(value: Prisma.JsonValue, importId: string): CatalogPayloa
   throw new AppError(409, STALE_PAYLOAD)
 }
 
-// Prisma's error when the interactive transaction ran out of time (CATALOG_TX)
-const isTransactionTimeout = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2028'
+// Prisma's P2028 covers both a transaction that ran out of time (CATALOG_TX) and one that could not
+// start because the pool gave no connection in time: only the first is about the size of the sheet
+function transactionFailure(err: unknown): AppError | null {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2028') return null
+  return err.message.includes('Unable to start') ? new AppError(503, BUSY) : new AppError(422, TOO_SLOW)
+}
 
+// All or nothing, in one transaction that holds the import row and the office catalog lock: nothing
+// else creates or renames a task/OS of the office between the revalidation and the writes. When the
+// revalidation finds a change, the new preview is committed and the person is told to look again.
 export async function confirmImport(id: string, organizationId: string, actor: Actor): Promise<TemplateImportView> {
   const actorName = await resolveActorName(actor.id, actor.type)
   const holidays = await previewHolidays(organizationId)
@@ -412,9 +417,10 @@ export async function confirmImport(id: string, organizationId: string, actor: A
     })
     return { changed: false }
   }, CATALOG_TX).catch((err: unknown) => {
-    if (!isTransactionTimeout(err)) throw err
-    logger.warn({ importId: id }, 'template_import.confirm_timeout')
-    throw new AppError(422, TOO_SLOW)
+    const failure = transactionFailure(err)
+    if (!failure) throw err
+    logger.warn({ importId: id, organizationId, statusCode: failure.statusCode }, 'template_import.confirm_transaction_failed')
+    throw failure
   })
 
   if (outcome.changed) throw new AppError(409, CHANGED)

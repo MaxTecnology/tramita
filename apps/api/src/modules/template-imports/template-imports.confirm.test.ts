@@ -266,10 +266,11 @@ describe('confirmation failures that are not in the sheet', { timeout: 30_000 },
     expect(res.statusCode).toBe(409)
     expect(JSON.parse(res.body)).toMatchObject({ message: 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.' })
     expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
+    expect((await getImport(imported.id, org.id)).status).toBe('PREVIEW')
   })
 
-  it('a confirmation that runs out of time: clear message instead of a server error', async () => {
-    const { auth } = await catalogOffice()
+  it('a confirmation that runs out of time: clear message instead of a server error, nothing written', async () => {
+    const { org, auth } = await catalogOffice()
     const imported = await preview(auth, { recurring: [FOLHA], os: [ABERTURA] })
     // What Prisma throws when the interactive transaction's time is up
     vi.spyOn(osModels, 'insertOSModel').mockRejectedValueOnce(
@@ -281,6 +282,22 @@ describe('confirmation failures that are not in the sheet', { timeout: 30_000 },
     expect(JSON.parse(res.body)).toMatchObject({
       message: 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.',
     })
+    expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
+    expect((await getImport(imported.id, org.id)).status).toBe('PREVIEW')
+  })
+
+  it('a transaction that could not even start (connections busy): try again later, not "split the sheet"', async () => {
+    const { org, auth } = await catalogOffice()
+    const imported = await preview(auth, { recurring: [FOLHA], os: [ABERTURA] })
+    // Same code P2028, raised when the pool gives no connection within maxWait
+    vi.spyOn(osModels, 'insertOSModel').mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Transaction API error: Unable to start a transaction in the given time.', { code: 'P2028', clientVersion: 'test' }),
+    )
+
+    const res = await confirm(auth, imported.id)
+    expect(res.statusCode).toBe(503)
+    expect(JSON.parse(res.body)).toMatchObject({ message: 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.' })
+    expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
   })
 
   it('the holidays for the updated preview are read before the transaction (no second connection while it holds the first)', async () => {

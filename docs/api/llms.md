@@ -2255,7 +2255,7 @@ As 50 mais recentes do escritório, com quem enviou, quem confirmou e as contage
 - **Path:** `/template-imports/{id}/confirm`
 - **Tags:** Outros
 
-Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada ou com 7 dias ou mais; 422 se a prévia tem erro ou nada a criar. Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.
+Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada, com 7 dias ou mais, ou gravada por uma versão anterior do sistema (enviar a planilha de novo); 422 se a prévia tem erro ou nada a criar, ou se a transação estourou o tempo (nada gravado; dividir a planilha); 503 se não houve conexão livre para começar (nada gravado; tentar de novo). Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.
 
 **Quem pode:** Admin
 
@@ -2375,7 +2375,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T02:50:57.142Z"
+  "dueDate": "2026-12-22T10:26:51.727Z"
 }
 ```
 
@@ -2449,7 +2449,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T02:50:57.144Z"
+  "dueDate": "2026-12-22T10:26:51.730Z"
 }
 ```
 
@@ -2539,7 +2539,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:50:57.146Z",
+  "dueDate": "2026-12-22T10:26:51.732Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2819,14 +2819,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:50:57.155Z",
+  "dueDate": "2026-12-22T10:26:51.740Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-22T02:50:57.155Z",
-  "competence": "2026-12-22T02:50:57.155Z",
+  "targetDate": "2026-12-22T10:26:51.741Z",
+  "competence": "2026-12-22T10:26:51.741Z",
   "reason": "",
   "delayReasonId": "",
   "delayNote": "",
@@ -5011,7 +5011,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-22T02:50:57.213Z",
+  "dueDate": "2026-12-22T10:26:51.792Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -6018,7 +6018,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:50:57.236Z"
+  "dueDate": "2026-12-22T10:26:51.818Z"
 }
 ```
 
@@ -6075,7 +6075,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:50:57.237Z",
+  "dueDate": "2026-12-22T10:26:51.819Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6859,7 +6859,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:50:57.254Z",
+  "dueMonth": "2026-12-22T10:26:51.842Z",
   "assignmentIds": [
     ""
   ]
@@ -6913,7 +6913,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:50:57.256Z",
+  "dueMonth": "2026-12-22T10:26:51.844Z",
   "assignmentIds": [
     ""
   ]
@@ -6956,7 +6956,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:50:57.257Z"
+  "dueMonth": "2026-12-22T10:26:51.845Z"
 }
 ```
 
