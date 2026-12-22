@@ -7,7 +7,8 @@ import { isLockTimeout } from '@/modules/audit/audit.service'
 // renames one (screen and spreadsheet import) takes this per-office lock first, so the name check and
 // the write see the same catalog.
 
-// Covers ~300 nested inserts of an import plus the wait for the lock (Prisma's default is 5 s)
+// An import at the sheet limits (1,000 tasks/OS, 11,000 places and documents, places by city) took
+// ~10 s locally on 2026-12-22; past this the import confirmation answers 422 and nothing is written
 export const CATALOG_TX = { timeout: 30_000 } as const
 
 // Ids already checked in this transaction (department of the office, robot type accessible to it)

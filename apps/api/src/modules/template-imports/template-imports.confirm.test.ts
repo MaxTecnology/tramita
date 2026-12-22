@@ -3,20 +3,24 @@ import ExcelJS from 'exceljs'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { toJson } from '@/lib/json'
-import { lockOrgCatalog } from '@/lib/catalog-lock'
+import * as catalogLock from '@/lib/catalog-lock'
 import { AppError } from '@/errors/AppError'
 import { createTestDepartment, createTestUser, getAuthHeader } from '@/test/helpers'
 import { catalogOffice, catalogTemplate, catalogXlsx, fillCatalog, uploadCatalog } from '@/test/template-import-helpers'
 import { toArrayBuffer } from '@/modules/client-imports/read-sheet-core'
 import { createTemplate } from '@/modules/recurring-templates/recurring-templates.service'
 import * as osModels from '@/modules/os-models/os-models.service'
+import * as holidays from '@/modules/holidays/holidays.service'
+import { Prisma } from '@prisma/client'
 import type { Actor } from '@/modules/tasks/tasks.service'
 import { obligationLabel } from './catalog-template'
 import { confirmImport, createPreview, getCatalogTemplate, getImport, type TemplateImportView } from './template-imports.service'
+import { catalogPayloadSchema } from './template-imports.schema'
 
 const CHANGED = 'Algo mudou desde a prévia. Confira a prévia atualizada antes de importar.'
 const FOLHA = { 'Nome*': 'Folha', 'Departamento*': 'Fiscal', 'Periodicidade*': 'Mensal', 'Dia do vencimento*': '15' }
 const ABERTURA = { 'Nome*': 'Abertura', 'Departamento*': 'Fiscal' }
+const FOLHA_2 = { ...FOLHA, 'Nome*': 'Pró-labore' }
 
 type Data = Parameters<typeof fillCatalog>[1]
 const view = (body: string): TemplateImportView => JSON.parse(body) as TemplateImportView
@@ -46,7 +50,7 @@ async function holdLock(organizationId: string) {
   let release!: () => void
   let locked = false
   const held = prisma.$transaction(async (tx) => {
-    await lockOrgCatalog(tx, organizationId)
+    await catalogLock.lockOrgCatalog(tx, organizationId)
     locked = true
     await new Promise<void>((r) => { release = r })
   })
@@ -244,6 +248,55 @@ describe('POST /template-imports/:id/confirm', { timeout: 30_000 }, () => {
       for (const res of await Promise.all(calls)) expect(res.statusCode).toBe(403)
     }
     expect(await catalogCounts(mine.org.id)).toEqual({ recurring: 0, os: 0 })
+  })
+})
+
+describe('confirmation failures that are not in the sheet', { timeout: 30_000 }, () => {
+  it('a preview stored by an older version of the system (payload no longer valid): 409 asking for the sheet again, nothing created', async () => {
+    const { org, auth } = await catalogOffice()
+    const imported = await preview(auth, { recurring: [FOLHA], os: [ABERTURA] })
+    const row = await prisma.templateImport.findUniqueOrThrow({ where: { id: imported.id } })
+    const payload = catalogPayloadSchema.parse(row.payload)
+    await prisma.templateImport.update({
+      where: { id: imported.id },
+      data: { payload: toJson({ ...payload, recurring: payload.recurring.map((i) => ({ ...i, input: { ...i.input, periodicity: 'DAILY' } })) }) },
+    })
+
+    const res = await confirm(auth, imported.id)
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse(res.body)).toMatchObject({ message: 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.' })
+    expect(await catalogCounts(org.id)).toEqual({ recurring: 0, os: 0 })
+  })
+
+  it('a confirmation that runs out of time: clear message instead of a server error', async () => {
+    const { auth } = await catalogOffice()
+    const imported = await preview(auth, { recurring: [FOLHA], os: [ABERTURA] })
+    // What Prisma throws when the interactive transaction's time is up
+    vi.spyOn(osModels, 'insertOSModel').mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Transaction already closed', { code: 'P2028', clientVersion: 'test' }),
+    )
+
+    const res = await confirm(auth, imported.id)
+    expect(res.statusCode).toBe(422)
+    expect(JSON.parse(res.body)).toMatchObject({
+      message: 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.',
+    })
+  })
+
+  it('the holidays for the updated preview are read before the transaction (no second connection while it holds the first)', async () => {
+    const { org, admin, auth } = await catalogOffice()
+    const pessoal = await createTestDepartment(org.id, { name: 'Pessoal' })
+    const imported = await preview(auth, { recurring: [{ ...FOLHA, 'Departamento*': 'Pessoal' }, FOLHA_2], os: [ABERTURA] })
+    await prisma.department.delete({ where: { id: pessoal.id } })
+    // Inside the transaction the catalog lock comes first: a holiday read after it holds a second connection
+    const order: string[] = []
+    const realLock = catalogLock.lockOrgCatalog
+    vi.spyOn(catalogLock, 'lockOrgCatalog').mockImplementation(async (...args) => { order.push('lock'); return realLock(...args) })
+    const realLoad = holidays.loadHolidaySet
+    vi.spyOn(holidays, 'loadHolidaySet').mockImplementation(async (...args) => { order.push('holidays'); return realLoad(...args) })
+
+    await expect(confirmImport(imported.id, org.id, actorOf(admin.id))).rejects.toMatchObject({ statusCode: 409 })
+    expect(order).toEqual(['holidays', 'lock'])
   })
 })
 

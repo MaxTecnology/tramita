@@ -8,6 +8,7 @@ import { AppError } from '@/errors/AppError'
 import { CATALOG_TX, lockOrgCatalog, type AssertCache } from '@/lib/catalog-lock'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
+import type { HolidaySet } from '@/lib/business-days'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import {
   assertDayOfPeriodValid, assertDeliveryObligations, assertDueRulesValid, insertTemplate,
@@ -36,6 +37,8 @@ const MAX_FILE_NAME = 200
 const HISTORY_SIZE = 50
 const NOT_FOUND = 'Importação não encontrada'
 const INVALID_JSON = 'Importação com dados inválidos.'
+const STALE_PAYLOAD = 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.'
+const TOO_SLOW = 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.'
 const BORN_LATE = 'A tarefa seria criada depois do próprio vencimento.'
 const ALREADY_CONFIRMED = 'Esta importação já foi confirmada.'
 const PREVIEW_EXPIRED = 'A prévia expirou. Envie a planilha de novo.'
@@ -182,10 +185,15 @@ function countsOf(payload: CatalogPayload, rows: CatalogRowView[]): ImportCounts
 const payloadJson = (payload: CatalogPayload) =>
   (payload.recurring.length + payload.os.length > 0 ? toJson(payload) : Prisma.DbNull)
 
+// Read before any transaction: the confirmation must not hold a second pool connection for them
+async function previewHolidays(organizationId: string): Promise<HolidaySet> {
+  const year = new Date().getUTCFullYear()
+  return loadHolidaySet(organizationId, [year, year + 1])
+}
+
 // Next dates of each recurring task, as "Gerar agora" would create them today
-async function nextDates(organizationId: string, items: CatalogRecurringItem[], cityNames: Map<number, string>) {
+function nextDates(items: CatalogRecurringItem[], cityNames: Map<number, string>, holidays: HolidaySet) {
   const today = new Date()
-  const holidays = await loadHolidaySet(organizationId, [today.getUTCFullYear(), today.getUTCFullYear() + 1])
   const next: Record<number, NextOccurrence[]> = {}
   const warnings: SheetProblem[] = []
   for (const item of items) {
@@ -202,7 +210,7 @@ export async function createPreview(organizationId: string, userId: string, file
   const raw = await readCatalogWorkbook(buffer)
   const { ctx, cityNames } = await loadCatalogData(prisma, organizationId, cityKeysOf(raw))
   const v = await checkServiceRules(prisma, organizationId, validateCatalog(raw, ctx))
-  const { next, warnings } = await nextDates(organizationId, v.payload.recurring, cityNames)
+  const { next, warnings } = nextDates(v.payload.recurring, cityNames, await previewHolidays(organizationId))
   const counts = countsOf(v.payload, v.rows)
   const preview: CatalogPreview = { rows: v.rows, problems: [...v.problems, ...warnings], next }
 
@@ -318,8 +326,8 @@ function previewChanged(stored: CatalogPreview, checked: { rows: CatalogRowView[
 // The stored preview with the result of the revalidation: outcomes of the tasks/OS, places and
 // documents of a skipped name ignored, the new errors added, next dates recomputed
 async function updatedPreview(
-  db: Prisma.TransactionClient, organizationId: string, stored: CatalogPreview,
-  checked: { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] },
+  db: Prisma.TransactionClient, stored: CatalogPreview,
+  checked: { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] }, holidays: HolidaySet,
 ): Promise<CatalogPreview> {
   const outcomeOf = new Map(checked.rows.map((r) => [rowKey(r), r.outcome]))
   const skippedNames = new Set(checked.rows.filter((r) => r.outcome === 'skip').map((r) => normalizeName(r.name)))
@@ -332,7 +340,7 @@ async function updatedPreview(
   const cities = codes.length > 0
     ? await db.municipality.findMany({ where: { ibgeCode: { in: codes } }, select: { ibgeCode: true, name: true, uf: true } })
     : []
-  const { next, warnings } = await nextDates(organizationId, checked.payload.recurring, new Map(cities.map((c) => [c.ibgeCode, `${c.name}/${c.uf}`])))
+  const { next, warnings } = nextDates(checked.payload.recurring, new Map(cities.map((c) => [c.ibgeCode, `${c.name}/${c.uf}`])), holidays)
   const kept = stored.problems.filter((p) => !(p.level === 'warning' && p.message === BORN_LATE) && !ignored.has(rowKey(p)))
   return { rows, problems: [...kept, ...checked.problems, ...warnings], next }
 }
@@ -342,8 +350,21 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // All or nothing, in one transaction that holds the import row and the office catalog lock: nothing
 // else creates or renames a task/OS of the office between the revalidation and the writes. When the
 // revalidation finds a change, the new preview is committed and the person is told to look again.
+// A payload the current schemas reject was stored by an older version (the schemas changed since):
+// the person sends the sheet again, nothing is half-read
+function storedPayload(value: Prisma.JsonValue, importId: string): CatalogPayload {
+  const parsed = catalogPayloadSchema.safeParse(value)
+  if (parsed.success) return parsed.data
+  logger.warn({ importId }, 'template_import.stale_payload')
+  throw new AppError(409, STALE_PAYLOAD)
+}
+
+// Prisma's error when the interactive transaction ran out of time (CATALOG_TX)
+const isTransactionTimeout = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2028'
+
 export async function confirmImport(id: string, organizationId: string, actor: Actor): Promise<TemplateImportView> {
   const actorName = await resolveActorName(actor.id, actor.type)
+  const holidays = await previewHolidays(organizationId)
   const outcome = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM template_imports WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`
@@ -354,11 +375,11 @@ export async function confirmImport(id: string, organizationId: string, actor: A
     if (row.errors > 0 || row.recurringToCreate + row.osToCreate === 0) throw new AppError(422, NOT_READY)
     await lockOrgCatalog(tx, organizationId)
 
-    const payload = readJson(catalogPayloadSchema, row.payload, id)
+    const payload = storedPayload(row.payload, id)
     const stored = readJson(catalogPreviewSchema, row.preview, id)
     const checked = await revalidatePayload(tx, organizationId, payload)
     if (previewChanged(stored, checked)) {
-      const preview = await updatedPreview(tx, organizationId, stored, checked)
+      const preview = await updatedPreview(tx, stored, checked, holidays)
       await tx.templateImport.update({
         where: { id },
         data: { preview: toJson(preview), payload: payloadJson(checked.payload), ...countsOf(checked.payload, preview.rows) },
@@ -390,7 +411,11 @@ export async function confirmImport(id: string, organizationId: string, actor: A
       snapshot: { fileName: row.fileName, fileSha256: row.fileSha256, recurring: result.recurring.map((r) => r.name), os: result.os.map((o) => o.name) },
     })
     return { changed: false }
-  }, CATALOG_TX)
+  }, CATALOG_TX).catch((err: unknown) => {
+    if (!isTransactionTimeout(err)) throw err
+    logger.warn({ importId: id }, 'template_import.confirm_timeout')
+    throw new AppError(422, TOO_SLOW)
+  })
 
   if (outcome.changed) throw new AppError(409, CHANGED)
   return getImport(id, organizationId)
