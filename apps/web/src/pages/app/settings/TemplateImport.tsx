@@ -224,7 +224,7 @@ function PreviewStep({ view, confirming, onConfirm }: { view: TemplateImportView
 
   return (
     <div className="mt-3 space-y-4">
-      <ul aria-label="Resumo da prévia" className="grid gap-3 sm:grid-cols-4">
+      <ul aria-label="Resumo da prévia" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {totals.map((t) => (
           <li key={t.label} className="rounded-md border border-border px-3 py-2.5">
             <span className="block text-xs text-muted-foreground">{t.label}</span>
@@ -290,7 +290,7 @@ function PreviewStep({ view, confirming, onConfirm }: { view: TemplateImportView
 }
 
 function ResultStep({ result }: { result: NonNullable<TemplateImportView['result']> }) {
-  const linkClass = 'font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  const linkClass = 'font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
   const groups = [
     { title: 'Tarefas recorrentes criadas', items: result.recurring, href: (id: string) => `/app/settings/recurring-templates/${id}/manage` },
     { title: 'Modelos de OS criados', items: result.os, href: (id: string) => `/app/settings/os-models/${id}/edit` },

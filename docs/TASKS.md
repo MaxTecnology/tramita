@@ -406,6 +406,17 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
     Dashboard (admin/gerente, com "Gerar novamente") e no resumo diário. Ver
     `docs/superpowers/specs/2026-11-11-cobertura-departamentos-cliente-design.md` e
     `docs/superpowers/plans/2026-11-11-cobertura-departamentos-cliente.md`.
+11. [x] **Importação de tarefas recorrentes e modelos de OS por planilha** (concluído em 2026-12-22)
+    — implantação rápida: Configurações › Tarefas recorrentes / Modelos de OS › "Importar planilha"
+    (só `ORG_ADMIN`). Modelo `.xlsx` gerado por escritório (abas Recorrentes, OS, Vencimento local,
+    Documentos + listas de departamentos e tipos do robô), prévia guardada em `template_imports`
+    (vale 7 dias, com a próxima data de cada tarefa calculada pela mesma conta da geração), nome que
+    já existe é pulado e nunca alterado, confirmação síncrona tudo-ou-nada com trava do catálogo por
+    escritório (`pg_advisory_xact_lock`, também no cadastro pela tela) e revalidação (mudou → 409 com
+    a prévia refeita), auditoria `template_import.confirmed`, histórico na tela. Vínculo de clientes
+    fica fora (parte 3). Guia: `apps/docs/.../escritorio/importar-tarefas-e-os.md`. Ver
+    `docs/superpowers/specs/2026-12-21-importacao-tarefas-os-design.md` e
+    `docs/superpowers/plans/2026-12-21-importacao-tarefas-os.md`.
 
 ### Roteiro de testes manuais (atualizado em 2026-11-15)
 
