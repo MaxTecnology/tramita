@@ -6,9 +6,9 @@
 
 ## Resumo
 
-- Rotas: **232**
+- Rotas: **233**
 - Públicas (sem login): **10** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **6**
+- Sem uso no web nem chamador externo conhecido: **7**
 - Sem teste de rota: **55**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
@@ -21,6 +21,7 @@
 | GET | `/template-imports` | Admin | sim |
 | POST | `/template-imports` | Admin | não |
 | GET | `/template-imports/:id` | Admin | sim |
+| POST | `/template-imports/:id/confirm` | Admin | sim |
 | GET | `/template-imports/template` | Admin | sim |
 
 ## Cliente fora de /portal
@@ -405,6 +406,7 @@
 | GET | `/template-imports` | Admin | — | sim |
 | POST | `/template-imports` | Admin | — | **não** |
 | GET | `/template-imports/:id` | Admin | — | sim |
+| POST | `/template-imports/:id/confirm` | Admin | — | sim |
 | GET | `/template-imports/template` | Admin | — | sim |
 
 ### /users

@@ -65,6 +65,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /template-imports/template](#scalar-operation-get-template-importstemplate)
 - [POST /template-imports](#scalar-operation-post-template-imports)
 - [GET /template-imports](#scalar-operation-get-template-imports)
+- [POST /template-imports/{id}/confirm](#scalar-operation-post-template-importsidconfirm)
 - [GET /template-imports/{id}](#scalar-operation-get-template-importsid)
 - [GET /boards](#scalar-operation-get-boards)
 - [POST /boards](#scalar-operation-post-boards)
@@ -2246,6 +2247,32 @@ As 50 mais recentes do escritório, com quem enviou, quem confirmou e as contage
 
 ##### 200 Default Response
 
+<a id="scalar-operation-post-template-importsidconfirm"></a>
+
+### Confirmar importação de tarefas e OS
+
+- **Method:** `POST`
+- **Path:** `/template-imports/{id}/confirm`
+- **Tags:** Outros
+
+Tudo ou nada, numa transação com a trava do catálogo do escritório: revalida contra o banco de agora e cria as tarefas recorrentes (com vencimento local e documentos) e os modelos de OS pelas mesmas funções da tela, sem disparar aviso nem gerar tarefa. Se algo mudou desde a prévia (nome criado na tela, departamento apagado, tipo do robô desativado), grava a prévia atualizada e responde 409 para conferir de novo; datas e avisos não contam. 409 se já confirmada ou com 7 dias ou mais; 422 se a prévia tem erro ou nada a criar. Fica na trilha de auditoria. Só o admin; até 10 por hora por escritório.
+
+**Quem pode:** Admin
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-get-template-importsid"></a>
 
 ### Prévia ou resultado de uma importação de tarefas e OS
@@ -2348,7 +2375,7 @@ no additional properties
   "processTemplateId": "",
   "competence": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T02:44:14.990Z"
+  "dueDate": "2026-12-22T02:50:57.142Z"
 }
 ```
 
@@ -2422,7 +2449,7 @@ no additional properties
   "title": "",
   "description": "",
   "responsibleUserId": "",
-  "dueDate": "2026-12-22T02:44:14.992Z"
+  "dueDate": "2026-12-22T02:50:57.144Z"
 }
 ```
 
@@ -2512,7 +2539,7 @@ no additional properties
   "description": "",
   "priority": "MEDIUM",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:44:14.995Z",
+  "dueDate": "2026-12-22T02:50:57.146Z",
   "tags": [],
   "departmentId": ""
 }
@@ -2792,14 +2819,14 @@ no additional properties
   "priority": "LOW",
   "status": "OPEN",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:44:15.004Z",
+  "dueDate": "2026-12-22T02:50:57.155Z",
   "tags": [
     ""
   ],
   "departmentId": "",
   "visibleToClient": true,
-  "targetDate": "2026-12-22T02:44:15.005Z",
-  "competence": "2026-12-22T02:44:15.005Z",
+  "targetDate": "2026-12-22T02:50:57.155Z",
+  "competence": "2026-12-22T02:50:57.155Z",
   "reason": "",
   "delayReasonId": "",
   "delayNote": "",
@@ -4984,7 +5011,7 @@ no additional properties
 ```json
 {
   "title": "",
-  "dueDate": "2026-12-22T02:44:15.064Z",
+  "dueDate": "2026-12-22T02:50:57.213Z",
   "attachmentId": "",
   "content": "",
   "requiresPayment": false,
@@ -5991,7 +6018,7 @@ no additional properties
   "clientId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:44:15.092Z"
+  "dueDate": "2026-12-22T02:50:57.236Z"
 }
 ```
 
@@ -6048,7 +6075,7 @@ no additional properties
   "columnId": "",
   "competence": "",
   "assigneeId": "",
-  "dueDate": "2026-12-22T02:44:15.094Z",
+  "dueDate": "2026-12-22T02:50:57.237Z",
   "dependsOnTaskIds": []
 }
 ```
@@ -6832,7 +6859,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:44:15.114Z",
+  "dueMonth": "2026-12-22T02:50:57.254Z",
   "assignmentIds": [
     ""
   ]
@@ -6886,7 +6913,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:44:15.115Z",
+  "dueMonth": "2026-12-22T02:50:57.256Z",
   "assignmentIds": [
     ""
   ]
@@ -6929,7 +6956,7 @@ no additional properties
 
 ```json
 {
-  "dueMonth": "2026-12-22T02:44:15.116Z"
+  "dueMonth": "2026-12-22T02:50:57.257Z"
 }
 ```
 

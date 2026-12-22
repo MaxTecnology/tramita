@@ -7,7 +7,8 @@ import { organizationRateLimit } from '@/plugins/rate-limit'
 import { readUpload } from '@/lib/read-upload'
 import { AppError } from '@/errors/AppError'
 import { MAX_IMPORT_FILE_BYTES } from '@/modules/client-imports/client-imports.routes'
-import { createPreview, getCatalogTemplate, getImport, listImports } from './template-imports.service'
+import { actorFrom } from '@/modules/audit/actor-from'
+import { confirmImport, createPreview, getCatalogTemplate, getImport, listImports } from './template-imports.service'
 import { importIdParamsSchema } from './template-imports.schema'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -39,6 +40,15 @@ export async function templateImportsRoutes(app: FastifyInstance) {
   })
 
   app.get('/', async (request) => listImports(request.user.organizationId!))
+
+  app.post('/:id/confirm', {
+    preHandler: [checkSubscription],
+    config: { rateLimit: organizationRateLimit(10, '1 hour', 'catalog-import-confirm') },
+  }, async (request) => {
+    const params = importIdParamsSchema.safeParse(request.params)
+    if (!params.success) throw new AppError(404, 'Importação não encontrada')
+    return confirmImport(params.data.id, request.user.organizationId!, actorFrom(request))
+  })
 
   app.get('/:id', async (request) => {
     const params = importIdParamsSchema.safeParse(request.params)

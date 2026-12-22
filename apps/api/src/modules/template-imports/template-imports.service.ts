@@ -5,24 +5,27 @@ import { prisma } from '@/lib/prisma'
 import { toJson } from '@/lib/json'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
-import type { AssertCache } from '@/lib/catalog-lock'
+import { CATALOG_TX, lockOrgCatalog, type AssertCache } from '@/lib/catalog-lock'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import {
-  assertDayOfPeriodValid, assertDeliveryObligations, assertDueRulesValid,
+  assertDayOfPeriodValid, assertDeliveryObligations, assertDueRulesValid, insertTemplate,
 } from '@/modules/recurring-templates/recurring-templates.service'
 import { createTemplateSchema } from '@/modules/recurring-templates/recurring-templates.schema'
-import { assertModelRules } from '@/modules/os-models/os-models.service'
+import { assertModelRules, insertOSModel } from '@/modules/os-models/os-models.service'
+import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
+import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { createOSModelSchema } from '@/modules/os-models/os-models.schema'
 import { SHEETS, type SheetName } from './catalog-columns'
 import { buildCatalogTemplate, obligationLabel, type CatalogObligationOption } from './catalog-template'
 import { readCatalogWorkbook } from './read-catalog'
 import { cityKeysOf, validateCatalog } from './validate-catalog'
 import { nextOccurrences, type NextOccurrence } from './catalog-dates'
-import { catalogPreviewSchema, importResultSchema } from './template-imports.schema'
+import { catalogPayloadSchema, catalogPreviewSchema, importResultSchema } from './template-imports.schema'
 import type {
-  CatalogContext, CatalogPreview, CatalogValidation, ImportCounts, SheetProblem, TemplateImportSummary, TemplateImportView,
+  CatalogContext, CatalogOSItem, CatalogPayload, CatalogPreview, CatalogRecurringItem, CatalogRowView, CatalogValidation, ImportCounts,
+  ImportResult, SheetProblem, TemplateImportSummary, TemplateImportView,
 } from './template-imports.types'
 
 export type { CatalogPreview, TemplateImportSummary, TemplateImportView } from './template-imports.types'
@@ -34,6 +37,10 @@ const HISTORY_SIZE = 50
 const NOT_FOUND = 'Importação não encontrada'
 const INVALID_JSON = 'Importação com dados inválidos.'
 const BORN_LATE = 'A tarefa seria criada depois do próprio vencimento.'
+const ALREADY_CONFIRMED = 'Esta importação já foi confirmada.'
+const PREVIEW_EXPIRED = 'A prévia expirou. Envie a planilha de novo.'
+const CHANGED = 'Algo mudou desde a prévia. Confira a prévia atualizada antes de importar.'
+const NOT_READY = 'Esta prévia tem erros ou nada a importar. Corrija a planilha e envie de novo.'
 
 // Active robot types the office may use (global or its own), labelled as in the template list
 async function loadObligations(db: Prisma.TransactionClient, organizationId: string): Promise<CatalogObligationOption[]> {
@@ -97,45 +104,61 @@ async function ruleError(check: () => Promise<string | null>): Promise<string | 
 
 const firstIssue = (error: z.ZodError) => error.issues[0]?.message ?? 'Dados inválidos.'
 
-// The rules of the screen (schemas and service checks) on each item the sheet would create: what the
-// screen refuses, the preview shows as an error on that row, and the item leaves the payload
+// The first rule of the screen (schema and service checks) the recurring task breaks, null when none
+async function recurringRuleError(
+  db: Prisma.TransactionClient, organizationId: string, input: CatalogRecurringItem['input'], cache: AssertCache,
+): Promise<string | null> {
+  return ruleError(async () => {
+    const parsed = createTemplateSchema.safeParse(input)
+    if (!parsed.success) return firstIssue(parsed.error)
+    const t = parsed.data
+    assertDayOfPeriodValid(t.periodicity, t.dueDayOfPeriod, t.generationDayOfPeriod)
+    await assertDueRulesValid(t.dueScope, t.onlyListedLocations, t.dueRules, t.periodicity, db)
+    await assertDepartmentBelongsToOrg(t.departmentId, organizationId, db, cache)
+    await assertDeliveryObligations(t.documentDeliveries, organizationId, db, cache)
+    return null
+  })
+}
+
+async function osRuleError(
+  db: Prisma.TransactionClient, organizationId: string, input: CatalogOSItem['input'], cache: AssertCache,
+): Promise<string | null> {
+  return ruleError(async () => {
+    const parsed = createOSModelSchema.safeParse(input)
+    if (!parsed.success) return firstIssue(parsed.error)
+    assertModelRules(parsed.data)
+    await assertDepartmentBelongsToOrg(parsed.data.departmentId, organizationId, db, cache)
+    await assertDeliveryObligations(parsed.data.documentDeliveries, organizationId, db, cache)
+    return null
+  })
+}
+
+const newCache = (): AssertCache => ({ departments: new Set(), obligations: new Set() })
+const ruleProblem = (sheet: SheetName, rowNumber: number, message: string): SheetProblem =>
+  ({ sheet, rowNumber, column: null, message, level: 'error' })
+
+// The rules of the screen on each item the sheet would create: what the screen refuses, the preview
+// shows as an error on that row, and the item leaves the payload
 export async function checkServiceRules(
   db: Prisma.TransactionClient, organizationId: string, v: CatalogValidation,
 ): Promise<CatalogValidation> {
-  const cache: AssertCache = { departments: new Set(), obligations: new Set() }
+  const cache = newCache()
   const problems: SheetProblem[] = [...v.problems]
   const failed = new Set<string>()
   const fail = (sheet: SheetName, rowNumber: number, message: string) => {
-    problems.push({ sheet, rowNumber, column: null, message, level: 'error' })
+    problems.push(ruleProblem(sheet, rowNumber, message))
     failed.add(`${sheet}:${rowNumber}`)
   }
 
-  const recurring = []
+  const recurring: CatalogRecurringItem[] = []
   for (const item of v.payload.recurring) {
-    const message = await ruleError(async () => {
-      const parsed = createTemplateSchema.safeParse(item.input)
-      if (!parsed.success) return firstIssue(parsed.error)
-      const t = parsed.data
-      assertDayOfPeriodValid(t.periodicity, t.dueDayOfPeriod, t.generationDayOfPeriod)
-      await assertDueRulesValid(t.dueScope, t.onlyListedLocations, t.dueRules, t.periodicity, db)
-      await assertDepartmentBelongsToOrg(t.departmentId, organizationId, db, cache)
-      await assertDeliveryObligations(t.documentDeliveries, organizationId, db, cache)
-      return null
-    })
+    const message = await recurringRuleError(db, organizationId, item.input, cache)
     if (message === null) recurring.push(item)
     else fail(SHEETS.recurring, item.rowNumber, message)
   }
-
-  const os = []
+  const os: CatalogOSItem[] = []
   for (const item of v.payload.os) {
-    const message = await ruleError(async () => {
-      const parsed = createOSModelSchema.safeParse(item.input)
-      if (!parsed.success) return firstIssue(parsed.error)
-      assertModelRules(parsed.data)
-      await assertDepartmentBelongsToOrg(parsed.data.departmentId, organizationId, db, cache)
-      await assertDeliveryObligations(parsed.data.documentDeliveries, organizationId, db, cache)
-      return null
-    })
+    const message = await osRuleError(db, organizationId, item.input, cache)
     if (message === null) os.push(item)
     else fail(SHEETS.os, item.rowNumber, message)
   }
@@ -147,22 +170,25 @@ export async function checkServiceRules(
   }
 }
 
-function countsOf(v: CatalogValidation): ImportCounts {
+function countsOf(payload: CatalogPayload, rows: CatalogRowView[]): ImportCounts {
   return {
-    recurringToCreate: v.payload.recurring.length,
-    osToCreate: v.payload.os.length,
-    skipped: v.rows.filter((r) => r.outcome === 'skip').length,
-    errors: v.rows.filter((r) => r.outcome === 'error').length,
+    recurringToCreate: payload.recurring.length,
+    osToCreate: payload.os.length,
+    skipped: rows.filter((r) => r.outcome === 'skip').length,
+    errors: rows.filter((r) => r.outcome === 'error').length,
   }
 }
 
+const payloadJson = (payload: CatalogPayload) =>
+  (payload.recurring.length + payload.os.length > 0 ? toJson(payload) : Prisma.DbNull)
+
 // Next dates of each recurring task, as "Gerar agora" would create them today
-async function nextDates(organizationId: string, v: CatalogValidation, cityNames: Map<number, string>) {
+async function nextDates(organizationId: string, items: CatalogRecurringItem[], cityNames: Map<number, string>) {
   const today = new Date()
   const holidays = await loadHolidaySet(organizationId, [today.getUTCFullYear(), today.getUTCFullYear() + 1])
   const next: Record<number, NextOccurrence[]> = {}
   const warnings: SheetProblem[] = []
-  for (const item of v.payload.recurring) {
+  for (const item of items) {
     const entries = nextOccurrences(item.input, today, holidays, cityNames)
     next[item.rowNumber] = entries
     if (entries.some((e) => !e.noTask && e.bornLate)) {
@@ -176,8 +202,8 @@ export async function createPreview(organizationId: string, userId: string, file
   const raw = await readCatalogWorkbook(buffer)
   const { ctx, cityNames } = await loadCatalogData(prisma, organizationId, cityKeysOf(raw))
   const v = await checkServiceRules(prisma, organizationId, validateCatalog(raw, ctx))
-  const { next, warnings } = await nextDates(organizationId, v, cityNames)
-  const counts = countsOf(v)
+  const { next, warnings } = await nextDates(organizationId, v.payload.recurring, cityNames)
+  const counts = countsOf(v.payload, v.rows)
   const preview: CatalogPreview = { rows: v.rows, problems: [...v.problems, ...warnings], next }
 
   const created = await prisma.templateImport.create({
@@ -186,7 +212,7 @@ export async function createPreview(organizationId: string, userId: string, file
       createdById: userId,
       fileName: fileName.slice(0, MAX_FILE_NAME),
       fileSha256: createHash('sha256').update(buffer).digest('hex'),
-      payload: counts.recurringToCreate + counts.osToCreate > 0 ? toJson(v.payload) : Prisma.DbNull,
+      payload: payloadJson(v.payload),
       preview: toJson(preview),
       ...counts,
     },
@@ -242,4 +268,140 @@ export async function listImports(organizationId: string): Promise<TemplateImpor
     include: PEOPLE,
   })
   return imports.map(summaryOf)
+}
+
+// The stored "create" items checked again against the database of now: a name taken meanwhile is
+// skipped (its places and documents go with it), a rule the screen now refuses is an error on the row
+export async function revalidatePayload(
+  db: Prisma.TransactionClient, organizationId: string, payload: CatalogPayload,
+): Promise<{ payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] }> {
+  const [templates, models] = await Promise.all([
+    db.recurringTaskTemplate.findMany({ where: { organizationId }, select: { title: true } }),
+    db.oSModel.findMany({ where: { organizationId }, select: { name: true } }),
+  ])
+  const taken = new Set([...templates.map((t) => t.title), ...models.map((m) => m.name)].map(normalizeName))
+  const cache = newCache()
+  const rows: CatalogRowView[] = []
+  const problems: SheetProblem[] = []
+  const kept: CatalogPayload = { recurring: [], os: [] }
+
+  const check = async (sheet: SheetName, item: { rowNumber: number; name: string }, error: () => Promise<string | null>): Promise<boolean> => {
+    if (taken.has(normalizeName(item.name))) {
+      rows.push({ sheet, rowNumber: item.rowNumber, name: item.name, outcome: 'skip' })
+      return false
+    }
+    const message = await error()
+    if (message !== null) problems.push(ruleProblem(sheet, item.rowNumber, message))
+    rows.push({ sheet, rowNumber: item.rowNumber, name: item.name, outcome: message === null ? 'create' : 'error' })
+    return message === null
+  }
+  for (const item of payload.recurring) {
+    if (await check(SHEETS.recurring, item, () => recurringRuleError(db, organizationId, item.input, cache))) kept.recurring.push(item)
+  }
+  for (const item of payload.os) {
+    if (await check(SHEETS.os, item, () => osRuleError(db, organizationId, item.input, cache))) kept.os.push(item)
+  }
+  return { payload: kept, rows, problems }
+}
+
+const isParentSheet = (sheet: SheetName | null) => sheet === SHEETS.recurring || sheet === SHEETS.os
+const rowKey = (r: { sheet: SheetName | null; rowNumber: number | null }) => `${r.sheet}:${r.rowNumber}`
+
+// Changed = a task/OS that was to be created no longer is, or a new error. Dates and warnings change
+// with the day and never block.
+function previewChanged(stored: CatalogPreview, checked: { rows: CatalogRowView[]; problems: SheetProblem[] }): boolean {
+  const before = stored.rows.filter((r) => isParentSheet(r.sheet) && r.outcome === 'create').map((r) => `${rowKey(r)}:create`).sort()
+  const after = checked.rows.map((r) => `${rowKey(r)}:${r.outcome}`).sort()
+  return before.join('|') !== after.join('|') || checked.problems.some((p) => p.level === 'error')
+}
+
+// The stored preview with the result of the revalidation: outcomes of the tasks/OS, places and
+// documents of a skipped name ignored, the new errors added, next dates recomputed
+async function updatedPreview(
+  db: Prisma.TransactionClient, organizationId: string, stored: CatalogPreview,
+  checked: { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] },
+): Promise<CatalogPreview> {
+  const outcomeOf = new Map(checked.rows.map((r) => [rowKey(r), r.outcome]))
+  const skippedNames = new Set(checked.rows.filter((r) => r.outcome === 'skip').map((r) => normalizeName(r.name)))
+  const rows = stored.rows.map((r): CatalogRowView => {
+    if (isParentSheet(r.sheet)) return { ...r, outcome: outcomeOf.get(rowKey(r)) ?? r.outcome }
+    return skippedNames.has(normalizeName(r.name)) ? { ...r, outcome: 'ignored' } : r
+  })
+  const ignored = new Set(rows.filter((r) => r.outcome === 'ignored' || r.outcome === 'skip').map(rowKey))
+  const codes = [...new Set(checked.payload.recurring.flatMap((i) => (i.input.dueRules ?? []).flatMap((r) => (r.ibgeCityCode ? [r.ibgeCityCode] : []))))]
+  const cities = codes.length > 0
+    ? await db.municipality.findMany({ where: { ibgeCode: { in: codes } }, select: { ibgeCode: true, name: true, uf: true } })
+    : []
+  const { next, warnings } = await nextDates(organizationId, checked.payload.recurring, new Map(cities.map((c) => [c.ibgeCode, `${c.name}/${c.uf}`])))
+  const kept = stored.problems.filter((p) => !(p.level === 'warning' && p.message === BORN_LATE) && !ignored.has(rowKey(p)))
+  return { rows, problems: [...kept, ...checked.problems, ...warnings], next }
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+// All or nothing, in one transaction that holds the import row and the office catalog lock: nothing
+// else creates or renames a task/OS of the office between the revalidation and the writes. When the
+// revalidation finds a change, the new preview is committed and the person is told to look again.
+export async function confirmImport(id: string, organizationId: string, actor: Actor): Promise<TemplateImportView> {
+  const actorName = await resolveActorName(actor.id, actor.type)
+  const outcome = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM template_imports WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`
+    if (locked.length === 0) throw new AppError(404, NOT_FOUND)
+    const row = await tx.templateImport.findUniqueOrThrow({ where: { id } })
+    if (row.status !== 'PREVIEW') throw new AppError(409, ALREADY_CONFIRMED)
+    if (isExpired(row)) throw new AppError(409, PREVIEW_EXPIRED)
+    if (row.errors > 0 || row.recurringToCreate + row.osToCreate === 0) throw new AppError(422, NOT_READY)
+    await lockOrgCatalog(tx, organizationId)
+
+    const payload = readJson(catalogPayloadSchema, row.payload, id)
+    const stored = readJson(catalogPreviewSchema, row.preview, id)
+    const checked = await revalidatePayload(tx, organizationId, payload)
+    if (previewChanged(stored, checked)) {
+      const preview = await updatedPreview(tx, organizationId, stored, checked)
+      await tx.templateImport.update({
+        where: { id },
+        data: { preview: toJson(preview), payload: payloadJson(checked.payload), ...countsOf(checked.payload, preview.rows) },
+      })
+      return { changed: true }
+    }
+
+    const cache = newCache()
+    const result: ImportResult = { recurring: [], os: [] }
+    for (const item of checked.payload.recurring) {
+      const created = await insertTemplate(tx, organizationId, item.input, cache)
+      result.recurring.push({ id: created.id, name: created.title })
+    }
+    for (const item of checked.payload.os) {
+      const created = await insertOSModel(tx, organizationId, item.input, cache)
+      result.os.push({ id: created.id, name: created.name })
+    }
+    await tx.templateImport.update({
+      where: { id },
+      data: { status: 'IMPORTED', confirmedById: actor.id, confirmedAt: new Date(), result: toJson(result), payload: Prisma.DbNull },
+    })
+    await recordAudit(tx, toAuditActor(actor, actorName), {
+      action: 'template_import.confirmed',
+      entityType: 'template_import',
+      entityId: id,
+      organizationId,
+      clientId: null,
+      summary: `Importou ${plural(result.recurring.length, 'tarefa recorrente', 'tarefas recorrentes')} e ${plural(result.os.length, 'modelo de OS', 'modelos de OS')}`,
+      snapshot: { fileName: row.fileName, fileSha256: row.fileSha256, recurring: result.recurring.map((r) => r.name), os: result.os.map((o) => o.name) },
+    })
+    return { changed: false }
+  }, CATALOG_TX)
+
+  if (outcome.changed) throw new AppError(409, CHANGED)
+  return getImport(id, organizationId)
+}
+
+// A preview not confirmed in time can no longer be: what it would create is dropped, the preview
+// itself stays (it is what the history shows)
+export async function purgeTemplateImports(now: Date = new Date()): Promise<{ payloads: number }> {
+  const { count } = await prisma.templateImport.updateMany({
+    where: { status: 'PREVIEW', createdAt: { lt: new Date(now.getTime() - PREVIEW_TTL_MS) }, payload: { not: Prisma.DbNull } },
+    data: { payload: Prisma.DbNull },
+  })
+  return { payloads: count }
 }
