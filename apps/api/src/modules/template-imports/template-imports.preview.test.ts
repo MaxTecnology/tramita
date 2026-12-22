@@ -1,0 +1,208 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import ExcelJS from 'exceljs'
+import { app } from '@/test/setup'
+import { prisma } from '@/lib/prisma'
+import { createTestClient, createTestOrg, createTestPlan, createTestRecurringAssignment, createTestUser, getAuthHeader } from '@/test/helpers'
+import { catalogOffice, catalogTemplate, catalogXlsx, fillCatalog, uploadCatalog } from '@/test/template-import-helpers'
+import { toArrayBuffer } from '@/modules/client-imports/read-sheet-core'
+import { loadHolidaySet } from '@/modules/holidays/holidays.service'
+import { computeDueDateFromMonth, computeNextDueMonth } from '@/modules/recurring-templates/recurrence-dates'
+import { createTemplate, generateManually } from '@/modules/recurring-templates/recurring-templates.service'
+import { obligationLabel } from './catalog-template'
+import { catalogPayloadSchema } from './template-imports.schema'
+import { createPreview, getCatalogTemplate, type TemplateImportView } from './template-imports.service'
+
+const FOLHA = { 'Nome*': 'Folha', 'Departamento*': 'Fiscal', 'Periodicidade*': 'Mensal', 'Dia do vencimento*': '15' }
+const day = (d: Date) => d.toISOString().slice(0, 10)
+
+async function upload(auth: string, data: Parameters<typeof fillCatalog>[1]) {
+  const wb = await catalogTemplate(auth)
+  fillCatalog(wb, data)
+  return uploadCatalog(auth, await catalogXlsx(wb))
+}
+
+const view = (body: string): TemplateImportView => JSON.parse(body) as TemplateImportView
+
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+describe('POST /template-imports (preview)', () => {
+  it('a valid spreadsheet becomes a stored preview with the next dates', async () => {
+    const { org, admin, auth } = await catalogOffice()
+    const res = await upload(auth, {
+      recurring: [FOLHA],
+      os: [{ 'Nome*': 'Abertura de empresa', 'Departamento*': 'Fiscal' }],
+      documents: [{ 'Tarefa ou OS*': 'Folha', 'Tipo*': 'Pedido ao cliente', 'Documento*': 'Ponto do mês' }],
+    })
+    expect(res.statusCode).toBe(201)
+    const body = view(res.body)
+    expect(body).toMatchObject({
+      status: 'PREVIEW', canConfirm: true, createdBy: 'Ana Admin', confirmedBy: null, result: null,
+      counts: { recurringToCreate: 1, osToCreate: 1, skipped: 0, errors: 0 },
+    })
+    expect(body.preview.problems).toEqual([])
+
+    const now = new Date()
+    const holidays = await loadHolidaySet(org.id, [now.getUTCFullYear(), now.getUTCFullYear() + 1])
+    const rules = {
+      periodicity: 'MONTHLY' as const, dueDayOfPeriod: 15, dueBusinessDayRoll: 'NONE' as const, dueMonthAnchor: 1,
+      competenceMonthOffset: 1, targetOffsetDays: 0, targetBusinessDayRoll: 'NONE' as const, generationMonthOffset: 1, generationDayOfPeriod: 20,
+    }
+    expect(body.preview.next[2]).toEqual([expect.objectContaining({
+      place: null, noTask: false, dueDate: day(computeDueDateFromMonth(computeNextDueMonth(now, rules), rules, holidays)),
+    })])
+
+    const stored = await prisma.templateImport.findUniqueOrThrow({ where: { id: body.id } })
+    expect(stored).toMatchObject({ organizationId: org.id, createdById: admin.id, fileName: 'tarefas.xlsx', recurringToCreate: 1, osToCreate: 1 })
+    expect(stored.fileSha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('a template of another office is refused', async () => {
+    const mine = await catalogOffice()
+    const other = await catalogOffice()
+    const wb = await catalogTemplate(other.auth)
+    fillCatalog(wb, { recurring: [FOLHA] })
+    const res = await uploadCatalog(mine.auth, await catalogXlsx(wb))
+    expect(res.statusCode).toBe(422)
+    expect(JSON.parse(res.body)).toMatchObject({ message: 'Esta planilha é de outro escritório. Baixe o modelo de novo.' })
+  })
+
+  it('a renamed sheet is refused, naming the sheet', async () => {
+    const { auth } = await catalogOffice()
+    const wb = await catalogTemplate(auth)
+    const os = wb.getWorksheet('OS')
+    if (!os) throw new Error('no OS sheet')
+    os.name = 'Ordens'
+    const res = await uploadCatalog(auth, await catalogXlsx(wb))
+    expect(res.statusCode).toBe(422)
+    expect(JSON.parse(res.body)).toMatchObject({ message: 'A planilha não segue o modelo: falta a aba "OS".' })
+  })
+
+  it('the service rules reach the preview: an OS with a robot must ask for the competence', async () => {
+    const { org, auth } = await catalogOffice()
+    const type = await prisma.obligationType.create({ data: { code: `DAS-${org.id}`, name: 'DAS', organizationId: org.id } })
+    const res = await upload(auth, {
+      os: [{ 'Nome*': 'Apuração', 'Departamento*': 'Fiscal' }],
+      documents: [{ 'Tarefa ou OS*': 'Apuração', 'Tipo*': 'Entregue', 'Documento*': 'Guia', 'Tipo do robô': obligationLabel(type, new Set()) }],
+    })
+    expect(res.statusCode).toBe(201)
+    const body = view(res.body)
+    expect(body.canConfirm).toBe(false)
+    expect(body.counts).toMatchObject({ osToCreate: 0, errors: 1 })
+    expect(body.preview.problems).toContainEqual({ sheet: 'OS', rowNumber: 2, column: null, message: 'OS com robô precisa pedir competência', level: 'error' })
+    expect(body.preview.rows).toContainEqual({ sheet: 'OS', rowNumber: 2, name: 'Apuração', outcome: 'error' })
+  })
+
+  it('an unknown city is an error on its row', async () => {
+    const { auth } = await catalogOffice()
+    const res = await upload(auth, {
+      recurring: [FOLHA],
+      local: [{ 'Tarefa*': 'Folha', Cidade: 'Cidade Que Não Existe/SP', 'Dia do vencimento*': '10' }],
+    })
+    const body = view(res.body)
+    expect(body.canConfirm).toBe(false)
+    expect(body.preview.problems).toContainEqual({
+      sheet: 'Vencimento local', rowNumber: 2, column: 'Cidade', message: 'Cidade não encontrada em SP.', level: 'error',
+    })
+  })
+
+  it('an inactive robot type is not in the template list and is an error when typed', async () => {
+    const { org, auth } = await catalogOffice()
+    const type = await prisma.obligationType.create({ data: { code: `OLD-${org.id}`, name: 'Antigo', organizationId: org.id, isActive: false } })
+    const label = obligationLabel(type, new Set())
+    const wb = await catalogTemplate(auth)
+    const listed: string[] = []
+    wb.getWorksheet('Listas')?.getColumn(2).eachCell((cell) => listed.push(String(cell.value)))
+    expect(listed).not.toContain(label)
+
+    const res = await upload(auth, {
+      recurring: [FOLHA],
+      documents: [{ 'Tarefa ou OS*': 'Folha', 'Tipo*': 'Entregue', 'Documento*': 'Guia', 'Tipo do robô': label }],
+    })
+    expect(view(res.body).preview.problems).toContainEqual({
+      sheet: 'Documentos', rowNumber: 2, column: 'Tipo do robô', message: 'Tipo do robô não encontrado.', level: 'error',
+    })
+  })
+
+  it('cities of several states are looked up by name in one query', async () => {
+    const { auth } = await catalogOffice()
+    // Prisma delegates are proxies: the spy must call the real method itself
+    const findMany = prisma.municipality.findMany.bind(prisma.municipality)
+    const spy = vi.spyOn(prisma.municipality, 'findMany').mockImplementation((args) => findMany(args))
+    const res = await upload(auth, {
+      recurring: [FOLHA],
+      local: [
+        { 'Tarefa*': 'Folha', Cidade: 'Campinas/SP', 'Dia do vencimento*': '10' },
+        { 'Tarefa*': 'Folha', Cidade: 'São Paulo/SP', 'Dia do vencimento*': '12' },
+        { 'Tarefa*': 'Folha', Cidade: 'Aracaju/SE', 'Dia do vencimento*': '20' },
+      ],
+    })
+    expect(res.statusCode, res.body).toBe(201)
+    const body = view(res.body)
+    expect(body.preview.problems).toEqual([])
+    expect(body.preview.next[2]?.map((o) => o.place)).toEqual(['Campinas/SP', 'São Paulo/SP', 'Aracaju/SE', 'demais locais'])
+    const byUf = spy.mock.calls.filter(([args]) => args?.where?.uf !== undefined)
+    expect(byUf).toHaveLength(1)
+  })
+})
+
+describe('GET /template-imports', () => {
+  it('another office never sees the import', async () => {
+    const mine = await catalogOffice()
+    const other = await catalogOffice()
+    const created = view((await upload(mine.auth, { recurring: [FOLHA] })).body)
+    const res = await app.inject({ method: 'GET', url: `/template-imports/${created.id}`, headers: { authorization: other.auth } })
+    expect(res.statusCode).toBe(404)
+    const list = await app.inject({ method: 'GET', url: '/template-imports', headers: { authorization: other.auth } })
+    expect(JSON.parse(list.body)).toEqual([])
+    const own = await app.inject({ method: 'GET', url: '/template-imports', headers: { authorization: mine.auth } })
+    expect(JSON.parse(own.body)).toEqual([expect.objectContaining({ id: created.id, status: 'PREVIEW', createdBy: 'Ana Admin' })])
+  })
+
+  it('the template needs a department', async () => {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const admin = await createTestUser(org.id, { role: 'ORG_ADMIN', email: `solo-${org.id}@x.com` })
+    const auth = await getAuthHeader(admin.email, 'Test@1234')
+    const res = await app.inject({ method: 'GET', url: '/template-imports/template', headers: { authorization: auth } })
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse(res.body)).toMatchObject({ message: 'Cadastre ao menos um departamento antes de importar.' })
+  })
+
+  it('only the admin imports', async () => {
+    const { org, fiscal } = await catalogOffice()
+    const manager = await createTestUser(org.id, { role: 'ORG_MANAGER', email: `ger-${org.id}@x.com`, departmentIds: [fiscal.id] })
+    const auth = await getAuthHeader(manager.email, 'Test@1234')
+    const res = await app.inject({ method: 'GET', url: '/template-imports/template', headers: { authorization: auth } })
+    expect(res.statusCode).toBe(403)
+  })
+})
+
+describe('preview = real generation', () => {
+  it('the SP due date of the preview is the due date manual generation gives a client in SP', async () => {
+    const { org, admin } = await catalogOffice()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 21, 12)))
+
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(toArrayBuffer(await getCatalogTemplate(org.id)))
+    fillCatalog(wb, {
+      recurring: [FOLHA],
+      // 10/01/2027 is a Sunday: "Adiar" moves it, in the preview and in the generation alike
+      local: [{ 'Tarefa*': 'Folha', UF: 'SP', 'Dia do vencimento*': '10', 'Se cair no fim de semana (Manter)': 'Adiar' }],
+    })
+    const preview = await createPreview(org.id, admin.id, 'folha.xlsx', await catalogXlsx(wb))
+    const sp = preview.preview.next[2]?.find((o) => o.place === 'SP')
+    if (!sp || sp.noTask) throw new Error('no SP entry')
+    expect(sp.dueDate).toBe('2027-01-11')
+
+    const stored = await prisma.templateImport.findUniqueOrThrow({ where: { id: preview.id } })
+    const input = catalogPayloadSchema.parse(stored.payload).recurring[0]?.input
+    if (!input) throw new Error('nothing to create')
+    const template = await createTemplate(org.id, input)
+    const client = await createTestClient(org.id, { ibgeCityCode: 3550308 })
+    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
+    const { taskId } = await generateManually(template.id, assignment.id, org.id)
+    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+    expect(task.dueDate && day(task.dueDate)).toBe(sp.dueDate)
+  })
+})

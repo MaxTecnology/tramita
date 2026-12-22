@@ -95,6 +95,11 @@ export const WORK_DOCS: RouteDocs = {
   'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', description: 'Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.', body: bulkRegenerateSchema },
   'POST /recurring-templates/bulk-generate': { summary: 'Gerar a competência de todas as recorrências', body: bulkGenerateAllSchema },
 
+  'GET /template-imports/template': { summary: 'Baixar modelo de importação de tarefas recorrentes e modelos de OS', description: 'Planilha .xlsx gerada para o escritório: abas Recorrentes, OS, Vencimento local e Documentos, com listas de departamentos e dos tipos do robô ativos (globais e do escritório). 409 sem departamento. Só o admin; até 30 por hora por escritório.' },
+  'POST /template-imports': { summary: 'Enviar planilha de tarefas recorrentes e modelos de OS (prévia)', description: 'Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Só o admin; até 10 por hora por escritório.', upload: { file: 'Modelo .xlsx do Tramita, até 5 MB' } },
+  'GET /template-imports': { summary: 'Histórico de importações de tarefas e OS', description: 'As 50 mais recentes do escritório, com quem enviou, quem confirmou e as contagens. Prévia com mais de 7 dias aparece como EXPIRED.' },
+  'GET /template-imports/:id': { summary: 'Prévia ou resultado de uma importação de tarefas e OS', description: 'Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e próximas datas; depois de importada, o que foi criado. 404 para importação de outro escritório.' },
+
   'GET /holidays': { summary: 'Listar feriados', description: 'Os mesmos para todo o sistema; contam no prazo em dias úteis.', querystring: listHolidaysQuerySchema },
   'GET /holidays/days': { summary: 'Dias de feriado num intervalo', querystring: holidayDaysQuerySchema },
   'POST /holidays': { summary: 'Cadastrar feriado', body: createHolidaySchema },

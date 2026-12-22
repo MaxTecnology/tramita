@@ -2,6 +2,9 @@ import type { RawRow } from '@/modules/client-imports/client-imports.types'
 import type { SheetName } from './catalog-columns'
 import type { NewTemplate } from '@/modules/recurring-templates/recurring-templates.service'
 import type { CreateOSModelBody } from '@/modules/os-models/os-models.schema'
+import type { NextOccurrence } from './catalog-dates'
+
+export type { NextOccurrence }
 
 // Hidden "Meta" sheet of the template: which office it was generated for, and its layout version
 export interface CatalogMeta {
@@ -50,3 +53,27 @@ export interface CatalogOSItem { rowNumber: number; name: string; input: CreateO
 export interface CatalogPayload { recurring: CatalogRecurringItem[]; os: CatalogOSItem[] }
 export interface CatalogRowView { sheet: SheetName; rowNumber: number; name: string; outcome: RowOutcome }
 export interface CatalogValidation { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] }
+
+
+// What the screen shows for an upload; `next` is keyed by the Recorrentes row number
+export interface CatalogPreview { rows: CatalogRowView[]; problems: SheetProblem[]; next: Record<number, NextOccurrence[]> }
+
+export interface ImportCounts { recurringToCreate: number; osToCreate: number; skipped: number; errors: number }
+export interface ImportResult { recurring: { id: string; name: string }[]; os: { id: string; name: string }[] }
+
+export interface TemplateImportView {
+  id: string
+  fileName: string
+  // EXPIRED: a preview older than PREVIEW_TTL_DAYS (computed when read, never stored)
+  status: 'PREVIEW' | 'IMPORTED' | 'EXPIRED'
+  createdAt: string
+  confirmedAt: string | null
+  createdBy: string | null
+  confirmedBy: string | null
+  counts: ImportCounts
+  canConfirm: boolean
+  preview: CatalogPreview
+  result: ImportResult | null
+}
+
+export type TemplateImportSummary = Omit<TemplateImportView, 'preview' | 'result' | 'canConfirm'>
