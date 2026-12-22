@@ -1,6 +1,8 @@
 // apps/api/src/modules/notifications/notifications.routes.ts
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
+import { isFileTooLarge } from '@/lib/read-upload'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -33,7 +35,7 @@ import {
 } from './notifications.service'
 
 export async function notificationsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: SLA_SOUND_MAX_SIZE_BYTES } })
+  await app.register(multipart, multipartOptions(SLA_SOUND_MAX_SIZE_BYTES))
   app.addHook('preHandler', verifyJWT)
   app.addHook('preHandler', requireRole('ORG_ADMIN'))
 
@@ -105,8 +107,7 @@ export async function notificationsRoutes(app: FastifyInstance) {
     try {
       file = await request.file()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_FILES_LIMIT' || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 500KB')
       }
       throw err
@@ -121,8 +122,7 @@ export async function notificationsRoutes(app: FastifyInstance) {
     try {
       buffer = await file.toBuffer()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_FILES_LIMIT' || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 500KB')
       }
       throw err

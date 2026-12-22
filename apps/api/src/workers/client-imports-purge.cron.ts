@@ -4,15 +4,16 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 import { purgeTemplateImports } from '@/modules/template-imports/template-imports.service'
+import { clearDoneRows, failClientImport } from '@/modules/client-imports/client-import-runner'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-// A preview not confirmed in a week was given up (it expires in 24 h anyway). The rows of a finished
-// import hold client data as typed in the sheet: kept 90 days for "Baixar linhas com erro" and
-// support; the import itself stays with its totals as history.
+// A preview not confirmed in a week was given up (it expires in 24 h anyway). Of a finished import only
+// the ERROR rows still hold what was typed in the sheet (the rest is cleared when it ends): kept 90 days
+// for "Baixar linhas com erro" and support; the import itself stays with its totals as history.
 const PREVIEW_RETENTION_DAYS = 7
 const ROWS_RETENTION_DAYS = 90
 
-export async function purgeClientImports(now: Date = new Date()): Promise<{ previews: number; rows: number }> {
+export async function purgeClientImports(now: Date = new Date()): Promise<{ previews: number; rows: number; cleared: number }> {
   const previews = await prisma.clientImport.deleteMany({
     where: { status: 'PREVIEW', createdAt: { lt: new Date(now.getTime() - PREVIEW_RETENTION_DAYS * DAY_MS) } },
   })
@@ -24,7 +25,27 @@ export async function purgeClientImports(now: Date = new Date()): Promise<{ prev
       },
     },
   })
-  return { previews: previews.count, rows: rows.count }
+  // Rows finished before the import started clearing them itself (or whose clearing failed)
+  const cleared = await clearDoneRows({ import: { status: { in: ['DONE', 'FAILED'] } } })
+  return { previews: previews.count, rows: rows.count, cleared }
+}
+
+// An import writes on every confirm, progress recount (every 25 rows) and end, and BullMQ retries in
+// seconds: hours of silence mean the job is gone (lost in Redis before it started, or FAILED could not
+// be written). It is given up like a last failed attempt: what was created stays, the rest goes to
+// the errors file. A job that still comes back finds it FAILED and stops.
+const STUCK_AFTER_HOURS = 6
+
+export async function failStuckClientImports(now: Date = new Date()): Promise<number> {
+  const stuck = await prisma.clientImport.findMany({
+    where: { status: { in: ['QUEUED', 'RUNNING'] }, updatedAt: { lt: new Date(now.getTime() - STUCK_AFTER_HOURS * 60 * 60 * 1000) } },
+    select: { id: true },
+  })
+  for (const { id } of stuck) {
+    await failClientImport(id)
+    logger.warn({ importId: id }, 'client import with no activity for hours marked as failed')
+  }
+  return stuck.length
 }
 
 export interface PurgeStep { name: string; run: () => Promise<unknown> }
@@ -56,6 +77,7 @@ export async function startClientImportsPurgeCronWorker() {
   })
   return observeWorker(new Worker('client-imports-purge-cron', async () => {
     await runPurgeSteps([
+      { name: 'importação de clientes parada', run: () => failStuckClientImports() },
       { name: 'importação de clientes', run: () => purgeClientImports() },
       { name: 'importação de tarefas e OS', run: () => purgeTemplateImports() },
     ])

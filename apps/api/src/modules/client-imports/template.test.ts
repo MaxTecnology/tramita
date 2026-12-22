@@ -4,6 +4,7 @@ import { addUserToDepartment, createTestDepartment, createTestOrg, createTestPla
 import { BASE_COLUMNS, CONTACT_COLUMNS, emailFromResponsibleLabel, responsibleLabel } from './template'
 import { inspectXlsxZip } from './xlsx-guard'
 import { toArrayBuffer } from './read-sheet-core'
+import { readImportSheet } from './read-sheet'
 
 const PASSWORD = 'Test@1234'
 
@@ -118,6 +119,28 @@ describe('GET /clients/import/template', () => {
 })
 
 describe('responsible labels', () => {
+  it('names that would turn into formulas are written as text, and read back as they are', async () => {
+    const { org, auth } = await office()
+    const department = await createTestDepartment(org.id, { name: '=1+1 Fiscal' })
+    const bia = await createTestUser(org.id, { role: 'ORG_MEMBER', name: '+Bia', email: `bia-${org.id}@x.com` })
+    await addUserToDepartment(bia.id, department.id)
+
+    const wb = await load((await download(auth)).rawPayload)
+    const headerCell = wb.getWorksheet('Clientes')!.getRow(1).getCell(BASE_COLUMNS.length + 1)
+    expect(headerCell.value).toBe("'=1+1 Fiscal: responsável")
+    const lists = wb.getWorksheet('Listas')!
+    expect(lists.getCell(1, 1).value).toBe("'=1+1 Fiscal")
+    expect(columnValues(lists, 1)).toContain(`'+Bia (${bia.email})`)
+
+    const filled = wb.getWorksheet('Clientes')!
+    filled.getRow(2).getCell(1).value = 'C1'
+    filled.getRow(2).getCell(BASE_COLUMNS.length + 1).value = `'+Bia (${bia.email})`
+    const sheet = await readImportSheet(Buffer.from(await wb.xlsx.writeBuffer()))
+    expect(sheet.headers).toContain('=1+1 Fiscal: responsável')
+    expect(sheet.meta?.departmentColumns).toEqual([{ header: '=1+1 Fiscal: responsável', departmentId: department.id }])
+    expect(sheet.rows[0].cells['=1+1 Fiscal: responsável']).toBe(`+Bia (${bia.email})`)
+  })
+
   it('responsibleLabel / emailFromResponsibleLabel round-trip, last parentheses win', () => {
     expect(responsibleLabel('Ana', 'ana@x.com')).toBe('Ana (ana@x.com)')
     expect(emailFromResponsibleLabel('Ana (TI) (Ana@X.com )')).toBe('ana@x.com')

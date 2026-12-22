@@ -36,7 +36,6 @@ const PREVIEW_TTL_MS = PREVIEW_TTL_DAYS * 24 * 60 * 60 * 1000
 const MAX_FILE_NAME = 200
 const HISTORY_SIZE = 50
 const NOT_FOUND = 'Importação não encontrada'
-const INVALID_JSON = 'Importação com dados inválidos.'
 const STALE_PAYLOAD = 'Esta prévia foi feita numa versão anterior do sistema. Envie a planilha de novo.'
 const BUSY = 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.'
 const NOT_DONE = 'Não foi possível concluir a importação e nada foi gravado. Tente de novo.'
@@ -238,14 +237,6 @@ export async function createPreview(organizationId: string, userId: string, file
   return getImport(created.id, organizationId)
 }
 
-// Json read back from the table; a stored value that no longer fits is a server fault, never shown half-read
-function readJson<T extends z.ZodTypeAny>(schema: T, value: Prisma.JsonValue, importId: string): z.infer<T> {
-  const parsed = schema.safeParse(value)
-  if (parsed.success) return parsed.data
-  logger.error({ importId }, 'template_import.invalid_json')
-  throw new AppError(500, INVALID_JSON)
-}
-
 type StoredImport = TemplateImport & { createdBy: { name: string } | null; confirmedBy: { name: string } | null }
 const PEOPLE = { createdBy: { select: { name: true } }, confirmedBy: { select: { name: true } } } satisfies Prisma.TemplateImportInclude
 
@@ -280,13 +271,16 @@ export async function getImport(id: string, organizationId: string): Promise<Tem
   const payloadOk = found.payload === null || catalogPayloadSchema.safeParse(found.payload).success
   const stale = !preview.success || !payloadOk
   if (stale) logger.warn({ importId: found.id }, 'template_import.stale_preview')
+  // A result an older version wrote: the counts still tell what was created, only the links are lost
+  const result = found.result === null ? null : importResultSchema.safeParse(found.result)
+  if (result && !result.success) logger.warn({ importId: found.id }, 'template_import.stale_result')
   return {
     ...summary,
     canConfirm: summary.status === 'PREVIEW' && !stale && found.errors === 0 && found.recurringToCreate + found.osToCreate > 0,
     preview: !preview.success ? STALE_PREVIEW
       : payloadOk ? preview.data
       : { ...preview.data, problems: [...STALE_PREVIEW.problems, ...preview.data.problems] },
-    result: found.result === null ? null : readJson(importResultSchema, found.result, found.id),
+    result: result?.success ? result.data : null,
   }
 }
 

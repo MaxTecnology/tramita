@@ -8,11 +8,13 @@ export interface SheetMeta {
 }
 
 // One filled row of the "Clientes" sheet: header → text, plus the columns whose cell was refused
-// (formula, error, boolean) — never evaluated
+// (formula, error, boolean) — never evaluated — and, when the reader caps the size, the columns whose
+// text was cut (present only when there is one)
 export interface RawRow {
   rowNumber: number
   cells: Record<string, string>
   invalidColumns: string[]
+  tooLongColumns?: string[]
 }
 
 export interface RawSheet {

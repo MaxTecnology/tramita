@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -15,7 +16,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 // Spreadsheet import of recurring tasks and OS models: admins only (it writes the office's catalog)
 export async function templateImportsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: MAX_IMPORT_FILE_BYTES } })
+  await app.register(multipart, multipartOptions(MAX_IMPORT_FILE_BYTES))
   app.addHook('preHandler', verifyJWT)
   app.addHook('preHandler', requireRole('ORG_ADMIN'))
 

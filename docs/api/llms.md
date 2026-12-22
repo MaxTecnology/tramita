@@ -1087,7 +1087,7 @@ no additional properties
 - **Path:** `/auth/password/token/inspect`
 - **Tags:** Autenticação
 
-Devolve `kind` (`INVITE` ou `RESET`) e o primeiro nome da pessoa, para a página de criar senha. O token vai no corpo, nunca no caminho (logs e proxy guardam caminhos). 410 se o link expirou, já foi usado, foi trocado por um mais novo ou a pessoa foi desativada.
+Devolve `kind` (`INVITE` ou `RESET`) e o primeiro nome da pessoa (vazio quando não é uma palavra de letras, como um link), para a página de criar senha. O token vai no corpo, nunca no caminho (logs e proxy guardam caminhos). 410 se o link expirou, já foi usado, foi trocado por um mais novo ou a pessoa foi desativada.
 
 **Quem pode:** público
 
@@ -2027,7 +2027,7 @@ Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáv
 - **Path:** `/clients/import`
 - **Tags:** Clientes
 
-Lê o modelo do escritório e guarda a prévia: linhas prontas, ignoradas (cliente já existe) e com erro, com os problemas por linha. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado ou coluna faltando → 422. Até 10 por hora por escritório.
+Lê o modelo do escritório e guarda a prévia: linhas prontas, ignoradas (cliente já existe) e com erro, com os problemas por linha. Nada é cadastrado aqui. Célula acima de 500 caracteres (Observações: 2.000) vira erro na linha. Planilha de outro escritório, modelo desatualizado, coluna faltando ou título de coluna acima de 500 caracteres → 422. Até 10 por hora por escritório; 503 com o Redis fora do ar.
 
 **Quem pode:** Admin, Gerente
 
@@ -2143,7 +2143,7 @@ Planilha .xlsx com os cabeçalhos enviados e a coluna Erro, só com as linhas qu
 - **Path:** `/clients/import/{id}`
 - **Tags:** Clientes
 
-Totais, vagas livres no plano, se pode confirmar (e por que não) e os problemas por linha. 404 para importação de outro escritório.
+Totais, vagas livres no plano, se pode confirmar (e por que não) e os problemas por linha. Na fila ou rodando, só os totais (problemas vazios). 404 para importação de outro escritório.
 
 **Quem pode:** Admin, Gerente
 
@@ -7055,7 +7055,7 @@ no additional properties
 - **Path:** `/client-users/invites/send-pending`
 - **Tags:** Usuários do portal
 
-Só contatos ativos, sem senha e sem convite anterior, com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento.
+Só contatos ativos, sem senha e sem convite entregue (um convite cujo e-mail e WhatsApp falharam conta como não enviado), com algum cliente ativo. Quem já foi convidado segue no reenvio individual. Envia pela fila, com intervalo entre as pessoas. 409 se um envio já está em andamento; 503 com o Redis fora do ar.
 
 **Quem pode:** Admin, Gerente
 

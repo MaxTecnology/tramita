@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { isAxiosError } from 'axios'
 import { Download, FileSpreadsheet, Send } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
@@ -65,7 +66,15 @@ export default function ClientImport() {
   const confirm = useMutation({
     mutationFn: async (id: string) => (await api.post<ClientImportView>(`/clients/import/${id}/confirm`)).data,
     onSuccess: show,
-    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível confirmar a importação')),
+    onError: (err, id) => {
+      // Already confirmed (double click, another tab) or expired: the import as it is now says which
+      if (isAxiosError(err) && err.response?.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['client-import', id] })
+        void queryClient.invalidateQueries({ queryKey: ['client-imports'] })
+        return
+      }
+      toast.error(mensagemDeErro(err, 'Não foi possível confirmar a importação'))
+    },
   })
 
   const download = async (url: string, name: string, onError: (e: DownloadError) => void) => {

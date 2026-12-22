@@ -172,11 +172,16 @@ export function storedProblems(value: Prisma.JsonValue): RowProblem[] {
 }
 
 export async function getImport(id: string, organizationId: string): Promise<ImportView> {
-  const found = await prisma.clientImport.findFirst({
-    where: { id, organizationId },
-    include: { rows: { select: { rowNumber: true, problems: true }, orderBy: { rowNumber: 'asc' } } },
-  })
+  const found = await prisma.clientImport.findFirst({ where: { id, organizationId } })
   if (!found) throw new AppError(404, 'Importação não encontrada')
+  // The screen polls every 2 s while the import runs and shows only the totals then: the rows (up to
+  // 2,000, with their problems) are read for the preview and the result only
+  const running = found.status === 'QUEUED' || found.status === 'RUNNING'
+  const rows = running ? [] : await prisma.clientImportRow.findMany({
+    where: { importId: found.id },
+    select: { rowNumber: true, problems: true },
+    orderBy: { rowNumber: 'asc' },
+  })
   const freeSlots = await freeClientSlots(organizationId)
   const blockReason = confirmBlockReason(found, freeSlots)
   return {
@@ -190,7 +195,7 @@ export async function getImport(id: string, organizationId: string): Promise<Imp
     freeSlots,
     canConfirm: found.status === 'PREVIEW' && blockReason === null,
     blockReason,
-    problems: found.rows.flatMap((r) => storedProblems(r.problems).map((p) => ({ rowNumber: r.rowNumber, ...p }))),
+    problems: rows.flatMap((r) => storedProblems(r.problems).map((p) => ({ rowNumber: r.rowNumber, ...p }))),
   }
 }
 

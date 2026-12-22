@@ -107,6 +107,26 @@ describe('convite do portal', () => {
     expect(session.user.role).toBe('CLIENT')
   })
 
+  it('a name that looks like a link (or is not a name) never goes into the message: the greeting drops it', async () => {
+    const o = await office()
+    await prisma.notificationConfig.create({ data: { organizationId: o.org.id, whatsappEnabled: true, maximizebotToken: 'Bearer x' } })
+    const client = await createTestClient(o.org.id)
+    await serveClientDepartment(client.id, o.dept.id, o.admin.id)
+    const people = [
+      { name: 'golpe.com/pix Ana', email: 'a@acme.com' },
+      { name: 'https://x.co', email: 'b@acme.com' },
+      { name: 'Ação-Ü D\'Ávila', email: 'c@acme.com' },
+    ]
+    for (const p of people) {
+      const res = await post('/client-users', { ...p, phone: '5582999990000', accesses: [{ clientId: client.id, departmentId: o.dept.id }] }, o.adminAuth)
+      expect(res.statusCode).toBe(201)
+    }
+    expect(mails.map((m) => m.text.split('\n')[0])).toEqual(['Olá!', 'Olá!', 'Olá, Ação-Ü!'])
+    expect(whats.map((w) => w.body)).not.toContainEqual(expect.stringContaining('golpe.com'))
+    const token = linkIn(mails[0].text)
+    expect((await post('/auth/password/token/inspect', { token })).json()).toEqual({ kind: 'INVITE', firstName: '' })
+  })
+
   it('a portal user added in the client form without a password gets the invite', async () => {
     const o = await office()
     const res = await post('/clients', {

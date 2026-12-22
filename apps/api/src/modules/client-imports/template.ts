@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { UFS } from '@/lib/uf'
+import { safeCellText } from './cell-escape'
 
 // The office's own import template: its departments and who can answer for each come as dropdowns,
 // and a hidden sheet tells the import which office and which department each column belongs to
@@ -81,7 +82,7 @@ export interface MetaColumn { header: string; departmentId: string }
 export function writeMeta(sheet: ExcelJS.Worksheet, organizationId: string, columns: MetaColumn[]): void {
   sheet.addRow(['organizationId', organizationId])
   sheet.addRow(['version', TEMPLATE_VERSION])
-  for (const column of columns) sheet.addRow(['dept', column.header, column.departmentId])
+  for (const column of columns) sheet.addRow(['dept', safeCellText(column.header), column.departmentId])
 }
 
 export async function buildTemplate(organizationId: string, departments: TemplateDepartment[]): Promise<Buffer> {
@@ -95,7 +96,8 @@ export async function buildTemplate(organizationId: string, departments: Templat
   if (!hasDataValidations(ws)) throw new Error('exceljs without range data validations')
 
   const headers = [...BASE_COLUMNS, ...departments.map((d) => departmentHeader(d.name)), ...CONTACT_COLUMNS]
-  const header = ws.addRow(headers)
+  // Department and people names come from the office: written so Excel never reads one as a formula
+  const header = ws.addRow(headers.map(safeCellText))
   header.font = { bold: true }
   headers.forEach((name, i) => {
     const column = ws.getColumn(i + 1)
@@ -113,8 +115,8 @@ export async function buildTemplate(organizationId: string, departments: Templat
   writeMeta(meta, organizationId, departments.map((d) => ({ header: departmentHeader(d.name), departmentId: d.id })))
   departments.forEach((department, i) => {
     const listColumn = lists.getColumn(i + 1)
-    lists.getCell(1, i + 1).value = department.name
-    department.responsibles.forEach((r, j) => { lists.getCell(j + 2, i + 1).value = responsibleLabel(r.name, r.email) })
+    lists.getCell(1, i + 1).value = safeCellText(department.name)
+    department.responsibles.forEach((r, j) => { lists.getCell(j + 2, i + 1).value = safeCellText(responsibleLabel(r.name, r.email)) })
     const last = department.responsibles.length + 1
     ws.dataValidations.add(
       range(BASE_COLUMNS.length + i + 1),

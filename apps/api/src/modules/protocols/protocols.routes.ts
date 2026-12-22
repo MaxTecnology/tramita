@@ -1,6 +1,7 @@
 // apps/api/src/modules/protocols/protocols.routes.ts
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { staffScope, param } from '@/middlewares/staffScope'
@@ -22,7 +23,7 @@ const ORG_ROLES = ['ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'] as const
 const MAX_FILE_SIZE = DEFAULT_MAX_UPLOAD_BYTES
 
 export async function protocolsRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: MAX_FILE_SIZE } })
+  await app.register(multipart, multipartOptions(MAX_FILE_SIZE))
   app.addHook('preHandler', verifyJWT)
 
   app.post('/tasks/:taskId/protocols', {

@@ -52,6 +52,16 @@ describe('readImportSheet', () => {
     expect(sheet.rows[1].cells['CNPJ / CPF']).toBe('01234567890') // CPF: 11 digits
   })
 
+  it('a CNPJ typed as a number that lost 3+ leading zeros is padded by the Tipo column, not by its length', async () => {
+    const sheet = await readImportSheet(await workbook([
+      ['Tipo (PF/PJ)', 'CNPJ / CPF'],
+      ['PJ', 123000189], // CNPJ 00.000.123/0001-89
+      ['pf', 1234567890],
+      ['', 1234567000189],
+    ]))
+    expect(sheet.rows.map((r) => r.cells['CNPJ / CPF'])).toEqual(['00000123000189', '01234567890', '01234567000189'])
+  })
+
   it('marks formula and error cells as invalid columns, never evaluating', async () => {
     const sheet = await readImportSheet(await workbook([
       ['Código', 'Nome / Razão social', 'UF'],
@@ -138,6 +148,27 @@ describe('readImportSheet concurrency', () => {
     const refused = (results[2] as PromiseRejectedResult).reason as AppError
     expect([refused.statusCode, refused.message]).toEqual([503, 'Muitas planilhas sendo lidas agora. Envie de novo em instantes.'])
     expect((await readImportSheet(buffer)).rows).toHaveLength(1)
+  })
+})
+
+describe('tamanho das células', () => {
+  it('a cell over the limit is cut and its column reported; Observações takes 2,000 characters', async () => {
+    const sheet = await readImportSheet(await workbook([
+      ['Código', 'Logradouro', 'Observações'],
+      ['C1', 'x'.repeat(501), 'y'.repeat(2_000)],
+      ['C2', 'x'.repeat(500), 'y'.repeat(2_001)],
+    ]))
+    expect(sheet.rows[0].tooLongColumns).toEqual(['Logradouro'])
+    expect(sheet.rows[0].cells.Logradouro).toHaveLength(500)
+    expect(sheet.rows[0].cells['Observações']).toHaveLength(2_000)
+    expect(sheet.rows[1].tooLongColumns).toEqual(['Observações'])
+    expect(sheet.rows[1].cells['Observações']).toHaveLength(2_000)
+  })
+
+  it('a header over 500 characters refuses the sheet', async () => {
+    const err = await refusal(await workbook([['Código', 'h'.repeat(501)], ['C1', 'x']]))
+    expect(err.statusCode).toBe(422)
+    expect(err.message).toBe('Um título de coluna passa de 500 caracteres. Use o modelo do Tramita.')
   })
 })
 

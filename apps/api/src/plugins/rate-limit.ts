@@ -45,13 +45,23 @@ export function importRateLimitKey(request: Pick<FastifyRequest, 'headers' | 'ip
   return `ip:${request.ip}:${tag}`
 }
 
+// These routes cost the most (a parse in its own thread, a batch of messages): with Redis down they are
+// refused instead of running unlimited (the other routes still let requests through)
 export function organizationRateLimit(max: number, timeWindow: string, tag: string) {
   const factor = budget('RATE_LIMIT_IMPORT_FACTOR', 1)
   return {
     max: max * factor,
     timeWindow,
     keyGenerator: (request: FastifyRequest) => importRateLimitKey(request, tag),
+    skipOnError: false,
   }
+}
+
+export const REDIS_UNAVAILABLE = 'O sistema está ocupado agora. Tente de novo em instantes.'
+
+// ioredis gives up on a command after maxRetriesPerRequest when Redis cannot be reached
+export function isRedisUnavailable(err: unknown): boolean {
+  return err instanceof Error && err.name === 'MaxRetriesPerRequestError'
 }
 
 export default fp(async function (app: FastifyInstance) {

@@ -6,6 +6,7 @@ import { companyFieldsSchema } from '@/modules/clients/clients.schema'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import type { ImportClientData, PreviewRow, RawRow, RawSheet, RowProblem, ValidationContext } from './client-imports.types'
 import { BASE_COLUMNS, CONTACT_COLUMNS, TEMPLATE_VERSION, emailFromResponsibleLabel } from './template'
+import { cellLimit } from './read-sheet-core'
 
 const COL = {
   codigo: 'Código', name: 'Nome / Razão social', type: 'Tipo (PF/PJ)', document: 'CNPJ / CPF', ie: 'Inscrição estadual',
@@ -177,6 +178,7 @@ export function validateRows(sheet: RawSheet, ctx: ValidationContext): PreviewRo
     const cell = (column: string) => (row.cells[column] ?? '').trim()
 
     for (const column of row.invalidColumns) problems.error(column, `${column}: fórmulas não são aceitas; digite o valor`)
+    for (const column of row.tooLongColumns ?? []) problems.error(column, `${column}: texto acima de ${cellLimit(column)} caracteres`)
     for (const column of REQUIRED) if (!cell(column) && !problems.has(column)) problems.error(column, `Preencha ${column}`)
 
     const typeText = cell(COL.type).toUpperCase()

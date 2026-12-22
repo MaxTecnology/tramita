@@ -104,6 +104,24 @@ describe('Importar clientes', () => {
     await waitFor(() => expect(within(history).getByText('Concluída')).toBeInTheDocument())
   })
 
+  it('a 409 on confirm (double click, or another tab confirmed first) reloads the import instead of showing an error', async () => {
+    const totals = { total: 3, ready: 3, skipped: 0, error: 0, created: 0 }
+    let current = view({ totals, problems: [] })
+    server.use(
+      http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(current)),
+      http.post(`${API}/clients/import/imp1/confirm`, () => {
+        current = view({ status: 'RUNNING', canConfirm: false, totals: { ...totals, created: 1 }, problems: [] })
+        return HttpResponse.json({ message: 'Esta importação já foi confirmada ou a prévia venceu.' }, { status: 409 })
+      }),
+    )
+    renderPage('/app/clients/import?id=imp1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Importar 3 clientes' }))
+
+    expect(await screen.findByText('1 de 3')).toBeInTheDocument()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
   it('"Enviar convites" posts the importId and toasts how many will go', async () => {
     server.use(
       http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(view({ status: 'DONE', canConfirm: false, totals: { total: 3, ready: 3, skipped: 0, error: 0, created: 3 }, problems: [] }))),

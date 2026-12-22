@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { multipartOptions } from '@/lib/multipart-limits'
+import { isFileTooLarge } from '@/lib/read-upload'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
@@ -16,7 +18,7 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024
 const ORG_ROLES = ['ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'] as const
 
 export async function documentReaderRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: MAX_FILE_SIZE } })
+  await app.register(multipart, multipartOptions(MAX_FILE_SIZE))
   app.addHook('preHandler', verifyJWT)
 
   // Upload feeds the unidentified-documents triage: admins and managers only
@@ -27,8 +29,7 @@ export async function documentReaderRoutes(app: FastifyInstance) {
     try {
       file = await request.file()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_FILES_LIMIT' || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 20MB')
       }
       throw err
@@ -48,8 +49,7 @@ export async function documentReaderRoutes(app: FastifyInstance) {
     try {
       buffer = await file.toBuffer()
     } catch (err: unknown) {
-      const e = err as { statusCode?: number; code?: string }
-      if (e?.statusCode === 413 || e?.code === 'FST_REQ_FILE_TOO_LARGE') {
+      if (isFileTooLarge(err)) {
         throw new AppError(413, 'Arquivo excede o limite de 20MB')
       }
       throw err

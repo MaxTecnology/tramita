@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
@@ -15,6 +15,7 @@ const PLAN_FULL = 'Limite do plano atingido: este cliente não foi importado.'
 const CONTACT_INACTIVE = 'Este contato do portal está desativado. Reative-o antes de importar.'
 const INTERRUPTED = 'Importação interrompida: esta linha não foi importada.'
 const UNEXPECTED = 'Não foi possível importar esta linha. Envie-a de novo mais tarde.'
+const SUBSCRIPTION_STOPPED = 'Assinatura suspensa ou cancelada: este cliente não foi importado.'
 
 export interface RunOptions {
   // The queue will not try again: a row that keeps failing is reported instead of blocking the rest
@@ -61,6 +62,19 @@ async function recount(
   })
 }
 
+// A row that became a client (or was skipped because the client exists) has nothing left to fix: the
+// cells typed in the sheet (CNPJ/CPF, e-mail, phone) already live in the client, so they are dropped.
+// Only ERROR rows keep them, for "Baixar linhas com erro". The daily purge runs this too, as a net.
+export const DONE_ROW_STATUSES: Prisma.EnumClientImportRowStatusFilter = { in: ['CREATED', 'SKIPPED'] }
+
+export async function clearDoneRows(where: Prisma.ClientImportRowWhereInput, db: Prisma.TransactionClient = prisma): Promise<number> {
+  const { count } = await db.clientImportRow.updateMany({
+    where: { ...where, status: DONE_ROW_STATUSES, OR: [{ data: { not: Prisma.DbNull } }, { NOT: { original: { equals: {} } } }] },
+    data: { original: {}, data: Prisma.DbNull },
+  })
+  return count
+}
+
 // The registration body for one row, or the reason it cannot be imported now
 async function bodyFor(organizationId: string, data: Prisma.JsonValue): Promise<ClientBody | string> {
   const stored = storedRowSchema.safeParse(data)
@@ -80,6 +94,15 @@ async function bodyFor(organizationId: string, data: Prisma.JsonValue): Promise<
   const body = clientBodySchema.safeParse({ ...company, departments, clientUsers: [link] })
   if (!body.success) return body.error.issues[0]?.message ?? 'Linha inválida: envie a planilha de novo.'
   return body.data
+}
+
+// Same rule as checkSubscription: suspended, cancelled or a grace period that ran out stop the writes.
+// Checked when the job starts and at every progress recount.
+async function subscriptionStopped(organizationId: string): Promise<boolean> {
+  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { subscriptionStatus: true, gracePeriodEndsAt: true } })
+  if (!org) return true
+  if (org.subscriptionStatus === 'SUSPENDED' || org.subscriptionStatus === 'CANCELLED') return true
+  return org.subscriptionStatus === 'GRACE_PERIOD' && !!org.gracePeriodEndsAt && org.gracePeriodEndsAt < new Date()
 }
 
 type RowOutcome = 'DONE' | 'PLAN_FULL' | 'STOPPED'
@@ -142,6 +165,11 @@ export async function runClientImport({ importId, organizationId }: ClientImport
     select: { id: true, data: true },
   })
   for (const [index, row] of rows.entries()) {
+    if (index % RECOUNT_EVERY === 0 && await subscriptionStopped(organizationId)) {
+      logger.warn({ importId }, 'client import stopped: subscription suspended or cancelled')
+      await prisma.clientImportRow.updateMany({ where: { importId, status: 'READY' }, data: { status: 'ERROR', problems: errorProblem(SUBSCRIPTION_STOPPED) } })
+      break
+    }
     const outcome = await importRow(organizationId, row, options)
     if (outcome === 'STOPPED') {
       // The row is no longer READY: the import was given up (FAILED), or another job of the same
@@ -160,6 +188,7 @@ export async function runClientImport({ importId, organizationId }: ClientImport
     if ((index + 1) % RECOUNT_EVERY === 0) await recount(importId)
   }
   await recount(importId, { status: 'DONE', finishedAt: new Date() }, { status: 'RUNNING' })
+  await clearDoneRows({ importId })
 }
 
 // Last attempt failed: what was created stays, the rest is reported as not imported (and goes to the
@@ -174,5 +203,6 @@ export async function failClientImport(importId: string): Promise<void> {
     if (moved.count === 0) return
     await tx.clientImportRow.updateMany({ where: { importId, status: 'READY' }, data: { status: 'ERROR', problems: errorProblem(INTERRUPTED) } })
     await recount(importId, {}, undefined, tx)
+    await clearDoneRows({ importId }, tx)
   })
 }

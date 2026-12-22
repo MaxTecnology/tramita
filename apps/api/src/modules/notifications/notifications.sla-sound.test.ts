@@ -3,6 +3,8 @@ import { app } from '@/test/setup'
 import { createTestPlan, createTestOrg, createTestUser, getAuthHeader } from '@/test/helpers'
 import { prisma } from '@/lib/prisma'
 import * as b2Module from '@/lib/b2'
+import { multipartBody } from '@/test/multipart'
+import { TOO_MANY_PARTS } from '@/lib/multipart-limits'
 
 beforeEach(() => {
   vi.spyOn(b2Module, 'uploadFile').mockResolvedValue(undefined)
@@ -38,6 +40,20 @@ function buildMultipartBody(
 }
 
 describe('POST/DELETE /notifications/config/sla-sound', () => {
+  it('um envio com campos demais é recusado com 413 em português, não como "arquivo grande"', async () => {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const user = await createTestUser(org.id, { role: 'ORG_ADMIN' })
+    const auth = await getAuthHeader(user.email, 'Test@1234')
+    const fields = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`f${i}`, 'x']))
+    const mp = multipartBody(fields, { filename: 'alerta.mp3', contentType: 'audio/mpeg', content: REAL_MP3_BYTES })
+
+    const res = await app.inject({ method: 'POST', url: '/notifications/config/sla-sound', headers: { authorization: auth, ...mp.headers }, payload: mp.body })
+
+    expect(res.statusCode).toBe(413)
+    expect(res.json().message).toBe(TOO_MANY_PARTS)
+  })
+
   it('faz upload de um MP3 real, persiste a key e o label, e depois remove', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)

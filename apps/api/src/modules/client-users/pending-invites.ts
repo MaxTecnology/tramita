@@ -4,15 +4,16 @@ import { sendInvite } from '@/modules/password-links/password-links.service'
 
 export interface PendingInvitesJob { organizationId: string; importId?: string }
 
-// Contacts who never got an invite: active, no password, no INVITE link ever written (an unused
-// invite is never purged, so "invited and not accepted" keeps its link) and following at least one
-// active client. Whoever was invited before stays with the individual resend.
+// Contacts who never got an invite: active, no password, no INVITE link ever delivered (an unused
+// invite is never purged, so "invited and not accepted" keeps its link; one whose e-mail and WhatsApp
+// both failed counts as not invited) and following at least one active client. Whoever was invited
+// before stays with the individual resend.
 export function neverInvitedWhere(organizationId: string, importId?: string): Prisma.ClientUserWhereInput {
   return {
     organizationId,
     isActive: true,
     passwordSetAt: null,
-    passwordLinks: { none: { kind: 'INVITE' } },
+    passwordLinks: { none: { kind: 'INVITE', deliveredAt: { not: null } } },
     accesses: { some: { client: { isActive: true, ...(importId && { importRows: { some: { importId } } }) } } },
   }
 }
@@ -29,8 +30,8 @@ function batchIntervalMs(): number {
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
 
-// One invite per person. Safe to run again: sendInvite writes the INVITE link, so whoever got it
-// leaves the search (a retry after a crash sends only to the rest).
+// One invite per person. Safe to run again: a delivered invite marks its link, so whoever got it
+// leaves the search (a retry after a crash, or a new click, sends only to the rest).
 export async function processPendingInvites({ organizationId, importId }: PendingInvitesJob): Promise<number> {
   const people = await prisma.clientUser.findMany({
     where: neverInvitedWhere(organizationId, importId),

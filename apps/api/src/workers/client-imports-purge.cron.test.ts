@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ClientImportStatus } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { createTestOrg, createTestPlan } from '@/test/helpers'
-import { purgeClientImports, runPurgeSteps } from './client-imports-purge.cron'
+import { failStuckClientImports, purgeClientImports, runPurgeSteps } from './client-imports-purge.cron'
 import { purgeTemplateImports } from '@/modules/template-imports/template-imports.service'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -50,6 +50,64 @@ describe('limpeza das importações de clientes', () => {
     expect(await rowCount(oldFailed.id)).toBe(0)
     expect(await rowCount(recentDone.id)).toBe(2)
     expect(await prisma.clientImport.findUniqueOrThrow({ where: { id: oldDone.id } })).toMatchObject({ totalRows: 2, createdCount: 2, status: 'DONE' })
+  })
+})
+
+describe('limpeza das linhas já importadas (LGPD)', () => {
+  it('clears the typed cells of CREATED and SKIPPED rows of finished imports, keeps ERROR rows and unfinished imports', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const typed = { 'Código': '001', 'Contato do portal: e-mail': 'ana@cliente.com' }
+    const done = await clientImport(org.id, 'DONE', at(2), at(1))
+    const running = await clientImport(org.id, 'RUNNING', at(2))
+    await prisma.clientImportRow.updateMany({ where: { importId: { in: [done.id, running.id] } }, data: { status: 'CREATED', original: typed, data: { contact: { email: 'ana@cliente.com' } } } })
+    await prisma.clientImportRow.create({ data: { importId: done.id, rowNumber: 4, status: 'SKIPPED', original: typed, problems: [] } })
+    await prisma.clientImportRow.create({ data: { importId: done.id, rowNumber: 5, status: 'ERROR', original: typed, problems: [] } })
+
+    const result = await purgeClientImports(now)
+
+    expect(result.cleared).toBe(3)
+    const rows = await prisma.clientImportRow.findMany({ where: { importId: done.id }, orderBy: { rowNumber: 'asc' } })
+    expect(rows.map((r) => [r.status, r.original, r.data])).toEqual([
+      ['CREATED', {}, null], ['CREATED', {}, null], ['SKIPPED', {}, null], ['ERROR', typed, null],
+    ])
+    for (const row of await prisma.clientImportRow.findMany({ where: { importId: running.id } })) expect(row.original).toEqual(typed)
+    expect((await purgeClientImports(now)).cleared).toBe(0)
+  })
+})
+
+describe('importação de clientes parada na fila ou no meio', () => {
+  const HOUR = 60 * 60 * 1000
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * HOUR)
+
+  it('an import QUEUED or RUNNING with no activity for 6 hours becomes FAILED, its pending rows go to the errors file', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const lostQueued = await clientImport(org.id, 'QUEUED', at(1))
+    const lostRunning = await clientImport(org.id, 'RUNNING', at(1))
+    const working = await clientImport(org.id, 'RUNNING', at(1))
+    const done = await clientImport(org.id, 'DONE', at(1), at(1))
+    await prisma.clientImport.updateMany({ where: { id: { in: [lostQueued.id, lostRunning.id, done.id] } }, data: { updatedAt: hoursAgo(7) } })
+    await prisma.clientImport.update({ where: { id: working.id }, data: { updatedAt: hoursAgo(5) } })
+
+    expect(await failStuckClientImports(now)).toBe(2)
+
+    for (const lost of [lostQueued, lostRunning]) {
+      expect(await prisma.clientImport.findUniqueOrThrow({ where: { id: lost.id } })).toMatchObject({ status: 'FAILED', errorRows: 2 })
+      const rows = await prisma.clientImportRow.findMany({ where: { importId: lost.id } })
+      expect(rows.map((r) => r.status)).toEqual(['ERROR', 'ERROR'])
+    }
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id: working.id } })).status).toBe('RUNNING')
+    expect((await prisma.clientImport.findUniqueOrThrow({ where: { id: done.id } })).status).toBe('DONE')
+  })
+
+  it('every change to the import counts as activity (updatedAt follows the writes)', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const running = await clientImport(org.id, 'RUNNING', at(1))
+    await prisma.clientImport.update({ where: { id: running.id }, data: { updatedAt: hoursAgo(7) } })
+
+    await prisma.clientImport.updateMany({ where: { id: running.id }, data: { createdCount: 1 } })
+
+    const after = await prisma.clientImport.findUniqueOrThrow({ where: { id: running.id } })
+    expect(after.updatedAt.getTime()).toBeGreaterThan(hoursAgo(1).getTime())
   })
 })
 

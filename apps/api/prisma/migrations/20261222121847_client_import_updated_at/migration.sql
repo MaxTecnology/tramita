@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "client_imports" ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

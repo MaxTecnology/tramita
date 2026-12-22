@@ -28,7 +28,9 @@ A prévia vale **24 horas**. Depois disso, envie a planilha de novo.
 ## Linhas com erro
 **Baixar linhas com erro** gera uma planilha só com as linhas que não entraram, do jeito que você mandou, mais a coluna **Erro** dizendo o que corrigir. Corrija nessa mesma planilha e envie-a de novo em **Enviar planilha** — a coluna **Erro** é ignorada. Se os departamentos do escritório mudaram depois da importação, baixe o modelo de novo e copie as linhas para ele.
 
-Se a importação for interrompida no meio, o que já foi criado fica; as linhas que faltaram aparecem com o erro **Importação interrompida** e entram nessa mesma planilha.
+Se a importação for interrompida no meio, o que já foi criado fica; as linhas que faltaram aparecem com o erro **Importação interrompida** e entram nessa mesma planilha. O mesmo vale se a assinatura do escritório for suspensa durante a importação: as linhas que faltaram ficam com o erro **Assinatura suspensa ou cancelada**.
+
+Depois de importar, a planilha guarda só as linhas com erro. O que entrou (ou foi ignorado porque o cliente já existe) fica só no cadastro do cliente.
 
 Erros comuns:
 - **Cidade não encontrada em SE. Parecidas: ...** — a cidade é conferida com a tabela do IBGE; use um dos nomes sugeridos.
@@ -37,6 +39,7 @@ Erros comuns:
 - **Este e-mail é de alguém da equipe** — o contato do portal é uma pessoa do cliente, não do escritório.
 - **Limite do plano atingido** — o plano encheu durante a importação; as linhas que faltaram ficam com esse erro.
 - **Fórmulas não são aceitas** — digite o valor na célula, sem "=".
+- **Texto acima de 500 caracteres** — cada célula aceita até 500 caracteres (Observações, até 2.000). O que passar é cortado na prévia e a linha fica com erro: resuma o texto.
 
 O mesmo e-mail em várias linhas é **uma pessoa** com acesso a todos esses clientes (vale o nome da primeira linha). Um contato que já existe no portal ganha acesso ao cliente novo.
 
@@ -46,7 +49,7 @@ A importação **não envia convite**: os contatos são cadastrados sem senha e 
 - no resumo da importação, **Enviar convites** manda para os contatos dos clientes daquela importação;
 - em Acessos ao portal, **Enviar convites** manda para todos que nunca receberam.
 
-O envio sai aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório). Quem já recebeu um convite não recebe de novo pelo envio em lote — para essas pessoas use **Reenviar convite** na linha.
+O envio sai aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório). Quem já recebeu um convite não recebe de novo pelo envio em lote — para essas pessoas use **Reenviar convite** na linha. Se o e-mail e o WhatsApp de alguém falharem, a pessoa continua como **Convite não enviado** e entra no próximo envio em lote.
 
 ## Histórico
 **Importações anteriores** lista cada envio com a data, quem enviou, a situação (Prévia, Na fila, Importando, Concluída, Falhou) e os totais. Clique no arquivo para abrir a importação.

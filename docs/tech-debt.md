@@ -93,17 +93,21 @@ Resolvidos antes de subir: trava como condição da gravação, mensagens por ca
   `UPDATE in_app_notifications SET type='DOCUMENT_UPLOADED' WHERE type='DOCUMENT_REMOVED';`
   Não manter as duas versões da API no ar ao mesmo tempo no deploy.
 
-## Importação de clientes por planilha (2026-12-19)
+## Importação de clientes por planilha (2026-12-19, revisto em 2026-12-22)
 
-- **"Convite enviado" mesmo quando a entrega falhou:** `issue()` grava o link `INVITE` antes de mandar o e-mail/WhatsApp. Se os dois canais falharem, a pessoa aparece como "Convite enviado" e sai do envio em lote ("nunca recebeu"). O reenvio individual na lista de acessos resolve; o log `invite failed` / `password link e-mail failed` mostra quem foi. Correção possível: marcar a entrega no link (`deliveredAt`) e o lote considerar só links entregues.
-- **"Enviar convites" pega todo contato que nunca recebeu convite, não só os importados** (auditoria 2026-12-19, médio): contatos antigos criados de propósito sem convite também recebem. A tela mostra a quantidade e pede confirmação antes. Se incomodar: oferecer "só desta importação" (`importId` já existe em `neverInvitedWhere`). Junto: teto diário de convites por escritório e sanitizar o primeiro nome no texto (URLs), como o item do remetente oficial abaixo.
-- **Tamanho de célula sem teto** (auditoria, médio): o upload limita 5 MB e 2.000 linhas, mas uma célula pode ter muito texto e `original` guarda tudo por até 7 dias (prévia) ou 90 (importação). Correção: truncar/recusar célula acima de ~500 caracteres e cabeçalho acima de ~120 em `parseWorkbook`.
-- **Retenção das linhas importadas (LGPD)** (auditoria, médio): linhas `CREATED`/`SKIPPED` ficam 90 dias com CNPJ/CPF, e-mail e telefone que já estão em `Client`, inclusive depois de excluir o cliente. Correção: ao terminar, zerar `original`/`data` dessas linhas e manter só as `ERROR`; incluir `client_import_rows` na exclusão do cliente.
-- **Importação presa em QUEUED/RUNNING**: job perdido no Redis antes de começar, ou falha ao gravar o FAILED (banco fora quando a última tentativa falhou — só fica o log `could not mark client import as failed`). Não entra na limpeza nem vira FAILED. Correção: varredura periódica que marca FAILED as importações QUEUED/RUNNING sem atividade há horas. Travamento durante a execução já vira FAILED (`UnrecoverableError`).
-- **Multipart sem `files`/`fields`/`parts`** (auditoria, baixo): todas as rotas de upload só limitam `fileSize`; ajustar de uma vez em todos os `register(multipart)`.
-- **Nomes de departamento/usuário sem `safeCellText` no modelo** (auditoria, baixo): string gravada como texto no .xlsx, o Excel não avalia; só endurecimento.
-- **Rate limit some com o Redis fora** (`skipOnError` global, auditoria baixo): para upload e convites, preferir falha fechada.
-- **Revisão de código 2026-12-19, menores:** `padFor` decide 11/14 dígitos pela quantidade e não pela coluna Tipo (CNPJ digitado como número que começa com 3+ zeros sobra com ≤ 11 dígitos, recebe padding de CPF e vira erro de documento na prévia — a pessoa corrige); assinatura suspensa no meio da importação não interrompe o worker; `GET /clients/import/:id` refaz contagens a cada polling (2 s); duplo clique em "Importar" mostra um toast 409 (a importação segue certa).
+Resolvidos em 2026-12-22 (branch `fix/debitos-importacoes`):
+- **"Convite enviado" mesmo quando a entrega falhou** ✅ — `password_links.deliveredAt` (migration `20261222122015`, links antigos contam como entregues) gravado quando o e-mail ou o WhatsApp sai; "Convite enviado" e o envio em lote olham só links entregues.
+- **"Enviar convites" pega todo contato que nunca recebeu** ✅ (sem mudança) — a tela da importação já manda `importId`; todo cadastro pela tela já envia convite na hora, então os "nunca convidados" da tela de Acessos são os importados e os de entrega falha. Primeiro nome da saudação só entra se for uma palavra de letras (link nunca vai na mensagem).
+- **Tamanho de célula** ✅ — 500 caracteres (Observações 2.000): cortada e erro na linha; título acima de 500 → 422.
+- **Retenção das linhas (LGPD)** ✅ — linhas `CREATED`/`SKIPPED` perdem `original`/`data` ao terminar; a limpeza diária repete para as anteriores. A exclusão de cliente é lógica (`isActive`), os dados seguem no `Client`; as linhas dele já estão vazias.
+- **Importação presa em QUEUED/RUNNING** ✅ — `client_imports.updatedAt` (migration `20261222121847`) e passo na limpeza diária: 6 h sem escrita → `FAILED` como última tentativa.
+- **Multipart sem limites** ✅ — `multipartOptions()` em todas as rotas de upload (1 arquivo, 10 campos, 64 KB por campo); 413 em português, sem confundir com "arquivo grande".
+- **`safeCellText` no modelo** ✅ — cabeçalhos, listas e Meta.
+- **Rate limit com Redis fora** ✅ — `organizationRateLimit` com `skipOnError: false` (importações e convite em lote) e 503 em português.
+- **Menores da revisão** ✅ — `padFor` pela coluna Tipo; assinatura suspensa/cancelada para o worker (início e a cada 25 linhas); `GET /clients/import/:id` não lê as linhas enquanto roda; 409 do "Importar" recarrega a importação sem toast.
+
+Pendente:
+- **Teto diário de convites por escritório** — aguarda decisão do Max sobre o número (hoje: 3 envios em lote por hora, sem teto de pessoas por dia; uma importação de 2.000 clientes manda 2.000 mensagens em ~67 min, uma a cada 2 s).
 
 ## Meta de tarefa recorrente ignora feriado do ano anterior (encontrado em 2026-12-22)
 

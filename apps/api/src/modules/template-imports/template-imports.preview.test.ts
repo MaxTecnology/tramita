@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import ExcelJS from 'exceljs'
+import { Prisma } from '@prisma/client'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { toJson } from '@/lib/json'
@@ -208,6 +209,16 @@ describe('previews stored by an older version of the system', { timeout: 20_000 
     const body = view((await get(auth, created.id)).body)
     expect(body.canConfirm).toBe(false)
     expect(body.preview.problems).toContainEqual({ sheet: null, rowNumber: null, column: null, message: STALE, level: 'error' })
+  })
+
+  it('an imported one whose stored result the screen can no longer read opens without the list of what was created', async () => {
+    const { auth } = await catalogOffice()
+    const created = view((await upload(auth, { recurring: [FOLHA] })).body)
+    await prisma.templateImport.update({ where: { id: created.id }, data: { status: 'IMPORTED', payload: Prisma.DbNull, result: { recurring: 'Folha' } } })
+
+    const res = await get(auth, created.id)
+    expect(res.statusCode).toBe(200)
+    expect(view(res.body)).toMatchObject({ status: 'IMPORTED', canConfirm: false, result: null })
   })
 })
 

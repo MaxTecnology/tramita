@@ -34,7 +34,7 @@ async function contact(s: Setup, opts: { neverSetPassword?: boolean; isActive?: 
 
 async function invited(clientUserId: string) {
   await prisma.passwordLink.create({
-    data: { kind: 'INVITE', clientUserId, tokenHash: randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 3_600_000) },
+    data: { kind: 'INVITE', clientUserId, tokenHash: randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 3_600_000), deliveredAt: new Date() },
   })
 }
 
@@ -176,5 +176,32 @@ describe('inviteSent in the portal users list', () => {
     expect((await list()).find((p: { id: string }) => p.id === person.id).inviteSent).toBe(false)
     await processPendingInvites({ organizationId: s.org.id })
     expect((await list()).find((p: { id: string }) => p.id === person.id).inviteSent).toBe(true)
+  })
+})
+
+describe('convite que não chegou (os dois canais falharam)', () => {
+  it('a delivered invite marks the link; one whose e-mail failed (and no WhatsApp) stays "not sent" and in the batch', async () => {
+    const s = await setup()
+    const ok = await contact(s)
+    const failed = await contact(s)
+    emailPost.mockImplementation(async (_path, body) => {
+      if (JSON.stringify(body).includes(failed.email)) throw new Error('provider down')
+      return { data: { id: 'test-id' }, error: null, headers: null }
+    })
+
+    expect(await processPendingInvites({ organizationId: s.org.id })).toBe(2)
+
+    const link = (clientUserId: string) => prisma.passwordLink.findFirstOrThrow({ where: { clientUserId, kind: 'INVITE' } })
+    expect((await link(ok.id)).deliveredAt).not.toBeNull()
+    expect((await link(failed.id)).deliveredAt).toBeNull()
+    const list = (await app.inject({ method: 'GET', url: '/client-users', headers: { authorization: s.auth } })).json() as { id: string; inviteSent: boolean }[]
+    expect(list.find((p) => p.id === failed.id)?.inviteSent).toBe(false)
+    expect(list.find((p) => p.id === ok.id)?.inviteSent).toBe(true)
+    expect(await countNeverInvited(s.org.id)).toBe(1)
+
+    emailPost.mockResolvedValue({ data: { id: 'test-id' }, error: null, headers: null })
+    expect(await processPendingInvites({ organizationId: s.org.id })).toBe(1)
+    expect((await link(failed.id)).deliveredAt).not.toBeNull()
+    expect(await countNeverInvited(s.org.id)).toBe(0)
   })
 })
