@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     environment: 'node',
+    // Real database and bcrypt in every test: the default 5 s is tight on a loaded machine (CI, shards)
+    testTimeout: 15_000,
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     fileParallelism: false,

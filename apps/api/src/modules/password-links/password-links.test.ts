@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
+import { redis } from '@/lib/redis'
 import * as mailer from '@/lib/mailer'
 import * as maximizebot from '@/lib/maximizebot'
 import { deliverPasswordReset, holdInvite } from './password-links.service'
@@ -174,6 +175,26 @@ describe('esqueci minha senha', () => {
     expect((await post('/auth/refresh', { refreshToken: old.refreshToken })).statusCode).toBe(401)
     expect((await post('/auth/refresh', { refreshToken: used.json().refreshToken })).statusCode).toBe(200)
     expect((await post('/auth/login', { email: clientUser.email, password })).statusCode).toBe(401)
+  })
+
+  it.each([
+    ['deactivated', { isActive: false }],
+    ['sessions ended by another change', { sessionVersion: { increment: 1 } }],
+  ])('%s right after the password is saved: no session is given', async (_case, data) => {
+    const o = await office()
+    const { clientUser } = await createTestClientUser(o.org.id)
+    await post('/auth/password/forgot', { email: clientUser.email })
+    await vi.waitFor(() => expect(mails).toHaveLength(1))
+    const token = linkIn(mails[0].text)
+    // The office changes the person while the old sessions are being ended
+    const smembers = redis.smembers.bind(redis)
+    vi.spyOn(redis, 'smembers').mockImplementationOnce(async (key) => {
+      await prisma.clientUser.update({ where: { id: clientUser.id }, data })
+      return smembers(key)
+    })
+    const res = await post('/auth/password/token', { token, password: 'Nova@Senha1' })
+    expect(res.statusCode).toBe(401)
+    expect(res.json().accessToken).toBeUndefined()
   })
 
   it('a deactivated person gets nothing, and a link of someone deactivated meanwhile stops working', async () => {

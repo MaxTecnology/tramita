@@ -67,6 +67,17 @@ describe('Criar senha pelo link', () => {
     expect(screen.getByText(/Um caractere especial/).closest('li')).toHaveAttribute('data-met', 'true')
   })
 
+  it('password saved but the access changed meanwhile (401): says so and leads to the login', async () => {
+    server.use(http.post(`${API}/auth/password/token`, () => HttpResponse.json({ message: 'Seu acesso mudou agora há pouco. Entre de novo.' }, { status: 401 })))
+    renderAt('ok')
+    await userEvent.type(await screen.findByLabelText('Nova senha'), 'Portal@2026')
+    await userEvent.type(screen.getByLabelText('Repita a senha'), 'Portal@2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Criar senha e entrar' }))
+    expect(await screen.findByRole('heading', { name: 'Sua senha foi salva' })).toHaveFocus()
+    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir para o login' })).toHaveAttribute('href', '/login')
+  })
+
   it('does not send until the rules are met and both fields match; then signs in', async () => {
     renderAt('ok')
     await userEvent.type(await screen.findByLabelText('Nova senha'), 'fraca')

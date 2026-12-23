@@ -175,7 +175,22 @@ export async function buildSession(person: SessionPerson, readAtMs: number): Pro
   return { accessToken, refreshToken, user: { id, name, role, organizationId, orgName } }
 }
 
+// Changing my own password saves the new version in the database and, right after, in the session kept.
+// Another tab renewing in between finds them different: it looks again before giving up.
+const VERSION_RECHECKS = 3
+const VERSION_RECHECK_MS = 100
+
 export async function refreshSession(refreshToken: string): Promise<{ accessToken: string }> {
+  for (let recheck = 0; recheck <= VERSION_RECHECKS; recheck++) {
+    if (recheck > 0) await new Promise((resolve) => setTimeout(resolve, VERSION_RECHECK_MS))
+    const session = await tryRefresh(refreshToken)
+    if (session) return session
+  }
+  throw new AppError(401, 'Refresh token inválido ou expirado')
+}
+
+// null: the person's version is not the one of the session
+async function tryRefresh(refreshToken: string): Promise<{ accessToken: string } | null> {
   const readAtMs = Date.now()
   const stored = await redis.get(`refresh:${refreshToken}`)
   if (!stored) throw new AppError(401, 'Refresh token inválido ou expirado')
@@ -191,9 +206,10 @@ export async function refreshSession(refreshToken: string): Promise<{ accessToke
       where: { id: payload.sub },
       select: { isActive: true, sessionVersion: true },
     })
-    if (!clientUser || !clientUser.isActive || endedInDatabase(payload, clientUser.sessionVersion)) {
+    if (!clientUser || !clientUser.isActive) {
       throw new AppError(401, 'Refresh token inválido ou expirado')
     }
+    if (endedInDatabase(payload, clientUser.sessionVersion)) return null
     return { accessToken: generateAccessToken({ sub: payload.sub, role: 'CLIENT', organizationId: payload.organizationId }, readAtMs) }
   }
 
@@ -207,7 +223,7 @@ export async function refreshSession(refreshToken: string): Promise<{ accessToke
     await revokeSessions(payload.sub)
     throw new AppError(401, 'Refresh token inválido ou expirado')
   }
-  if (endedInDatabase(payload, user.sessionVersion)) throw new AppError(401, 'Refresh token inválido ou expirado')
+  if (endedInDatabase(payload, user.sessionVersion)) return null
   return { accessToken: generateAccessToken({ sub: payload.sub, role: user.role as Role, organizationId: user.organizationId }, readAtMs) }
 }
 

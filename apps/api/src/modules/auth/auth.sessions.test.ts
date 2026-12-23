@@ -347,6 +347,49 @@ describe('troca de e-mail, reativação e trocas de senha simultâneas', () => {
     expect((await refresh(s.refreshToken)).statusCode).toBe(401)
   })
 
+  // Redis cannot remove the open sessions, so only the version saved in the database refuses them
+  it('a new role ends the sessions even with Redis failing after it is saved', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    vi.spyOn(redis, 'smembers').mockRejectedValueOnce(new Error('down'))
+    await expect(updateUser(member.id, org.id, { role: 'ORG_MEMBER' })).rejects.toThrow('down')
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a staff member deactivated with Redis failing and reactivated later does not get the old session back', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    vi.spyOn(redis, 'smembers').mockRejectedValueOnce(new Error('down'))
+    await expect(deleteUser(member.id, org.id)).rejects.toThrow('down')
+    await prisma.user.update({ where: { id: member.id }, data: { isActive: true } })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('another tab renewing between the password saved and the session updated is not signed out', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    const set = redis.set.bind(redis) as (...args: unknown[]) => Promise<'OK' | null>
+    let otherTab: ReturnType<typeof refresh> | undefined
+    let versionSaved: number | undefined
+    vi.spyOn(redis, 'set').mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === `refresh:${s.refreshToken}`) {
+        versionSaved = (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).sessionVersion
+        otherTab = refresh(s.refreshToken)
+        otherTab.then(() => undefined, () => undefined)
+        // Long enough for the other tab to have read the session before this update
+        await new Promise((resolve) => setTimeout(resolve, 80))
+      }
+      return set(...args)
+    })
+    const res = await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: 'Test@1234', newPassword: 'Nova@12345', keepRefreshToken: s.refreshToken },
+    })
+    expect(res.statusCode).toBe(204)
+    expect(versionSaved).toBe(1)
+    expect((await otherTab)?.statusCode).toBe(200)
+  })
+
   it('a stream ticket is as old as the token that asked for it', async () => {
     const { member } = await office()
     const s = await session(member.email)
