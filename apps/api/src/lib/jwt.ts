@@ -40,6 +40,9 @@ export function generateAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp' | 'i
   return jwt.sign({ ...payload, iatMs: issuedAtMs }, privateKey(), { algorithm: 'RS256', expiresIn: ACCESS_TOKEN_TTL_SECONDS })
 }
 
+// Tokens issued before iatMs existed fall back to iat (whole seconds, rounded down: never later)
+export const tokenIssuedAtMs = (payload: Pick<JwtPayload, 'iat' | 'iatMs'>): number => payload.iatMs ?? (payload.iat ?? 0) * 1000
+
 export function verifyAccessToken(token: string): JwtPayload {
   return jwt.verify(token, publicKey(), { algorithms: ['RS256'] }) as JwtPayload
 }

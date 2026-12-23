@@ -21,11 +21,21 @@ export async function sessionsEndedSince(sub: string, issuedAtMs: number): Promi
   return cutoff !== null && issuedAtMs < Number(cutoff)
 }
 
+// Goes in the same write as a new password, e-mail or role, or a deactivation: refuses the refresh of every
+// session opened before it, whatever happens in Redis afterwards
+export const sessionsEndNow = { sessionVersion: { increment: 1 } } as const
+
+// Before saving such a change: the access tokens already in hand stop. With Redis down it throws and
+// nothing is saved, instead of saving the change and leaving them valid. revokeSessions comes after.
+export async function refuseCurrentAccess(sub: string): Promise<void> {
+  await redis.set(accessCutoffKey(sub), String(Date.now()), 'EX', ACCESS_CUTOFF_TTL_SECONDS)
+}
+
 // What every write of a real password records: someone with passwordSetAt has created a password (no
 // invite pending); passwordChangedAt is when the old one stopped
-export function passwordWrittenNow(): { passwordSetAt: Date; passwordChangedAt: Date } {
+export function passwordWrittenNow() {
   const now = new Date()
-  return { passwordSetAt: now, passwordChangedAt: now }
+  return { passwordSetAt: now, passwordChangedAt: now, ...sessionsEndNow }
 }
 const PASSWORD_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%'
 
@@ -99,7 +109,7 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
   if (user && (await verifyPassword(password, user.passwordHash)) && user.isActive) {
     return buildSession({
       id: user.id, name: user.name, role: user.role as Role, organizationId: user.organizationId,
-      orgName: user.organization?.name ?? null, passwordChangedAt: user.passwordChangedAt,
+      orgName: user.organization?.name ?? null, sessionVersion: user.sessionVersion,
     }, readAtMs)
   }
 
@@ -117,7 +127,7 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
     if (await verifyPassword(password, clientUser.passwordHash)) {
       return buildSession({
         id: clientUser.id, name: clientUser.name, role: 'CLIENT', organizationId: clientUser.organizationId,
-        orgName: clientUser.organization?.name ?? null, passwordChangedAt: clientUser.passwordChangedAt,
+        orgName: clientUser.organization?.name ?? null, sessionVersion: clientUser.sessionVersion,
       }, readAtMs)
     }
   }
@@ -125,14 +135,14 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
   throw new AppError(401, 'Credenciais inválidas')
 }
 
-// What a refresh token points to. passwordChangedAt (ms): the password the session was opened with, so a
-// change made in the database refuses it even if Redis failed to end it. Absent in sessions opened before
+// What a refresh token points to. sessionVersion: the person's number when the session was opened, so
+// a change saved in the database refuses it even if Redis failed to end it. Absent in sessions opened before
 // this check existed (2026-12): those are only ended through Redis, until they expire.
 interface StoredSession {
   sub: string
   role: Role
   organizationId: string | null
-  passwordChangedAt?: number | null
+  sessionVersion?: number
 }
 
 export interface SessionPerson {
@@ -141,18 +151,18 @@ export interface SessionPerson {
   role: Role
   organizationId: string | null
   orgName: string | null
-  passwordChangedAt: Date | null
+  sessionVersion: number
 }
 
-const openedWithAnotherPassword = (session: StoredSession, passwordChangedAt: Date | null) =>
-  session.passwordChangedAt !== undefined && session.passwordChangedAt !== (passwordChangedAt?.getTime() ?? null)
+const endedInDatabase = (session: StoredSession, sessionVersion: number) =>
+  session.sessionVersion !== undefined && session.sessionVersion !== sessionVersion
 
 // readAtMs: the moment before `person` was read from the database
 export async function buildSession(person: SessionPerson, readAtMs: number): Promise<LoginResponse> {
   const { id, name, role, organizationId, orgName } = person
   const accessToken = generateAccessToken({ sub: id, role, organizationId }, readAtMs)
   const refreshToken = uuidv4()
-  const stored: StoredSession = { sub: id, role, organizationId, passwordChangedAt: person.passwordChangedAt?.getTime() ?? null }
+  const stored: StoredSession = { sub: id, role, organizationId, sessionVersion: person.sessionVersion }
 
   await redis
     .multi()
@@ -179,9 +189,9 @@ export async function refreshSession(refreshToken: string): Promise<{ accessToke
   if (payload.role === 'CLIENT') {
     const clientUser = await prisma.clientUser.findUnique({
       where: { id: payload.sub },
-      select: { isActive: true, passwordChangedAt: true },
+      select: { isActive: true, sessionVersion: true },
     })
-    if (!clientUser || !clientUser.isActive || openedWithAnotherPassword(payload, clientUser.passwordChangedAt)) {
+    if (!clientUser || !clientUser.isActive || endedInDatabase(payload, clientUser.sessionVersion)) {
       throw new AppError(401, 'Refresh token inválido ou expirado')
     }
     return { accessToken: generateAccessToken({ sub: payload.sub, role: 'CLIENT', organizationId: payload.organizationId }, readAtMs) }
@@ -191,13 +201,13 @@ export async function refreshSession(refreshToken: string): Promise<{ accessToke
   // the old role until the session expires) and a deactivated person gets nothing
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { isActive: true, role: true, organizationId: true, passwordChangedAt: true },
+    select: { isActive: true, role: true, organizationId: true, sessionVersion: true },
   })
   if (!user || !user.isActive) {
     await revokeSessions(payload.sub)
     throw new AppError(401, 'Refresh token inválido ou expirado')
   }
-  if (openedWithAnotherPassword(payload, user.passwordChangedAt)) throw new AppError(401, 'Refresh token inválido ou expirado')
+  if (endedInDatabase(payload, user.sessionVersion)) throw new AppError(401, 'Refresh token inválido ou expirado')
   return { accessToken: generateAccessToken({ sub: payload.sub, role: user.role as Role, organizationId: user.organizationId }, readAtMs) }
 }
 
@@ -262,31 +272,29 @@ export async function changePassword(
   newPassword: string,
   keepRefreshToken?: string,
 ): Promise<void> {
-  const written = passwordWrittenNow()
-  if (role === 'CLIENT') {
-    const clientUser = await prisma.clientUser.findUnique({ where: { id: sub } })
-    if (!clientUser) throw new AppError(404, 'Usuário não encontrado')
-    if (!(await verifyPassword(currentPassword, clientUser.passwordHash))) {
-      throw new AppError(400, 'Senha atual incorreta')
-    }
-    const passwordHash = await hashPassword(newPassword)
+  const isClient = role === 'CLIENT'
+  const person = isClient
+    ? await prisma.clientUser.findUnique({ where: { id: sub }, select: { passwordHash: true } })
+    : await prisma.user.findUnique({ where: { id: sub }, select: { passwordHash: true } })
+  if (!person) throw new AppError(404, 'Usuário não encontrado')
+  if (!(await verifyPassword(currentPassword, person.passwordHash))) throw new AppError(400, 'Senha atual incorreta')
+  const passwordHash = await hashPassword(newPassword)
+  await refuseCurrentAccess(sub)
+
+  const sessionVersion = await prisma.$transaction(async (tx) => {
+    // Only over the password just checked: a reset made by the admin meanwhile must not be overwritten
+    const where = { id: sub, passwordHash: person.passwordHash, isActive: true }
+    const data = { passwordHash, ...passwordWrittenNow() }
+    const saved = isClient ? await tx.clientUser.updateMany({ where, data }) : await tx.user.updateMany({ where, data })
+    if (saved.count !== 1) throw new AppError(400, 'Senha atual incorreta')
     // A reset or invite link still open would overwrite the new password: it goes with it
-    await prisma.$transaction([
-      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash, ...written } }),
-      prisma.passwordLink.deleteMany({ where: { clientUserId: sub, usedAt: null } }),
-    ])
-  } else {
-    const user = await prisma.user.findUnique({ where: { id: sub } })
-    if (!user) throw new AppError(404, 'Usuário não encontrado')
-    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
-      throw new AppError(400, 'Senha atual incorreta')
-    }
-    const passwordHash = await hashPassword(newPassword)
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: sub }, data: { passwordHash, ...written } }),
-      prisma.passwordLink.deleteMany({ where: { userId: sub, usedAt: null } }),
-    ])
-  }
+    await tx.passwordLink.deleteMany({ where: { ...(isClient ? { clientUserId: sub } : { userId: sub }), usedAt: null } })
+    const select = { sessionVersion: true }
+    const now = isClient
+      ? await tx.clientUser.findUniqueOrThrow({ where: { id: sub }, select })
+      : await tx.user.findUniqueOrThrow({ where: { id: sub }, select })
+    return now.sessionVersion
+  })
   // A new password ends the other sessions (a stolen one included); the current one stays only when
   // the token sent is really this person's
   const kept = keepRefreshToken ? await redis.get(`refresh:${keepRefreshToken}`) : null
@@ -294,7 +302,7 @@ export async function changePassword(
   const keep = session?.sub === sub ? keepRefreshToken : undefined
   if (session && keep) {
     // It goes on with the new password; XX: a logout in the meantime is not undone
-    const renewed: StoredSession = { ...session, passwordChangedAt: written.passwordChangedAt.getTime() }
+    const renewed: StoredSession = { ...session, sessionVersion }
     await redis.set(`refresh:${keep}`, JSON.stringify(renewed), 'KEEPTTL', 'XX')
   }
   await revokeSessions(sub, keep)

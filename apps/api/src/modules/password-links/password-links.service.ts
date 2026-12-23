@@ -10,7 +10,7 @@ import { sendWhatsApp } from '@/lib/maximizebot'
 import { wrapEmailHtml } from '@/lib/email-template'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
-import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
+import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
 import { subscriptionStopped } from '@/lib/subscription'
 import { countPortalInvite } from './portal-invite-budget'
@@ -340,9 +340,9 @@ export async function usePasswordLink(token: string, password: string): Promise<
   const { link, person } = await openLink(token)
   const subject: LinkSubject = link.userId ? { userId: link.userId } : { clientUserId: link.clientUserId! }
   const passwordHash = await hashPassword(password)
-  const written = passwordWrittenNow()
+  await refuseCurrentAccess(person.id)
 
-  await prisma.$transaction(async (tx) => {
+  const sessionVersion = await prisma.$transaction(async (tx) => {
     const taken = await tx.passwordLink.updateMany({
       where: { id: link.id, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },
@@ -351,18 +351,32 @@ export async function usePasswordLink(token: string, password: string): Promise<
     // Still active now (someone may have deactivated the person while the page was open)
     const where = { id: subjectId(subject), isActive: true }
     const saved = 'userId' in subject
-      ? await tx.user.updateMany({ where, data: { passwordHash, ...written } })
-      : await tx.clientUser.updateMany({ where, data: { passwordHash, ...written } })
+      ? await tx.user.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
+      : await tx.clientUser.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
     if (saved.count !== 1) throw new AppError(410, EXPIRED_MESSAGE)
     await closeOpenLinks(subject, tx)
+    return (await sessionFields(subject, tx)).sessionVersion
   })
 
   // A new password ends the sessions opened with the old one
   await revokeSessions(person.id)
   await clearLoginAttempts(person.email)
-  const role: Role = link.user ? (link.user.role as Role) : 'CLIENT'
+  // Read again after the cutoff above: the role may have changed, or the access ended, while the password was
+  // being saved
+  const readAtMs = Date.now()
+  const now = await sessionFields(subject, prisma)
+  if (!now.isActive || now.sessionVersion !== sessionVersion) throw new AppError(401, 'Seu acesso mudou agora há pouco. Entre de novo.')
   return buildSession({
-    id: person.id, name: person.name, role, organizationId: person.organizationId,
-    orgName: person.organization?.name ?? null, passwordChangedAt: written.passwordChangedAt,
-  }, Date.now())
+    id: person.id, name: person.name, role: now.role, organizationId: person.organizationId,
+    orgName: person.organization?.name ?? null, sessionVersion,
+  }, readAtMs)
+}
+
+async function sessionFields(subject: LinkSubject, db: Prisma.TransactionClient): Promise<{ role: Role; isActive: boolean; sessionVersion: number }> {
+  const select = { isActive: true, sessionVersion: true }
+  if ('userId' in subject) {
+    const user = await db.user.findUniqueOrThrow({ where: { id: subject.userId }, select: { ...select, role: true } })
+    return { ...user, role: user.role as Role }
+  }
+  return { ...(await db.clientUser.findUniqueOrThrow({ where: { id: subject.clientUserId }, select })), role: 'CLIENT' }
 }

@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { hashPassword, generateRandomPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
+import { hashPassword, generateRandomPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions, sessionsEndNow } from '@/modules/auth/auth.service'
 import { closeOpenLinks, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateUserBody, UpdateUserBody, UpdateMyProfileBody } from './users.schema'
 
@@ -102,6 +102,8 @@ export async function updateUser(id: string, organizationId: string, data: Updat
   const emailChanged = data.email !== undefined && data.email !== user.email
   const invitePending = emailChanged && user.passwordSetAt === null
   const { departmentIds, ...fields } = data
+  const endsSessions = (fields.role !== undefined && fields.role !== user.role) || emailChanged
+  if (endsSessions) await refuseCurrentAccess(id)
 
   const updated = present(await prisma.$transaction(async (tx) => {
     if (departmentIds) {
@@ -123,10 +125,10 @@ export async function updateUser(id: string, organizationId: string, data: Updat
     }
     // A link sent to the old address must not set the password of the account now at the new one
     if (emailChanged) await closeOpenLinks({ userId: id }, tx)
-    return tx.user.update({ where: { id }, data: fields, select: SELECT })
+    return tx.user.update({ where: { id }, data: { ...fields, ...(endsSessions && sessionsEndNow) }, select: SELECT })
   }).catch(rethrowEmailTaken))
   // A new role or e-mail takes effect now: the sessions issued before end
-  if ((fields.role && fields.role !== user.role) || emailChanged) await revokeSessions(id)
+  if (endsSessions) await revokeSessions(id)
   // The invite still waiting goes again, to the new address
   if (invitePending) {
     const invite = await sendInvite({ userId: id })
@@ -139,6 +141,7 @@ export async function deleteUser(id: string, organizationId: string) {
   const user = await prisma.user.findFirst({ where: { id, organizationId, isActive: true } })
   if (!user) throw new AppError(404, 'Usuário não encontrado')
 
+  await refuseCurrentAccess(id)
   const deactivated = await prisma.$transaction(async (tx) => {
     // Exclusive lock on this user: a client form or transfer making them responsible right now
     // (lockUsersForShare) finishes first and is counted below, or waits and sees them inactive.
@@ -151,7 +154,7 @@ export async function deleteUser(id: string, organizationId: string) {
         `${user.name} é responsável por ${responsibilities} cliente(s)/departamento(s). Defina outro responsável antes de desativar.`,
       )
     }
-    return present(await tx.user.update({ where: { id }, data: { isActive: false }, select: SELECT }))
+    return present(await tx.user.update({ where: { id }, data: { isActive: false, ...sessionsEndNow }, select: SELECT }))
   })
   await revokeSessions(id)
   return deactivated
@@ -183,6 +186,7 @@ export async function resetUserPassword(id: string, organizationId?: string) {
 
   const temporaryPassword = generateRandomPassword()
   const passwordHash = await hashPassword(temporaryPassword)
+  await refuseCurrentAccess(id)
   // Together: a link used at this same moment cannot overwrite the password the admin is about to pass on
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id }, data: { passwordHash, ...passwordWrittenNow() } })

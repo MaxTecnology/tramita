@@ -169,8 +169,10 @@ describe('esqueci minha senha', () => {
     const token = linkIn(mails[0].text)
     expect((await post('/auth/password/token/inspect', { token })).json().kind).toBe('RESET')
 
-    expect((await post('/auth/password/token', { token, password: 'Nova@Senha1' })).statusCode).toBe(200)
+    const used = await post('/auth/password/token', { token, password: 'Nova@Senha1' })
+    expect(used.statusCode).toBe(200)
     expect((await post('/auth/refresh', { refreshToken: old.refreshToken })).statusCode).toBe(401)
+    expect((await post('/auth/refresh', { refreshToken: used.json().refreshToken })).statusCode).toBe(200)
     expect((await post('/auth/login', { email: clientUser.email, password })).statusCode).toBe(401)
   })
 

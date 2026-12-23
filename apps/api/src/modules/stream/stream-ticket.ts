@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { redis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import type { JwtPayload } from '@/lib/jwt'
+import { tokenIssuedAtMs, type JwtPayload } from '@/lib/jwt'
 import { sessionsEndedSince } from '@/modules/auth/auth.service'
 
 // EventSource can't send the Authorization header. Instead of the JWT in the URL (which ends up in
@@ -12,12 +12,13 @@ const TICKET_TTL_SECONDS = 30
 const key = (ticket: string) => `sse-ticket:${ticket}`
 
 export type StreamUser = Pick<JwtPayload, 'sub' | 'role' | 'organizationId'>
-// What the ticket carries: plus when it was issued, so sessions ended later also end the stream
+// What the ticket carries: plus the age of the token that asked for it, so sessions ended after that token
+// (even while the ticket was being issued) also refuse the ticket and end the stream
 type TicketUser = StreamUser & { issuedAt: number }
 
-export async function issueStreamTicket(user: StreamUser): Promise<string> {
+export async function issueStreamTicket(user: StreamUser & Pick<JwtPayload, 'iat' | 'iatMs'>): Promise<string> {
   const ticket = randomBytes(32).toString('base64url')
-  const value: TicketUser = { sub: user.sub, role: user.role, organizationId: user.organizationId, issuedAt: Date.now() }
+  const value: TicketUser = { sub: user.sub, role: user.role, organizationId: user.organizationId, issuedAt: tokenIssuedAtMs(user) }
   await redis.set(key(ticket), JSON.stringify(value), 'EX', TICKET_TTL_SECONDS)
   return ticket
 }
