@@ -86,7 +86,8 @@ jobs:
           git diff --exit-code docs/api docs/api-inventory.md || (echo "::error::Documentação da API desatualizada: rode pnpm --filter api audit:routes && pnpm --filter api docs:api e commite docs/" && exit 1)
 
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: this Playwright has no Chromium for the 26.04 that ubuntu-latest became
+    runs-on: ubuntu-24.04
     needs: test
     services:
       postgres:
