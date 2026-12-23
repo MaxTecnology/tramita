@@ -1,8 +1,8 @@
 import { Queue } from 'bullmq'
 import { queueRedis } from '@/lib/redis'
-import { JOB_RETENTION } from '@/lib/queue-hygiene'
+import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import type { MessageChannel } from '@prisma/client'
+import type { MessageChannel, Prisma } from '@prisma/client'
 
 export interface NotificationJob {
   event: string
@@ -20,18 +20,38 @@ export interface NotificationJob {
   forceChannels?: MessageChannel[]
 }
 
+// TODO: remove with its worker (worker.ts) after the 2026-12 deploy. Only jobs queued by the previous version.
 export const notificationQueue = new Queue('notification-queue', { connection: queueRedis })
 
-// Called after what triggered the notice was saved: a Redis problem loses the notice (logged), never
-// turns a saved action into an error for the person
+// Says "send this notice": the notice itself is in the database (pending_notices), so losing Redis loses
+// nothing. A new name on purpose: during a deploy the previous worker still reads notification-queue.
+export const NOTICE_QUEUE = 'notice-queue'
+export const noticeQueue = new Queue<{ noticeId: string }>(NOTICE_QUEUE, { connection: queueRedis })
+
+// One job per notice at a time (same id: BullMQ ignores the second). Attempts are counted in the database.
+export async function queueNotice(noticeId: string): Promise<void> {
+  await noticeQueue.add('notice', { noticeId }, { jobId: `notice-${noticeId}`, removeOnComplete: true, removeOnFail: true })
+}
+
+const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')
+
+// Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
+// an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {
+  let noticeId: string
   try {
-    await notificationQueue.add(job.event, job, {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 1000 },
-      ...JOB_RETENTION,
-    })
+    // Through JSON: absent fields are left out, as the queue did
+    const payload = JSON.parse(JSON.stringify(job)) as Prisma.InputJsonObject
+    const now = new Date()
+    noticeId = (await prisma.pendingNotice.create({
+      data: { organizationId: job.organizationId, payload, createdAt: now, nextAttemptAt: now },
+      select: { id: true },
+    })).id
   } catch (err) {
-    logger.error({ event: job.event, organizationId: job.organizationId, taskId: job.taskId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued')
+    logger.error({ event: job.event, organizationId: job.organizationId, taskId: job.taskId, error: errorName(err) }, 'notification not saved')
+    return
   }
+  await queueNotice(noticeId).catch((err: unknown) => {
+    logger.warn({ noticeId, event: job.event, organizationId: job.organizationId, error: errorName(err) }, 'notification not queued now; the worker will find it')
+  })
 }

@@ -1,0 +1,42 @@
+import { isAxiosError } from 'axios'
+import type { MessageChannel } from '@prisma/client'
+
+// The provider answered with an error (the e-mail SDK returns it instead of throwing)
+export class ProviderError extends Error {
+  constructor(message: string, readonly code: string, readonly statusCode: number | null) {
+    super(message)
+    this.name = 'ProviderError'
+  }
+}
+
+// retry: it certainly did not go out (or repeating is harmless) and may work later
+// unconfirmed: it may have gone out, and repeating could deliver it twice
+// final: refused, trying again gives the same answer
+export type DeliveryFailure = 'retry' | 'unconfirmed' | 'final'
+
+// The connection was never made: nothing reached the provider
+const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'])
+
+export function classifyDeliveryFailure(err: unknown, channel: MessageChannel): DeliveryFailure {
+  return channel === 'EMAIL' ? classifyEmail(err) : classifyWhatsApp(err)
+}
+
+// Every attempt carries the same idempotency key, so the provider drops a repetition: anything it did not
+// clearly refuse can go again
+function classifyEmail(err: unknown): DeliveryFailure {
+  if (!(err instanceof ProviderError)) return 'retry'
+  if (err.code === 'concurrent_idempotent_requests') return 'retry'
+  // The key was already accepted with another content: the first one went out
+  if (err.code === 'invalid_idempotent_request') return 'unconfirmed'
+  const status = err.statusCode ?? 500
+  return status === 429 || status >= 500 ? 'retry' : 'final'
+}
+
+// MaximizeBot has no idempotency key: only what surely did not go out is repeated
+function classifyWhatsApp(err: unknown): DeliveryFailure {
+  if (!isAxiosError(err)) return 'final'
+  const status = err.response?.status
+  if (status === undefined) return NEVER_CONNECTED.has(err.code ?? '') ? 'retry' : 'unconfirmed'
+  if (status === 429 || status === 503) return 'retry'
+  return status >= 500 ? 'unconfirmed' : 'final'
+}

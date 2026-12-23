@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { notificationLogReason } from './notificationLogReason'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { FileSearch, Search, Send, Upload, Volume2, Trash2 } from 'lucide-react'
@@ -46,6 +47,7 @@ interface NotificationLog {
   channel: string
   recipient: string
   status: 'SENT' | 'FAILED' | 'PENDING'
+  error?: string | null
   createdAt: string
 }
 
@@ -604,6 +606,7 @@ export default function Notifications() {
                   <div key={log.id} className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-3 border-b border-border last:border-0 text-sm">
                     <div className="flex-[2] min-w-0">
                       <p className="text-foreground truncate">{EVENT_LABEL[log.event] ?? log.event}</p>
+                      {notificationLogReason(log) && <p className="text-xs text-muted-foreground">{notificationLogReason(log)}</p>}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-muted-foreground truncate">{CHANNEL_LABEL[log.channel] ?? log.channel}</p>

@@ -32,6 +32,15 @@ Ligue ou desligue cada um:
 ### Histórico de envios
 A lista de envios mostra cada aviso enviado (ou que falhou), com evento, destinatário, canal e data. Busque por evento ou destinatário.
 
+- **Enviado** — o provedor (WhatsApp ou e-mail) aceitou a mensagem.
+- **Pendente** — está saindo agora ou teve uma falha passageira. O Tramita tenta de novo sozinho, por até cinco vezes em pouco mais de uma hora.
+- **Falhou** — não vai mais sair. Número ou e-mail recusado não é repetido: confira o cadastro da pessoa.
+
+Alguns motivos aparecem junto do aviso:
+
+- **Sem confirmação do provedor** — o WhatsApp não respondeu, e a mensagem **pode ter chegado**. Para o cliente não receber duas vezes, o Tramita não reenvia. Se for importante, confirme com ele.
+- **Não enviado: o aviso passou de 24 horas na fila** — depois de uma parada longa, o aviso antigo não sai mais.
+
 :::tip[Convites e senha]
 Os links de convite e de redefinição de senha não dependem destes interruptores: o e-mail sempre sai, e o WhatsApp sai no convite quando **Habilitar WhatsApp** está ligado e a pessoa tem telefone ([Usuários](/escritorio/usuarios/#cadastrar-uma-pessoa)).
 :::

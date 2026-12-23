@@ -1,6 +1,7 @@
 import './load-env'
 
 import { startNotificationWorker } from '@/workers/notification.worker'
+import { startNoticesTicker, startNoticesWorker } from '@/workers/notices.worker'
 import { startSlaDigestCronWorker } from '@/workers/sla-digest.cron'
 import { startRecurringTasksCronWorker } from '@/workers/recurring-tasks.cron'
 import { startDocumentReaderWorker } from '@/workers/document-reader.worker'
@@ -31,6 +32,8 @@ async function main() {
   await cleanFinishedJobs([notificationQueue, documentReaderQueue])
   const workers = [
     startNotificationWorker(),
+    startNoticesWorker(),
+    startNoticesTicker(),
     startPasswordResetWorker(),
     await startSlaDigestCronWorker(),
     await startRecurringTasksCronWorker(),
@@ -62,8 +65,8 @@ async function main() {
   })
 
   logger.info({
-    workers: ['notification', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'invite-renewal'],
-    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs'],
+    workers: ['notices', 'notification-legacy', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'invite-renewal'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices'],
   }, 'worker started')
 }
 

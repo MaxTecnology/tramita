@@ -12,7 +12,8 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   `docs/OPERACAO.md` §4). Pendentes: confirmar que o bucket do destino `autohubs-dokploy` é privado e só
   para backups, e ligar Object Lock/versionamento nele; repetir o teste uma vez por mês.
 - **Persistência do Redis fica no Dokploy**, fora do repositório (Redis compartilhado com outros apps).
-  Sem `appendonly` e `noeviction`, um reinício perde os avisos na fila. Passo a passo em `docs/OPERACAO.md` §5.
+  Sem `appendonly` e `noeviction`, um reinício perde leituras de PDF e importações na fila (avisos não:
+  estão no banco desde 2026-12-22). Passo a passo em `docs/OPERACAO.md` §5.
 - **`notification_logs` fica para sempre (decisão do Max, 2026-12-19):** é prova do que foi avisado, a
   quem e quando, para pendências de anos anteriores. Sem limpeza automática. Índice `(organizationId,
   createdAt)` criado para as consultas por período não pesarem com o crescimento.
@@ -73,17 +74,19 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   só a senha SMTP era, e a migration `20260707000001_remove_smtp_fields` apagou a coluna.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
   enquanto a outra bate. Hoje roda uma réplica.
-- **Timeout pode duplicar aviso:** com 15 s de teto em MaximizeBot e Resend, o provedor pode ter entregue
-  quando o timeout dispara; a nova tentativa do BullMQ manda de novo (MaximizeBot não tem chave de
-  idempotência). Melhor que travar o worker; se aparecer duplicado, registrar o envio antes de tentar de novo.
+- **Timeout pode duplicar aviso ✅ (2026-12-22):** WhatsApp sem confirmação do provedor nunca é reenviado (decisão
+  do Max: melhor faltar que repetir) e aparece assim no histórico; e-mail é repetido com chave de idempotência.
 - **Limites de memória sem medição de produção:** api 1 GB e worker 1,5 GB foram escolhidos sem `docker stats`
   de produção com importação grande e leitura de PDF. Conferir antes do deploy (`docs/OPERACAO.md` §1);
   passou de ~70 %, subir o limite. Em repouso (2026-12-19, após o deploy): api 72 MB e worker 47 MB; falta
   medir durante uma importação grande (`ssh vps-ops tramita ps`).
 - **`/health/ready` com teto de 2 s por checagem:** banco com o pool cheio (importação grande) pode dar um 503
   isolado. O monitor deve alertar só após 2 falhas seguidas (como em `docs/OPERACAO.md`).
-- **Aviso perdido com o Redis fora:** `enqueueNotification` loga e segue (a ação do usuário não falha).
-  Não há fila de reenvio; se o Redis cair com frequência, gravar o aviso pendente no banco (outbox).
+- **Aviso perdido com o Redis fora ✅ (2026-12-22):** o aviso fica em `pending_notices` até terminar. Restam:
+  - ele é gravado logo depois da ação, não na mesma transação: se a api morrer entre os dois, ou o banco falhar
+    só nesse instante (log `notification not saved`), o aviso se perde. Fechar isso mexe em ~25 pontos;
+  - remover `notificationQueue` (`src/lib/queue.ts`) e `startNotificationWorker`, que só terminam os avisos
+    enfileirados pela versão anterior, no deploy seguinte ao desta mudança.
 
 ## Cliente troca/remove documento (2026-12-03)
 

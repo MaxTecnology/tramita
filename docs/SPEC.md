@@ -816,6 +816,8 @@ Envia email de teste para validar configuração SMTP.
 ### GET `/notifications/logs` _(ORG_ADMIN)_
 **Query:** `?page=1&limit=50&status=SENT|FAILED|PENDING&channel=WHATSAPP|EMAIL`
 
+`PENDING`: sendo enviado ou à espera de nova tentativa. `error`: motivo da falha (ver Worker de Notificações).
+
 ---
 
 ## Central de notificações (sino) — equipe e cliente
@@ -876,36 +878,43 @@ Arquivo e comprovante de uma aprovação não podem ser removidos em `DELETE /ta
 
 ## Worker de Notificações (BullMQ)
 
-### Queue: `notification-queue`
+O aviso é gravado em `pending_notices` (`enqueueNotification`, `src/lib/queue.ts`) logo depois da ação e só sai
+da tabela quando termina. A fila `notice-queue` leva apenas o id (`{ noticeId }`) para o envio sair na hora; com o
+Redis fora ou reiniciado, o worker acha o aviso na busca que faz no banco a cada minuto.
 
-**Job payload:**
+**Conteúdo (`payload`, validado com Zod ao processar):**
 ```typescript
 interface NotificationJob {
-  event: NotificationEvent
-  taskId: string
+  event: string
   organizationId: string
-  clientId: string
-  metadata: {
-    taskTitle: string
-    fromColumn?: string
-    toColumn?: string
-    dueDate?: string
-    commentAuthorName?: string
-    commentText?: string
-  }
+  recipientType?: 'CLIENT' | 'USER'   // padrão: CLIENT
+  clientId?: string
+  userId?: string
+  taskId?: string
+  requestId?: string
+  metadata: Record<string, string | undefined>
+  channels?: MessageChannel[]
+  forceChannels?: MessageChannel[]    // ignora o interruptor do evento
 }
 ```
 
-**Lógica do Worker:**
-1. Busca `NotificationConfig` da org — evento habilitado?
-2. Busca client (nome + whatsapp + email)
-3. Para cada canal habilitado (WHATSAPP, EMAIL):
-   a. Busca `MessageTemplate` customizado ou usa padrão do sistema
-   b. Interpola variáveis: `{{clientName}}` → `"João Silva"`, etc.
-   c. Envia via MaximizeBot ou Nodemailer
-   d. Salva log em `NotificationLog`
-4. Retry: 3x com backoff exponencial (1s → 5s → 30s)
-5. Falha definitiva → `NotificationLog.status = FAILED`
+**Lógica do worker (`src/workers/notices.worker.ts`):**
+1. Reserva o aviso por 5 min (renovados a cada mensagem): dois workers nunca pegam o mesmo.
+2. Confere `NotificationConfig` (evento e canais), destinatários e acesso, como estão **agora**.
+3. Para cada pessoa e canal, grava a linha em `NotificationLog` (`PENDING`) **antes** de enviar. Um aviso retomado
+   pula quem já tem resultado e reaproveita o texto da primeira tentativa.
+4. Resultado de cada envio (`src/lib/delivery-error.ts`):
+
+| Falha | WhatsApp | E-mail |
+|---|---|---|
+| Conexão não feita, 429, 503 | tenta de novo | tenta de novo |
+| Sem resposta (tempo esgotado, conexão cortada), outros 5xx | `FAILED`, "Sem confirmação do provedor", **nunca reenvia** | tenta de novo (o Resend descarta a repetição pela chave `notice/<id do log>`) |
+| Recusado (outros 4xx: número ou e-mail inválido) | `FAILED` | `FAILED` |
+
+5. Novas tentativas após 1, 5, 15 e 60 min (5 no total); depois, `FAILED`.
+6. Aviso com mais de 24 h não sai: fica no histórico como `FAILED`, "Não enviado: o aviso passou de 24 horas na fila".
+
+`notification-queue` só termina os avisos enfileirados pela versão anterior; remover após o deploy de 2026-12.
 
 **Envio MaximizeBot:**
 ```typescript

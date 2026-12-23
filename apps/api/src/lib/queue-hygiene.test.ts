@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { UnrecoverableError } from 'bullmq'
 import { vi } from 'vitest'
 import { logger } from '@/lib/logger'
-import { enqueueNotification, notificationQueue } from '@/lib/queue'
+import { noticeQueue, notificationQueue, queueNotice } from '@/lib/queue'
 import { documentReaderQueue, enqueueDocumentReader } from '@/lib/document-reader-queue'
 import { queueRedis } from '@/lib/redis'
 import { passwordResetQueue } from '@/modules/password-links/password-reset.queue'
@@ -18,10 +18,11 @@ afterEach(() => {
 const DAY = 24 * 60 * 60
 
 describe('jobs do not pile up in Redis', () => {
-  it('a notification job is removed a day after done and a week after failing', async () => {
-    const add = vi.spyOn(notificationQueue, 'add').mockResolvedValue({} as never)
-    await enqueueNotification({ event: 'task.moved', organizationId: 'org', taskId: 'task', metadata: {} })
-    expect(add.mock.calls[0][2]).toMatchObject({ attempts: 3, removeOnComplete: { age: DAY }, removeOnFail: { age: 7 * DAY } })
+  // The notice lives in the database: a finished job left there would block the next one with the same id
+  it('a notice job carries only the id and leaves Redis as soon as it ends', async () => {
+    const add = vi.spyOn(noticeQueue, 'add').mockResolvedValue({} as never)
+    await queueNotice('n1')
+    expect(add).toHaveBeenCalledWith('notice', { noticeId: 'n1' }, { jobId: 'notice-n1', removeOnComplete: true, removeOnFail: true })
   })
 
   it('a document reader job has the same retention', async () => {
@@ -95,16 +96,9 @@ describe('observeWorker', () => {
 describe('adding a job never hangs a request when Redis is down', () => {
   it('the queues the API adds to use a connection that gives up after one retry', () => {
     expect(queueRedis.options.maxRetriesPerRequest).toBe(1)
-    for (const queue of [notificationQueue, documentReaderQueue, passwordResetQueue, clientImportQueue, inviteRunsQueue, inviteRenewalQueue]) {
+    for (const queue of [notificationQueue, noticeQueue, documentReaderQueue, passwordResetQueue, clientImportQueue, inviteRunsQueue, inviteRenewalQueue]) {
       expect(queue.opts.connection).toBe(queueRedis)
     }
-  })
-
-  it('a notification that cannot be queued is logged, never fails what was already saved', async () => {
-    vi.spyOn(notificationQueue, 'add').mockRejectedValue(new Error('Connection is closed.'))
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
-    await expect(enqueueNotification({ event: 'task.moved', organizationId: 'org', taskId: 'task', metadata: {} })).resolves.toBeUndefined()
-    expect(error).toHaveBeenCalledWith({ event: 'task.moved', organizationId: 'org', taskId: 'task', error: 'Error' }, 'notification not queued')
   })
 })
 

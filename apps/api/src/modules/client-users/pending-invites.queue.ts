@@ -3,6 +3,7 @@ import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { observeWorker } from '@/lib/queue-hygiene'
+import { startTicker } from '@/lib/ticker'
 import { processRunSlice } from './invite-runs.processor'
 
 // The queue only says "go on with this run": the run itself is in the database, so losing Redis loses
@@ -45,13 +46,5 @@ export function startInviteRunsWorker() {
   }, { connection: bullmqRedis, concurrency: CONCURRENCY }), 'portal-invite-runs-queue')
 }
 
-// A plain timer, not a BullMQ repeatable: those live in Redis, and one that restarts empty would stop the
-// runs until the next deploy. With two workers up, the job id keeps one slice per run.
-export function startInviteRunsTicker(everyMs = TICK_MS): { close: () => Promise<void> } {
-  const tick = () => enqueueOpenRuns().catch((err: unknown) => {
-    logger.error({ error: err instanceof Error ? err.name : 'unknown' }, 'open invite runs not queued; next try in a minute')
-  })
-  void tick()
-  const timer = setInterval(tick, everyMs)
-  return { close: async () => clearInterval(timer) }
-}
+// With two workers up, the job id keeps one slice per run
+export const startInviteRunsTicker = (everyMs = TICK_MS) => startTicker(everyMs, enqueueOpenRuns, 'open invite runs not queued; next try in a minute')

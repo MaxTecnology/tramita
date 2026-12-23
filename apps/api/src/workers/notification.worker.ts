@@ -5,14 +5,12 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { appUrl } from '@/lib/app-url'
 import { renderTemplate, getTemplate, type TemplateVars } from '@/lib/template'
-import { sendWhatsApp } from '@/lib/maximizebot'
-import { sendEmail } from '@/lib/mailer'
-import { wrapEmailHtml } from '@/lib/email-template'
 import type { NotificationConfig, NotificationEvent, MessageChannel } from '@prisma/client'
 import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { observeWorker } from '@/lib/queue-hygiene'
+import { deliver, type NoticeAttempt } from './notice-delivery'
 
 const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
@@ -35,28 +33,32 @@ const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   APPROVAL_CHANGES_REQUESTED: 'approvalChangesRequested',
 }
 
+// A job queued by the previous version: one attempt per person, as it was
 export async function processNotificationJob(job: { data: NotificationJob }): Promise<void> {
-  const { event, organizationId, recipientType = 'CLIENT', clientId, userId, taskId, requestId, metadata, channels, forceChannels } =
-    job.data
+  await deliverNotification(job.data)
+}
+
+// True: someone was not reached and it is worth trying again later
+export async function deliverNotification(data: NotificationJob, notice?: NoticeAttempt): Promise<boolean> {
+  const { event, organizationId, recipientType = 'CLIENT', clientId, userId, taskId, requestId, metadata, channels, forceChannels } = data
 
   const config = await prisma.notificationConfig.findUnique({ where: { organizationId } })
-  if (!config) return
+  if (!config) return false
 
   // forceChannels (Column.notifyClient via Template de OS) bypassa o toggle global do evento —
   // é uma escolha explícita por coluna, não o aviso genérico de qualquer movimentação. Outras
   // configurações da org (token do WhatsApp, master switches whatsappEnabled/emailEnabled) ainda
   // se aplicam — só o gate por evento (config.taskMoved etc) é ignorado.
   const isEnabled = (config[EVENT_FLAG_MAP[event]] as boolean | undefined) ?? false
-  if (!isEnabled && !forceChannels) return
+  if (!isEnabled && !forceChannels) return false
 
   if (recipientType === 'USER') {
-    if (!userId) return
-    await processUserNotification(config, { event, organizationId, userId, taskId, requestId, metadata, channels })
-    return
+    if (!userId) return false
+    return processUserNotification(config, { event, organizationId, userId, taskId, requestId, metadata, channels, notice })
   }
 
-  if (!clientId) return
-  await processClientNotification(config, {
+  if (!clientId) return false
+  return processClientNotification(config, {
     event,
     organizationId,
     clientId,
@@ -64,6 +66,7 @@ export async function processNotificationJob(job: { data: NotificationJob }): Pr
     requestId,
     metadata,
     channels: forceChannels ?? channels,
+    notice,
   })
 }
 
@@ -77,9 +80,10 @@ async function processClientNotification(
     requestId?: string
     metadata: Record<string, string | undefined>
     channels?: MessageChannel[]
+    notice?: NoticeAttempt
   },
-): Promise<void> {
-  const { event, organizationId, clientId, taskId, requestId, metadata, channels: channelOverride } = params
+): Promise<boolean> {
+  const { event, organizationId, clientId, taskId, requestId, metadata, channels: channelOverride, notice } = params
 
   const [client, org, task, request] = await Promise.all([
     prisma.client.findUnique({ where: { id: clientId } }),
@@ -94,14 +98,14 @@ async function processClientNotification(
       ? prisma.request.findUnique({ where: { id: requestId }, select: { organizationId: true, departmentId: true } })
       : Promise.resolve(null),
   ])
-  if (!client || !org) return
-  if (client.organizationId !== organizationId) return
-  if (taskId && (!task || task.column.board.organizationId !== organizationId)) return
-  if (requestId && (!request || request.organizationId !== organizationId)) return
+  if (!client || !org) return false
+  if (client.organizationId !== organizationId) return false
+  if (taskId && (!task || task.column.board.organizationId !== organizationId)) return false
+  if (requestId && (!request || request.organizationId !== organizationId)) return false
 
   // Uma notificação ligada a uma tarefa marcada como controle interno (visibleToClient=false) nunca
   // pode chegar ao cliente por nenhum canal — ele seria mandado ao portal por algo que não consegue ver.
-  if (task && !task.visibleToClient) return
+  if (task && !task.visibleToClient) return false
 
   const vars: TemplateVars = {
     clientName: client.name,
@@ -128,7 +132,7 @@ async function processClientNotification(
   const departmentId = task?.departmentId ?? request?.departmentId ?? null
   if (!departmentId) {
     logger.warn({ event, organizationId, clientId }, 'Notificação ao cliente sem tarefa nem solicitação — sem departamento, nada enviado')
-    return
+    return false
   }
   const recipients: ClientRecipient[] = await resolveClientRecipients(clientId, departmentId)
 
@@ -138,6 +142,7 @@ async function processClientNotification(
 
   const effectiveChannels = channelOverride ? channels.filter((c) => channelOverride.includes(c)) : channels
 
+  let again = false
   for (const channel of effectiveChannels) {
     const template = await getTemplate(organizationId, event as NotificationEvent, channel)
     const rendered = renderTemplate(template.body, vars)
@@ -150,37 +155,14 @@ async function processClientNotification(
       if (!address || sentTo.has(address)) continue
       sentTo.add(address)
 
-      // Declarados por destinatário pra que a falha de um nunca vaze pro log do próximo.
-      let status: 'SENT' | 'FAILED' = 'SENT'
-      let error: string | undefined
-      try {
-        if (channel === 'EMAIL') {
-          await sendEmail(address, subject, rendered, wrapEmailHtml(subject, rendered, vars.portalUrl, 'Acessar portal'))
-        } else {
-          await sendWhatsApp(config.maximizebotToken!, {
-            number: address,
-            body: rendered,
-            saveOnTicket: config.saveOnTicket,
-            startChatbot: config.startChatbot,
-            linkPreview: true,
-          })
-        }
-      } catch (err) {
-        status = 'FAILED'
-        error = err instanceof Error ? err.message : String(err)
-        // Recipient (phone/e-mail) stays out of the app log — it is in notification_logs.
-        logger.warn({ organizationId, clientId, taskId, requestId, event, channel, reason: error }, 'Falha ao enviar notificação')
-      }
-
-      await prisma.notificationLog.create({
-        data: {
-          organizationId, clientId, event: event as NotificationEvent, channel, taskId, requestId,
-          recipient: address, message: rendered, status, error,
-          sentAt: status === 'SENT' ? new Date() : undefined,
-        },
+      const failed = await deliver({
+        organizationId, clientId, event, taskId, requestId, channel, recipient: address,
+        subject, message: rendered, portalUrl: vars.portalUrl, buttonLabel: 'Acessar portal', config, notice,
       })
+      again ||= failed
     }
   }
+  return again
 }
 
 // Events about one task open that task in the portal (a recurring task's conversation lives in
@@ -219,18 +201,19 @@ async function processUserNotification(
     requestId?: string
     metadata: Record<string, string | undefined>
     channels?: MessageChannel[]
+    notice?: NoticeAttempt
   },
-): Promise<void> {
-  const { event, organizationId, userId, taskId, requestId, metadata, channels: channelOverride } = params
+): Promise<boolean> {
+  const { event, organizationId, userId, taskId, requestId, metadata, channels: channelOverride, notice } = params
 
   const [user, org] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId } }),
     prisma.organization.findUnique({ where: { id: organizationId } }),
   ])
-  if (!user || !org || user.organizationId !== organizationId) return
+  if (!user || !org || user.organizationId !== organizationId) return false
   // Usuário desativado (ex-funcionário) nunca pode continuar recebendo notificações — mesmo que
   // ainda esteja como assignee de tasks antigas (desatribuir é responsabilidade de outro fluxo).
-  if (!user.isActive) return
+  if (!user.isActive) return false
 
   const appBase = appUrl()
   const vars: TemplateVars = {
@@ -261,55 +244,24 @@ async function processUserNotification(
   }
   const effectiveChannels = channelOverride ? availableChannels.filter((c) => channelOverride.includes(c)) : availableChannels
 
+  let again = false
   for (const channel of effectiveChannels) {
     const template = await getTemplate(organizationId, event as NotificationEvent, channel)
     const rendered = renderTemplate(template.body, vars)
 
-    let status: 'SENT' | 'FAILED' = 'SENT'
-    let error: string | undefined
-    let recipient: string
-
-    try {
-      if (channel === 'EMAIL') {
-        recipient = user.email
-        const subject = renderTemplate(template.subject ?? '', vars)
-        await sendEmail(user.email, subject, rendered, wrapEmailHtml(subject, rendered, vars.portalUrl, 'Ver no painel'))
-      } else {
-        recipient = user.phone!
-        await sendWhatsApp(config.maximizebotToken!, {
-          number: user.phone!,
-          body: rendered,
-          saveOnTicket: config.saveOnTicket,
-          startChatbot: config.startChatbot,
-          linkPreview: true,
-        })
-      }
-    } catch (err) {
-      status = 'FAILED'
-      error = err instanceof Error ? err.message : String(err)
-      recipient = channel === 'EMAIL' ? user.email : (user.phone ?? '')
-      logger.warn({ organizationId, userId: user.id, event, channel, reason: error }, 'Falha ao enviar notificação')
-    }
-
-    await prisma.notificationLog.create({
-      data: {
-        organizationId,
-        event: event as NotificationEvent,
-        channel,
-        taskId,
-        requestId,
-        recipient,
-        message: rendered,
-        status,
-        error,
-        sentAt: status === 'SENT' ? new Date() : undefined,
-      },
+    const failed = await deliver({
+      organizationId, event, taskId, requestId, channel, recipient: channel === 'EMAIL' ? user.email : user.phone!,
+      subject: renderTemplate(template.subject ?? '', vars), message: rendered,
+      portalUrl: vars.portalUrl, buttonLabel: 'Ver no painel', config, notice,
     })
+    again ||= failed
   }
+  return again
 }
 
+// TODO: remove after the 2026-12 deploy, with notificationQueue (lib/queue.ts). New notices: notices.worker.ts
 export function startNotificationWorker() {
-  return observeWorker(new Worker('notification-queue', processNotificationJob, {
+  return observeWorker(new Worker<NotificationJob>('notification-queue', processNotificationJob, {
     connection: bullmqRedis,
     concurrency: 5,
   }), 'notification-queue')

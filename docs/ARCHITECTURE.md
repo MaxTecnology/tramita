@@ -222,19 +222,22 @@ Acesse: {{portalUrl}}"
 ```
 Evento (tarefa movida, comentada, vencimento)
     ↓
-BullMQ Queue: "notification-queue"
-    ↓
+Grava em pending_notices (banco) → BullMQ "notice-queue" leva só o id
+    ↓                                (sem Redis: o worker busca no banco a cada minuto)
 Worker busca:
   - NotificationConfig do escritório (evento habilitado?)
   - Template personalizado (ou fallback padrão)
   - Interpola variáveis no template
     ↓
+Log em NotificationLog (PENDING), um por pessoa e canal
+    ↓
 POST https://app.maximizebot.com.br/backend/api/messages/send
   { number, body, saveOnTicket: true }
     ↓
-Log salvo em NotificationLog (SENT | FAILED)
+Log vira SENT | FAILED; o aviso sai de pending_notices quando todos têm resultado
     ↓
-Retry: 3x com backoff exponencial (1s → 5s → 30s)
+Falha passageira: nova tentativa em 1, 5, 15 e 60 min, até 24 h
+WhatsApp sem confirmação do provedor: nunca reenvia
 ```
 
 ---
