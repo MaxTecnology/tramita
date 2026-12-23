@@ -33,7 +33,7 @@ Ligue ou desligue cada um:
 A lista de envios mostra cada aviso enviado (ou que falhou), com evento, destinatário, canal e data. Busque por evento ou destinatário.
 
 - **Enviado** — o provedor (WhatsApp ou e-mail) aceitou a mensagem.
-- **Pendente** — está saindo agora ou teve uma falha passageira. O Tramita tenta de novo sozinho, por até cinco vezes em pouco mais de uma hora.
+- **Pendente** — está saindo agora ou teve uma falha passageira. O Tramita tenta de novo sozinho, até quatro vezes em cerca de uma hora e meia.
 - **Falhou** — não vai mais sair. Número ou e-mail recusado não é repetido: confira o cadastro da pessoa.
 
 Alguns motivos aparecem junto do aviso:

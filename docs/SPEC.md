@@ -66,7 +66,7 @@ local `http://localhost:3000`.
   `REDIS_URL`). B2, Resend e Asaas faltando viram aviso. Migrations rodam no entrypoint só com
   `RUN_MIGRATIONS=true` (padrão; o worker sobe com `false`).
 - **Filas:** jobs concluídos saem do Redis após 1 dia e os falhos após 7. Aviso que não entra na fila
-  (Redis fora) não derruba a requisição: é logado como `notification not queued`. Chamadas externas
+  (Redis fora) não derruba a requisição: fica em `pending_notices` e o worker o acha no banco. Chamadas externas
   (MaximizeBot, Asaas, Resend: 15 s; B2: 5 s para conectar, 60 s por requisição) têm timeout.
 
 ## Assumir tarefa e escopo (2026-11-13)

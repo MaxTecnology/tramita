@@ -83,13 +83,13 @@
 - [x] CRUD `MessageTemplate` por org — WhatsApp + Email por evento
 - [x] Endpoint `POST /notifications/templates/preview` — renderiza prévia com vars fictícias
 - [x] Endpoints de teste: `test-whatsapp` e `test-email`
-- [x] BullMQ worker `notification-queue`
+- [x] Worker de avisos: gravados em `pending_notices`, BullMQ `notice-queue` leva só o id
   - [x] Interpola variáveis no template ({{clientName}}, {{taskTitle}}, etc.)
   - [x] Busca template customizado ou fallback padrão do sistema
   - [x] Envia via MaximizeBot (WhatsApp)
   - [x] Envia via Nodemailer (Email)
   - [x] Salva log em `NotificationLog`
-  - [x] Retry 3x com backoff exponencial
+  - [x] Nova tentativa em 1, 5, 15 e 60 min só para falha passageira; WhatsApp sem confirmação nunca é reenviado
 - [x] Disparar `TASK_MOVED` ao mover tarefa
 - [x] Disparar `TASK_COMPLETED` ao entrar em coluna `isFinal`
 - [x] Disparar `TASK_COMMENT_ADDED` ao comentar ← fix aplicado: `comments.service.ts` agora chama `enqueueNotification` com `taskTitle`, `commentText` e `commentAuthorName`

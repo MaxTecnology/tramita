@@ -282,7 +282,10 @@ Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, f
 
   | Mensagem | Significado |
   |---|---|
-  | `notification not queued` | aviso perdido porque o Redis estava fora |
+  | `notification not saved` | aviso **perdido**: o banco falhou logo depois da ação |
+  | `notification not queued now; the worker will find it` | Redis fora; o aviso está no banco e sai na busca de cada minuto |
+  | `notice not processed` | falha interna ao processar um aviso; tenta de novo até completar 24 h |
+  | `notice dropped` | aviso descartado: conteúdo ilegível ou mais de 24 h com falha interna |
   | `queue job failed` | job que esgotou as tentativas |
   | `queue worker error` | o worker perdeu o Redis |
   | `worker heartbeat not recorded` | o worker não conseguiu gravar o batimento |

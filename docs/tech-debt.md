@@ -86,7 +86,10 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   - ele é gravado logo depois da ação, não na mesma transação: se a api morrer entre os dois, ou o banco falhar
     só nesse instante (log `notification not saved`), o aviso se perde. Fechar isso mexe em ~25 pontos;
   - remover `notificationQueue` (`src/lib/queue.ts`) e `startNotificationWorker`, que só terminam os avisos
-    enfileirados pela versão anterior, no deploy seguinte ao desta mudança.
+    enfileirados pela versão anterior, no deploy seguinte ao desta mudança. Fechar junto as linhas `PENDING`
+    de `notification_logs` com `noticeId` nulo (worker antigo derrubado no meio de um envio);
+  - a repetição é evitada por endereço: se alguém corrigir o telefone de uma pessoa entre duas tentativas do mesmo
+    aviso, o número novo conta como outra pessoa.
 
 ## Cliente troca/remove documento (2026-12-03)
 
