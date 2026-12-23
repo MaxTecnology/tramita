@@ -34,8 +34,10 @@ function publicKey(): string {
 // How long an access token lives (the cutoff of ended sessions must outlive it: auth.service)
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60
 
-export function generateAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp' | 'iatMs'>): string {
-  return jwt.sign({ ...payload, iatMs: Date.now() }, privateKey(), { algorithm: 'RS256', expiresIn: ACCESS_TOKEN_TTL_SECONDS })
+// issuedAtMs: the moment before the person was read from the database. Sessions ended between that read and
+// this signature then have a later cutoff, and refuse the token.
+export function generateAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp' | 'iatMs'>, issuedAtMs = Date.now()): string {
+  return jwt.sign({ ...payload, iatMs: issuedAtMs }, privateKey(), { algorithm: 'RS256', expiresIn: ACCESS_TOKEN_TTL_SECONDS })
 }
 
 export function verifyAccessToken(token: string): JwtPayload {

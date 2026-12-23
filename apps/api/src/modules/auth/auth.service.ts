@@ -87,6 +87,8 @@ export async function login(email: string, password: string): Promise<LoginRespo
 }
 
 async function tryLogin(email: string, password: string): Promise<LoginResponse> {
+  // Before reading anyone: checking the password takes ~100 ms, and it may change meanwhile
+  const readAtMs = Date.now()
   // Try User table first
   // E-mails are stored in lower case; the comparison ignores case for older rows typed otherwise
   const user = await prisma.user.findFirst({
@@ -95,7 +97,10 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
   })
   // A deactivated staff member keeps the row (history, authorship) but never signs in again
   if (user && (await verifyPassword(password, user.passwordHash)) && user.isActive) {
-    return buildSession(user.id, user.name, user.role as Role, user.organizationId, user.organization?.name ?? null)
+    return buildSession({
+      id: user.id, name: user.name, role: user.role as Role, organizationId: user.organizationId,
+      orgName: user.organization?.name ?? null, passwordChangedAt: user.passwordChangedAt,
+    }, readAtMs)
   }
 
   // Fall back to ClientUser table (portal login). ClientUser email uniqueness is scoped to
@@ -110,32 +115,48 @@ async function tryLogin(email: string, password: string): Promise<LoginResponse>
   if (!user && clientUserCandidates.length === 0) await verifyPassword(password, DUMMY_HASH)
   for (const clientUser of clientUserCandidates) {
     if (await verifyPassword(password, clientUser.passwordHash)) {
-      return buildSession(
-        clientUser.id,
-        clientUser.name,
-        'CLIENT',
-        clientUser.organizationId,
-        clientUser.organization?.name ?? null,
-      )
+      return buildSession({
+        id: clientUser.id, name: clientUser.name, role: 'CLIENT', organizationId: clientUser.organizationId,
+        orgName: clientUser.organization?.name ?? null, passwordChangedAt: clientUser.passwordChangedAt,
+      }, readAtMs)
     }
   }
 
   throw new AppError(401, 'Credenciais inválidas')
 }
 
-export async function buildSession(
-  id: string,
-  name: string,
-  role: Role,
-  organizationId: string | null,
-  orgName: string | null,
-): Promise<LoginResponse> {
-  const accessToken = generateAccessToken({ sub: id, role, organizationId })
+// What a refresh token points to. passwordChangedAt (ms): the password the session was opened with, so a
+// change made in the database refuses it even if Redis failed to end it. Absent in sessions opened before
+// this check existed (2026-12): those are only ended through Redis, until they expire.
+interface StoredSession {
+  sub: string
+  role: Role
+  organizationId: string | null
+  passwordChangedAt?: number | null
+}
+
+export interface SessionPerson {
+  id: string
+  name: string
+  role: Role
+  organizationId: string | null
+  orgName: string | null
+  passwordChangedAt: Date | null
+}
+
+const openedWithAnotherPassword = (session: StoredSession, passwordChangedAt: Date | null) =>
+  session.passwordChangedAt !== undefined && session.passwordChangedAt !== (passwordChangedAt?.getTime() ?? null)
+
+// readAtMs: the moment before `person` was read from the database
+export async function buildSession(person: SessionPerson, readAtMs: number): Promise<LoginResponse> {
+  const { id, name, role, organizationId, orgName } = person
+  const accessToken = generateAccessToken({ sub: id, role, organizationId }, readAtMs)
   const refreshToken = uuidv4()
+  const stored: StoredSession = { sub: id, role, organizationId, passwordChangedAt: person.passwordChangedAt?.getTime() ?? null }
 
   await redis
     .multi()
-    .set(`refresh:${refreshToken}`, JSON.stringify({ sub: id, role, organizationId }), 'EX', REFRESH_TTL_SECONDS)
+    .set(`refresh:${refreshToken}`, JSON.stringify(stored), 'EX', REFRESH_TTL_SECONDS)
     // Index of the person's sessions, so deactivating, demoting or a new password ends all of them
     .sadd(sessionsKey(id), refreshToken)
     .expire(sessionsKey(id), REFRESH_TTL_SECONDS)
@@ -145,14 +166,11 @@ export async function buildSession(
 }
 
 export async function refreshSession(refreshToken: string): Promise<{ accessToken: string }> {
+  const readAtMs = Date.now()
   const stored = await redis.get(`refresh:${refreshToken}`)
   if (!stored) throw new AppError(401, 'Refresh token inválido ou expirado')
 
-  const payload = JSON.parse(stored) as {
-    sub: string
-    role: Role
-    organizationId: string | null
-  }
+  const payload = JSON.parse(stored) as StoredSession
 
   // A deactivated ClientUser must not be able to keep refreshing access tokens — the
   // access-scope check alone (getClientAccessScope) only closes this gap once the current
@@ -161,27 +179,27 @@ export async function refreshSession(refreshToken: string): Promise<{ accessToke
   if (payload.role === 'CLIENT') {
     const clientUser = await prisma.clientUser.findUnique({
       where: { id: payload.sub },
-      select: { isActive: true },
+      select: { isActive: true, passwordChangedAt: true },
     })
-    if (!clientUser || !clientUser.isActive) {
+    if (!clientUser || !clientUser.isActive || openedWithAnotherPassword(payload, clientUser.passwordChangedAt)) {
       throw new AppError(401, 'Refresh token inválido ou expirado')
     }
-    return { accessToken: generateAccessToken(payload) }
+    return { accessToken: generateAccessToken({ sub: payload.sub, role: 'CLIENT', organizationId: payload.organizationId }, readAtMs) }
   }
 
   // Staff and Master: the token carries what the database says now (a demoted manager does not keep
   // the old role until the session expires) and a deactivated person gets nothing
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { isActive: true, role: true, organizationId: true },
+    select: { isActive: true, role: true, organizationId: true, passwordChangedAt: true },
   })
   if (!user || !user.isActive) {
     await revokeSessions(payload.sub)
     throw new AppError(401, 'Refresh token inválido ou expirado')
   }
-  return { accessToken: generateAccessToken({ sub: payload.sub, role: user.role as Role, organizationId: user.organizationId }) }
+  if (openedWithAnotherPassword(payload, user.passwordChangedAt)) throw new AppError(401, 'Refresh token inválido ou expirado')
+  return { accessToken: generateAccessToken({ sub: payload.sub, role: user.role as Role, organizationId: user.organizationId }, readAtMs) }
 }
-
 
 // Ends every open session of a person (refresh tokens; an access token already issued lives its
 // last minutes). keepRefreshToken: the session the person is using right now, when it is theirs.
@@ -198,7 +216,7 @@ export async function revokeSessions(sub: string, keepRefreshToken?: string): Pr
 export async function logout(refreshToken: string): Promise<void> {
   const stored = await redis.get(`refresh:${refreshToken}`)
   await redis.del(`refresh:${refreshToken}`)
-  if (stored) await redis.srem(sessionsKey((JSON.parse(stored) as { sub: string }).sub), refreshToken)
+  if (stored) await redis.srem(sessionsKey((JSON.parse(stored) as StoredSession).sub), refreshToken)
 }
 
 export async function getMyProfile(sub: string, role: string) {
@@ -244,6 +262,7 @@ export async function changePassword(
   newPassword: string,
   keepRefreshToken?: string,
 ): Promise<void> {
+  const written = passwordWrittenNow()
   if (role === 'CLIENT') {
     const clientUser = await prisma.clientUser.findUnique({ where: { id: sub } })
     if (!clientUser) throw new AppError(404, 'Usuário não encontrado')
@@ -253,7 +272,7 @@ export async function changePassword(
     const passwordHash = await hashPassword(newPassword)
     // A reset or invite link still open would overwrite the new password: it goes with it
     await prisma.$transaction([
-      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash, ...passwordWrittenNow() } }),
+      prisma.clientUser.update({ where: { id: sub }, data: { passwordHash, ...written } }),
       prisma.passwordLink.deleteMany({ where: { clientUserId: sub, usedAt: null } }),
     ])
   } else {
@@ -264,13 +283,19 @@ export async function changePassword(
     }
     const passwordHash = await hashPassword(newPassword)
     await prisma.$transaction([
-      prisma.user.update({ where: { id: sub }, data: { passwordHash, ...passwordWrittenNow() } }),
+      prisma.user.update({ where: { id: sub }, data: { passwordHash, ...written } }),
       prisma.passwordLink.deleteMany({ where: { userId: sub, usedAt: null } }),
     ])
   }
   // A new password ends the other sessions (a stolen one included); the current one stays only when
   // the token sent is really this person's
   const kept = keepRefreshToken ? await redis.get(`refresh:${keepRefreshToken}`) : null
-  const keep = kept && (JSON.parse(kept) as { sub: string }).sub === sub ? keepRefreshToken : undefined
+  const session = kept ? (JSON.parse(kept) as StoredSession) : null
+  const keep = session?.sub === sub ? keepRefreshToken : undefined
+  if (session && keep) {
+    // It goes on with the new password; XX: a logout in the meantime is not undone
+    const renewed: StoredSession = { ...session, passwordChangedAt: written.passwordChangedAt.getTime() }
+    await redis.set(`refresh:${keep}`, JSON.stringify(renewed), 'KEEPTTL', 'XX')
+  }
   await revokeSessions(sub, keep)
 }

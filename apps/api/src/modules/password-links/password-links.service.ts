@@ -340,6 +340,7 @@ export async function usePasswordLink(token: string, password: string): Promise<
   const { link, person } = await openLink(token)
   const subject: LinkSubject = link.userId ? { userId: link.userId } : { clientUserId: link.clientUserId! }
   const passwordHash = await hashPassword(password)
+  const written = passwordWrittenNow()
 
   await prisma.$transaction(async (tx) => {
     const taken = await tx.passwordLink.updateMany({
@@ -350,8 +351,8 @@ export async function usePasswordLink(token: string, password: string): Promise<
     // Still active now (someone may have deactivated the person while the page was open)
     const where = { id: subjectId(subject), isActive: true }
     const saved = 'userId' in subject
-      ? await tx.user.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
-      : await tx.clientUser.updateMany({ where, data: { passwordHash, ...passwordWrittenNow() } })
+      ? await tx.user.updateMany({ where, data: { passwordHash, ...written } })
+      : await tx.clientUser.updateMany({ where, data: { passwordHash, ...written } })
     if (saved.count !== 1) throw new AppError(410, EXPIRED_MESSAGE)
     await closeOpenLinks(subject, tx)
   })
@@ -360,5 +361,8 @@ export async function usePasswordLink(token: string, password: string): Promise<
   await revokeSessions(person.id)
   await clearLoginAttempts(person.email)
   const role: Role = link.user ? (link.user.role as Role) : 'CLIENT'
-  return buildSession(person.id, person.name, role, person.organizationId, person.organization?.name ?? null)
+  return buildSession({
+    id: person.id, name: person.name, role, organizationId: person.organizationId,
+    orgName: person.organization?.name ?? null, passwordChangedAt: written.passwordChangedAt,
+  }, Date.now())
 }
