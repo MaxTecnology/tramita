@@ -4,6 +4,7 @@ import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { NOTICE_QUEUE, queueNotice, type NotificationJob } from '@/lib/queue'
+import { UNCONFIRMED } from '@/lib/delivery-error'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { startTicker } from '@/lib/ticker'
 import { deliverNotification } from './notification.worker'
@@ -47,7 +48,7 @@ export async function processNotice(id: string): Promise<void> {
   const expired = now.getTime() - notice.createdAt.getTime() > EXPIRES_AFTER_MS
   const payload = payloadSchema.safeParse(notice.payload)
   if (!payload.success) {
-    logger.error({ noticeId: id, organizationId: notice.organizationId }, 'notice with an unreadable payload dropped')
+    logger.error({ noticeId: id, organizationId: notice.organizationId, reason: 'unreadable' }, 'notice dropped')
     return finish(id)
   }
 
@@ -64,7 +65,10 @@ export async function processNotice(id: string): Promise<void> {
   } catch (err) {
     // Not the providers (those never throw here): the database or a bug. Kept until it expires
     logger.error({ noticeId: id, organizationId: notice.organizationId, event: payload.data.event, attempts: notice.attempts, error: errorName(err) }, 'notice not processed')
-    if (expired) return finish(id)
+    if (expired) {
+      logger.error({ noticeId: id, organizationId: notice.organizationId, event: payload.data.event, reason: 'expired' }, 'notice dropped')
+      return finish(id)
+    }
     again = true
   }
   if (!again) return finish(id)
@@ -75,7 +79,12 @@ export async function processNotice(id: string): Promise<void> {
 // Whoever was still waiting (a channel turned off or an access removed meanwhile) must not stay pending
 async function finish(id: string): Promise<void> {
   await prisma.$transaction([
-    prisma.notificationLog.updateMany({ where: { noticeId: id, status: 'PENDING' }, data: { status: 'FAILED', sendingSince: null } }),
+    // Handed to the provider by a worker that died: it may have arrived, and the history has to say so
+    prisma.notificationLog.updateMany({
+      where: { noticeId: id, status: 'PENDING', sendingSince: { not: null } },
+      data: { status: 'FAILED', error: UNCONFIRMED, sendingSince: null },
+    }),
+    prisma.notificationLog.updateMany({ where: { noticeId: id, status: 'PENDING' }, data: { status: 'FAILED' } }),
     prisma.pendingNotice.deleteMany({ where: { id } }),
   ])
 }

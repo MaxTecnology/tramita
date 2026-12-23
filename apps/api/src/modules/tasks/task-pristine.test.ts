@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { UNCONFIRMED } from '@/lib/delivery-error'
 import { prisma } from '@/lib/prisma'
 import { isTaskPristine } from '@/modules/tasks/task-pristine'
 import {
@@ -129,6 +130,17 @@ describe('isTaskPristine', () => {
       })
     }
     expect(await pristine(task.id)).toBe(true)
+  })
+
+  it.each([
+    ['being sent now', { status: 'PENDING' as const, sendingSince: new Date() }],
+    ['without confirmation', { status: 'FAILED' as const, error: `${UNCONFIRMED} (timeout)` }],
+  ])('a notice %s may have reached the client: not pristine', async (_case, state) => {
+    const { task, org } = await setup()
+    await prisma.notificationLog.create({
+      data: { organizationId: org.id, taskId: task.id, event: 'TASK_CREATED', channel: 'WHATSAPP', recipient: '5511999999999', message: 'oi', ...state },
+    })
+    expect(await pristine(task.id)).toBe(false)
   })
 
   it('an OS with dependencies is pristine', async () => {

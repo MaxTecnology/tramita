@@ -3,7 +3,7 @@ import { logger } from '@/lib/logger'
 import { sendWhatsApp } from '@/lib/maximizebot'
 import { sendEmail } from '@/lib/mailer'
 import { wrapEmailHtml } from '@/lib/email-template'
-import { classifyDeliveryFailure } from '@/lib/delivery-error'
+import { classifyDeliveryFailure, UNCONFIRMED } from '@/lib/delivery-error'
 import type { MessageChannel, NotificationConfig, NotificationEvent, NotificationLog, Prisma } from '@prisma/client'
 
 // The pending notice being processed. Absent for a job queued by the previous version: one attempt, no resume
@@ -32,7 +32,6 @@ export interface Delivery {
   notice?: NoticeAttempt
 }
 
-const UNCONFIRMED = 'Sem confirmação do provedor: a mensagem pode ter sido entregue'
 export const EXPIRED = 'Não enviado: o aviso passou de 24 horas na fila'
 
 // One message to one person on one channel. The history is written before the send, so a notice taken up
@@ -97,7 +96,12 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
       await save(previous.id, { status: 'FAILED', error: EXPIRED })
       return null
     }
-    return save(previous.id, { sendingSince: new Date() })
+    // Only if nobody took it since it was read (another worker, had this one stalled past its lock)
+    const taken = await prisma.notificationLog.updateMany({
+      where: { id: previous.id, status: 'PENDING', sendingSince: previous.sendingSince },
+      data: { sendingSince: new Date() },
+    })
+    return taken.count === 1 ? previous : null
   }
   const log = await prisma.notificationLog.create({
     data: {

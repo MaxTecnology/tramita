@@ -9,6 +9,9 @@ export class ProviderError extends Error {
   }
 }
 
+// How the history starts when it may have been delivered; also read back from it (task-pristine.ts)
+export const UNCONFIRMED = 'Sem confirmação do provedor: a mensagem pode ter sido entregue'
+
 // retry: it certainly did not go out (or repeating is harmless) and may work later
 // unconfirmed: it may have gone out, and repeating could deliver it twice
 // final: refused, trying again gives the same answer

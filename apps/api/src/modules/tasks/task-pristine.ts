@@ -1,3 +1,4 @@
+import { UNCONFIRMED } from '@/lib/delivery-error'
 import { Prisma } from '@prisma/client'
 
 // Takes the task's row lock until the transaction ends, for check-then-act on its state (current status
@@ -47,7 +48,7 @@ export async function isTaskPristine(
     () => tx.receivedDocument.findFirst({ where: { taskId }, select: { id: true } }),
     async () => opts.countSentNotices === false
       ? null
-      : tx.notificationLog.findFirst({ where: { taskId, OR: [{ status: 'SENT' }, { sendingSince: { not: null } }] }, select: { id: true } }),
+      : tx.notificationLog.findFirst({ where: { taskId, OR: [{ status: 'SENT' }, { sendingSince: { not: null } }, { error: { startsWith: UNCONFIRMED } }] }, select: { id: true } }),
     () => tx.request.findFirst({
       where: { taskId, ...(opts.ignoreRequestId ? { id: { not: opts.ignoreRequestId } } : {}) },
       select: { id: true },

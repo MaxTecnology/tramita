@@ -209,6 +209,27 @@ describe('worker derrubado no meio do aviso', () => {
 })
 
 describe('aviso com mais de 24 horas', () => {
+  it('one cut in the middle of a WhatsApp ends as unconfirmed even if the channel was turned off meanwhile', async () => {
+    const s = await setup({ whatsapp: true })
+    await prisma.notificationLog.create({ data: {
+      organizationId: s.org.id, clientId: s.client.id, event: 'TASK_MOVED', channel: 'WHATSAPP', taskId: s.task.id, noticeId: s.id,
+      recipient: '5582999990001', message: 'texto', status: 'PENDING', sendingSince: new Date(),
+    } })
+    await prisma.notificationConfig.update({ where: { organizationId: s.org.id }, data: { whatsappEnabled: false } })
+    await processNotice(s.id)
+    expect(await logs(s.id)).toMatchObject([{ status: 'FAILED', sendingSince: null, error: expect.stringMatching(/^Sem confirmação do provedor/) }])
+  })
+
+  it('dropped after an internal failure: says so in the log', async () => {
+    const warn = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    const s = await setup({ email: true })
+    await prisma.pendingNotice.update({ where: { id: s.id }, data: { createdAt: new Date(Date.now() - 25 * HOUR) } })
+    vi.spyOn(template, 'getTemplate').mockRejectedValueOnce(new Error('db'))
+    await processNotice(s.id)
+    expect(await pending(s.id)).toBeNull()
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ noticeId: s.id, reason: 'expired' }), 'notice dropped')
+  })
+
   it('does not go out and stays in the history as not sent', async () => {
     const s = await setup({ email: true, whatsapp: true })
     await prisma.pendingNotice.update({ where: { id: s.id }, data: { createdAt: new Date(Date.now() - 25 * HOUR) } })
