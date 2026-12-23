@@ -12,6 +12,7 @@ import { normalizarTelefoneBr } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
 import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
+import { subscriptionStopped } from '@/lib/subscription'
 import { countPortalInvite } from './portal-invite-budget'
 
 // Who a link sets the password of: a staff member (User) or a portal user (ClientUser)
@@ -42,7 +43,7 @@ const RESEND_COOLDOWN_SECONDS = 60
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 // Only the hash is stored: someone reading the database cannot use an open link
-const hashToken = sha256
+export const hashToken = sha256
 const subjectWhere = (s: LinkSubject): { userId: string } | { clientUserId: string } =>
   'userId' in s ? { userId: s.userId } : { clientUserId: s.clientUserId }
 const subjectId = (s: LinkSubject) => ('userId' in s ? s.userId : s.clientUserId)
@@ -72,13 +73,14 @@ async function neverSetPassword(subject: LinkSubject): Promise<boolean> {
   return !!row && row.passwordSetAt === null
 }
 
-async function issue(subject: LinkSubject, kind: PasswordLinkKind): Promise<string> {
+// keepOpen: the invite already open stays valid (a renewal only drops it once the new one is delivered)
+async function issue(subject: LinkSubject, kind: PasswordLinkKind, keepOpen = false): Promise<string> {
   const token = randomBytes(32).toString('base64url')
   const expiresAt = new Date(Date.now() + (kind === 'INVITE' ? inviteTtlHours() * 3_600_000 : resetTtlMinutes() * 60_000))
   const create = prisma.passwordLink.create({ data: { ...subjectWhere(subject), kind, tokenHash: hashToken(token), expiresAt } })
   // A new invite replaces the open one: only the last message sent works. Resets are not replaced, so
   // nobody can kill the link you just received by asking again with your e-mail (they expire soon).
-  if (kind === 'INVITE') {
+  if (kind === 'INVITE' && !keepOpen) {
     await prisma.$transaction([prisma.passwordLink.deleteMany({ where: { ...subjectWhere(subject), kind, usedAt: null } }), create])
   } else {
     await create
@@ -119,7 +121,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
           ? `Você recebeu acesso ao portal${where} no Tramita, onde acompanha seus processos, envia documentos e vê as guias.`
           : `Você foi convidado para a equipe${where} no Tramita.`,
         `Para entrar, crie sua senha neste link: ${link}`,
-        `O link vale por ${inviteTtlHours()} horas e só pode ser usado uma vez. Se ele expirar, peça um novo ao escritório.`,
+        `O link vale por ${inviteTtlHours()} horas e só pode ser usado uma vez. Se ele expirar, abra-o mesmo assim e toque em "Receber um novo link do convite".`,
       ].join('\n'),
       cta: 'Criar minha senha',
     }
@@ -138,7 +140,7 @@ function messageFor(kind: PasswordLinkKind, name: string, orgName: string | null
 
 // Sends the link by e-mail and, for an invite, also by WhatsApp when the office has it on and the
 // person has a phone. A channel that fails is logged and reported, never thrown.
-async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: string, who: Recipient): Promise<Delivery> {
+async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: string, who: Recipient, emailOnly = false): Promise<Delivery> {
   const link = `${appUrl()}/senha?token=${token}`
   const org = who.organizationId
     ? await prisma.organization.findUnique({
@@ -148,32 +150,33 @@ async function deliver(subject: LinkSubject, kind: PasswordLinkKind, token: stri
     : null
   const msg = messageFor(kind, who.name, org?.name ?? null, link, 'clientUserId' in subject)
   const result: Delivery = { email: false, whatsapp: false }
+  // Written as soon as one channel worked: a crash during the other must not turn a delivered invite into
+  // "never invited" (and into a second one). A failure to write does not either.
+  const delivered = () => prisma.passwordLink.updateMany({ where: { tokenHash: hashToken(token) }, data: { deliveredAt: new Date() } })
+    .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'password link delivery not recorded'))
 
   try {
     await sendEmail(who.email, msg.subject, msg.text, wrapEmailHtml(msg.subject, msg.text, link, msg.cta))
     result.email = true
+    await delivered()
   } catch (err) {
     logger.error({ kind, subject, ...failure(err) }, 'password link e-mail failed')
   }
 
   const config = org?.notificationConfig
-  if (kind === 'INVITE' && who.phone && config?.whatsappEnabled && config.maximizebotToken) {
+  if (kind === 'INVITE' && !emailOnly && who.phone && config?.whatsappEnabled && config.maximizebotToken) {
     try {
       // Staff phones are stored as typed: the WhatsApp API wants digits with the country code
       await sendWhatsApp(config.maximizebotToken, { number: normalizarTelefoneBr(who.phone), body: `*${msg.subject}*\n\n${msg.text}` })
       result.whatsapp = true
+      if (!result.email) await delivered()
     } catch (err) {
       logger.error({ kind, subject, ...failure(err) }, 'password link WhatsApp failed')
     }
   }
-  if (result.email || result.whatsapp) {
-    // The message went out: a failure here must not turn a delivered invite into "not sent"
-    await prisma.passwordLink.updateMany({ where: { tokenHash: hashToken(token) }, data: { deliveredAt: new Date() } })
-      .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'password link delivery not recorded'))
-    if (kind === 'INVITE' && 'clientUserId' in subject && who.organizationId) {
-      await countPortalInvite(who.organizationId)
-        .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'portal invite not counted in the daily limit'))
-    }
+  if ((result.email || result.whatsapp) && kind === 'INVITE' && 'clientUserId' in subject && who.organizationId) {
+    await countPortalInvite(who.organizationId)
+      .catch((err: unknown) => logger.error({ kind, subject, ...failure(err) }, 'portal invite not counted in the daily limit'))
   }
   return result
 }
@@ -196,12 +199,19 @@ export async function holdInvite(subject: LinkSubject): Promise<void> {
   await issue(subject, 'INVITE')
 }
 
+// One invite at a time per person, and at most one a minute, whoever asks (office, batch or the person)
+export async function takeInviteTurn(subject: LinkSubject): Promise<boolean> {
+  return (await redis.set(`invite-resend:${subjectId(subject)}`, '1', 'EX', RESEND_COOLDOWN_SECONDS, 'NX')) === 'OK'
+}
+export async function releaseInviteTurn(subject: LinkSubject): Promise<void> {
+  await redis.del(`invite-resend:${subjectId(subject)}`)
+}
+
 // Resend from the office: only to an active person of the office who has not created the password
 // yet, at most once a minute (staff resend is the admin's; the route checks the role)
 async function resend(subject: LinkSubject): Promise<Delivery> {
   if (!(await neverSetPassword(subject))) throw new AppError(409, 'Esta pessoa já criou a senha. Para trocar, use "Redefinir senha".')
-  const fresh = await redis.set(`invite-resend:${subjectId(subject)}`, '1', 'EX', RESEND_COOLDOWN_SECONDS, 'NX')
-  if (fresh !== 'OK') throw new AppError(429, 'Aguarde um minuto para reenviar o convite.')
+  if (!(await takeInviteTurn(subject))) throw new AppError(429, 'Aguarde um minuto para reenviar o convite.')
   return sendInvite(subject)
 }
 
@@ -217,7 +227,44 @@ export async function resendUserInvite(userId: string, organizationId: string): 
 export async function resendClientUserInvite(clientUserId: string, organizationId: string): Promise<Delivery> {
   const clientUser = await prisma.clientUser.findFirst({ where: { id: clientUserId, organizationId, isActive: true }, select: { id: true } })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
-  return resend({ clientUserId })
+  const delivery = await resend({ clientUserId })
+  // Reached at last: leaves the "not delivered" list of the batch
+  if (delivery.email || delivery.whatsapp) {
+    await prisma.portalInviteRunRecipient.updateMany({ where: { clientUserId, status: 'FAILED' }, data: { status: 'SENT', finishedAt: new Date() } })
+  }
+  return delivery
+}
+
+// Whose invite this link is, when it can be renewed: the last invite of an active person who never
+// created a password (a replaced link no longer exists), at most once a minute. null: nothing to send.
+export async function invitedByLink(tokenHash: string): Promise<LinkSubject | null> {
+  const link = await prisma.passwordLink.findUnique({
+    where: { tokenHash },
+    select: {
+      kind: true, usedAt: true, userId: true, clientUserId: true,
+      user: { select: { isActive: true, passwordSetAt: true } }, clientUser: { select: { isActive: true, passwordSetAt: true } },
+    },
+  })
+  const person = link?.user ?? link?.clientUser
+  if (!link || link.kind !== 'INVITE' || link.usedAt || !person?.isActive || person.passwordSetAt) return null
+  const subject: LinkSubject | null = link.userId ? { userId: link.userId } : link.clientUserId ? { clientUserId: link.clientUserId } : null
+  if (!subject) return null
+  return (await takeInviteTurn(subject)) ? subject : null
+}
+
+// A new invite asked by the person, to the registered e-mail only. The link they have is dropped only when
+// the new one is delivered: with the e-mail down they can still ask again. Gone meanwhile (the office sent a
+// newer one), nothing to do. false: the e-mail failed (try again)
+export async function renewInvite(subject: LinkSubject, oldTokenHash: string): Promise<boolean> {
+  const who = await recipientOf(subject)
+  if (!who || !(await neverSetPassword(subject))) return true
+  // Same rule as the office's own resend
+  if (who.organizationId && await subscriptionStopped(who.organizationId)) return true
+  if ((await prisma.passwordLink.count({ where: { tokenHash: oldTokenHash } })) === 0) return true
+  const token = await issue(subject, 'INVITE', true)
+  const { email } = await deliver(subject, 'INVITE', token, who, true)
+  await prisma.passwordLink.deleteMany({ where: { tokenHash: email ? oldTokenHash : hashToken(token), usedAt: null } })
+  return email
 }
 
 // Counts one request in a window; the key starts with its expiry in the same step (a crash between

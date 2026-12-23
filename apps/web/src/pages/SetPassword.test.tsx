@@ -95,7 +95,35 @@ describe('Criar senha pelo link', () => {
   it('a link that no longer works says why and how to get a new one', async () => {
     renderAt('velho')
     expect(await screen.findByRole('heading', { name: 'Este link não vale mais' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: 'Pedir um novo link' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Já tenho senha e esqueci' }))
     await waitFor(() => expect(screen.getByText('pedir novo link')).toBeInTheDocument())
+  })
+
+  it('an expired invite asks for a new link with one click, and shows the answer', async () => {
+    const asked: unknown[] = []
+    server.use(http.post(`${API}/auth/password/token/renew`, async ({ request }) => {
+      asked.push(await request.json())
+      return HttpResponse.json({ message: 'Se este convite ainda puder ser renovado, enviamos um novo link para o seu e-mail.' }, { status: 202 })
+    }))
+    renderAt('velho')
+    await userEvent.click(await screen.findByRole('button', { name: 'Receber um novo link do convite' }))
+    expect(await screen.findByText(/enviamos um novo link para o seu e-mail/)).toBeInTheDocument()
+    expect(asked).toEqual([{ token: 'velho' }])
+    expect(screen.queryByRole('button', { name: 'Receber um novo link do convite' })).not.toBeInTheDocument()
+  })
+
+  it('too many requests keeps the button and says to wait', async () => {
+    server.use(http.post(`${API}/auth/password/token/renew`, () => HttpResponse.json({ message: 'Rate limit' }, { status: 429 })))
+    renderAt('velho')
+    await userEvent.click(await screen.findByRole('button', { name: 'Receber um novo link do convite' }))
+    expect(await screen.findByText(/Aguarde alguns minutos/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Receber um novo link do convite' })).toBeEnabled()
+    expect(screen.getByRole('heading', { name: 'Este link não vale mais' })).not.toHaveFocus()
+  })
+
+  it('the page opened without a token only offers the e-mail form', async () => {
+    renderAt('')
+    expect(await screen.findByRole('link', { name: 'Pedir um novo link' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Receber um novo link do convite' })).not.toBeInTheDocument()
   })
 })

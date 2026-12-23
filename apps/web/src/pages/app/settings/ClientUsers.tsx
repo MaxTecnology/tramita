@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Send, UserCog } from 'lucide-react'
@@ -11,9 +11,11 @@ import { EditLink, ListTable, StatusTag } from '@/components/ui/list-table'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { SearchField } from '@/components/ui/search-field'
 import { askConfirm } from '@/components/ui/app-dialogs'
-import type { ClientUser, InviteDelivery } from '@/types'
+import type { ClientUser, InviteDelivery, InviteRunView } from '@/types'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
-import { invitesToast, type PendingInvitesAnswer } from '@/pages/app/clients/clientImportStatus'
+import { InviteAudienceDialog } from './InviteAudienceDialog'
+import { InviteRunPanel } from './InviteRunPanel'
+import { contacts, isRunOpen } from './inviteRunText'
 
 // The accesses of a contact grouped by company: "ACME — Fiscal, Pessoal"
 function byCompany(u: ClientUser): { id: string; name: string; departments: string[] }[] {
@@ -26,8 +28,17 @@ function byCompany(u: ClientUser): { id: string; name: string; departments: stri
   return [...map.values()].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'))
 }
 
-const neverInvited = (u: ClientUser) => u.isActive && !!u.invitePending && !u.inviteSent
-const contacts = (n: number) => (n === 1 ? '1 contato' : `${n} contatos`)
+const RUN_POLL_MS = 15_000
+
+// Same rule as the API: active, never got an invite, follows an active client, and not already in the open batch
+const withoutInvite = (u: ClientUser) =>
+  u.isActive && !!u.invitePending && !u.inviteSent && !u.inviteQueued && u.accesses.some((a) => a.client.isActive !== false)
+
+function inviteTag(u: ClientUser): { label: string; className: string } {
+  if (u.inviteSent) return { label: 'Convite enviado', className: 'bg-info-bg text-info-text' }
+  if (u.inviteQueued) return { label: 'Convite na fila', className: 'bg-neutral-bg text-muted-foreground' }
+  return { label: 'Convite não enviado', className: 'bg-warning-bg text-warning-text' }
+}
 
 // Configurações › Acessos ao portal: who, on the client side, follows the processes
 export default function ClientUsers() {
@@ -35,11 +46,25 @@ export default function ClientUsers() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [invite, setInvite] = useState<InviteResult | null>(null)
+  const [choosing, setChoosing] = useState(false)
 
   const { data: clientUsers = [], isLoading } = useQuery<ClientUser[]>({
     queryKey: ['client-users'],
     queryFn: () => api.get('/client-users').then((r) => r.data),
   })
+  const { data: run } = useQuery({
+    queryKey: ['invite-run'],
+    queryFn: () => api.get<{ run: InviteRunView | null }>('/client-users/invites/runs/current').then((r) => r.data.run),
+    refetchInterval: (query) => (isRunOpen(query.state.data) ? RUN_POLL_MS : false),
+  })
+  // The tags of the list follow the batch
+  const progress = run && `${run.id} ${run.status} ${run.pending}`
+  const seen = useRef(progress)
+  useEffect(() => {
+    if (seen.current && seen.current !== progress) void qc.invalidateQueries({ queryKey: ['client-users'] })
+    seen.current = progress
+  }, [progress, qc])
+
   const shown = useMemo(() => {
     const q = search.toLowerCase().trim()
     if (!q) return clientUsers
@@ -49,29 +74,11 @@ export default function ClientUsers() {
 
   const resendMutation = useMutation({
     mutationFn: (u: ClientUser) => api.post<InviteDelivery>(`/client-users/${u.id}/invite`).then((r) => ({ email: u.email, delivery: r.data })),
-    onSuccess: (result) => { setInvite(result); qc.invalidateQueries({ queryKey: ['client-users'] }) },
+    onSuccess: (result) => { setInvite(result); qc.invalidateQueries({ queryKey: ['client-users'] }); qc.invalidateQueries({ queryKey: ['invite-run'] }) },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível reenviar o convite')),
   })
 
-  const waiting = clientUsers.filter(neverInvited).length
-  const batchMutation = useMutation({
-    mutationFn: () => api.post<PendingInvitesAnswer>('/client-users/invites/send-pending', {}).then((r) => r.data),
-    onSuccess: (answer) => {
-      const { level, message } = invitesToast(answer)
-      toast[level](message)
-      qc.invalidateQueries({ queryKey: ['client-users'] })
-    },
-    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
-  })
-
-  async function sendBatch() {
-    const ok = await askConfirm({
-      title: `Enviar o convite de acesso ao portal para ${contacts(waiting)}?`,
-      description: 'Quem já foi convidado não recebe de novo.',
-      confirmLabel: 'Enviar convites',
-    })
-    if (ok) batchMutation.mutate()
-  }
+  const waiting = useMemo(() => clientUsers.filter(withoutInvite), [clientUsers])
 
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/client-users/${id}`),
@@ -92,10 +99,11 @@ export default function ClientUsers() {
         description="Quem, de cada cliente, entra no portal para acompanhar os processos, enviar documentos e ver guias. O acesso é por empresa e departamento."
         actions={<Button onClick={() => navigate('/app/settings/client-users/new')} className="gap-1.5"><Plus size={16} aria-hidden /> Novo acesso</Button>}
       />
-      {waiting > 0 && (
+      {run && <InviteRunPanel run={run} />}
+      {waiting.length > 0 && (
         <div role="status" aria-label="Contatos sem convite" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-text">
-          <span><span className="font-medium">{contacts(waiting)} sem convite</span> — cadastrados sem receber o link para criar a senha.</span>
-          <Button size="sm" onClick={() => void sendBatch()} disabled={batchMutation.isPending} className="gap-1.5">
+          <span><span className="font-medium">{contacts(waiting.length)} sem convite</span> — cadastrados sem receber o link para criar a senha.</span>
+          <Button size="sm" onClick={() => setChoosing(true)} className="gap-1.5">
             <Send size={14} aria-hidden /> Enviar convites
           </Button>
         </div>
@@ -116,8 +124,8 @@ export default function ClientUsers() {
                   <span className="truncate text-sm font-medium text-foreground">{u.name}</span>
                   {!u.isActive && <StatusTag>Inativo</StatusTag>}
                   {u.isActive && u.invitePending && (
-                    <span className={cn('flex-shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium', u.inviteSent ? 'bg-info-bg text-info-text' : 'bg-warning-bg text-warning-text')}>
-                      {u.inviteSent ? 'Convite enviado' : 'Convite não enviado'}
+                    <span className={cn('flex-shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium', inviteTag(u).className)}>
+                      {inviteTag(u).label}
                     </span>
                   )}
                 </span>
@@ -157,6 +165,7 @@ export default function ClientUsers() {
           </div>
         )}
       />
+      {choosing && <InviteAudienceDialog waiting={waiting} onClose={() => setChoosing(false)} />}
       <InviteSentDialog result={invite} onClose={() => setInvite(null)} />
     </div>
   )

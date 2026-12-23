@@ -7,12 +7,15 @@ export type AuditAction =
   | 'task.disregarded'
   | 'task.reconsidered'
   | 'template_import.confirmed'
+  | 'portal_invites.started'
+  | 'portal_invites.extended'
+  | 'portal_invites.cancelled'
 
 export interface AuditEvent {
   // null: events without an office (Master, system) — they go to the '_system' chain.
   organizationId: string | null
   action: AuditAction
-  entityType: 'task' | 'template_import'
+  entityType: 'task' | 'template_import' | 'portal_invite_run'
   entityId: string
   clientId: string | null
   // Ready-to-show pt-BR sentence.

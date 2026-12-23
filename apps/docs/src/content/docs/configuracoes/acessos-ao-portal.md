@@ -13,12 +13,24 @@ Um acesso é **uma pessoa**, não uma empresa: a mesma pessoa pode acompanhar v�
 Cada linha mostra o contato (nome, e-mail, WhatsApp) e as **empresas e departamentos** que ele acessa, agrupados por empresa: "ACME — Fiscal, Pessoal". **Inativo** marca quem foi desativado. Quem ainda não criou a senha aparece como:
 
 - **Convite não enviado** — cadastrado sem convite (por exemplo, pela [importação por planilha](/escritorio/importar-clientes/));
+- **Convite na fila** — está no envio em lote e ainda não recebeu;
 - **Convite enviado** — recebeu o link e ainda não criou a senha (inclusive se o link venceu).
 
 A busca encontra por pessoa, e-mail ou empresa.
 
 ## Enviar convites a quem nunca recebeu
-Quando há contatos com **Convite não enviado**, o topo da lista mostra quantos são e o botão **Enviar convites**. Depois de confirmar, o convite sai para cada um, aos poucos (um intervalo entre as pessoas, para o WhatsApp não bloquear o número do escritório). Quem já foi convidado não recebe de novo — para essas pessoas use **Reenviar convite**. Só vale para contatos ativos que acompanham algum cliente ativo; enquanto um envio está em andamento, outro não começa.
+Quando há contatos com **Convite não enviado**, o topo da lista mostra quantos são e o botão **Enviar convites**. Escolha **Todos sem convite** ou **Escolher clientes**. A tela mostra quantos contatos vão receber, quando começa e quando termina.
+
+Um clique basta: o envio continua sozinho até o último contato. Os convites saem em **dias úteis, das 9h às 18h** (horário de Brasília; feriados nacionais e do escritório não contam), aos poucos, para o WhatsApp não bloquear o número do escritório, e até **500 por dia**. O que não coube segue no próximo dia útil. Os reenvios feitos na linha também contam nesses 500.
+
+O andamento fica no topo desta tela:
+
+- **Pausar** segura o envio; **Continuar** retoma de onde parou.
+- **Cancelar** encerra: quem ainda não recebeu volta a aparecer como sem convite.
+- Contatos cadastrados depois não entram sozinhos. Clique em **Enviar convites** de novo e eles entram no envio em andamento.
+- **Não entregues** lista quem não recebeu depois de três tentativas em dias diferentes. Corrija o e-mail ou o telefone e clique em **Enviar convites** de novo, ou use **Enviar convite** na linha.
+
+Quem já recebeu um convite não recebe de novo pelo envio em lote; para essas pessoas use **Reenviar convite** na linha. Só vale para contatos ativos que acompanham algum cliente ativo.
 
 ## Novo acesso
 Em **Novo acesso**:

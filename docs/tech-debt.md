@@ -107,7 +107,8 @@ Resolvidos em 2026-12-22 (branch `fix/debitos-importacoes`):
 - **Menores da revisão** ✅ — `padFor` pela coluna Tipo; assinatura suspensa/cancelada para o worker (início e a cada 25 linhas); `GET /clients/import/:id` não lê as linhas enquanto roda; 409 do "Importar" recarrega a importação sem toast.
 
 Pendente:
-- ~~**Teto diário de convites por escritório**~~ — resolvido em 2026-12-22: 500 convites entregues por escritório por dia de Brasília (`INVITE_DAILY_LIMIT`); o envio em lote para no teto e o resto fica para um novo envio no dia seguinte.
+- ~~**Teto diário de convites por escritório**~~ — resolvido em 2026-12-22: 500 convites entregues por escritório por dia de Brasília (`INVITE_DAILY_LIMIT`); o envio em lote para no teto e o resto segue sozinho no próximo dia útil (envio contínuo).
+- **Remover a compatibilidade do envio contínuo** — depois do deploy de 2026-12: `POST /client-users/invites/send-pending`, `adoptLegacyBatch` e a fila `client-invites-queue` (marcados com `TODO`).
 - **Teto diário: dois limites conhecidos** (baixa prioridade) — quem falha sempre nos dois canais volta à frente do lote todo dia (ordem por cadastro) e só atrasa os demais se forem centenas; `password_links` não tem índice por `deliveredAt`, criar se a tabela crescer.
 
 ## ~~Meta de tarefa recorrente ignora feriado do ano anterior~~ (encontrado e resolvido em 2026-12-22)

@@ -10,7 +10,7 @@ O portal é o lado do cliente no Tramita: ali a pessoa acompanha os processos, e
 ## Como o acesso chega
 O escritório cadastra a pessoa em [Acessos ao portal](/configuracoes/acessos-ao-portal/) (ou no cadastro do cliente) de um destes jeitos:
 
-- **Por convite** (o normal) — chega um e-mail **"Crie sua senha no Tramita"**, e também uma mensagem no WhatsApp se o escritório usa WhatsApp e cadastrou o número. O botão **Criar minha senha** leva à tela de criar senha. O link vale **48 horas** e só funciona uma vez; se vencer, é só pedir ao escritório para reenviar.
+- **Por convite** (o normal) — chega um e-mail **"Crie sua senha no Tramita"**, e também uma mensagem no WhatsApp se o escritório usa WhatsApp e cadastrou o número. O botão **Criar minha senha** leva à tela de criar senha. O link vale **48 horas** e só funciona uma vez; se vencer, abra-o mesmo assim e toque em **Receber um novo link do convite**.
 - **Com senha definida pelo escritório** — o escritório passa o e-mail e a senha por outro meio.
 
 ## Criar a senha pelo link
@@ -26,7 +26,7 @@ A tela cumprimenta a pessoa pelo nome e pede a senha duas vezes:
 
 **Criar senha e entrar** salva e já abre o portal — não precisa fazer login em seguida.
 
-Se aparecer **Este link não vale mais**, o link venceu, já foi usado ou foi trocado por um mais novo (use o da mensagem mais recente). **Pedir um novo link** leva ao "esqueci minha senha"; um convite também pode ser reenviado pelo escritório.
+Se aparecer **Este link não vale mais**, o link venceu, já foi usado ou foi trocado por um mais novo (use o da mensagem mais recente). Se era um convite, **Receber um novo link do convite** manda outro para o e-mail cadastrado. Se você já criou a senha, use **Já tenho senha e esqueci**. Não chegou nada? Peça ao escritório para reenviar.
 
 :::tip
 Uma frase curta com um número e um símbolo é fácil de lembrar e difícil de adivinhar. Não repita a senha de outros sites.

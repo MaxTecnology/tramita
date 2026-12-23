@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
+import { logger } from '@/lib/logger'
 import { brtMidnightInstant, todayInBRT } from '@/lib/date-only'
 
 const COUNTER_TTL_SECONDS = 2 * 24 * 60 * 60
@@ -21,10 +22,13 @@ export async function countPortalInvite(organizationId: string, now = new Date()
 }
 
 // Portal invites the batch can still send today. Individual (re)sends count but are never blocked.
-// The links delivered today are the floor, in case Redis restarted and lost the counter
+// The links delivered today are the floor, in case Redis lost the counter or is down
 export async function invitesLeftToday(organizationId: string, now = new Date()): Promise<number> {
   const [counted, links] = await Promise.all([
-    redis.get(counterKey(organizationId, now)),
+    redis.get(counterKey(organizationId, now)).catch((err: unknown) => {
+      logger.warn({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'daily invite counter unavailable: using the links')
+      return null
+    }),
     prisma.passwordLink.count({
       where: { kind: 'INVITE', deliveredAt: { gte: brtMidnightInstant(now) }, clientUser: { organizationId } },
     }),

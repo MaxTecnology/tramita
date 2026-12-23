@@ -54,6 +54,7 @@ async function main() {
 
   // Remove stale E2E data to guarantee a clean slate
   await prisma.clientImport.deleteMany({ where: { organizationId: org.id } })
+  await prisma.portalInviteRun.deleteMany({ where: { organizationId: org.id } })
   await prisma.templateImport.deleteMany({ where: { organizationId: org.id } })
   const staleBoards = await prisma.board.findMany({
     where: { organizationId: org.id, title: 'Processo E2E' },

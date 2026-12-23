@@ -11,7 +11,7 @@ sidebar:
 Confira o e-mail cadastrado e peça para olhar o spam. Depois, **Reenviar convite** no menu da pessoa ([equipe](/escritorio/usuarios/#ações-de-cada-pessoa) ou [portal](/configuracoes/acessos-ao-portal/#ações)). Se o e-mail estava errado, corrija-o: um convite novo sai sozinho para o endereço certo.
 
 **O link diz "Este link não vale mais".**
-O convite vale 48 horas e a redefinição, 60 minutos; cada link funciona uma vez, e só vale o da mensagem mais recente. Peça um novo: **Esqueci minha senha** na tela de login, ou o escritório reenvia o convite.
+O convite vale 48 horas e a redefinição, 60 minutos; cada link funciona uma vez, e só vale o da mensagem mais recente. Convite vencido: abra o link e toque em **Receber um novo link do convite**, ou peça ao escritório para reenviar. Senha: **Esqueci minha senha** na tela de login.
 
 **Esqueci a senha.**
 Na tela de login, **Esqueci minha senha** — chega um link por e-mail ([como funciona](/portal/entrar/#esqueci-minha-senha)). O Admin também pode **Redefinir senha** de alguém da equipe e passar uma senha provisória.
