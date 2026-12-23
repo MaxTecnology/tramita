@@ -42,7 +42,7 @@ um clique só: o sistema termina sozinho, em horário decente, e mostra o andame
 
 Uma queda entre enviar e gravar não repete o convite: na volta, o link entregue faz a pessoa ser tratada como enviada.
 
-**Ritmo**: 10 s entre pessoas (hoje 2 s), cerca de 85 min para 500. Mais seguro para o número de WhatsApp. O teto de 500 por dia continua, com os reenvios individuais contando e nunca sendo barrados.
+**Ritmo**: 10 s entre pessoas (hoje 2 s), cerca de 1h40 para 500 (fatias de 50 s por minuto). Mais seguro para o número de WhatsApp. O teto de 500 por dia continua, com os reenvios individuais contando e nunca sendo barrados.
 
 ## Telas
 Acessos ao portal, com envio aberto:

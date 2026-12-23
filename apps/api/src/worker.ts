@@ -11,7 +11,7 @@ import { startClientImportsPurgeCronWorker } from '@/workers/client-imports-purg
 import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
-import { startInviteRunsCronWorker, startInviteRunsWorker, startLegacyInvitesWorker } from '@/modules/client-users/pending-invites.queue'
+import { startInviteRunsCronWorker, startInviteRunsWorker, startLegacyInvitesWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
 import { startInviteRenewalWorker } from '@/modules/password-links/invite-renewal.queue'
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
@@ -56,6 +56,7 @@ async function main() {
   // Deploy/restart: stop taking jobs and let the running ones finish (compose gives 30 s)
   onShutdownSignal(async () => {
     clearInterval(heartbeat)
+    stopInviteRuns()
     const jobs = await closeWithin(workers.map((w) => () => w.close()), 25_000)
     const connections = await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
     return bothDone(jobs, connections)

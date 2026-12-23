@@ -18,6 +18,8 @@ const NOT_FOUND = 'Envio de convites não encontrado'
 // How long the result of a finished run stays on screen
 const SHOW_DONE_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_FAILURES_LISTED = 200
+// How long the worker sends for one office before giving the turn to the others; it comes back every minute
+export const SLICE_MS = 50_000
 const SYSTEM: AuditActor = { type: 'system', id: null, name: null, role: null, ip: null, userAgent: null }
 
 export interface InviteRunView {
@@ -70,6 +72,18 @@ async function assertAudience(organizationId: string, { importId, clientIds }: I
   }
 }
 
+// Who a click reaches. Waiting in the open run already: left out. Skipped there and needing the invite again
+// (e.g. a client deactivated and reactivated meanwhile), or not delivered: a new click tries again
+function audienceWhere(organizationId: string, { importId, clientIds }: InviteAudience, openRunId?: string): Prisma.ClientUserWhereInput {
+  return {
+    AND: [
+      neverInvitedWhere(organizationId, importId),
+      ...(clientIds ? [{ accesses: { some: { clientId: { in: clientIds }, client: { isActive: true } } } }] : []),
+      ...(openRunId ? [{ inviteRunRecipients: { none: { runId: openRunId, status: { in: ['PENDING' as const, 'SENT' as const] } } } }] : []),
+    ],
+  }
+}
+
 const people = (n: number) => (n === 1 ? '1 contato' : `${n} contatos`)
 
 // One click: the people of the audience who never got an invite go to a run. With one already open they
@@ -77,23 +91,22 @@ const people = (n: number) => (n === 1 ? '1 contato' : `${n} contatos`)
 export async function startOrExtendRun(organizationId: string, actor: Actor | null, audience: InviteAudience = {}): Promise<{ created: boolean; added: number; run: InviteRunView | null }> {
   await assertAudience(organizationId, audience)
   const auditActor = actor ? toAuditActor(actor, await resolveActorName(actor.id, actor.type)) : SYSTEM
-  const { importId, clientIds } = audience
   const outcome = await withInvitesLock(organizationId, async (tx) => {
     const open = await tx.portalInviteRun.findFirst({ where: { organizationId, status: { in: [...OPEN] } }, select: { id: true } })
     const chosen = await tx.clientUser.findMany({
-      where: {
-        AND: [
-          neverInvitedWhere(organizationId, importId),
-          ...(clientIds ? [{ accesses: { some: { clientId: { in: clientIds }, client: { isActive: true } } } }] : []),
-          ...(open ? [{ inviteRunRecipients: { none: { runId: open.id } } }] : []),
-        ],
-      },
+      where: audienceWhere(organizationId, audience, open?.id),
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     })
     if (chosen.length === 0) return { created: false, added: 0 }
-    const run = open ?? await tx.portalInviteRun.create({ data: { organizationId, createdById: actor?.id ?? null, importId: importId ?? null }, select: { id: true } })
-    await tx.portalInviteRunRecipient.createMany({ data: chosen.map((c) => ({ runId: run.id, clientUserId: c.id })) })
+    const run = open ?? await tx.portalInviteRun.create({ data: { organizationId, createdById: actor?.id ?? null, importId: audience.importId ?? null }, select: { id: true } })
+    if (open) {
+      await tx.portalInviteRunRecipient.updateMany({
+        where: { runId: run.id, status: { in: ['SKIPPED', 'FAILED'] }, clientUserId: { in: chosen.map((c) => c.id) } },
+        data: { status: 'PENDING', attempts: 0, lastAttemptAt: null, finishedAt: null },
+      })
+    }
+    await tx.portalInviteRunRecipient.createMany({ data: chosen.map((c) => ({ runId: run.id, clientUserId: c.id })), skipDuplicates: true })
     await recordAudit(tx, auditActor, {
       action: open ? 'portal_invites.extended' : 'portal_invites.started', entityType: 'portal_invite_run', entityId: run.id, organizationId, clientId: null,
       summary: open ? `Acrescentou ${people(chosen.length)} ao envio de convites do portal` : `Iniciou o envio de convites do portal para ${people(chosen.length)}`,
@@ -103,35 +116,62 @@ export async function startOrExtendRun(organizationId: string, actor: Actor | nu
   return { ...outcome, run: await currentRun(organizationId) }
 }
 
+// When the next invites go out and when the last one does. due: how many of the pending can still go today
+async function forecast(organizationId: string, { pending, due }: { pending: number; due: number }, now: Date): Promise<{ canGoNow: boolean; next: Date; end: Date | null }> {
+  const [leftToday, holidays] = await Promise.all([invitesLeftToday(organizationId, now), inviteHolidays(organizationId, now)])
+  // Nobody can go today any more: limit used up, or only people whose attempt of the day failed
+  const room = Math.min(leftToday, due)
+  const next = room > 0 ? nextInviteWindow(now, holidays) : nextInviteWindow(new Date(Math.max(now.getTime(), endOfInviteDay(now).getTime())), holidays)
+  // The worker sends in slices of SLICE_MS, one a minute
+  const intervalMs = inviteIntervalMs() * (60_000 / SLICE_MS)
+  return {
+    canGoNow: isInviteWindow(now, holidays) && room > 0,
+    next,
+    end: estimateEnd({ pending, leftToday: room, dailyLimit: inviteDailyLimit(), intervalMs, now, holidays }),
+  }
+}
+
+export interface InviteRunPreview { people: number; startsAt: string | null; endsAt: string | null; paused: boolean }
+
+// What the click would do, for the confirmation: how many people enter, and when they are reached
+export async function previewRun(organizationId: string, audience: InviteAudience = {}): Promise<InviteRunPreview> {
+  await assertAudience(organizationId, audience)
+  const now = new Date()
+  const open = await prisma.portalInviteRun.findFirst({ where: { organizationId, status: { in: [...OPEN] } }, select: { id: true, status: true } })
+  const [count, pending, due] = await Promise.all([
+    prisma.clientUser.count({ where: audienceWhere(organizationId, audience, open?.id) }),
+    open ? prisma.portalInviteRunRecipient.count({ where: { runId: open.id, status: 'PENDING' } }) : 0,
+    open ? prisma.portalInviteRunRecipient.count({ where: dueRecipientWhere(open.id, now) }) : 0,
+  ])
+  const paused = open?.status === 'PAUSED'
+  if (count === 0 || paused) return { people: count, startsAt: null, endsAt: null, paused }
+  const { canGoNow, next, end } = await forecast(organizationId, { pending: pending + count, due: due + count }, now)
+  return { people: count, startsAt: (canGoNow ? now : next).toISOString(), endsAt: end?.toISOString() ?? null, paused }
+}
+
 async function present(run: PortalInviteRun): Promise<InviteRunView> {
   const now = new Date()
   const { organizationId } = run
-  const [groups, due, failures, leftToday, holidays, stopped] = await Promise.all([
+  const [groups, due, failures, stopped] = await Promise.all([
     prisma.portalInviteRunRecipient.groupBy({ by: ['status'], where: { runId: run.id }, _count: { _all: true } }),
     prisma.portalInviteRunRecipient.count({ where: dueRecipientWhere(run.id, now) }),
     prisma.portalInviteRunRecipient.findMany({
       where: { runId: run.id, status: 'FAILED' }, orderBy: { position: 'asc' }, take: MAX_FAILURES_LISTED,
       select: { clientUser: { select: { id: true, name: true, email: true } } },
     }),
-    invitesLeftToday(organizationId, now),
-    inviteHolidays(organizationId, now),
     subscriptionStopped(organizationId),
   ])
   const count = (status: string) => groups.find((g) => g.status === status)?._count._all ?? 0
   const pending = count('PENDING')
   const sending = run.status === 'RUNNING' && pending > 0 && !stopped
-  // Nobody can go today any more: limit used up, or only people whose attempt of the day failed
-  const room = Math.min(leftToday, due)
-  const canGoNow = isInviteWindow(now, holidays) && room > 0
-  const next = room > 0 ? nextInviteWindow(now, holidays) : nextInviteWindow(new Date(Math.max(now.getTime(), endOfInviteDay(now).getTime())), holidays)
-  const end = sending ? estimateEnd({ pending, leftToday: room, dailyLimit: inviteDailyLimit(), intervalMs: inviteIntervalMs(), now, holidays }) : null
+  const when = sending ? await forecast(organizationId, { pending, due }, now) : null
   return {
     id: run.id,
     status: run.status,
     total: groups.reduce((sum, g) => sum + g._count._all, 0),
     sent: count('SENT'), failed: count('FAILED'), skipped: count('SKIPPED'), pending,
-    waitingNextWindow: sending && !canGoNow ? next.toISOString() : null,
-    estimatedEnd: end?.toISOString() ?? null,
+    waitingNextWindow: when && !when.canGoNow ? when.next.toISOString() : null,
+    estimatedEnd: when?.end?.toISOString() ?? null,
     subscriptionStopped: stopped,
     failures: failures.map((f) => f.clientUser),
   }

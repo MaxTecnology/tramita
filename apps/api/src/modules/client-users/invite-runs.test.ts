@@ -4,7 +4,9 @@ import { Resend } from 'resend'
 import { prisma } from '@/lib/prisma'
 import { createTestClient, createTestClientUser, createTestDepartment, createTestOrg, createTestPlan, createTestUser, grantClientAccess, serveClientDepartment } from '@/test/helpers'
 import { sendInvite } from '@/modules/password-links/password-links.service'
-import { cancelRun, currentRun, pauseRun, resumeRun, startOrExtendRun } from './invite-runs.service'
+import { redis } from '@/lib/redis'
+import { resendClientUserInvite } from '@/modules/password-links/password-links.service'
+import { cancelRun, currentRun, pauseRun, previewRun, resumeRun, startOrExtendRun } from './invite-runs.service'
 import { processRunSlice } from './invite-runs.processor'
 
 const at = (brt: string) => new Date(`${brt}:00-03:00`)
@@ -236,6 +238,101 @@ describe('sending', () => {
     expect(await processRunSlice(id)).toBe(1)
   })
 
+  it('the worker stopping ends the slice after the current person, without waiting the pause', async () => {
+    process.env.INVITE_BATCH_INTERVAL_MS = '60000'
+    const s = await setup()
+    await contacts(s, 3)
+    const id = (await start(s)).run!.id
+    const stop = new AbortController()
+    emailPost.mockImplementationOnce(async () => { stop.abort(); return { data: { id: 'x' }, error: null, headers: null } })
+    expect(await processRunSlice(id, { signal: stop.signal })).toBe(1)
+    expect(await currentRun(s.org.id)).toMatchObject({ status: 'RUNNING', sent: 1, pending: 2 })
+  })
+
+  it('the last invite just before 18h ends the run right away, not on the next business day', async () => {
+    const s = await setup()
+    await contacts(s, 1)
+    const id = (await start(s)).run!.id
+    vi.setSystemTime(at('2026-12-22T17:59'))
+    emailPost.mockImplementationOnce(async () => { vi.setSystemTime(at('2026-12-22T18:01')); return { data: { id: 'x' }, error: null, headers: null } })
+    expect(await processRunSlice(id)).toBe(1)
+    expect((await currentRun(s.org.id))?.status).toBe('DONE')
+  })
+
+  it('the provider down does not burn the whole list: it stops after three failures and waits', async () => {
+    const s = await setup()
+    await contacts(s, 6)
+    const id = (await start(s)).run!.id
+    emailPost.mockRejectedValue(new Error('down'))
+    expect(await processRunSlice(id)).toBe(0)
+    expect(await processRunSlice(id)).toBe(0)
+    expect((await recipients(id)).filter((r) => r.attempts > 0)).toHaveLength(3)
+    await redis.del(`invite-run-hold:${id}`)
+    emailPost.mockResolvedValue({ data: { id: 'x' }, error: null, headers: null })
+    expect(await processRunSlice(id)).toBe(3)
+  })
+
+  it('cancelled while it writes to someone, then started again: that person gets one invite', async () => {
+    const s = await setup()
+    const [person] = await contacts(s, 1)
+    const first = (await start(s)).run!.id
+    let second = ''
+    emailPost.mockImplementationOnce(async () => {
+      await cancelRun(first, s.org.id, s.actor)
+      second = (await start(s)).run!.id
+      expect(await processRunSlice(second)).toBe(0)
+      return { data: { id: 'x' }, error: null, headers: null }
+    })
+    await processRunSlice(first)
+    expect(await processRunSlice(second)).toBe(0)
+    expect(mailsTo(person.email)).toBe(1)
+    expect((await recipients(second))[0].status).toBe('SKIPPED')
+  })
+
+  it('a skipped contact that needs the invite again enters with a new click', async () => {
+    const s = await setup()
+    const [back] = await contacts(s, 2)
+    process.env.INVITE_DAILY_LIMIT = '1'
+    const id = (await start(s)).run!.id
+    await prisma.clientUser.update({ where: { id: back.id }, data: { isActive: false } })
+    await processRunSlice(id)
+    await contacts(s, 1) // keeps the run open
+    await start(s)
+    await prisma.clientUser.update({ where: { id: back.id }, data: { isActive: true } })
+    if ((await currentRun(s.org.id))?.status === 'RUNNING') {
+      const open = (await currentRun(s.org.id))!.id
+      expect((await start(s)).added).toBe(1)
+      expect((await recipients(open)).find((r) => r.clientUserId === back.id)).toMatchObject({ status: 'PENDING', attempts: 0 })
+    } else throw new Error('run should be open')
+  })
+
+  it('a not delivered contact is tried again with a new click', async () => {
+    const s = await setup()
+    const [bad] = await contacts(s, 2)
+    const id = (await start(s)).run!.id
+    await prisma.portalInviteRunRecipient.updateMany({ where: { runId: id, clientUserId: bad.id }, data: { status: 'FAILED', attempts: 3 } })
+    expect(await start(s)).toMatchObject({ created: false, added: 1, run: { pending: 2, failed: 0 } })
+    expect((await recipients(id)).find((r) => r.clientUserId === bad.id)).toMatchObject({ status: 'PENDING', attempts: 0 })
+  })
+
+  it('a not delivered contact reached by the individual resend leaves the list', async () => {
+    const s = await setup()
+    const [person] = await contacts(s, 1)
+    const id = (await start(s)).run!.id
+    await prisma.portalInviteRunRecipient.updateMany({ where: { runId: id }, data: { status: 'FAILED', attempts: 3 } })
+    await resendClientUserInvite(person.id, s.org.id)
+    expect(await currentRun(s.org.id)).toMatchObject({ sent: 1, failed: 0, failures: [] })
+  })
+
+  it('without Redis the progress still answers', async () => {
+    const s = await setup()
+    await contacts(s, 1)
+    const id = (await start(s)).run!.id
+    vi.spyOn(redis, 'get').mockRejectedValue(new Error('down'))
+    expect(await pauseRun(id, s.org.id)).toMatchObject({ status: 'PAUSED' })
+    expect(await resumeRun(id, s.org.id)).toMatchObject({ status: 'RUNNING', pending: 1 })
+  })
+
   it('pausing while it sends stops before the next person', async () => {
     const s = await setup()
     await contacts(s, 3)
@@ -243,5 +340,33 @@ describe('sending', () => {
     emailPost.mockImplementationOnce(async () => { await pauseRun(id, s.org.id); return { data: { id: 'x' }, error: null, headers: null } })
     expect(await processRunSlice(id)).toBe(1)
     expect(await currentRun(s.org.id)).toMatchObject({ status: 'PAUSED', sent: 1, pending: 2, estimatedEnd: null })
+  })
+})
+
+describe('preview', () => {
+  it('says how many would enter and when, without writing anything', async () => {
+    process.env.INVITE_DAILY_LIMIT = '2'
+    process.env.INVITE_BATCH_INTERVAL_MS = '10000'
+    const s = await setup()
+    await contacts(s, 3)
+    vi.setSystemTime(at('2026-12-22T19:00'))
+    expect(await previewRun(s.org.id)).toEqual({
+      people: 3, paused: false, startsAt: at('2026-12-23T09:00').toISOString(), endsAt: new Date(at('2026-12-24T09:00').getTime() + 12_000).toISOString(),
+    })
+    expect(await prisma.portalInviteRun.count({ where: { organizationId: s.org.id } })).toBe(0)
+  })
+
+  it('with a run open counts only the new people, after the ones waiting; paused has no date', async () => {
+    process.env.INVITE_DAILY_LIMIT = '1'
+    const s = await setup()
+    await contacts(s, 1)
+    const id = (await start(s)).run!.id
+    expect(await previewRun(s.org.id)).toEqual({ people: 0, paused: false, startsAt: null, endsAt: null })
+    await contacts(s, 1)
+    expect(await previewRun(s.org.id)).toMatchObject({ people: 1, startsAt: at('2026-12-22T10:00').toISOString(), endsAt: at('2026-12-23T09:00').toISOString() })
+    await pauseRun(id, s.org.id)
+    expect(await previewRun(s.org.id)).toEqual({ people: 1, paused: true, startsAt: null, endsAt: null })
+    const foreign = await setup()
+    await expect(previewRun(s.org.id, { clientIds: [foreign.client.id] })).rejects.toMatchObject({ statusCode: 404 })
   })
 })

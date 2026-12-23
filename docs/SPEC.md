@@ -131,14 +131,14 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 #### POST `/auth/password/token/inspect` — `{ token }` → `{ kind: 'INVITE'|'RESET', firstName }` (token no corpo, nunca no caminho: logs e proxy guardam caminhos)
 
 #### POST `/auth/password/token/renew` — `{ token }` → sempre 202 com a mesma mensagem (pública, 2026-12-22)
-→ Manda um convite novo, só por e-mail, ao endereço cadastrado, se o link era o último convite da pessoa e ela está ativa e sem senha. Nos demais casos nada é enviado e a resposta é igual. 1 por minuto por pessoa, mais o limite por IP. Fila `invite-renewal-queue`; o job guarda só o hash do token.
+→ Manda um convite novo, só por e-mail, ao endereço cadastrado, se o link era o último convite da pessoa e ela está ativa e sem senha. Nos demais casos (inclusive escritório com assinatura suspensa) nada é enviado e a resposta é igual. O link antigo só sai quando o novo é entregue. 1 por minuto por pessoa, mais o limite por IP. Fila `invite-renewal-queue`; o job guarda só o hash do token.
 
 → `firstName` e a saudação das mensagens de convite e redefinição usam só a primeira palavra do nome quando ela é feita de letras (hífen e apóstrofo aceitos, até 40); outra coisa (um link, por exemplo) → `firstName` vazio e a mensagem começa com "Olá!". (2026-12-22)
 → **410** `'Este link não vale mais: …'` se não existe, expirou, já foi usado, foi trocado por outro ou a pessoa foi desativada.
 #### POST `/auth/password/token` — `{ token, password }` → mesma resposta do login
 → Senha fora da regra: 400 com a regra que falta. Link inválido: 410. Marca o link usado com `updateMany` guardado (dois envios ao mesmo tempo: só um passa), grava a senha só se a pessoa continua ativa (na mesma transação), apaga os outros links abertos da pessoa, encerra as sessões antigas, zera as tentativas de login e devolve uma sessão nova.
 
-**Web:** `/senha?token=` (tira o token da barra de endereço ao abrir; olho para mostrar a senha, regras acendendo ao digitar, confirmação, "Este link não vale mais" com "Pedir um novo link") e `/esqueci-senha` (link "Esqueci minha senha" no login).
+**Web:** `/senha?token=` (tira o token da barra de endereço ao abrir; olho para mostrar a senha, regras acendendo ao digitar, confirmação, "Este link não vale mais" com "Receber um novo link do convite" e "Já tenho senha e esqueci") e `/esqueci-senha` (link "Esqueci minha senha" no login).
 
 **Web:** a sessão só é encerrada quando a API recusa a renovação (401/400); API fora do ar por um instante (deploy, rede, 5xx, 429) mantém a pessoa logada e as telas/streams tentam de novo.
 
@@ -331,13 +331,14 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 ### POST `/client-users/:id/invite` _(ORG_ADMIN | ORG_MANAGER)_ — reenvia o convite (ativo, da própria org; 404 fora disso; 409 se já criou a senha; 429 se reenviado há menos de 1 min) → `{ email, whatsapp }`
 ### Envio contínuo de convites — `/client-users/invites/runs` _(ORG_ADMIN | ORG_MANAGER)_ (2026-12-22)
 - `POST /client-users/invites/runs` — `{ importId? } | { clientIds? }` (nunca os dois; vazio = todos) → `{ created, added, run }`. 201 quando cria o envio, 200 quando acrescenta pessoas ao que já está aberto ou quando não há ninguém a convidar (`run: null`). Um envio aberto por escritório (índice único parcial). 20/hora por escritório; exige assinatura ativa.
+- `POST /client-users/invites/runs/preview` — mesmo corpo → `{ people, startsAt, endsAt, paused }`: quantos entrariam e quando começa e termina, para a confirmação; não grava nada.
 - `GET /client-users/invites/runs/current` → `{ run }`: o envio aberto ou o último terminado nos últimos 7 dias; `null` se não houver ou se foi cancelado.
 - `POST /client-users/invites/runs/:id/pause | resume | cancel` → o envio atualizado; 409 se a situação não permite, 404 se for de outro escritório. Pausar e cancelar funcionam com a assinatura suspensa.
 
 → `run`: `id, status (RUNNING|PAUSED|DONE|CANCELLED), total, sent, failed, skipped, pending, waitingNextWindow, estimatedEnd, subscriptionStopped, failures[]`.
 → Quem entra: ativo, `passwordSetAt` nulo, sem nenhum link `INVITE` entregue, com acesso a ao menos um cliente ativo.
 → Quando sai: na janela de envio (dias úteis, das 9h às 18h de Brasília; feriados nacionais e do escritório contam; `invite-window.ts`), uma pessoa a cada `INVITE_BATCH_INTERVAL_MS` (padrão 10000), até `INVITE_DAILY_LIMIT` (padrão 500) por escritório por dia; o que não coube continua sozinho no próximo dia útil. Reenvio individual e link renovado contam no teto, mas nunca são barrados. Contador no Redis `portal-invites-sent:<organizationId>:<AAAA-MM-DD>`, com os links entregues no dia como piso.
-→ Antes de cada pessoa o worker reconfere situação do envio, janela, teto e se ela ainda precisa do convite (senão `SKIPPED`). Falha: até 3 tentativas, em dias diferentes, depois `FAILED`. Assinatura suspensa segura o envio.
+→ Antes de cada pessoa o worker reconfere situação do envio, janela, teto e se ela ainda precisa do convite (senão `SKIPPED`). Falha: até 3 tentativas, em dias diferentes, depois `FAILED` (o reenvio individual entregue tira da lista; um novo clique tenta de novo). 3 falhas seguidas param o envio por 30 min (`invite-run-hold:<id>`): é o provedor, não os contatos. Um convite por vez por pessoa (`invite-resend:<id>`, 1 min), venha do lote, do escritório ou da própria pessoa. No desligamento do worker, termina a pessoa atual e para. Assinatura suspensa segura o envio.
 → Filas `portal-invite-runs-queue` (fatias de 50 s) e `portal-invite-runs-cron` (a cada minuto retoma os envios abertos). Redis fora do ar não derruba o clique: o ciclo seguinte retoma. Trilha: `portal_invites.started|extended|cancelled`.
 
 ### POST `/client-users/invites/send-pending` _(obsoleta)_ — `{ importId?: string }` → `{ queued, waiting, dailyLimit }`

@@ -9795,6 +9795,55 @@
         ]
       }
     },
+    "/client-users/invites/runs/preview": {
+      "post": {
+        "summary": "Prévia do envio de convites",
+        "tags": [
+          "Usuários do portal"
+        ],
+        "description": "Com o mesmo corpo do envio, diz quantos contatos entrariam (`people`) e quando começa e termina para eles (`startsAt`, `endsAt`; nulos se não há ninguém ou se o envio aberto está pausado, `paused`). Não envia nem grava nada.\n\n**Quem pode:** Admin, Gerente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "importId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
+                  },
+                  "clientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[cC][^\\s-]{8,}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
     "/client-users/invites/runs/current": {
       "get": {
         "summary": "Andamento do envio de convites",
@@ -9923,7 +9972,7 @@
         "tags": [
           "Usuários do portal"
         ],
-        "description": "Mantida por uma versão, para telas abertas antes da atualização. Cria ou acrescenta ao envio, como `POST /client-users/invites/runs`, e responde `{ queued, waiting, dailyLimit }`.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Mantida por uma versão, para telas abertas antes da atualização. Cria ou acrescenta ao envio, como `POST /client-users/invites/runs`, e responde `{ queued, waiting, dailyLimit }`.\n\n**Quem pode:** público",
         "requestBody": {
           "required": true,
           "content": {
@@ -9952,8 +10001,7 @@
           }
         },
         "x-roles": [
-          "Admin",
-          "Gerente"
+          "público"
         ]
       }
     },

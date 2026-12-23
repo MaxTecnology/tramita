@@ -15,7 +15,7 @@ export async function enqueueInviteRenewal(token: string): Promise<void> {
   await inviteRenewalQueue.add('renew', { tokenHash: hashToken(token) }, PASSWORD_RESET_JOB_OPTIONS)
 }
 
-// The new link replaces the old one, so a retry can no longer find the person by it: the job remembers
+// The person's turn (one a minute) is taken on the first attempt: the retries go by the remembered subject
 export async function processInviteRenewal(job: { data: InviteRenewalJob; updateData: (data: InviteRenewalJob) => Promise<void> }): Promise<void> {
   let { subject } = job.data
   if (!subject) {
@@ -24,7 +24,7 @@ export async function processInviteRenewal(job: { data: InviteRenewalJob; update
     subject = found
     await job.updateData({ ...job.data, subject })
   }
-  if (!(await renewInvite(subject))) throw new Error('invite renewal e-mail failed')
+  if (!(await renewInvite(subject, job.data.tokenHash))) throw new Error('invite renewal e-mail failed')
 }
 
 export function startInviteRenewalWorker() {

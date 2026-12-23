@@ -35,9 +35,13 @@ export async function enqueueOpenRuns(): Promise<number> {
   return runs.length
 }
 
+const stopping = new AbortController()
+// First step of a shutdown: a slice lasts longer than the time a deploy gives the worker to finish
+export const stopInviteRuns = () => stopping.abort()
+
 export function startInviteRunsWorker() {
   return observeWorker(new Worker<{ runId: string }>('portal-invite-runs-queue', async (job) => {
-    const sent = await processRunSlice(job.data.runId)
+    const sent = await processRunSlice(job.data.runId, { signal: stopping.signal })
     if (sent > 0) logger.info({ runId: job.data.runId, sent }, 'portal invites sent')
     return sent
   }, { connection: bullmqRedis, concurrency: CONCURRENCY }), 'portal-invite-runs-queue')

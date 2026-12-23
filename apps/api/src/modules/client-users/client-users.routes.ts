@@ -8,7 +8,7 @@ import { organizationRateLimit } from '@/plugins/rate-limit'
 import { actorFrom } from '@/modules/audit/actor-from'
 import { inviteDailyLimit } from '@/modules/password-links/portal-invite-budget'
 import { inviteAudienceSchema, inviteRunParamsSchema } from './invite-runs.schema'
-import { cancelRun, currentRun, pauseRun, resumeRun, startOrExtendRun } from './invite-runs.service'
+import { cancelRun, currentRun, pauseRun, previewRun, resumeRun, startOrExtendRun } from './invite-runs.service'
 import { enqueueRunSliceSafely } from './pending-invites.queue'
 import { resendClientUserInvite } from '@/modules/password-links/password-links.service'
 import { listClientUsers, getClientUserById, createClientUser, updateClientUser, deleteClientUser } from './client-users.service'
@@ -37,6 +37,13 @@ export async function clientUsersRoutes(app: FastifyInstance) {
     const result = await startOrExtendRun(request.user.organizationId!, actorFrom(request), audience.data)
     if (result.run?.status === 'RUNNING') await enqueueRunSliceSafely(result.run.id)
     return reply.status(result.created ? 201 : 200).send(result)
+  })
+
+  // Same body as the creation: how many people it would reach and when. Changes nothing
+  app.post('/invites/runs/preview', async (request, reply) => {
+    const audience = inviteAudienceSchema.safeParse(request.body ?? {})
+    if (!audience.success) throw new AppError(400, audience.error.errors[0].message)
+    return reply.send(await previewRun(request.user.organizationId!, audience.data))
   })
 
   app.get('/invites/runs/current', async (request, reply) => reply.send({ run: await currentRun(request.user.organizationId!) }))

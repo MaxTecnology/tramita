@@ -89,12 +89,33 @@ describe('receber um novo link do convite', () => {
     expect(mails).toHaveLength(2)
   })
 
-  it('a failed e-mail is tried again, although the old link is gone', async () => {
+  it('a failed e-mail is tried again, and the link the person has is not lost meanwhile', async () => {
     const { clientUser, token } = await invitee()
     vi.mocked(mailer.sendEmail).mockRejectedValueOnce(new Error('down'))
     const job = { data: { tokenHash: hashToken(token) }, updateData: async (d: { tokenHash: string }) => { job.data = d } }
     await expect(processInviteRenewal(job)).rejects.toThrow()
+    expect(await prisma.passwordLink.findMany({ where: { clientUserId: clientUser.id }, select: { tokenHash: true } })).toEqual([{ tokenHash: hashToken(token) }])
     await processInviteRenewal(job)
     expect(mails.map((m) => m.to)).toEqual([clientUser.email])
+    expect(await prisma.passwordLink.findMany({ where: { clientUserId: clientUser.id }, select: { tokenHash: true } })).toEqual([{ tokenHash: hashToken(tokenIn(mails[0].text)) }])
+  })
+
+  it('the office sent a newer invite before the retry: that one stays', async () => {
+    const { clientUser, token } = await invitee()
+    vi.mocked(mailer.sendEmail).mockRejectedValueOnce(new Error('down'))
+    const job = { data: { tokenHash: hashToken(token) }, updateData: async (d: { tokenHash: string }) => { job.data = d } }
+    await expect(processInviteRenewal(job)).rejects.toThrow()
+    await sendInvite({ clientUserId: clientUser.id })
+    const newer = tokenIn(mails[0].text)
+    await processInviteRenewal(job)
+    expect(mails).toHaveLength(1)
+    expect(await prisma.passwordLink.count({ where: { tokenHash: hashToken(newer) } })).toBe(1)
+  })
+
+  it('nothing goes out for a suspended office', async () => {
+    const { clientUser, token } = await invitee()
+    await prisma.organization.update({ where: { id: clientUser.organizationId }, data: { subscriptionStatus: 'SUSPENDED' } })
+    await work({ tokenHash: hashToken(token) })
+    expect(mails).toEqual([])
   })
 })

@@ -13,14 +13,14 @@ const SELECT = {
   passwordSetAt: true,
   // An INVITE link that reached the person (unused invites are never purged): "Convite enviado"
   _count: { select: { passwordLinks: { where: { kind: 'INVITE' as const, deliveredAt: { not: null } } } } },
-  // Already in the open batch of invites (waiting its turn, or listed there as not delivered)
-  inviteRunRecipients: { where: { status: { in: ['PENDING' as const, 'FAILED' as const] }, run: { status: { in: ['RUNNING' as const, 'PAUSED' as const] } } }, select: { id: true }, take: 1 },
+  // Already in the open batch of invites (waiting its turn)
+  inviteRunRecipients: { where: { status: 'PENDING' as const, run: { status: { in: ['RUNNING' as const, 'PAUSED' as const] } } }, select: { id: true }, take: 1 },
   accesses: {
     select: {
       id: true,
       clientId: true,
       departmentId: true,
-      client: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, isActive: true } },
       department: { select: { id: true, name: true } },
     },
   },

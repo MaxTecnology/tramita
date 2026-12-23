@@ -64,6 +64,15 @@ describe('/client-users/invites/runs', () => {
     expect([res.statusCode, res.json()]).toEqual([200, { created: false, added: 0, run: null }])
   })
 
+  it('preview answers the count and creates nothing', async () => {
+    const s = await setup()
+    await contact(s)
+    const res = await call(s, 'POST', 'runs/preview', {})
+    expect([res.statusCode, res.json().people]).toEqual([200, 1])
+    expect((await call(s, 'POST', 'runs/preview', { clientIds: [] })).statusCode).toBe(400)
+    expect((await call(s, 'GET', 'runs/current')).json()).toEqual({ run: null })
+  })
+
   it('pause, resume and cancel; another office gets 404', async () => {
     const s = await setup()
     await contact(s)
