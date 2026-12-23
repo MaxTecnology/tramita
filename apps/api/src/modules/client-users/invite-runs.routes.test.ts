@@ -8,7 +8,7 @@ import {
 } from '@/test/helpers'
 import { sendInvite } from '@/modules/password-links/password-links.service'
 import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
-import { adoptLegacyBatch, enqueueOpenRuns, inviteRunJobId, inviteRunsQueue, startInviteRunsTicker } from './pending-invites.queue'
+import { enqueueOpenRuns, inviteRunJobId, inviteRunsQueue, startInviteRunsTicker } from './pending-invites.queue'
 
 const jobs: string[] = []
 beforeEach(() => { vi.spyOn(Resend.prototype, 'post').mockResolvedValue({ data: { id: 'x' }, error: null, headers: null }) })
@@ -130,27 +130,6 @@ describe('/client-users/invites/runs', () => {
     await call(s, 'POST', `runs/${id}/cancel`)
     const rows = await prisma.$queryRaw<{ action: string; actor_id: string }[]>`SELECT action, actor_id FROM audit.events WHERE entity_id = ${id} ORDER BY seq`
     expect(rows).toEqual([{ action: 'portal_invites.started', actor_id: s.user.id }, { action: 'portal_invites.cancelled', actor_id: s.user.id }])
-  })
-})
-
-describe('previous version still around during the deploy', () => {
-  it('send-pending creates a run and keeps its answer', async () => {
-    const s = await setup()
-    await contact(s)
-    const res = await call(s, 'POST', 'send-pending', {})
-    expect([res.statusCode, res.json()]).toEqual([200, { queued: 1, waiting: 0, dailyLimit: 500 }])
-    const run = await prisma.portalInviteRun.findFirstOrThrow({ where: { organizationId: s.org.id } })
-    jobs.push(inviteRunJobId(run.id))
-  })
-
-  it('a batch still queued by it becomes a run of that office only; a job without office does nothing', async () => {
-    const [s, other] = [await setup(), await setup()]
-    await contact(s)
-    await contact(other)
-    await adoptLegacyBatch({ organizationId: s.org.id })
-    await adoptLegacyBatch({})
-    expect(await prisma.portalInviteRun.count({ where: { organizationId: s.org.id } })).toBe(1)
-    expect(await prisma.portalInviteRun.count({ where: { organizationId: other.org.id } })).toBe(0)
   })
 })
 

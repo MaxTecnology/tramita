@@ -4,11 +4,9 @@ import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { processRunSlice } from './invite-runs.processor'
-import { startOrExtendRun } from './invite-runs.service'
 
 // The queue only says "go on with this run": the run itself is in the database, so losing Redis loses
-// nothing. Its name is new on purpose: during a deploy the previous worker still listens to
-// client-invites-queue and would read a job without organizationId as "every office".
+// nothing
 export const inviteRunsQueue = new Queue<{ runId: string }>('portal-invite-runs-queue', { connection: queueRedis })
 
 // Offices sending at the same time; each job lasts under a minute
@@ -56,14 +54,4 @@ export function startInviteRunsTicker(everyMs = TICK_MS): { close: () => Promise
   void tick()
   const timer = setInterval(tick, everyMs)
   return { close: async () => clearInterval(timer) }
-}
-
-// TODO: remove after the 2026-12 deploy. A batch asked to the previous version and still queued becomes a run.
-export async function adoptLegacyBatch(data: { organizationId?: string; importId?: string }): Promise<void> {
-  if (!data.organizationId) return
-  await startOrExtendRun(data.organizationId, null, data.importId ? { importId: data.importId } : {})
-}
-
-export function startLegacyInvitesWorker() {
-  return observeWorker(new Worker<{ organizationId?: string; importId?: string }>('client-invites-queue', (job) => adoptLegacyBatch(job.data), { connection: bullmqRedis }), 'client-invites-queue')
 }

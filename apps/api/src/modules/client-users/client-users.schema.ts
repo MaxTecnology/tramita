@@ -28,6 +28,3 @@ export const updateClientUserSchema = z.object({
 
 export type CreateClientUserBody = z.infer<typeof createClientUserSchema>
 export type UpdateClientUserBody = z.infer<typeof updateClientUserSchema>
-
-// Previous version of the batch (screens open since before the deploy); importId narrows it to one import
-export const sendPendingInvitesSchema = z.object({ importId: z.string().cuid('Importação não encontrada').optional() })

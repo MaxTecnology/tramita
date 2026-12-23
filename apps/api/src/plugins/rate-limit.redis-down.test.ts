@@ -34,7 +34,7 @@ describe('limite de requisições com o Redis fora', () => {
       expect(res.statusCode).toBe(503)
       expect(res.json().message).toBe(REDIS_UNAVAILABLE)
     }
-    const invites = await app.inject({ method: 'POST', url: '/client-users/invites/send-pending', headers: { authorization: auth }, payload: {} })
+    const invites = await app.inject({ method: 'POST', url: '/client-users/invites/runs', headers: { authorization: auth }, payload: {} })
     expect(invites.statusCode).toBe(503)
 
     const clients = await app.inject({ method: 'GET', url: '/clients', headers: { authorization: auth } })

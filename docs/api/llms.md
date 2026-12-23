@@ -206,7 +206,6 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [POST /client-users/invites/runs/{id}/pause](#scalar-operation-post-client-usersinvitesrunsidpause)
 - [POST /client-users/invites/runs/{id}/cancel](#scalar-operation-post-client-usersinvitesrunsidcancel)
 - [POST /client-users/invites/runs/{id}/resume](#scalar-operation-post-client-usersinvitesrunsidresume)
-- [POST /client-users/invites/send-pending](#scalar-operation-post-client-usersinvitessend-pending)
 - [GET /client-users/{id}](#scalar-operation-get-client-usersid)
 - [PATCH /client-users/{id}](#scalar-operation-patch-client-usersid)
 - [DELETE /client-users/{id}](#scalar-operation-delete-client-usersid)
@@ -7296,48 +7295,6 @@ Quem já recebeu continua com o convite. 409 se já terminou.
 
 ##### 200 Default Response
 
-<a id="scalar-operation-post-client-usersinvitessend-pending"></a>
-
-### Enviar convites a quem nunca recebeu (versão anterior)
-
-- **Method:** `POST`
-- **Path:** `/client-users/invites/send-pending`
-- **Tags:** Usuários do portal
-
-Mantida por uma versão, para telas abertas antes da atualização. Cria ou acrescenta ao envio, como `POST /client-users/invites/runs`, e responde `{ queued, waiting, dailyLimit }`.
-
-**Quem pode:** público
-
-**Servers:** [Inherited servers](#scalar-context-global-servers)
-
-#### Authentication
-
-- **bearerAuth**: HTTP bearer (`JWT`)
-
-#### Request body
-
-**Required:** `true`
-
-**Content type:** `application/json`
-
-no additional properties
-
-- **`importId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
-
-<a id="scalar-example-81"></a>
-
-**Generated example:**
-
-```json
-{
-  "importId": ""
-}
-```
-
-#### Responses
-
-##### 200 Default Response
-
 <a id="scalar-operation-get-client-usersid"></a>
 
 ### Detalhe do usuário do portal
@@ -7403,7 +7360,7 @@ no additional properties
 - **`password`**: `string`
 - **`phone`**: `string | null`
 
-<a id="scalar-example-82"></a>
+<a id="scalar-example-81"></a>
 
 **Generated example:**
 
@@ -7556,7 +7513,7 @@ no additional properties
 
     `integer`, minimum: `0`
 
-<a id="scalar-example-83"></a>
+<a id="scalar-example-82"></a>
 
 **Generated example:**
 
@@ -7699,7 +7656,7 @@ no additional properties
     `integer`, minimum: `0`
 - **`name`**: `string`, minLength: `1`
 
-<a id="scalar-example-84"></a>
+<a id="scalar-example-83"></a>
 
 **Generated example:**
 
@@ -7822,7 +7779,7 @@ no additional properties
 - **`targetWarningSound`**: `string`, possible values: `"CHIME", "BELL", "SOFT_PING", "MUTE", "ORG_CUSTOM"`
 - **`targetWarningVolume`**: `integer`, minimum: `0`, maximum: `100`
 
-<a id="scalar-example-85"></a>
+<a id="scalar-example-84"></a>
 
 **Generated example:**
 
@@ -7867,7 +7824,7 @@ O robô identifica cliente, obrigação e competência e sugere a tarefa.
 
   PDF de até 20 MB.
 
-<a id="scalar-example-86"></a>
+<a id="scalar-example-85"></a>
 
 **Generated example:**
 
@@ -7996,7 +7953,7 @@ no additional properties
 - **`code` (required)**: `string`, minLength: `1`
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-87"></a>
+<a id="scalar-example-86"></a>
 
 **Generated example:**
 
@@ -8061,7 +8018,7 @@ no additional properties
 
   `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-88"></a>
+<a id="scalar-example-87"></a>
 
 **Generated example:**
 
@@ -8109,7 +8066,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-89"></a>
+<a id="scalar-example-88"></a>
 
 **Generated example:**
 
@@ -8158,7 +8115,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-90"></a>
+<a id="scalar-example-89"></a>
 
 **Generated example:**
 
@@ -8320,7 +8277,7 @@ no additional properties
 
 - **`taskId` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-91"></a>
+<a id="scalar-example-90"></a>
 
 **Generated example:**
 
@@ -8444,7 +8401,7 @@ O arquivo a aprovar vai depois dos campos.
 
   O que o cliente deve aprovar (até 200 caracteres)
 
-<a id="scalar-example-92"></a>
+<a id="scalar-example-91"></a>
 
 **Generated example:**
 
@@ -8493,7 +8450,7 @@ no additional properties
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 - **`reason` (required)**: `string`, possible values: `"APPROVED_OUTSIDE", "NO_RESPONSE"`
 
-<a id="scalar-example-93"></a>
+<a id="scalar-example-92"></a>
 
 **Generated example:**
 
@@ -8538,7 +8495,7 @@ no additional properties
 
 - **`note`**: `string`, maxLength: `2000`
 
-<a id="scalar-example-94"></a>
+<a id="scalar-example-93"></a>
 
 **Generated example:**
 
@@ -8582,7 +8539,7 @@ no additional properties
 
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 
-<a id="scalar-example-95"></a>
+<a id="scalar-example-94"></a>
 
 **Generated example:**
 
@@ -8622,7 +8579,7 @@ no additional properties
 
   PDF de até 20 MB.
 
-<a id="scalar-example-96"></a>
+<a id="scalar-example-95"></a>
 
 **Generated example:**
 
@@ -8705,7 +8662,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-97"></a>
+<a id="scalar-example-96"></a>
 
 **Generated example:**
 
@@ -8793,7 +8750,7 @@ no additional properties
   - **`largura`**: `number`
 - **`excluirModeloId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-98"></a>
+<a id="scalar-example-97"></a>
 
 **Generated example:**
 
@@ -8884,7 +8841,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-99"></a>
+<a id="scalar-example-98"></a>
 
 **Generated example:**
 

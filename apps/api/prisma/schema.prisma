@@ -1554,6 +1554,7 @@ model PasswordLink {
 
   @@index([userId])
   @@index([clientUserId])
+  @@index([deliveredAt])
   @@map("password_links")
 }
 

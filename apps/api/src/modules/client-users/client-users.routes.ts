@@ -3,10 +3,9 @@ import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
-import { createClientUserSchema, sendPendingInvitesSchema, updateClientUserSchema } from './client-users.schema'
+import { createClientUserSchema, updateClientUserSchema } from './client-users.schema'
 import { organizationRateLimit } from '@/plugins/rate-limit'
 import { actorFrom } from '@/modules/audit/actor-from'
-import { inviteDailyLimit } from '@/modules/password-links/portal-invite-budget'
 import { inviteAudienceSchema, inviteRunParamsSchema } from './invite-runs.schema'
 import { cancelRun, currentRun, pauseRun, previewRun, resumeRun, startOrExtendRun } from './invite-runs.service'
 import { enqueueRunSliceSafely } from './pending-invites.queue'
@@ -55,18 +54,6 @@ export async function clientUsersRoutes(app: FastifyInstance) {
     const run = await resumeRun(runId(request), request.user.organizationId!)
     await enqueueRunSliceSafely(run.id)
     return reply.send(run)
-  })
-
-  // TODO: remove after the 2026-12 deploy. Screens open since before it still call this one.
-  app.post('/invites/send-pending', {
-    preHandler: [checkSubscription],
-    config: { rateLimit: organizationRateLimit(3, '1 hour', 'invites-send-pending') },
-  }, async (request, reply) => {
-    const result = sendPendingInvitesSchema.safeParse(request.body ?? {})
-    if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    const { added, run } = await startOrExtendRun(request.user.organizationId!, actorFrom(request), result.data)
-    if (run?.status === 'RUNNING') await enqueueRunSliceSafely(run.id)
-    return reply.send({ queued: added, waiting: 0, dailyLimit: inviteDailyLimit() })
   })
 
   app.get('/:id', async (request, reply) => {

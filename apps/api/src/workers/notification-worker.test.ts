@@ -4,7 +4,6 @@ import { prisma } from '@/lib/prisma'
 import { processNotificationJob } from '@/workers/notification.worker'
 import * as maximizebot from '@/lib/maximizebot'
 import * as mailer from '@/lib/mailer'
-import * as encryption from '@/lib/encryption'
 import {
   createTestPlan,
   createTestOrg,
@@ -25,7 +24,6 @@ type JobInput = { data: NotificationJob }
 describe('processNotificationJob', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    vi.spyOn(encryption, 'decrypt').mockImplementation((encoded) => encoded)
     vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
     vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
   })
@@ -300,7 +298,6 @@ describe('processNotificationJob', () => {
 describe('TASK_ASSUMED (aviso à equipe)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    vi.spyOn(encryption, 'decrypt').mockImplementation((encoded) => encoded)
     vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
     vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
   })
@@ -329,7 +326,6 @@ describe('TASK_ASSUMED (aviso à equipe)', () => {
 describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    vi.spyOn(encryption, 'decrypt').mockImplementation((encoded) => encoded)
     vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
     vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
   })
@@ -421,7 +417,6 @@ describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => 
 describe('destinatários: evento sem departamento e telefone repetido', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    vi.spyOn(encryption, 'decrypt').mockImplementation((encoded) => encoded)
     vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
     vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
   })

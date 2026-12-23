@@ -341,9 +341,6 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 → Antes de cada pessoa o worker reconfere situação do envio, janela, teto e se ela ainda precisa do convite (senão `SKIPPED`). Falha: até 3 tentativas, em dias diferentes, depois `FAILED` (o reenvio individual entregue tira da lista; um novo clique tenta de novo). 3 falhas seguidas, somadas entre as fatias, param o envio por 30 min (`invite-run-hold:<id>`; `heldUntil` na resposta; **Continuar** libera na hora): é o provedor, não os contatos. Um convite por vez por pessoa (`invite-resend:<id>`, 1 min), venha do lote, do escritório ou da própria pessoa. No desligamento do worker, termina a pessoa atual e para. Assinatura suspensa segura o envio.
 → Filas `portal-invite-runs-queue` (fatias de 50 s) e um temporizador no worker que a cada minuto retoma os envios abertos (não depende do Redis). Redis fora do ar não derruba o clique: o ciclo seguinte retoma. Trilha: `portal_invites.started|extended|cancelled`.
 
-### POST `/client-users/invites/send-pending` _(obsoleta)_ — `{ importId?: string }` → `{ queued, waiting, dailyLimit }`
-→ Mantida só para a tela antiga durante o deploy: cria ou estende o envio acima; `queued` = pessoas acrescentadas, `waiting` sempre 0.
-
 ### PATCH `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — mesmo payload, todos os campos opcionais; `accesses` quando enviado substitui os vínculos existentes
 ### DELETE `/client-users/:id` _(ORG_ADMIN | ORG_MANAGER)_ — soft delete
 
