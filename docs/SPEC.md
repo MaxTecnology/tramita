@@ -911,6 +911,8 @@ interface NotificationJob {
 | Sem resposta (tempo esgotado, conexão cortada), outros 5xx | `FAILED`, "Sem confirmação do provedor", **nunca reenvia** | tenta de novo (o Resend descarta a repetição pela chave `notice/<id do log>`) |
 | Recusado (outros 4xx: número ou e-mail inválido) | `FAILED` | `FAILED` |
 
+   Envio interrompido no meio (worker derrubado): WhatsApp vira `FAILED`, "Sem confirmação do provedor"; e-mail vai de novo com a mesma chave.
+
 5. Novas tentativas após 1, 5, 15 e 60 min (5 no total); depois, `FAILED`.
 6. Aviso com mais de 24 h não sai: fica no histórico como `FAILED`, "Não enviado: o aviso passou de 24 horas na fila".
 

@@ -6,13 +6,21 @@ import { wrapEmailHtml } from '@/lib/email-template'
 import { classifyDeliveryFailure, UNCONFIRMED } from '@/lib/delivery-error'
 import type { MessageChannel, NotificationConfig, NotificationEvent, NotificationLog, Prisma } from '@prisma/client'
 
+// This worker stalled past its lock and another one took the notice: stop, it is theirs now
+export class NoticeTakenOverError extends Error {
+  constructor() {
+    super('notice taken over by another worker')
+    this.name = 'NoticeTakenOverError'
+  }
+}
+
 // The pending notice being processed. Absent for a job queued by the previous version: one attempt, no resume
 export interface NoticeAttempt {
   id: string
   // Too old to go out: only the history is written
   expired: boolean
   last: boolean
-  // Called before each send, so a long list of people does not look like a dead worker
+  // Called before each send, so a long list of people does not look like a dead worker. Throws NoticeTakenOverError
   keepAlive: () => Promise<void>
 }
 
@@ -101,7 +109,8 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
       where: { id: previous.id, status: 'PENDING', sendingSince: previous.sendingSince },
       data: { sendingSince: new Date() },
     })
-    return taken.count === 1 ? previous : null
+    if (taken.count === 0) throw new NoticeTakenOverError()
+    return previous
   }
   const log = await prisma.notificationLog.create({
     data: {

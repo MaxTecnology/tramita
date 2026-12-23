@@ -7,6 +7,7 @@ import { NOTICE_QUEUE, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { startTicker } from '@/lib/ticker'
+import { NoticeTakenOverError } from './notice-delivery'
 import { deliverNotification } from './notification.worker'
 
 const MINUTE = 60_000
@@ -45,11 +46,13 @@ export async function processNotice(id: string): Promise<void> {
   })
   if (taken.count === 0) return
   const notice = await prisma.pendingNotice.findUniqueOrThrow({ where: { id } })
+  // Every worker that takes the notice counts one more attempt: with another count, it is no longer ours
+  const mine = { id, attempts: notice.attempts }
   const expired = now.getTime() - notice.createdAt.getTime() > EXPIRES_AFTER_MS
   const payload = payloadSchema.safeParse(notice.payload)
   if (!payload.success) {
     logger.error({ noticeId: id, organizationId: notice.organizationId, reason: 'unreadable' }, 'notice dropped')
-    return finish(id)
+    return finish(mine)
   }
 
   let again: boolean
@@ -59,34 +62,40 @@ export async function processNotice(id: string): Promise<void> {
       expired,
       last: notice.attempts >= MAX_ATTEMPTS,
       keepAlive: async () => {
-        await prisma.pendingNotice.updateMany({ where: { id }, data: { lockedUntil: new Date(Date.now() + LOCK_MS) } })
+        const kept = await prisma.pendingNotice.updateMany({ where: mine, data: { lockedUntil: new Date(Date.now() + LOCK_MS) } })
+        if (kept.count === 0) throw new NoticeTakenOverError()
       },
     })
   } catch (err) {
+    if (err instanceof NoticeTakenOverError) {
+      logger.warn({ noticeId: id, organizationId: notice.organizationId }, 'notice taken over by another worker')
+      return
+    }
     // Not the providers (those never throw here): the database or a bug. Kept until it expires
     logger.error({ noticeId: id, organizationId: notice.organizationId, event: payload.data.event, attempts: notice.attempts, error: errorName(err) }, 'notice not processed')
     if (expired) {
       logger.error({ noticeId: id, organizationId: notice.organizationId, event: payload.data.event, reason: 'expired' }, 'notice dropped')
-      return finish(id)
+      return finish(mine)
     }
     again = true
   }
-  if (!again) return finish(id)
+  if (!again) return finish(mine)
   const wait = RETRY_WAITS_MS[Math.min(notice.attempts, RETRY_WAITS_MS.length) - 1]
-  await prisma.pendingNotice.update({ where: { id }, data: { lockedUntil: null, nextAttemptAt: new Date(Date.now() + wait) } })
+  await prisma.pendingNotice.updateMany({ where: mine, data: { lockedUntil: null, nextAttemptAt: new Date(Date.now() + wait) } })
 }
 
 // Whoever was still waiting (a channel turned off or an access removed meanwhile) must not stay pending
-async function finish(id: string): Promise<void> {
-  await prisma.$transaction([
+async function finish(mine: { id: string; attempts: number }): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    if ((await tx.pendingNotice.deleteMany({ where: mine })).count === 0) return
+    const waiting = { noticeId: mine.id, status: 'PENDING' as const }
     // Handed to the provider by a worker that died: it may have arrived, and the history has to say so
-    prisma.notificationLog.updateMany({
-      where: { noticeId: id, status: 'PENDING', sendingSince: { not: null } },
+    await tx.notificationLog.updateMany({
+      where: { ...waiting, sendingSince: { not: null } },
       data: { status: 'FAILED', error: UNCONFIRMED, sendingSince: null },
-    }),
-    prisma.notificationLog.updateMany({ where: { noticeId: id, status: 'PENDING' }, data: { status: 'FAILED' } }),
-    prisma.pendingNotice.deleteMany({ where: { id } }),
-  ])
+    })
+    await tx.notificationLog.updateMany({ where: waiting, data: { status: 'FAILED' } })
+  })
 }
 
 // The database is what counts: this finds what Redis never heard of, lost, or has to be tried again

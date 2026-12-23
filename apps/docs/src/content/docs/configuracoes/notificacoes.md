@@ -38,7 +38,7 @@ A lista de envios mostra cada aviso enviado (ou que falhou), com evento, destina
 
 Alguns motivos aparecem junto do aviso:
 
-- **Sem confirmação do provedor** — o WhatsApp não respondeu, e a mensagem **pode ter chegado**. Para o cliente não receber duas vezes, o Tramita não reenvia. Se for importante, confirme com ele.
+- **Sem confirmação do provedor** — o WhatsApp não respondeu ou o envio foi interrompido no meio, e a mensagem **pode ter chegado**. Para o cliente não receber duas vezes, o Tramita não reenvia. Se for importante, confirme com ele.
 - **Não enviado: o aviso passou de 24 horas na fila** — depois de uma parada longa, o aviso antigo não sai mais.
 
 :::tip[Convites e senha]

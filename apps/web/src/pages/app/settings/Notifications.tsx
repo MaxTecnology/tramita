@@ -603,23 +603,23 @@ export default function Notifications() {
                   <div className="w-32 text-xs font-medium text-muted-foreground text-right">Data</div>
                 </div>
                 {filteredLogs.map((log) => (
-                  <div key={log.id} className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-3 border-b border-border last:border-0 text-sm">
-                    <div className="flex-[2] min-w-0">
+                  <div key={log.id} className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-5 py-3 border-b border-border last:border-0 text-sm">
+                    <div className="basis-full sm:flex-[2] min-w-0">
                       <p className="text-foreground truncate">{EVENT_LABEL[log.event] ?? log.event}</p>
                       {notificationLogReason(log) && <p className="text-xs text-muted-foreground">{notificationLogReason(log)}</p>}
                     </div>
-                    <div className="flex-1 min-w-0">
+                    <div className="shrink-0 sm:flex-1 min-w-0">
                       <p className="text-muted-foreground truncate">{CHANNEL_LABEL[log.channel] ?? log.channel}</p>
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-muted-foreground truncate">{log.recipient}</p>
                     </div>
-                    <div className="w-24 text-right">
+                    <div className="shrink-0 sm:w-24 text-right">
                       <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', STATUS_BADGE[log.status] ?? 'bg-neutral-bg text-muted-foreground')}>
                         {STATUS_LABEL[log.status] ?? log.status}
                       </span>
                     </div>
-                    <div className="w-32 text-right">
+                    <div className="basis-full sm:basis-auto sm:w-32 sm:text-right">
                       <p className="text-xs text-muted-foreground">
                         {new Date(log.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                       </p>

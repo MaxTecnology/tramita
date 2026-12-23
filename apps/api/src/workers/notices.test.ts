@@ -199,6 +199,26 @@ describe('worker derrubado no meio do aviso', () => {
     expect((await logs(s.id)).map((l) => l.status)).toEqual(['SENT', 'SENT'])
   })
 
+  it('a worker stalled past its lock leaves the notice to the one that took over: nothing sent, nothing closed', async () => {
+    const s = await setup({ whatsapp: true })
+    vi.mocked(maximizebot.sendWhatsApp).mockRejectedValue(refused())
+    await processNotice(s.id)
+    await due(s.id)
+    vi.mocked(maximizebot.sendWhatsApp).mockClear()
+    // While this one builds the text, the other takes the notice and starts sending to everybody
+    const original = template.getTemplate
+    const theirs = new Date(Date.now() + 4 * 60_000)
+    vi.spyOn(template, 'getTemplate').mockImplementationOnce(async (...args) => {
+      await prisma.pendingNotice.update({ where: { id: s.id }, data: { attempts: { increment: 1 }, lockedUntil: theirs } })
+      await prisma.notificationLog.updateMany({ where: { noticeId: s.id }, data: { sendingSince: new Date() } })
+      return original(...args)
+    })
+    await processNotice(s.id)
+    expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
+    expect((await logs(s.id)).every((l) => l.status === 'PENDING' && l.sendingSince !== null)).toBe(true)
+    expect(await pending(s.id)).toMatchObject({ lockedUntil: theirs })
+  })
+
   it('a failure outside the providers (database, bug) keeps the notice for later', async () => {
     const s = await setup({ email: true })
     vi.spyOn(template, 'getTemplate').mockRejectedValueOnce(new Error('db'))
@@ -221,13 +241,13 @@ describe('aviso com mais de 24 horas', () => {
   })
 
   it('dropped after an internal failure: says so in the log', async () => {
-    const warn = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
     const s = await setup({ email: true })
     await prisma.pendingNotice.update({ where: { id: s.id }, data: { createdAt: new Date(Date.now() - 25 * HOUR) } })
     vi.spyOn(template, 'getTemplate').mockRejectedValueOnce(new Error('db'))
     await processNotice(s.id)
     expect(await pending(s.id)).toBeNull()
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ noticeId: s.id, reason: 'expired' }), 'notice dropped')
+    expect(errorLog).toHaveBeenCalledWith(expect.objectContaining({ noticeId: s.id, reason: 'expired' }), 'notice dropped')
   })
 
   it('does not go out and stays in the history as not sent', async () => {
