@@ -385,9 +385,26 @@ export interface ClientUserAccessItem {
   id: string
   clientId: string
   departmentId: string
-  client: { id: string; name: string }
+  client: { id: string; name: string; isActive?: boolean }
   department: { id: string; name: string }
 }
+
+// The batch of portal invites that goes on over the next business days
+export interface InviteRunView {
+  id: string
+  status: 'RUNNING' | 'PAUSED' | 'DONE' | 'CANCELLED'
+  total: number
+  sent: number
+  failed: number
+  skipped: number
+  pending: number
+  waitingNextWindow: string | null
+  estimatedEnd: string | null
+  subscriptionStopped: boolean
+  failures: { id: string; name: string; email: string }[]
+}
+export interface InviteRunAnswer { created: boolean; added: number; run: InviteRunView | null }
+export interface InviteRunPreview { people: number; startsAt: string | null; endsAt: string | null; paused: boolean }
 
 export interface ClientUser {
   id: string
@@ -398,6 +415,8 @@ export interface ClientUser {
   invitePending?: boolean
   // An invite was ever sent; pending + not sent = registered without invite (e.g. by the import)
   inviteSent?: boolean
+  // In the open batch and not reached yet
+  inviteQueued?: boolean
   createdAt: string
   accesses: ClientUserAccessItem[]
 }

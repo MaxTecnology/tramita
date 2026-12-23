@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isAxiosError } from 'axios'
@@ -11,8 +11,9 @@ import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { FilePicker } from '@/components/ui/file-picker'
 import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
-import type { ClientImportSummary, ClientImportView } from '@/types'
-import { importProgress, importStatusLabel, invitesToast, isImportRunning, type PendingInvitesAnswer } from './clientImportStatus'
+import type { ClientImportSummary, ClientImportView, InviteRunAnswer } from '@/types'
+import { isRunOpen, runAnswerText } from '@/pages/app/settings/inviteRunText'
+import { importProgress, importStatusLabel, isImportRunning } from './clientImportStatus'
 
 const POLL_MS = 2000
 const XLSX_ACCEPT = '.xlsx'
@@ -314,11 +315,16 @@ function ProgressStep({ view }: { view: ClientImportView }) {
 }
 
 function ResultStep({ view, errorsButton }: { view: ClientImportView; errorsButton: React.ReactNode }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const sendInvites = useMutation({
-    mutationFn: async () => (await api.post<PendingInvitesAnswer>('/client-users/invites/send-pending', { importId: view.id })).data,
+    mutationFn: async () => (await api.post<InviteRunAnswer>('/client-users/invites/runs', { importId: view.id })).data,
     onSuccess: (answer) => {
-      const { level, message } = invitesToast(answer)
-      toast[level](message)
+      toast.success(runAnswerText(answer))
+      queryClient.setQueryData(['invite-run'], answer.run)
+      void queryClient.invalidateQueries({ queryKey: ['client-users'] })
+      // The progress lives there; with nobody to invite there is nothing to follow
+      if (isRunOpen(answer.run)) navigate('/app/settings/client-users')
     },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível enviar os convites')),
   })
@@ -335,7 +341,7 @@ function ResultStep({ view, errorsButton }: { view: ClientImportView; errorsButt
         {created === 1 ? '1 cliente criado' : `${created} clientes criados`}, {view.totals.error} com erro
       </p>
       <p className="max-w-2xl text-sm text-muted-foreground">
-        Os contatos do portal foram cadastrados sem convite. Envie quando quiser: só vai para quem nunca recebeu.
+        Os contatos do portal foram cadastrados sem convite. Envie quando quiser: só vai para quem nunca recebeu, em dias úteis, das 9h às 18h.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {created > 0 && (

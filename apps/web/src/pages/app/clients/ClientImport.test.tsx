@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
@@ -11,8 +11,7 @@ import ClientImport from './ClientImport'
 const API = 'http://localhost:3000'
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
-const toastWarning = vi.fn()
-vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), info: (m: string) => toastSuccess(m), warning: (m: string) => toastWarning(m) } }))
+vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), info: (m: string) => toastSuccess(m) } }))
 
 function view(overrides: Partial<ClientImportView> = {}): ClientImportView {
   return {
@@ -32,14 +31,18 @@ beforeEach(() => {
   posts = []
   toastSuccess.mockReset()
   toastError.mockReset()
-  toastWarning.mockReset()
   server.use(http.get(`${API}/clients/import`, () => HttpResponse.json([])))
 })
 
 function renderPage(path = '/app/clients/import') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}><ClientImport /></MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/app/clients/import" element={<ClientImport />} />
+          <Route path="/app/settings/client-users" element={<p>acessos ao portal</p>} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -124,33 +127,31 @@ describe('Importar clientes', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it('"Enviar convites" posts the importId and toasts how many will go', async () => {
+  it('"Enviar convites" starts the batch of that import and leads to its progress', async () => {
     server.use(
       http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(view({ status: 'DONE', canConfirm: false, totals: { total: 3, ready: 3, skipped: 0, error: 0, created: 3 }, problems: [] }))),
-      http.post(`${API}/client-users/invites/send-pending`, async ({ request }) => {
+      http.post(`${API}/client-users/invites/runs`, async ({ request }) => {
         posts.push({ url: request.url, body: await request.json() })
-        return HttpResponse.json({ queued: 3, waiting: 0, dailyLimit: 500 })
+        return HttpResponse.json({ created: true, added: 3, run: { id: 'r1', status: 'RUNNING' } }, { status: 201 })
       }),
     )
     renderPage('/app/clients/import?id=imp1')
-
     await userEvent.click(await screen.findByRole('button', { name: 'Enviar convites' }))
 
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('3 convites serão enviados'))
-    expect(posts).toEqual([{ url: `${API}/client-users/invites/send-pending`, body: { importId: 'imp1' } }])
+    expect(await screen.findByText('acessos ao portal')).toBeInTheDocument()
+    expect(toastSuccess).toHaveBeenCalledWith('3 convites serão enviados')
+    expect(posts).toEqual([{ url: `${API}/client-users/invites/runs`, body: { importId: 'imp1' } }])
   })
 
-  it('"Enviar convites" past the daily limit warns that the rest goes tomorrow', async () => {
+  it('"Enviar convites" with nobody left says so and stays', async () => {
     server.use(
       http.get(`${API}/clients/import/imp1`, () => HttpResponse.json(view({ status: 'DONE', canConfirm: false, totals: { total: 3, ready: 3, skipped: 0, error: 0, created: 3 }, problems: [] }))),
-      http.post(`${API}/client-users/invites/send-pending`, () => HttpResponse.json({ queued: 2, waiting: 1, dailyLimit: 2 })),
+      http.post(`${API}/client-users/invites/runs`, () => HttpResponse.json({ created: false, added: 0, run: null })),
     )
     renderPage('/app/clients/import?id=imp1')
-
     await userEvent.click(await screen.findByRole('button', { name: 'Enviar convites' }))
-
-    await waitFor(() => expect(toastWarning).toHaveBeenCalledWith('2 convites serão enviados hoje. O limite é de 2 por dia: envie de novo amanhã para o contato que falta.'))
-    expect(toastSuccess).not.toHaveBeenCalled()
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Nenhum contato novo para convidar'))
+    expect(screen.queryByText('acessos ao portal')).not.toBeInTheDocument()
   })
 
   it('the template 409 shows the guidance with links to Departments and Users', async () => {

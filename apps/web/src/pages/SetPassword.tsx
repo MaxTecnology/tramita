@@ -28,6 +28,7 @@ export default function SetPassword() {
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [renewal, setRenewal] = useState<{ status: 'idle' | 'sending' | 'answered' | 'failed'; message?: string }>({ status: 'idle' })
 
   useEffect(() => {
     // The token leaves the address bar (history, a shared screen); the page keeps it in memory
@@ -40,6 +41,17 @@ export default function SetPassword() {
       .catch(() => { if (alive) setState({ status: 'invalid' }) })
     return () => { alive = false }
   }, [token])
+
+  // An expired invite can be renewed by the person: the answer never says whether this one could
+  async function renew() {
+    setRenewal({ status: 'sending' })
+    try {
+      const { data } = await api.post<{ message: string }>('/auth/password/token/renew', { token })
+      setRenewal({ status: 'answered', message: data.message })
+    } catch (err) {
+      setRenewal({ status: 'failed', message: isAxiosError<{ message?: string }>(err) && err.response?.status === 429 ? 'Muitos pedidos seguidos. Aguarde alguns minutos e tente de novo.' : 'Não foi possível pedir o link agora. Tente de novo.' })
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -85,9 +97,26 @@ export default function SetPassword() {
           Por segurança, cada link vale por pouco tempo e só uma vez. Ele pode ter expirado, já ter sido usado ou
           ter sido trocado por um mais novo — nesse caso, use o link da mensagem mais recente.
         </p>
-        <Link to="/esqueci-senha" className="mt-6 flex h-11 w-full items-center justify-center rounded-md bg-accent text-sm font-medium text-accent-foreground hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2">Pedir um novo link</Link>
+        {token && renewal.status !== 'answered' && (
+          <Button type="button" onClick={() => void renew()} disabled={renewal.status === 'sending'} className="mt-6 h-11 w-full bg-accent text-accent-foreground hover:bg-accent-hover">
+            {renewal.status === 'sending' ? 'Pedindo…' : 'Receber um novo link do convite'}
+          </Button>
+        )}
+        <div aria-live="polite">
+          {renewal.message && (
+            <p className={cn('mt-4 rounded-md px-3 py-2 text-sm', renewal.status === 'failed' ? 'bg-danger-bg text-danger-text' : 'bg-info-bg text-info-text')}>
+              {renewal.message}{renewal.status === 'answered' && ' Se não chegar em alguns minutos, peça um novo convite ao escritório.'}
+            </p>
+          )}
+        </div>
+        <Link
+          to="/esqueci-senha"
+          className={cn('flex h-11 w-full items-center justify-center rounded-md text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2',
+            token ? 'mt-3 border border-border text-foreground hover:bg-neutral-bg' : 'mt-6 bg-accent text-accent-foreground hover:bg-accent-hover')}
+        >
+          {token ? 'Já tenho senha e esqueci' : 'Pedir um novo link'}
+        </Link>
         <p className="mt-4 text-sm text-muted-foreground">
-          Recebeu um convite? O escritório também pode reenviá-lo.{' '}
           <Link to="/login" className="font-medium text-accent hover:underline">Ir para o login</Link>
         </p>
       </AuthShell>

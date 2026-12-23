@@ -17,13 +17,17 @@ vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m), err
 const access = (clientId: string, client: string, department: string) => ({ client: { id: clientId, name: client }, department: { id: department, name: department } })
 let deleted: string | null = null
 let invited: string | null = null
-let batch: unknown = null
-let batchStatus = 200
+let sent: unknown[] = []
+let run: unknown = null
+let runAsked = 0
+let client: QueryClient
+const RUN = { id: 'r1', status: 'RUNNING', total: 2, sent: 0, failed: 0, skipped: 0, pending: 2, waitingNextWindow: null, estimatedEnd: null, subscriptionStopped: false, failures: [] }
 beforeEach(() => {
   deleted = null
   invited = null
-  batch = null
-  batchStatus = 200
+  sent = []
+  run = null
+  runAsked = 0
   toastSuccess.mockReset()
   toastError.mockReset()
   confirmMock.mockReset().mockResolvedValue(true)
@@ -31,19 +35,26 @@ beforeEach(() => {
     http.get(`${API}/client-users`, () => HttpResponse.json([
       { id: 'c1', name: 'Carlos Lima', email: 'carlos@acme.com', phone: null, isActive: true, invitePending: true, inviteSent: true, accesses: [access('k1', 'ACME', 'Fiscal'), access('k1', 'ACME', 'Pessoal'), access('k2', 'Padaria Boa', 'Fiscal')] },
       { id: 'c3', name: 'Eva Souza', email: 'eva@acme.com', phone: null, isActive: true, invitePending: true, inviteSent: false, accesses: [access('k1', 'ACME', 'Fiscal')] },
-      { id: 'c4', name: 'Fábio Reis', email: 'fabio@acme.com', phone: null, isActive: true, invitePending: true, inviteSent: false, accesses: [access('k1', 'ACME', 'Fiscal')] },
+      { id: 'c4', name: 'Fábio Reis', email: 'fabio@acme.com', phone: null, isActive: true, invitePending: true, inviteSent: false, accesses: [access('k9', 'Zeta', 'Fiscal')] },
+      { id: 'c5', name: 'Gabi Nunes', email: 'gabi@acme.com', phone: null, isActive: true, invitePending: true, inviteSent: false, inviteQueued: true, accesses: [access('k1', 'ACME', 'Fiscal')] },
+      { id: 'c6', name: 'Hugo Paz', email: 'hugo@old.com', phone: null, isActive: true, invitePending: true, inviteSent: false, accesses: [{ ...access('k8', 'Antiga', 'Fiscal'), client: { id: 'k8', name: 'Antiga', isActive: false } }] },
       { id: 'c2', name: 'Diana Rocha', email: 'diana@x.com', phone: null, isActive: false, accesses: [access('k3', 'Mercado Sul', 'Fiscal')] },
     ])),
     http.delete(`${API}/client-users/:id`, ({ params }) => { deleted = String(params.id); return HttpResponse.json({}) }),
-    http.post(`${API}/client-users/invites/send-pending`, async ({ request }) => {
-      batch = await request.json()
-      return batchStatus === 409
-        ? HttpResponse.json({ message: 'Os convites já estão sendo enviados. Aguarde terminar.' }, { status: 409 })
-        : HttpResponse.json({ queued: 2, waiting: 0, dailyLimit: 500 })
+    http.get(`${API}/client-users/invites/runs/current`, () => { runAsked++; return HttpResponse.json({ run }) }),
+    http.post(`${API}/client-users/invites/runs/preview`, async ({ request }) => {
+      const { clientIds } = (await request.json()) as { clientIds?: string[] }
+      return HttpResponse.json({ people: clientIds ? clientIds.length : 2, paused: false, startsAt: '2027-01-07T09:00:00-03:00', endsAt: '2027-01-08T10:00:00-03:00' })
+    }),
+    http.post(`${API}/client-users/invites/runs`, async ({ request }) => {
+      sent.push(await request.json())
+      run = RUN
+      return HttpResponse.json({ created: true, added: 2, run: RUN }, { status: 201 })
     }),
     http.post(`${API}/client-users/:id/invite`, ({ params }) => { invited = String(params.id); return HttpResponse.json({ email: true, whatsapp: true }) }),
   )
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ClientUsers /></MemoryRouter></QueryClientProvider>)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><MemoryRouter><ClientUsers /></MemoryRouter></QueryClientProvider>)
 })
 
 const row = async (name: string) => (await screen.findByText(name)).closest('[data-list-row]') as HTMLElement
@@ -91,21 +102,54 @@ it('labels never-invited and invited-not-accepted differently', async () => {
   await waitFor(() => expect(invited).toBe('c3'))
 })
 
-it('shows "N contatos sem convite" and sends after confirming', async () => {
+it('"N contatos sem convite" counts who is out of the open batch, and sends to all with the forecast', async () => {
   const notice = await screen.findByRole('status', { name: 'Contatos sem convite' })
   expect(notice).toHaveTextContent('2 contatos sem convite')
+  expect(within(await row('Gabi Nunes')).getByText('Convite na fila')).toBeInTheDocument()
   await userEvent.click(within(notice).getByRole('button', { name: 'Enviar convites' }))
-  expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
-    title: 'Enviar o convite de acesso ao portal para 2 contatos?',
-    description: 'Quem já foi convidado não recebe de novo.',
-  }))
+  const dialog = await screen.findByRole('dialog', { name: 'Enviar convites' })
+  expect(await within(dialog).findByText(/Começa qui, 07\/01 às 9h e termina por volta de sex, 08\/01/)).toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar para 2 contatos' }))
   await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('2 convites serão enviados'))
-  expect(batch).toEqual({})
+  expect(sent).toEqual([{}])
+  expect(await screen.findByRole('region', { name: 'Enviando convites' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
-it('the 409 of a running batch becomes a toast', async () => {
-  batchStatus = 409
+it('sends only to the chosen clients', async () => {
   const notice = await screen.findByRole('status', { name: 'Contatos sem convite' })
   await userEvent.click(within(notice).getByRole('button', { name: 'Enviar convites' }))
-  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Os convites já estão sendo enviados. Aguarde terminar.'))
+  const dialog = await screen.findByRole('dialog', { name: 'Enviar convites' })
+  await userEvent.click(within(dialog).getByRole('radio', { name: 'Escolher clientes' }))
+  expect(within(dialog).getByText('Marque ao menos um cliente.')).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  await userEvent.type(within(dialog).getByLabelText('Buscar clientes'), 'zeta')
+  expect(within(dialog).queryByRole('checkbox', { name: /ACME/ })).not.toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: /Zeta.*1 contato/ }))
+  await userEvent.click(await within(dialog).findByRole('button', { name: 'Enviar para 1 contato' }))
+  await waitFor(() => expect(sent).toEqual([{ clientIds: ['k9'] }]))
+})
+
+it('a refusal becomes a toast and keeps the choice open', async () => {
+  server.use(http.post(`${API}/client-users/invites/runs`, () => HttpResponse.json({ message: 'Muitas tentativas' }, { status: 429 })))
+  const notice = await screen.findByRole('status', { name: 'Contatos sem convite' })
+  await userEvent.click(within(notice).getByRole('button', { name: 'Enviar convites' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar para 2 contatos' }))
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Muitas tentativas'))
+  expect(screen.getByRole('dialog', { name: 'Enviar convites' })).toBeInTheDocument()
+})
+
+it('asks again every 15 s only while a run is open', async () => {
+  await screen.findByText('Carlos Lima')
+  await waitFor(() => expect(runAsked).toBe(1))
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(runAsked).toBe(1)
+    run = RUN
+    await client.refetchQueries({ queryKey: ['invite-run'] })
+    expect(runAsked).toBe(2)
+    await vi.advanceTimersByTimeAsync(15_500)
+    expect(runAsked).toBe(3)
+  } finally { vi.useRealTimers() }
 })
