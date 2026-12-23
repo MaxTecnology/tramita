@@ -224,6 +224,7 @@ describe('worker derrubado no meio do aviso', () => {
     vi.mocked(maximizebot.sendWhatsApp).mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
       await prisma.pendingNotice.update({ where: { id: s.id }, data: { attempts: { increment: 1 } } })
     })
+    // Stands for the other worker's send in flight, on a channel this one never touches
     await prisma.notificationLog.create({ data: {
       organizationId: s.org.id, event: 'TASK_MOVED', channel: 'EMAIL', noticeId: s.id, recipient: 'x@example.invalid', message: 'texto', status: 'PENDING', sendingSince: new Date(),
     } })
