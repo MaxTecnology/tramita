@@ -6,7 +6,6 @@ import type { HolidaySet } from '@/lib/business-days'
 import { subscriptionStopped } from '@/lib/subscription'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
-import type { AuditActor } from '@/modules/audit/audit.types'
 import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
 import { endOfInviteDay, estimateEnd, isInviteWindow, nextInviteWindow } from './invite-window'
@@ -21,7 +20,6 @@ const SHOW_DONE_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_FAILURES_LISTED = 200
 // How long the worker sends for one office before giving the turn to the others; it comes back every minute
 export const SLICE_MS = 50_000
-const SYSTEM: AuditActor = { type: 'system', id: null, name: null, role: null, ip: null, userAgent: null }
 
 export interface InviteRunView {
   id: string
@@ -90,10 +88,10 @@ function audienceWhere(organizationId: string, { importId, clientIds }: InviteAu
 const people = (n: number) => (n === 1 ? '1 contato' : `${n} contatos`)
 
 // One click: the people of the audience who never got an invite go to a run. With one already open they
-// join its end (a paused run stays paused). actor null: a request queued by the previous version.
-export async function startOrExtendRun(organizationId: string, actor: Actor | null, audience: InviteAudience = {}): Promise<{ created: boolean; added: number; run: InviteRunView | null }> {
+// join its end (a paused run stays paused).
+export async function startOrExtendRun(organizationId: string, actor: Actor, audience: InviteAudience = {}): Promise<{ created: boolean; added: number; run: InviteRunView | null }> {
   await assertAudience(organizationId, audience)
-  const auditActor = actor ? toAuditActor(actor, await resolveActorName(actor.id, actor.type)) : SYSTEM
+  const auditActor = toAuditActor(actor, await resolveActorName(actor.id, actor.type))
   const outcome = await withInvitesLock(organizationId, async (tx) => {
     const open = await tx.portalInviteRun.findFirst({ where: { organizationId, status: { in: [...OPEN] } }, select: { id: true } })
     const chosen = await tx.clientUser.findMany({
@@ -102,7 +100,7 @@ export async function startOrExtendRun(organizationId: string, actor: Actor | nu
       select: { id: true },
     })
     if (chosen.length === 0) return { created: false, added: 0 }
-    const run = open ?? await tx.portalInviteRun.create({ data: { organizationId, createdById: actor?.id ?? null, importId: audience.importId ?? null }, select: { id: true } })
+    const run = open ?? await tx.portalInviteRun.create({ data: { organizationId, createdById: actor.id, importId: audience.importId ?? null }, select: { id: true } })
     if (open) {
       await tx.portalInviteRunRecipient.updateMany({
         where: { runId: run.id, status: { in: ['SKIPPED', 'FAILED'] }, clientUserId: { in: chosen.map((c) => c.id) } },

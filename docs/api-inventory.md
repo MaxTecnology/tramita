@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **240**
-- Públicas (sem login): **12** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `POST /client-users/invites/send-pending`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **6**
-- Sem teste de rota: **60**
+- Rotas: **239**
+- Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
+- Sem uso no web nem chamador externo conhecido: **5**
+- Sem teste de rota: **59**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -19,7 +19,6 @@
 | POST | `/client-users/invites/runs/:id/cancel` | Admin, Gerente | não |
 | POST | `/client-users/invites/runs/:id/pause` | Admin, Gerente | não |
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
-| POST | `/client-users/invites/send-pending` | **público** | sim |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
 
@@ -89,13 +88,12 @@
 | GET | `/client-users/:id` | Admin, Gerente | web | sim |
 | PATCH | `/client-users/:id` | Admin, Gerente | web | sim |
 | POST | `/client-users/:id/invite` | Admin, Gerente | web | **não** |
-| POST | `/client-users/invites/runs` | Admin, Gerente | web | **não** |
+| POST | `/client-users/invites/runs` | Admin, Gerente | web | sim |
 | POST | `/client-users/invites/runs/:id/cancel` | Admin, Gerente | — | **não** |
 | POST | `/client-users/invites/runs/:id/pause` | Admin, Gerente | — | **não** |
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | — | **não** |
 | GET | `/client-users/invites/runs/current` | Admin, Gerente | web | **não** |
 | POST | `/client-users/invites/runs/preview` | Admin, Gerente | web | **não** |
-| POST | `/client-users/invites/send-pending` | **público** | — | sim |
 
 ### /clients
 

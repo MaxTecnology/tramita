@@ -4,7 +4,7 @@ import { changePlanSchema, createOrgByMasterSchema, registerOrgSchema, updateOrg
 import { createPlanSchema, updatePlanSchema } from '@/modules/plans/plans.schema'
 import { createUserSchema, listUsersQuerySchema, updateMyProfileSchema, updateUserSchema, userOptionsQuerySchema } from '@/modules/users/users.schema'
 import { portfolioQuerySchema, transferSchema } from '@/modules/users/responsibility-transfer.schema'
-import { createClientUserSchema, sendPendingInvitesSchema, updateClientUserSchema } from '@/modules/client-users/client-users.schema'
+import { createClientUserSchema, updateClientUserSchema } from '@/modules/client-users/client-users.schema'
 import { inviteAudienceSchema } from '@/modules/client-users/invite-runs.schema'
 import { forgotPasswordSchema, inspectLinkSchema, usePasswordLinkSchema } from '@/modules/password-links/password-links.schema'
 import { updateSlaPreferenceSchema } from '@/modules/sla/sla.schema'
@@ -64,7 +64,6 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /client-users/invites/runs/:id/pause': { summary: 'Pausar o envio de convites', description: '409 se não está em andamento.' },
   'POST /client-users/invites/runs/:id/resume': { summary: 'Continuar o envio de convites', description: '409 se não está pausado.' },
   'POST /client-users/invites/runs/:id/cancel': { summary: 'Cancelar o envio de convites', description: 'Quem já recebeu continua com o convite. 409 se já terminou.' },
-  'POST /client-users/invites/send-pending': { summary: 'Enviar convites a quem nunca recebeu (versão anterior)', description: 'Mantida por uma versão, para telas abertas antes da atualização. Cria ou acrescenta ao envio, como `POST /client-users/invites/runs`, e responde `{ queued, waiting, dailyLimit }`.', body: sendPendingInvitesSchema },
   'POST /client-users/:id/invite': { summary: 'Reenviar convite do portal', description: 'Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.' },
   'PATCH /client-users/:id': { summary: 'Alterar usuário do portal', body: updateClientUserSchema },
   'DELETE /client-users/:id': { summary: 'Remover usuário do portal' },

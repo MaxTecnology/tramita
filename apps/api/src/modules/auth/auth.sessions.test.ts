@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import bcrypt from 'bcryptjs'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { prisma } from '@/lib/prisma'
+import { redis } from '@/lib/redis'
 import { verifyAccessToken } from '@/lib/jwt'
 import { app } from '@/test/setup'
 import { createTestPlan, createTestOrg, createTestUser, createTestClientUser } from '@/test/helpers'
@@ -147,5 +149,253 @@ describe('access token emitido antes da troca de senha ou desativação', () => 
     const saved = await prisma.user.findUniqueOrThrow({ where: { id: member.id } })
     expect(saved.passwordChangedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime())
     expect(saved.passwordSetAt).not.toBeNull()
+  })
+})
+
+// The change lands while a login or a refresh is still being answered: what comes out of it must not work
+describe('troca de senha ou desativação no meio de um login ou refresh', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+  const me = (accessToken: string) => app.inject({ method: 'GET', url: '/auth/me', headers: { authorization: `Bearer ${accessToken}` } })
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+  // Runs `change` after the row was read and the old password was accepted
+  function duringPasswordCheck(change: () => Promise<unknown>) {
+    const compare = bcrypt.compare.bind(bcrypt)
+    vi.spyOn(bcrypt, 'compare').mockImplementationOnce(async (password: string, hash: string) => {
+      const ok = await compare(password, hash)
+      await pause()
+      await change()
+      await pause()
+      return ok
+    })
+  }
+
+  it('a login with the old password that finishes after the reset gives nothing usable', async () => {
+    const { org, member } = await office()
+    duringPasswordCheck(() => resetUserPassword(member.id, org.id))
+    const s = await session(member.email)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('the same for a portal user', async () => {
+    const { org } = await office()
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    duringPasswordCheck(() => updateClientUser(cu.id, org.id, { password: 'Outra@12345' }))
+    const s = await session(cu.email, password)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a login that finishes after the deactivation gives nothing usable', async () => {
+    const { org, member } = await office()
+    duringPasswordCheck(() => deleteUser(member.id, org.id))
+    const s = await session(member.email)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  // Whatever changes after the refresh starts reading has a later cutoff, so it refuses this token
+  it('the token given by a refresh is dated from before the reads', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    const get = redis.get.bind(redis)
+    let readAt = 0
+    vi.spyOn(redis, 'get').mockImplementationOnce(async (key) => {
+      const stored = await get(key)
+      await pause()
+      readAt = Date.now()
+      return stored
+    })
+    const res = await refresh(s.refreshToken)
+    expect(verifyAccessToken(JSON.parse(res.body).accessToken).iatMs).toBeLessThan(readAt)
+  })
+})
+
+// The password is saved in the database and the sessions end in Redis, one after the other: if Redis fails
+// in between, the version saved with the password still refuses the sessions opened before it
+describe('senha trocada com o Redis falhando na hora de encerrar as sessões', () => {
+  it('the refresh of a staff session opened with the old password is refused', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    await prisma.user.update({ where: { id: member.id }, data: { sessionVersion: { increment: 1 } } })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('the same for a portal session', async () => {
+    const { org } = await office()
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    const s = await session(cu.email, password)
+    await prisma.clientUser.update({ where: { id: cu.id }, data: { sessionVersion: { increment: 1 } } })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a session saved before this check existed goes on until it expires', async () => {
+    const { member, org } = await office()
+    await prisma.user.update({ where: { id: member.id }, data: { sessionVersion: { increment: 1 } } })
+    await redis.set('refresh:older-session', JSON.stringify({ sub: member.id, role: 'ORG_MANAGER', organizationId: org.id }), 'EX', 60)
+    expect((await refresh('older-session')).statusCode).toBe(200)
+  })
+
+  it('the session kept in a password change keeps its original expiry', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    await redis.expire(`refresh:${s.refreshToken}`, 1000)
+    await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: 'Test@1234', newPassword: 'Nova@12345', keepRefreshToken: s.refreshToken },
+    })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(200)
+    const ttl = await redis.ttl(`refresh:${s.refreshToken}`)
+    expect(ttl).toBeGreaterThan(900)
+    expect(ttl).toBeLessThanOrEqual(1000)
+  })
+})
+
+describe('troca de e-mail, reativação e trocas de senha simultâneas', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+  const me = (accessToken: string) => app.inject({ method: 'GET', url: '/auth/me', headers: { authorization: `Bearer ${accessToken}` } })
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5))
+  function during(method: 'compare' | 'hash', change: () => Promise<unknown>) {
+    if (method === 'compare') {
+      const compare = bcrypt.compare.bind(bcrypt)
+      vi.spyOn(bcrypt, 'compare').mockImplementationOnce(async (password: string, hash: string) => {
+        const ok = await compare(password, hash)
+        await pause(); await change(); await pause()
+        return ok
+      })
+    } else {
+      const hash = bcrypt.hash.bind(bcrypt)
+      vi.spyOn(bcrypt, 'hash').mockImplementationOnce(async (password: string, salt: number | string) => {
+        const value = await hash(password, salt)
+        await pause(); await change(); await pause()
+        return value
+      })
+    }
+  }
+
+  it('a login that finishes after the e-mail changed gives nothing usable (staff and portal)', async () => {
+    const { org, member } = await office()
+    during('compare', () => updateUser(member.id, org.id, { email: `novo-${member.email}` }))
+    const s = await session(member.email)
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    during('compare', () => updateClientUser(cu.id, org.id, { email: `novo-${cu.email}` }))
+    const p = await session(cu.email, password)
+    expect((await refresh(p.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a session opened during the deactivation does not come back with the reactivation', async () => {
+    const { org } = await office()
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    during('compare', () => deleteClientUser(cu.id, org.id))
+    const s = await session(cu.email, password)
+    await updateClientUser(cu.id, org.id, { isActive: true })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a password change under way does not overwrite the reset made by the admin', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    let temporary = ''
+    during('compare', async () => { temporary = (await resetUserPassword(member.id, org.id)).temporaryPassword })
+    const res = await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: 'Test@1234', newPassword: 'Invasor@123', keepRefreshToken: s.refreshToken },
+    })
+    expect(res.statusCode).toBe(400)
+    expect((await login(member.email, 'Invasor@123')).statusCode).toBe(401)
+    expect((await login(member.email, temporary)).statusCode).toBe(200)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('the same for a portal user whose password the office set', async () => {
+    const { org } = await office()
+    const { clientUser: cu, password } = await createTestClientUser(org.id)
+    const s = await session(cu.email, password)
+    during('compare', () => updateClientUser(cu.id, org.id, { password: 'Outra@12345' }))
+    const res = await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: password, newPassword: 'Invasor@123' },
+    })
+    expect(res.statusCode).toBe(400)
+    expect((await login(cu.email, 'Outra@12345')).statusCode).toBe(200)
+  })
+
+  it('a login after a reset renews normally', async () => {
+    const { org, member } = await office()
+    const { temporaryPassword } = await resetUserPassword(member.id, org.id)
+    const s = await session(member.email, temporaryPassword)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(200)
+  })
+
+  it('Redis down before the reset: nothing changes, so trying again works', async () => {
+    const { org, member } = await office()
+    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('down'))
+    await expect(resetUserPassword(member.id, org.id)).rejects.toThrow('down')
+    expect((await login(member.email, 'Test@1234')).statusCode).toBe(200)
+  })
+
+  it('Redis failing right after the reset is saved: the old tokens stop anyway', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    vi.spyOn(redis, 'smembers').mockRejectedValueOnce(new Error('down'))
+    await expect(resetUserPassword(member.id, org.id)).rejects.toThrow('down')
+    expect((await me(s.accessToken)).statusCode).toBe(401)
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  // Redis cannot remove the open sessions, so only the version saved in the database refuses them
+  it('a new role ends the sessions even with Redis failing after it is saved', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    vi.spyOn(redis, 'smembers').mockRejectedValueOnce(new Error('down'))
+    await expect(updateUser(member.id, org.id, { role: 'ORG_MEMBER' })).rejects.toThrow('down')
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a staff member deactivated with Redis failing and reactivated later does not get the old session back', async () => {
+    const { org, member } = await office()
+    const s = await session(member.email)
+    vi.spyOn(redis, 'smembers').mockRejectedValueOnce(new Error('down'))
+    await expect(deleteUser(member.id, org.id)).rejects.toThrow('down')
+    await prisma.user.update({ where: { id: member.id }, data: { isActive: true } })
+    expect((await refresh(s.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('another tab renewing between the password saved and the session updated is not signed out', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    const set = redis.set.bind(redis) as (...args: unknown[]) => Promise<'OK' | null>
+    let otherTab: ReturnType<typeof refresh> | undefined
+    let versionSaved: number | undefined
+    vi.spyOn(redis, 'set').mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === `refresh:${s.refreshToken}`) {
+        versionSaved = (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).sessionVersion
+        otherTab = refresh(s.refreshToken)
+        otherTab.then(() => undefined, () => undefined)
+        // Long enough for the other tab to have read the session before this update
+        await new Promise((resolve) => setTimeout(resolve, 80))
+      }
+      return set(...args)
+    })
+    const res = await app.inject({
+      method: 'POST', url: '/auth/change-password', headers: { authorization: `Bearer ${s.accessToken}` },
+      payload: { currentPassword: 'Test@1234', newPassword: 'Nova@12345', keepRefreshToken: s.refreshToken },
+    })
+    expect(res.statusCode).toBe(204)
+    expect(versionSaved).toBe(1)
+    expect((await otherTab)?.statusCode).toBe(200)
+  })
+
+  it('a stream ticket is as old as the token that asked for it', async () => {
+    const { member } = await office()
+    const s = await session(member.email)
+    await pause()
+    const res = await app.inject({ method: 'POST', url: '/stream/ticket', headers: { authorization: `Bearer ${s.accessToken}` } })
+    const stored = JSON.parse((await redis.get(`sse-ticket:${res.json().ticket}`))!) as { issuedAt: number }
+    expect(stored.issuedAt).toBe(verifyAccessToken(s.accessToken).iatMs)
   })
 })

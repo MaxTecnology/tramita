@@ -68,8 +68,9 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   longo e os jobs esperam no Redis nesse intervalo. Vale só na subida (api que cai depois não derruba o
   worker). Efeitos no roteiro de migration falha (`docs/OPERACAO.md` §1): liberar com a imagem nova num
   container avulso, e migration acima de ~150 s exige subir o `start_period` da api antes.
-- **`src/lib/encryption.ts` não é usado** (a senha SMTP por escritório saiu do produto). Remover junto com
-  `ENCRYPTION_KEY` quando confirmar que nenhum dado criptografado ficou no banco.
+- **`src/lib/encryption.ts` e `ENCRYPTION_KEY` sem uso hoje, mantidos de propósito** (revisto em 2026-12-22): a
+  Entrega 2 da trilha de auditoria cifra os dados pessoais por escritório com eles. Nada cifrado ficou no banco:
+  só a senha SMTP era, e a migration `20260707000001_remove_smtp_fields` apagou a coluna.
 - **Batimento do worker é um só para o sistema todo:** com duas réplicas do worker, uma parada não aparece
   enquanto a outra bate. Hoje roda uma réplica.
 - **Timeout pode duplicar aviso:** com 15 s de teto em MaximizeBot e Resend, o provedor pode ter entregue
@@ -108,8 +109,8 @@ Resolvidos em 2026-12-22 (branch `fix/debitos-importacoes`):
 
 Pendente:
 - ~~**Teto diário de convites por escritório**~~ — resolvido em 2026-12-22: 500 convites entregues por escritório por dia de Brasília (`INVITE_DAILY_LIMIT`); o envio em lote para no teto e o resto segue sozinho no próximo dia útil (envio contínuo).
-- **Remover a compatibilidade do envio contínuo** — depois do deploy de 2026-12: `POST /client-users/invites/send-pending`, `adoptLegacyBatch` e a fila `client-invites-queue` (marcados com `TODO`).
-- **Teto diário: dois limites conhecidos** (baixa prioridade) — quem falha sempre nos dois canais volta à frente do lote todo dia (ordem por cadastro) e só atrasa os demais se forem centenas; `password_links` não tem índice por `deliveredAt`, criar se a tabela crescer.
+- ~~**Remover a compatibilidade do envio contínuo**~~ — resolvido em 2026-12-22: saíram `POST /client-users/invites/send-pending`, `adoptLegacyBatch` e a fila `client-invites-queue`. Aba aberta desde antes do envio contínuo recebe erro ao clicar em enviar até recarregar.
+- ~~**Teto diário: dois limites conhecidos**~~ — resolvido em 2026-12-22: no envio contínuo quem falha vai para o fim da fila (até 3 tentativas), e `password_links` ganhou índice por `deliveredAt` (migration `20261223010824`).
 
 ## ~~Meta de tarefa recorrente ignora feriado do ano anterior~~ (encontrado e resolvido em 2026-12-22)
 
@@ -123,8 +124,9 @@ Resolvidos em 2026-12-19: regras de senha num pacote só (`packages/shared`), te
 - **Remetente oficial com nome do escritório no texto:** um escritório controla `orgName` e o nome da pessoa no e-mail de convite (HTML escapado; risco é conteúdo/phishing). Hoje só o Master cria escritórios; se o cadastro público voltar, sanitizar URLs/`@` desses campos e pôr teto diário de convites por escritório.
 - **CHECK `password_links_one_subject_check`** só existe na migration (o Prisma não modela CHECK): não usar `prisma db push` neste banco.
 - **`verifyJWT` consulta o Redis a cada requisição** (`access-cutoff:<id>`, um GET). Decisão: falha fechada (Redis fora do ar → 500), como o refresh e as filas que já dependem dele. Se um dia pesar, guardar o corte em memória por alguns segundos.
-- **Corrida login/refresh × encerrar sessões** (auditoria 2026-12-19, médio): um login com a senha antiga cuja conferência do bcrypt (~100 ms) termina depois de `revokeSessions` emite uma sessão nova depois do corte; o refresh tem a mesma janela. Exige a senha ou o refresh já roubados e timing apertado. Correção possível: depois de emitir, reler `passwordChangedAt`/`isActive`/papel e revogar a sessão recém-criada se mudou.
-- **Senha gravada no banco e corte no Redis em passos separados**: se o Redis cair entre os dois, a senha muda e as sessões antigas continuam (até 7 dias pelo refresh). `passwordChangedAt` existe e hoje é só registro; usar como segunda trava no refresh fecharia isso sem custo por requisição.
+- **Corrida login/refresh × encerrar sessões** ✅ (2026-12-22) — o access token é datado de antes da leitura da pessoa no banco, então o corte (`access-cutoff:<id>`) o recusa; e a sessão guarda o `sessionVersion` da pessoa (migration `20261223011314`), que sobe na mesma gravação de senha, e-mail, papel ou desativação e é comparado no refresh. Vale também para o ticket de stream (idade do token que o pediu) e para o link de senha.
+- **Senha gravada no banco e corte no Redis em passos separados** ✅ (2026-12-22) — o corte é gravado antes da mudança (`refuseCurrentAccess`: Redis fora → erro e nada muda) e de novo depois; se falhar no meio, o refresh recusa pelo `sessionVersion`. Sessões abertas antes deste deploy não têm o campo e seguem só com a trava do Redis até vencer (7 dias).
+- **Troca de senha em andamento sobrescrevia o reset do admin** ✅ (2026-12-22) — a troca só grava por cima da senha que acabou de conferir.
 - **Relógios de réplicas diferentes** comparam `iatMs` com o corte (`Date.now()` de cada processo). Hoje roda uma réplica; com várias e relógios defasados, um token recém-emitido pode ser recusado uma vez (a web renova). Se acontecer, usar `redis.time()`.
 - **`packages/shared` é JavaScript puro com `.d.ts` escrito à mão** (sem build, para a API compilada carregar como está). Se crescer, trocar por TypeScript com build próprio nos Dockerfiles.
 

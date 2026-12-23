@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { hashPassword, passwordWrittenNow, revokeSessions } from '@/modules/auth/auth.service'
+import { hashPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions, sessionsEndNow } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import { closeOpenLinks, holdInvite, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateClientUserBody, UpdateClientUserBody } from './client-users.schema'
@@ -114,6 +114,9 @@ export async function updateClientUser(id: string, organizationId: string, data:
 
   if (data.accesses) await assertAccessesBelongToOrg(data.accesses, organizationId)
 
+  // A new password or e-mail, or a deactivation, ends the sessions open in the portal
+  const endsSessions = !!data.password || data.isActive === false || emailChanged
+  if (endsSessions) await refuseCurrentAccess(id)
   const updated = await prisma.$transaction(async (tx) => {
     await lockClients(tx, await clientsTouchedBy(tx, id, data.accesses))
     if (data.accesses) await assertAccessesServed(tx, data.accesses)
@@ -132,6 +135,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
         phone: data.phone === undefined ? undefined : data.phone ? normalizarTelefoneBr(data.phone) : null,
         isActive: data.isActive,
         ...(data.password ? { passwordHash: await hashPassword(data.password), ...passwordWrittenNow() } : {}),
+        ...(endsSessions && sessionsEndNow),
       },
     })
 
@@ -145,8 +149,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
     if (data.password || emailChanged) await closeOpenLinks({ clientUserId: id }, tx)
     return tx.clientUser.findUniqueOrThrow({ where: { id }, select: SELECT })
   })
-  // A new password or a deactivation set by the office ends the sessions open in the portal
-  if (data.password || data.isActive === false || emailChanged) await revokeSessions(id)
+  if (endsSessions) await revokeSessions(id)
   // The invite still waiting goes (again) to the new address or to someone just reactivated, unless a
   // password was just set
   if (invitePending && !data.password && updated.isActive) {
@@ -171,10 +174,11 @@ export async function deleteClientUser(id: string, organizationId: string) {
   const clientUser = await prisma.clientUser.findFirst({ where: { id, organizationId } })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
 
+  await refuseCurrentAccess(id)
   const deactivated = await prisma.$transaction(async (tx) => {
     await lockClients(tx, await clientsTouchedBy(tx, id))
     await assertClientUserChangeKeepsCoverage(tx, id, { accesses: [], isActive: false })
-    return tx.clientUser.update({ where: { id }, data: { isActive: false }, select: SELECT })
+    return tx.clientUser.update({ where: { id }, data: { isActive: false, ...sessionsEndNow }, select: SELECT })
   })
   await revokeSessions(id)
   return deactivated

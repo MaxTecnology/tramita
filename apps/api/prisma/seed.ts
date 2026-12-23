@@ -61,7 +61,8 @@ async function main() {
   )
   await prisma.user.upsert({
     where: { email: masterEmail },
-    update: { passwordHash: masterPasswordHash, passwordSetAt: new Date() },
+    // Also ends the open sessions (on the next refresh, up to 15 min)
+    update: { passwordHash: masterPasswordHash, passwordSetAt: new Date(), passwordChangedAt: new Date(), sessionVersion: { increment: 1 } },
     create: {
       name: 'AutoHubs Master',
       email: masterEmail,
@@ -71,6 +72,8 @@ async function main() {
       organizationId: masterOrg.id,
     },
   })
+  // A reset link still open would overwrite the password just written
+  await prisma.passwordLink.deleteMany({ where: { user: { email: masterEmail }, usedAt: null } })
 
   console.log(
     `Seed concluído: org AutoHubs + usuário MASTER (${masterEmail}) + ${publicPlans.length} planos públicos`,

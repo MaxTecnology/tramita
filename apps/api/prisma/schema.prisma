@@ -112,9 +112,12 @@ model User {
   // When the person last set a password (null = never: only the invite lets them in). Set on every
   // path that writes a real password, never by the unusable hash of an invite.
   passwordSetAt       DateTime?
-  // When the password last changed (link, profile, admin/office). Record only for now: what refuses the
-  // access tokens issued before is the cutoff in Redis (auth.service, revokeSessions)
+  // When the password last changed (link, profile, admin/office). A record only: sessions are refused by
+  // sessionVersion and by the cutoff in Redis (auth.service, revokeSessions)
   passwordChangedAt   DateTime?
+  // Goes up when the password, e-mail or role changes or the person is deactivated: a session opened with
+  // an earlier number is refused on refresh
+  sessionVersion      Int       @default(0)
   role                UserRole     @default(ORG_MEMBER)
   phone               String?
   organizationId      String
@@ -238,9 +241,12 @@ model ClientUser {
   // When the person last set a password (null = never: only the invite lets them in). Set on every
   // path that writes a real password, never by the unusable hash of an invite.
   passwordSetAt       DateTime?
-  // When the password last changed (link, profile, admin/office). Record only for now: what refuses the
-  // access tokens issued before is the cutoff in Redis (auth.service, revokeSessions)
+  // When the password last changed (link, profile, admin/office). A record only: sessions are refused by
+  // sessionVersion and by the cutoff in Redis (auth.service, revokeSessions)
   passwordChangedAt   DateTime?
+  // Goes up when the password, e-mail or role changes or the person is deactivated: a session opened with
+  // an earlier number is refused on refresh
+  sessionVersion      Int       @default(0)
   phone               String?
   isActive            Boolean      @default(true)
   createdAt           DateTime     @default(now())
@@ -1554,6 +1560,7 @@ model PasswordLink {
 
   @@index([userId])
   @@index([clientUserId])
+  @@index([deliveredAt])
   @@map("password_links")
 }
 

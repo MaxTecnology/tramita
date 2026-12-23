@@ -6,6 +6,6 @@ import base from './vitest.config'
 export default mergeConfig(base, defineConfig({
   test: {
     include: ['scripts/route-audit/**/*.audit.ts'],
-    env: { RATE_LIMIT_MAX: '1000000', RATE_LIMIT_USER_MAX: '1000000' },
+    env: { RATE_LIMIT_MAX: '1000000', RATE_LIMIT_USER_MAX: '1000000', RATE_LIMIT_IMPORT_FACTOR: '1000' },
   },
 }))

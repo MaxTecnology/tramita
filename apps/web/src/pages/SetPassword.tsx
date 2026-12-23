@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 
 type LinkInfo = { kind: 'INVITE' | 'RESET'; firstName: string }
-type State = { status: 'loading' } | { status: 'invalid' } | { status: 'ready'; link: LinkInfo }
+type State = { status: 'loading' } | { status: 'invalid' } | { status: 'saved' } | { status: 'ready'; link: LinkInfo }
 
 // Where the invite and "forgot my password" links lead: the person creates their password and is
 // signed in right away
@@ -42,9 +42,9 @@ export default function SetPassword() {
     return () => { alive = false }
   }, [token])
 
-  // Once, when the page turns into "no longer valid": later answers must not take the focus from the button
-  const invalidTitle = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { if (state.status === 'invalid') invalidTitle.current?.focus() }, [state.status])
+  // Once, when the form gives way to a message: later answers must not take the focus from the button
+  const messageTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (state.status === 'invalid' || state.status === 'saved') messageTitle.current?.focus() }, [state.status])
 
   // An expired invite can be renewed by the person: the answer never says whether this one could
   async function renew() {
@@ -73,6 +73,8 @@ export default function SetPassword() {
       navigate(homeForRole(data.user.role), { replace: true })
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 410) { setState({ status: 'invalid' }); return }
+      // Saved, but the access changed at that same moment: the link is used, so only the login is left
+      if (isAxiosError(err) && err.response?.status === 401) { setState({ status: 'saved' }); return }
       const message = isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : undefined
       setError(message ?? 'Não foi possível salvar a senha. Tente de novo.')
     } finally {
@@ -96,7 +98,7 @@ export default function SetPassword() {
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-warning-bg text-warning-text" aria-hidden>
           <Link2Off className="h-5 w-5" />
         </span>
-        <h2 tabIndex={-1} ref={invalidTitle} className="mt-5 text-2xl font-semibold text-foreground focus:outline-none">Este link não vale mais</h2>
+        <h2 tabIndex={-1} ref={messageTitle} className="mt-5 text-2xl font-semibold text-foreground focus:outline-none">Este link não vale mais</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Por segurança, cada link vale por pouco tempo e só uma vez. Ele pode ter expirado, já ter sido usado ou
           ter sido trocado por um mais novo — nesse caso, use o link da mensagem mais recente.
@@ -123,6 +125,26 @@ export default function SetPassword() {
         <p className="mt-4 text-sm text-muted-foreground">
           <Link to="/login" className="font-medium text-accent hover:underline">Ir para o login</Link>
         </p>
+      </AuthShell>
+    )
+  }
+
+  if (state.status === 'saved') {
+    return (
+      <AuthShell>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-info-bg text-info-text" aria-hidden>
+          <KeyRound className="h-5 w-5" />
+        </span>
+        <h2 tabIndex={-1} ref={messageTitle} className="mt-5 text-2xl font-semibold text-foreground focus:outline-none">Sua senha foi salva</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Seu acesso mudou agora há pouco. Tente entrar com a senha que você criou; se não conseguir, fale com o escritório.
+        </p>
+        <Link
+          to="/login"
+          className="mt-6 flex h-11 w-full items-center justify-center rounded-md bg-accent text-sm font-medium text-accent-foreground hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+        >
+          Ir para o login
+        </Link>
       </AuthShell>
     )
   }
