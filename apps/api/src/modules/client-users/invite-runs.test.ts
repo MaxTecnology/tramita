@@ -285,6 +285,16 @@ describe('sending', () => {
     expect(new Date(view!.heldUntil!).getTime() - clock).toBeGreaterThan(29 * 60_000)
   })
 
+  it('a hold that ends after 18h says the next opening, not an hour when nothing goes', async () => {
+    const s = await setup()
+    await contacts(s, 4)
+    const id = (await start(s)).run!.id
+    vi.setSystemTime(at('2026-12-22T17:50'))
+    emailPost.mockRejectedValue(new Error('down'))
+    await processRunSlice(id)
+    expect((await currentRun(s.org.id))?.heldUntil).toBe(at('2026-12-23T09:00').toISOString())
+  })
+
   it('continuing after a pause tries again at once, without the rest of the hold', async () => {
     const s = await setup()
     await contacts(s, 4)

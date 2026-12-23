@@ -175,7 +175,7 @@ async function present(run: PortalInviteRun): Promise<InviteRunView> {
     total: groups.reduce((sum, g) => sum + g._count._all, 0),
     sent: count('SENT'), failed: count('FAILED'), skipped: count('SKIPPED'), pending,
     waitingNextWindow: when && !when.canGoNow ? when.next.toISOString() : null,
-    heldUntil: held?.toISOString() ?? null,
+    heldUntil: held && nextInviteWindow(held, await inviteHolidays(organizationId, now)).toISOString(),
     estimatedEnd: when?.end?.toISOString() ?? null,
     subscriptionStopped: stopped,
     failures: failures.map((f) => f.clientUser),
