@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { Check, KeyRound, Link2Off, Loader2, X } from 'lucide-react'
@@ -41,6 +41,10 @@ export default function SetPassword() {
       .catch(() => { if (alive) setState({ status: 'invalid' }) })
     return () => { alive = false }
   }, [token])
+
+  // Once, when the page turns into "no longer valid": later answers must not take the focus from the button
+  const invalidTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (state.status === 'invalid') invalidTitle.current?.focus() }, [state.status])
 
   // An expired invite can be renewed by the person: the answer never says whether this one could
   async function renew() {
@@ -92,7 +96,7 @@ export default function SetPassword() {
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-warning-bg text-warning-text" aria-hidden>
           <Link2Off className="h-5 w-5" />
         </span>
-        <h2 tabIndex={-1} ref={(el) => el?.focus()} className="mt-5 text-2xl font-semibold text-foreground focus:outline-none">Este link não vale mais</h2>
+        <h2 tabIndex={-1} ref={invalidTitle} className="mt-5 text-2xl font-semibold text-foreground focus:outline-none">Este link não vale mais</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Por segurança, cada link vale por pouco tempo e só uma vez. Ele pode ter expirado, já ter sido usado ou
           ter sido trocado por um mais novo — nesse caso, use o link da mensagem mais recente.

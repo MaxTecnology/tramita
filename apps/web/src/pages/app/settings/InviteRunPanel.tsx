@@ -21,6 +21,7 @@ function nextStep(run: InviteRunView): string | null {
   if (run.status === 'DONE') return null
   if (run.status === 'PAUSED') return `${run.pending === 1 ? 'Falta' : 'Faltam'} ${contacts(run.pending)}. Ninguém recebe até você continuar o envio.`
   if (run.subscriptionStopped) return 'A assinatura está suspensa. O envio continua sozinho quando ela for regularizada.'
+  if (run.heldUntil) return `Os últimos convites falharam. Nova tentativa ${momentLabel(run.heldUntil)}. Se continuar, confira Configurações › Notificações.`
   if (run.waitingNextWindow) return `Próximos convites saem ${momentLabel(run.waitingNextWindow)}.`
   return 'Você pode sair desta tela: o envio continua sozinho.'
 }

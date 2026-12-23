@@ -118,6 +118,7 @@ describe('Criar senha pelo link', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Receber um novo link do convite' }))
     expect(await screen.findByText(/Aguarde alguns minutos/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Receber um novo link do convite' })).toBeEnabled()
+    expect(screen.getByRole('heading', { name: 'Este link não vale mais' })).not.toHaveFocus()
   })
 
   it('the page opened without a token only offers the e-mail form', async () => {

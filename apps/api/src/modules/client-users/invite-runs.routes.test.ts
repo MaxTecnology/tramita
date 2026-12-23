@@ -8,7 +8,7 @@ import {
 } from '@/test/helpers'
 import { sendInvite } from '@/modules/password-links/password-links.service'
 import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
-import { adoptLegacyBatch, enqueueOpenRuns, inviteRunJobId, inviteRunsQueue } from './pending-invites.queue'
+import { adoptLegacyBatch, enqueueOpenRuns, inviteRunJobId, inviteRunsQueue, startInviteRunsTicker } from './pending-invites.queue'
 
 const jobs: string[] = []
 beforeEach(() => { vi.spyOn(Resend.prototype, 'post').mockResolvedValue({ data: { id: 'x' }, error: null, headers: null }) })
@@ -108,6 +108,19 @@ describe('/client-users/invites/runs', () => {
     expect(res.statusCode).toBe(201)
     await enqueueOpenRuns()
     expect(await inviteRunsQueue.getJob(inviteRunJobId(id))).toBeTruthy()
+  })
+
+  it('the timer picks the open runs up by itself, also after Redis lost everything', async () => {
+    const s = await setup()
+    await contact(s)
+    const { id } = await started(s)
+    await inviteRunsQueue.remove(inviteRunJobId(id))
+    const ticker = startInviteRunsTicker(50)
+    try {
+      await vi.waitFor(async () => expect(await inviteRunsQueue.getJob(inviteRunJobId(id))).toBeTruthy())
+      await inviteRunsQueue.remove(inviteRunJobId(id))
+      await vi.waitFor(async () => expect(await inviteRunsQueue.getJob(inviteRunJobId(id))).toBeTruthy())
+    } finally { await ticker.close() }
   })
 
   it('the trail records who started and who cancelled', async () => {

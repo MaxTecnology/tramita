@@ -7204,7 +7204,7 @@ no additional properties
 - **Path:** `/client-users/invites/runs/current`
 - **Tags:** Usuários do portal
 
-Responde `{ run }`: o envio aberto ou, por 7 dias, o último que terminou; `null` se não há. Traz totais, `waitingNextWindow` (quando saem os próximos, se nenhum pode sair agora), `estimatedEnd` e `failures` (quem não recebeu após 3 tentativas em dias diferentes).
+Responde `{ run }`: o envio aberto ou, por 7 dias, o último que terminou; `null` se não há. Traz totais, `waitingNextWindow` (quando saem os próximos, se nenhum pode sair agora), `heldUntil` (o e-mail e o WhatsApp falharam para vários seguidos: hora da nova tentativa), `estimatedEnd` e `failures` (quem não recebeu após 3 tentativas em dias diferentes).
 
 **Quem pode:** Admin, Gerente
 

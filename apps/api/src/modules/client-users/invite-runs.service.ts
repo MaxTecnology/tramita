@@ -10,6 +10,7 @@ import type { AuditActor } from '@/modules/audit/audit.types'
 import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { inviteDailyLimit, invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
 import { endOfInviteDay, estimateEnd, isInviteWindow, nextInviteWindow } from './invite-window'
+import { heldUntil, releaseHold } from './invite-run-hold'
 import { neverInvitedWhere } from './pending-invites'
 import type { InviteAudience } from './invite-runs.schema'
 
@@ -32,6 +33,8 @@ export interface InviteRunView {
   pending: number
   // When the next invites go out, if none can go now (night, weekend, holiday, daily limit used up)
   waitingNextWindow: string | null
+  // The provider refused several in a row: the run tries again at this time
+  heldUntil: string | null
   estimatedEnd: string | null
   subscriptionStopped: boolean
   failures: { id: string; name: string; email: string }[]
@@ -164,6 +167,7 @@ async function present(run: PortalInviteRun): Promise<InviteRunView> {
   const count = (status: string) => groups.find((g) => g.status === status)?._count._all ?? 0
   const pending = count('PENDING')
   const sending = run.status === 'RUNNING' && pending > 0 && !stopped
+  const held = sending ? await heldUntil(run.id, now) : null
   const when = sending ? await forecast(organizationId, { pending, due }, now) : null
   return {
     id: run.id,
@@ -171,6 +175,7 @@ async function present(run: PortalInviteRun): Promise<InviteRunView> {
     total: groups.reduce((sum, g) => sum + g._count._all, 0),
     sent: count('SENT'), failed: count('FAILED'), skipped: count('SKIPPED'), pending,
     waitingNextWindow: when && !when.canGoNow ? when.next.toISOString() : null,
+    heldUntil: held?.toISOString() ?? null,
     estimatedEnd: when?.end?.toISOString() ?? null,
     subscriptionStopped: stopped,
     failures: failures.map((f) => f.clientUser),
@@ -205,7 +210,7 @@ export const pauseRun = (id: string, organizationId: string) =>
   change(id, organizationId, ['RUNNING'], { status: 'PAUSED' }, 'Este envio não está em andamento.')
 
 export const resumeRun = (id: string, organizationId: string) =>
-  change(id, organizationId, ['PAUSED'], { status: 'RUNNING' }, 'Este envio não está pausado.')
+  change(id, organizationId, ['PAUSED'], { status: 'RUNNING' }, 'Este envio não está pausado.', () => releaseHold(id))
 
 export async function cancelRun(id: string, organizationId: string, actor: Actor): Promise<InviteRunView> {
   const auditActor = toAuditActor(actor, await resolveActorName(actor.id, actor.type))
@@ -220,6 +225,6 @@ export async function cancelRun(id: string, organizationId: string, actor: Actor
 export async function finishIfEmpty(id: string, organizationId: string): Promise<void> {
   await withInvitesLock(organizationId, async (tx) => {
     if ((await tx.portalInviteRunRecipient.count({ where: { runId: id, status: 'PENDING' } })) > 0) return
-    await tx.portalInviteRun.updateMany({ where: { id, status: 'RUNNING' }, data: { status: 'DONE', finishedAt: new Date() } })
+    await tx.portalInviteRun.updateMany({ where: { id, status: { in: [...OPEN] } }, data: { status: 'DONE', finishedAt: new Date() } })
   })
 }

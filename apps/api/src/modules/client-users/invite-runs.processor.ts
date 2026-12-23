@@ -1,19 +1,14 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
-import { redis } from '@/lib/redis'
 import { subscriptionStopped } from '@/lib/subscription'
 import { releaseInviteTurn, sendInvite, takeInviteTurn } from '@/modules/password-links/password-links.service'
 import { invitesLeftToday } from '@/modules/password-links/portal-invite-budget'
+import { clearFailures, countFailure, onHold } from './invite-run-hold'
 import { dueRecipientWhere, finishIfEmpty, inviteHolidays, inviteIntervalMs, SLICE_MS } from './invite-runs.service'
 import { isInviteWindow } from './invite-window'
 import { neverInvitedWhere } from './pending-invites'
 
 const MAX_ATTEMPTS = 3
-// So many failures in a row are the provider, not the contacts: wait before spending more people's attempt
-const FAILURES_IN_A_ROW = 3
-const HOLD_SECONDS = 30 * 60
-const holdKey = (runId: string) => `invite-run-hold:${runId}`
 // Ends early when the worker is shutting down
 const pause = (ms: number, signal?: AbortSignal) => sleep(ms, undefined, { signal }).catch(() => undefined)
 
@@ -52,21 +47,20 @@ async function closeWithoutSending(person: Claimed): Promise<void> {
 // signal: the worker is stopping (deploy), so no one else is started and the current person ends in time.
 // Everything is read again before each person.
 export async function processRunSlice(runId: string, { budgetMs = SLICE_MS, signal }: { budgetMs?: number; signal?: AbortSignal } = {}): Promise<number> {
-  if (await redis.exists(holdKey(runId))) return 0
   const startedAt = Date.now()
   const interval = inviteIntervalMs()
   let sent = 0
-  let failuresInARow = 0
   let holidays: Awaited<ReturnType<typeof inviteHolidays>> | null = null
   for (;;) {
     const run = await prisma.portalInviteRun.findUnique({ where: { id: runId }, select: { status: true, organizationId: true } })
-    if (!run || run.status !== 'RUNNING') return sent
+    if (!run) return sent
     const { organizationId } = run
-    // Before the window, limit and time checks: a run with nobody left ends now, not on the next business day
+    // Before every other check: a run with nobody left ends now, not on the next business day (nor stays paused)
     if ((await prisma.portalInviteRunRecipient.count({ where: { runId, status: 'PENDING' } })) === 0) {
       await finishIfEmpty(runId, organizationId)
       return sent
     }
+    if (run.status !== 'RUNNING' || await onHold(runId)) return sent
     if (signal?.aborted || Date.now() - startedAt >= budgetMs) return sent
     holidays ??= await inviteHolidays(organizationId)
     if (!isInviteWindow(new Date(), holidays) || await subscriptionStopped(organizationId)) return sent
@@ -91,15 +85,12 @@ export async function processRunSlice(runId: string, { budgetMs = SLICE_MS, sign
     if (delivery.email || delivery.whatsapp) {
       await finish(person.id, 'SENT')
       sent++
-      failuresInARow = 0
+      await clearFailures(runId)
     } else {
       await releaseInviteTurn(subject)
       if (person.attempts + 1 >= MAX_ATTEMPTS) await finish(person.id, 'FAILED')
-      if (++failuresInARow >= FAILURES_IN_A_ROW) {
-        await redis.set(holdKey(runId), '1', 'EX', HOLD_SECONDS)
-        logger.error({ runId, organizationId }, 'portal invites failing in a row: run on hold for 30 minutes')
-        return sent
-      }
+      // On hold: the next round ends the run, if nobody is left, or leaves
+      if (await countFailure(runId)) continue
     }
     if (interval > 0 && (await prisma.portalInviteRunRecipient.count({ where: dueRecipientWhere(runId, new Date()) })) > 0) await pause(interval, signal)
   }

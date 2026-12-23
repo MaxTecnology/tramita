@@ -16,7 +16,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: (m: string) => toas
 
 const base: InviteRunView = {
   id: 'r1', status: 'RUNNING', total: 2010, sent: 620, failed: 4, skipped: 10, pending: 1376,
-  waitingNextWindow: null, estimatedEnd: '2027-01-07T16:00:00-03:00', subscriptionStopped: false, failures: [],
+  waitingNextWindow: null, heldUntil: null, estimatedEnd: '2027-01-07T16:00:00-03:00', subscriptionStopped: false, failures: [],
 }
 let calls: string[] = []
 beforeEach(() => {
@@ -39,6 +39,11 @@ describe('InviteRunPanel', () => {
   it('outside the window says when the next ones go', () => {
     show({ waitingNextWindow: '2027-01-07T09:00:00-03:00' })
     expect(screen.getByText('Próximos convites saem qui, 07/01 às 9h.')).toBeInTheDocument()
+  })
+
+  it('after failures in a row says when it tries again', () => {
+    show({ heldUntil: '2027-01-07T14:30:00-03:00' })
+    expect(screen.getByText(/Os últimos convites falharam. Nova tentativa qui, 07\/01 às 14h30\./)).toBeInTheDocument()
   })
 
   it('a suspended subscription explains why nothing goes', () => {

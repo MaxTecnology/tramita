@@ -11,7 +11,7 @@ import { startClientImportsPurgeCronWorker } from '@/workers/client-imports-purg
 import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
-import { startInviteRunsCronWorker, startInviteRunsWorker, startLegacyInvitesWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
+import { startInviteRunsTicker, startInviteRunsWorker, startLegacyInvitesWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
 import { startInviteRenewalWorker } from '@/modules/password-links/invite-renewal.queue'
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
@@ -39,7 +39,7 @@ async function main() {
     startInviteRunsWorker(),
     startLegacyInvitesWorker(),
     startInviteRenewalWorker(),
-    await startInviteRunsCronWorker(),
+    startInviteRunsTicker(),
     await startDocumentReaderPurgeCronWorker(),
     await startInboxPurgeCronWorker(),
     await startPasswordLinksPurgeCronWorker(),

@@ -399,6 +399,7 @@ export interface InviteRunView {
   skipped: number
   pending: number
   waitingNextWindow: string | null
+  heldUntil: string | null
   estimatedEnd: string | null
   subscriptionStopped: boolean
   failures: { id: string; name: string; email: string }[]

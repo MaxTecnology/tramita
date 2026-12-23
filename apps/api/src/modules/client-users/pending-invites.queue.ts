@@ -2,7 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import { bullmqRedis, queueRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
-import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
+import { observeWorker } from '@/lib/queue-hygiene'
 import { processRunSlice } from './invite-runs.processor'
 import { startOrExtendRun } from './invite-runs.service'
 
@@ -47,10 +47,15 @@ export function startInviteRunsWorker() {
   }, { connection: bullmqRedis, concurrency: CONCURRENCY }), 'portal-invite-runs-queue')
 }
 
-export async function startInviteRunsCronWorker() {
-  const cronQueue = new Queue('portal-invite-runs-cron', { connection: bullmqRedis })
-  await cronQueue.add('tick', {}, { repeat: { every: TICK_MS }, ...JOB_RETENTION, jobId: 'portal-invite-runs-tick' })
-  return observeWorker(new Worker('portal-invite-runs-cron', () => enqueueOpenRuns(), { connection: bullmqRedis }), 'portal-invite-runs-cron')
+// A plain timer, not a BullMQ repeatable: those live in Redis, and one that restarts empty would stop the
+// runs until the next deploy. With two workers up, the job id keeps one slice per run.
+export function startInviteRunsTicker(everyMs = TICK_MS): { close: () => Promise<void> } {
+  const tick = () => enqueueOpenRuns().catch((err: unknown) => {
+    logger.error({ error: err instanceof Error ? err.name : 'unknown' }, 'open invite runs not queued; next try in a minute')
+  })
+  void tick()
+  const timer = setInterval(tick, everyMs)
+  return { close: async () => clearInterval(timer) }
 }
 
 // TODO: remove after the 2026-12 deploy. A batch asked to the previous version and still queued becomes a run.

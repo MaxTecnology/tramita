@@ -21,7 +21,7 @@ let sent: unknown[] = []
 let run: unknown = null
 let runAsked = 0
 let client: QueryClient
-const RUN = { id: 'r1', status: 'RUNNING', total: 2, sent: 0, failed: 0, skipped: 0, pending: 2, waitingNextWindow: null, estimatedEnd: null, subscriptionStopped: false, failures: [] }
+const RUN = { id: 'r1', status: 'RUNNING', total: 2, sent: 0, failed: 0, skipped: 0, pending: 2, waitingNextWindow: null, heldUntil: null, estimatedEnd: null, subscriptionStopped: false, failures: [] }
 beforeEach(() => {
   deleted = null
   invited = null

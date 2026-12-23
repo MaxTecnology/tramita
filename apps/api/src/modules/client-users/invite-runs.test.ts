@@ -272,6 +272,51 @@ describe('sending', () => {
     expect(await processRunSlice(id)).toBe(3)
   })
 
+  it('the provider hanging (one or two people per slice) also puts the run on hold, and the screen knows until when', async () => {
+    const s = await setup()
+    await contacts(s, 6)
+    const id = (await start(s)).run!.id
+    let clock = at('2026-12-22T10:00').getTime()
+    emailPost.mockImplementation(async () => { clock += 60_000; vi.setSystemTime(clock); throw new Error('timeout') })
+    for (let i = 0; i < 6; i++) await processRunSlice(id)
+    expect((await recipients(id)).filter((r) => r.attempts > 0)).toHaveLength(3)
+    const view = await currentRun(s.org.id)
+    expect(view?.waitingNextWindow).toBeNull()
+    expect(new Date(view!.heldUntil!).getTime() - clock).toBeGreaterThan(29 * 60_000)
+  })
+
+  it('continuing after a pause tries again at once, without the rest of the hold', async () => {
+    const s = await setup()
+    await contacts(s, 4)
+    const id = (await start(s)).run!.id
+    emailPost.mockRejectedValue(new Error('down'))
+    await processRunSlice(id)
+    emailPost.mockResolvedValue({ data: { id: 'x' }, error: null, headers: null })
+    await pauseRun(id, s.org.id)
+    expect(await resumeRun(id, s.org.id)).toMatchObject({ heldUntil: null })
+    expect(await processRunSlice(id)).toBe(1)
+  })
+
+  it('a run whose last people failed for good ends at once, not after the hold', async () => {
+    const s = await setup()
+    await contacts(s, 3)
+    const id = (await start(s)).run!.id
+    await prisma.portalInviteRunRecipient.updateMany({ where: { runId: id }, data: { attempts: 2 } })
+    emailPost.mockRejectedValue(new Error('down'))
+    await processRunSlice(id)
+    await processRunSlice(id)
+    expect(await currentRun(s.org.id)).toMatchObject({ status: 'DONE', failed: 3 })
+  })
+
+  it('paused while it writes to the last person: nothing left, so it ends', async () => {
+    const s = await setup()
+    await contacts(s, 1)
+    const id = (await start(s)).run!.id
+    emailPost.mockImplementationOnce(async () => { await pauseRun(id, s.org.id); return { data: { id: 'x' }, error: null, headers: null } })
+    await processRunSlice(id)
+    expect(await currentRun(s.org.id)).toMatchObject({ status: 'DONE', sent: 1 })
+  })
+
   it('cancelled while it writes to someone, then started again: that person gets one invite', async () => {
     const s = await setup()
     const [person] = await contacts(s, 1)
