@@ -219,6 +219,19 @@ describe('worker derrubado no meio do aviso', () => {
     expect(await pending(s.id)).toMatchObject({ lockedUntil: theirs })
   })
 
+  it('losing the turn during the last send does not close the notice of the one that took over', async () => {
+    const s = await setup({ whatsapp: true })
+    vi.mocked(maximizebot.sendWhatsApp).mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+      await prisma.pendingNotice.update({ where: { id: s.id }, data: { attempts: { increment: 1 } } })
+    })
+    await prisma.notificationLog.create({ data: {
+      organizationId: s.org.id, event: 'TASK_MOVED', channel: 'EMAIL', noticeId: s.id, recipient: 'x@example.invalid', message: 'texto', status: 'PENDING', sendingSince: new Date(),
+    } })
+    await processNotice(s.id)
+    expect(await pending(s.id)).toMatchObject({ attempts: 2 })
+    expect((await logs(s.id)).find((l) => l.channel === 'EMAIL')).toMatchObject({ status: 'PENDING', sendingSince: expect.any(Date) })
+  })
+
   it('a failure outside the providers (database, bug) keeps the notice for later', async () => {
     const s = await setup({ email: true })
     vi.spyOn(template, 'getTemplate').mockRejectedValueOnce(new Error('db'))
