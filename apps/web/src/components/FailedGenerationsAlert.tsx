@@ -65,7 +65,7 @@ export function FailedGenerationsAlert() {
                   </p>
                   <p className="text-xs text-danger-text">{f.errorMessage}</p>
                 </div>
-                <div className="flex flex-shrink-0 flex-wrap items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <Link to={`/app/clients?edit=${f.clientId}`} className="text-accent hover:underline">Abrir cliente</Link>
                   {isAdmin && (
                     <Link to={`/app/settings/recurring-templates/${f.templateId}/manage`} className="text-accent hover:underline">Abrir tarefa recorrente</Link>

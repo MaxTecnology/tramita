@@ -15,7 +15,7 @@ Nada é gravado antes de você conferir a **prévia**. Na confirmação, ou tudo
 - Os **clientes não entram nesta planilha**. As tarefas recorrentes são criadas sem nenhum cliente vinculado. Os clientes você vincula depois, na tela de cada tarefa (veja [Depois de importar](#depois-de-importar)).
 
 ## Passo a passo
-1. **Baixar modelo**: a planilha é gerada para o seu escritório, com listas para escolher o departamento, a periodicidade, os tipos do robô e os demais valores. Use sempre o modelo mais recente: um modelo de outro escritório é recusado.
+1. **Baixar modelo**: a planilha é gerada para o seu escritório, com listas para escolher o departamento, a periodicidade, os tipos do robô e os demais valores. Use sempre o modelo mais recente: um modelo de outro escritório é recusado. Planilha baixada antes da regra única de geração ainda é aceita: o dia de criar a tarefa é ignorado, com um aviso.
 2. **Preencha as abas** (detalhes abaixo). A aba **Instruções** resume o que pôr em cada coluna.
 3. **Enviar planilha** (.xlsx, até 5 MB). A prévia mostra os totais (**Tarefas a criar**, **OS a criar**, **Puladas (já existem)**, **Com erro**) e um quadro por aba com as linhas e o que vai acontecer com cada uma.
 4. Confira as **próximas datas**. Embaixo de cada tarefa recorrente aparece quando a próxima tarefa vence, a meta interna (quando cai num dia diferente do vencimento), a competência e o dia em que ela será criada. Por exemplo: "SP: vence 15/01/2027 · meta 13/01/2027 · competência 12/2026 · criada em 20/12/2026". Quando há vencimento local, aparece uma linha por local e uma para os **demais locais**. A conta é a mesma da geração automática, com fins de semana e feriados.
@@ -31,7 +31,7 @@ Uma tarefa recorrente por linha.
 
 - **Nome**, **Departamento**, **Periodicidade** (Semanal, Mensal, Trimestral ou Anual) e **Dia do vencimento**. Para as periodicidades mensal, trimestral e anual, o dia vai de 1 a 31. Para a semanal, use o dia da semana: Segunda a Domingo.
 - **Nos meses**: na trimestral, o grupo de meses (por exemplo, "Jan, Abr, Jul, Out"); na anual, o mês. Na mensal e na semanal, fica em branco.
-- **Se cair no fim de semana** (Manter, Antecipar ou Adiar), **Refere-se a** (a competência: Mesmo mês, Mês anterior, 2 ou 3 meses antes), **Criar a tarefa no dia** e **Do** (de qual mês, em relação ao vencimento).
+- **Se cair no fim de semana** (Manter, Antecipar ou Adiar), **Refere-se a** (a competência: Mesmo mês, Mês anterior, 2 ou 3 meses antes), **Gerar com mais antecedência** (Não, ou de 1 a 6 meses a mais que a [regra do escritório](/configuracoes/tarefas-recorrentes/#quando-as-tarefas-são-geradas)).
 - **Meta interna em dias** e o que fazer se a meta cair no fim de semana; **Prioridade**; **Instruções para a equipe**.
 - **Cliente vê**, **Concluir automaticamente**, **Avisar por WhatsApp** e **Avisar por e-mail**: Sim ou Não.
 - **Só para os locais listados**: Sim cria a tarefa apenas para os clientes dos estados ou cidades da aba Vencimento local; os demais locais ficam sem a tarefa.
@@ -51,7 +51,7 @@ O nome identifica a linha nas abas Vencimento local e Documentos, por isso não 
 Por isso, mandar a mesma planilha de novo não duplica nada. As linhas já importadas aparecem como **Pulada (já existe)**, e só entra o que for novo.
 
 ## Erros
-Cada problema da prévia diz a aba, a linha e a coluna. Por exemplo: "Recorrentes · linha 3 · Cliente vê (Sim): Use Sim ou Não.". Com qualquer erro, o botão de importar fica desligado: corrija a planilha e envie de novo. Os **avisos** não impedem a importação, como o de uma tarefa que seria criada depois do próprio vencimento.
+Cada problema da prévia diz a aba, a linha e a coluna. Por exemplo: "Recorrentes · linha 3 · Cliente vê (Sim): Use Sim ou Não.". Com qualquer erro, o botão de importar fica desligado: corrija a planilha e envie de novo. Os **avisos** não impedem a importação.
 
 Erros comuns:
 - **Cidade não encontrada em SP**: a cidade é conferida com a tabela do IBGE. Escreva o nome como na lista oficial.

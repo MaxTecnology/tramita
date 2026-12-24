@@ -66,8 +66,8 @@ async function main() {
   })
 
   logger.info({
-    workers: ['notices', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'invite-renewal'],
-    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices'],
+    workers: ['notices', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices', 'recurring-batches'],
   }, 'worker started')
 }
 

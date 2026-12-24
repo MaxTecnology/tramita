@@ -37,10 +37,13 @@ Cada pessoa entra com todos os departamentos atendidos marcados; clique nos depa
 | **N usuário(s) — ninguém aqui recebe por WhatsApp** | Salva, mas os avisos desse departamento só vão por e-mail. |
 | **N usuário(s), N com WhatsApp** | Tudo certo. |
 
+## Tarefas recorrentes do cliente
+Ao editar um cliente, o Administrador vê a aba **Tarefas recorrentes**: o que já está vinculado e desde quando, e o que falta. Marque várias, escolha os meses e gere tudo de uma vez. Vale na hora, sem precisar salvar o cadastro. [Como funciona](/configuracoes/tarefas-recorrentes/#vincular-vários-clientes-de-uma-vez).
+
 ## Editar, desativar e reativar
 Clicar no nome abre o cliente para editar — inclusive um desativado, para corrigir algo antes de reativar. Em **⋯**:
 
-- **Desativar** — o cliente sai das listas e o portal dele é bloqueado. O histórico continua registrado.
-- **Reativar** — o portal reabre e as tarefas recorrentes voltam a ser geradas **a partir das próximas competências**. Os meses em que ficou desativado não são gerados.
+- **Desativar** — o cliente sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente nova é gerada para ele. O histórico continua registrado. As tarefas abertas não mudam: o Tramita diz quantas são.
+- **Reativar** — o portal reabre e as tarefas recorrentes voltam a ser geradas **a partir do mês atual**. Os meses em que ficou desativado não são gerados.
 
 Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/comeco/implantacao/)).
