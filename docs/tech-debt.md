@@ -87,8 +87,7 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   - ele é gravado logo depois da ação, não na mesma transação: se a api morrer entre os dois, ou o banco falhar
     só nesse instante (log `notification not saved`), o aviso se perde. Fechar isso mexe em ~25 pontos;
   - fila antiga (`notification-queue`) e seu worker removidos em 2026-12-24; as linhas `PENDING` que ela deixou
-    viram "Sem confirmação do provedor" por migration. Falta tirar `dropLegacyNotificationQueue`
-    (`src/lib/queue.ts`), que apaga a fila do Redis na subida do worker, depois que rodar em produção;
+    viram "Sem confirmação do provedor" por migration, e a limpeza da fila no Redis rodou em produção em 2026-12-24;
   - a repetição é evitada por endereço: se alguém corrigir o telefone de uma pessoa entre duas tentativas do mesmo
     aviso, o número novo conta como outra pessoa.
 

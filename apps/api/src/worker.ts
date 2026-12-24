@@ -20,7 +20,6 @@ import { bothDone, closeWithin, onShutdownSignal } from '@/lib/shutdown'
 import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { assertEnv } from '@/lib/env-check'
-import { dropLegacyNotificationQueue } from '@/lib/queue'
 import { documentReaderQueue } from '@/lib/document-reader-queue'
 
 const HEARTBEAT_INTERVAL_MS = 30_000
@@ -29,7 +28,6 @@ async function main() {
   assertEnv('worker')
   // Jobs kept before the retention existed (they never expire on their own)
   await cleanFinishedJobs([documentReaderQueue])
-  await dropLegacyNotificationQueue()
   const workers = [
     startNoticesWorker(),
     startNoticesTicker(),

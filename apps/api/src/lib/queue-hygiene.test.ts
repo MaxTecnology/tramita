@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { Queue, UnrecoverableError } from 'bullmq'
 import { vi } from 'vitest'
 import { logger } from '@/lib/logger'
-import { dropLegacyNotificationQueue, noticeQueue, queueNotice } from '@/lib/queue'
+import { noticeQueue, queueNotice } from '@/lib/queue'
 import { documentReaderQueue, enqueueDocumentReader } from '@/lib/document-reader-queue'
 import { queueRedis } from '@/lib/redis'
 import { passwordResetQueue } from '@/modules/password-links/password-reset.queue'
@@ -99,45 +99,5 @@ describe('adding a job never hangs a request when Redis is down', () => {
     for (const queue of [noticeQueue, documentReaderQueue, passwordResetQueue, clientImportQueue, inviteRunsQueue, inviteRenewalQueue]) {
       expect(queue.opts.connection).toBe(queueRedis)
     }
-  })
-})
-
-// Nothing adds to it since 2026-12-23, so its retention (applied when a job ends) would never run again
-describe('fila antiga de avisos', () => {
-  const legacy = new Queue('notification-queue', { connection: queueRedis })
-  const keys = () => queueRedis.keys('bull:notification-queue:*')
-  afterEach(async () => { await legacy.obliterate({ force: true }) })
-  afterAll(async () => { await legacy.close() })
-
-  it('leaves Redis with the finished jobs, which carry names and comment texts', async () => {
-    const job = await legacy.add('task.moved', { commentText: 'Oi' })
-    // Finished, as the worker leaves it
-    await queueRedis.lrem('bull:notification-queue:wait', 0, job.id!)
-    await queueRedis.zadd('bull:notification-queue:completed', Date.now(), job.id!)
-    await dropLegacyNotificationQueue()
-    expect(await keys()).toEqual([])
-  })
-
-  it('no such queue: nothing to do, nothing logged', async () => {
-    await legacy.obliterate({ force: true })
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined)
-    await dropLegacyNotificationQueue()
-    expect(await keys()).toEqual([])
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('a job still waiting is never thrown away in silence: kept and logged', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined)
-    await legacy.add('task.moved', {})
-    await dropLegacyNotificationQueue()
-    expect(await legacy.getWaitingCount()).toBe(1)
-    expect(warn).toHaveBeenCalledWith({ left: 1 }, 'old notification queue kept: it still has jobs')
-  })
-
-  it('a Redis problem never stops the worker from starting', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined)
-    vi.spyOn(Queue.prototype, 'getJobCounts').mockRejectedValue(new Error('down'))
-    await expect(dropLegacyNotificationQueue()).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith({ error: 'Error' }, 'could not remove the old notification queue')
   })
 })
