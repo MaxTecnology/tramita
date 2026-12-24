@@ -87,6 +87,13 @@ export function clientWhere(scope: StaffScope): Prisma.ClientWhereInput {
   }
 }
 
+// The same clients, as ids, for lists whose rows have no relation to the client; null: all of them
+export async function visibleClientIds(organizationId: string, scope: StaffScope): Promise<Set<string> | null> {
+  if (scope.kind === 'ALL') return null
+  const clients = await prisma.client.findMany({ where: { organizationId, AND: [clientWhere(scope)] }, select: { id: true } })
+  return new Set(clients.map((c) => c.id))
+}
+
 export function boardWhere(scope: StaffScope): Prisma.BoardWhereInput {
   if (scope.kind === 'ALL') return {}
   const reach = departmentReach(scope)

@@ -27,7 +27,7 @@ O que conta é o **mês do vencimento**. Exemplo com o dia 20: em 20 de janeiro 
 
 **Próximas gerações** mostra, enquanto você preenche, as próximas datas: **Criada**, **Meta** e **Vence**.
 
-Trocar a **periodicidade** de uma recorrência em uso vale a partir do primeiro mês que ainda não foi aberto. O que já foi gerado fica como está. O Tramita diz o mês antes de salvar.
+Trocar a **periodicidade** de uma recorrência em uso vale a partir do primeiro mês que ainda não foi aberto. O que já foi gerado fica como está, e mês que já tem tarefa não recebe outra na periodicidade nova. O Tramita diz o mês antes de salvar.
 
 ## Abrangência do vencimento
 Nem toda obrigação vence no mesmo dia para todo mundo:

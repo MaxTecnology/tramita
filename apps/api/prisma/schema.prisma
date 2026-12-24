@@ -773,6 +773,8 @@ model RecurringGenerationLog {
   // The occurrence: due month before the weekend roll ("2027-02") or ISO week ("2027-W05"). Text, because
   // a month and a week can start on the same date. Null: second task of a period, made before this existed
   duePeriod    String?
+  // 1st of the month the period is due in: what a week and a month have in common when the periodicity changes
+  dueMonth     DateTime?
   status       GenerationStatus
   taskId       String?
   errorMessage String?

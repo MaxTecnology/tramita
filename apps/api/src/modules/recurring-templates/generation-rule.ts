@@ -3,7 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { startOfTodayInBRT } from '@/lib/date-only'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { AUDITED_TX, resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
-import type { StaffScope } from '@/modules/staff-scope/staff-scope'
+import { visibleClientIds, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { rulesForClient } from './recurrence-location'
 import { addMonths, monthKey, occurrenceOfPeriod, openMonths } from './occurrences'
 import { isOwed, occurrenceStates, type OwingTemplate } from './owed-occurrences'
@@ -84,9 +84,7 @@ export interface MissingOccurrence {
 // A manager sees the clients served by their departments, as everywhere else.
 export async function getMissingOccurrences(organizationId: string, today: Date = todayLabel(), scope: StaffScope = { kind: 'ALL' }): Promise<MissingOccurrence[]> {
   const day = await getGenerationDay(organizationId)
-  const visible = scope.kind === 'ALL' ? null : new Set((await prisma.clientAssignment.findMany({
-    where: { departmentId: { in: scope.departmentIds }, client: { organizationId } }, distinct: ['clientId'], select: { clientId: true },
-  })).map((a) => a.clientId))
+  const visible = await visibleClientIds(organizationId, scope)
   const states = await occurrenceStates(organizationId, (t) => openMonths(today, day, t.extraLeadMonths))
   return states
     .filter((s) => s.status === null && s.occurrence.dueMonth < s.startMonth && (!visible || visible.has(s.client.id)))
@@ -116,7 +114,7 @@ export async function skipOccurrences(organizationId: string, { templateId, item
     const occurrence = occurrenceOfPeriod(duePeriod, rulesForClient(template, client))
     if (!occurrence) throw new AppError(400, 'A recorrência não vence nesse período')
     if (occurrence.dueMonth < addMonths(today, -12) || occurrence.dueMonth > addMonths(today, 12)) throw new AppError(400, 'Dispense vencimentos de até 12 meses atrás a 12 meses à frente')
-    return { templateId, clientId, duePeriod, competence: occurrence.competence, status: 'SKIPPED' as const }
+    return { templateId, clientId, duePeriod, dueMonth: occurrence.dueMonth, competence: occurrence.competence, status: 'SKIPPED' as const }
   })
 
   const actorName = await resolveActorName(actor.id, actor.type)

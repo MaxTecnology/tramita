@@ -207,7 +207,6 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [DELETE /recurring-templates/{id}/assignments/{assignmentId}](#scalar-operation-delete-recurring-templatesidassignmentsassignmentid)
 - [POST /recurring-templates/{id}/assignments/bulk-generate](#scalar-operation-post-recurring-templatesidassignmentsbulk-generate)
 - [POST /recurring-templates/{id}/assignments/bulk-regenerate](#scalar-operation-post-recurring-templatesidassignmentsbulk-regenerate)
-- [POST /recurring-templates/bulk-generate](#scalar-operation-post-recurring-templatesbulk-generate)
 - [GET /client-users](#scalar-operation-get-client-users)
 - [POST /client-users](#scalar-operation-post-client-users)
 - [POST /client-users/invites/runs](#scalar-operation-post-client-usersinvitesruns)
@@ -6548,6 +6547,8 @@ no additional properties
 - **Path:** `/recurring-templates/failed-generations`
 - **Tags:** Tarefas recorrentes
 
+O gerente vê só os clientes que ele acompanha.
+
 **Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -6568,7 +6569,7 @@ no additional properties
 - **Path:** `/recurring-templates/missing`
 - **Tags:** Tarefas recorrentes
 
-Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes atendidos pelos departamentos dele.
+Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes que ele acompanha.
 
 **Quem pode:** Admin, Gerente
 
@@ -6812,6 +6813,8 @@ no additional properties
 - **Path:** `/recurring-templates/{id}/assignments`
 - **Tags:** Tarefas recorrentes
 
+O gerente vê só os clientes que ele acompanha.
+
 **Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -6879,6 +6882,8 @@ no additional properties
 - **Method:** `GET`
 - **Path:** `/recurring-templates/{id}/generation-log`
 - **Tags:** Tarefas recorrentes
+
+O gerente vê só os clientes que ele acompanha.
 
 **Quem pode:** Admin, Gerente
 
@@ -6975,7 +6980,7 @@ no additional properties
   **Items:**
 
   `string`, pattern: `^\d{4}-(0[1-9]|1[0-2])$`
-- **`clientIds`**: `array`, minItems: `1`, maxItems: `1000`
+- **`clientIds`**: `array`, minItems: `1`, maxItems: `10000`
 
   **Items:**
 
@@ -7069,7 +7074,7 @@ no additional properties
   **Items:**
 
   `string`, pattern: `^\d{4}-(0[1-9]|1[0-2])$`
-- **`clientIds`**: `array`, minItems: `1`, maxItems: `1000`
+- **`clientIds`**: `array`, minItems: `1`, maxItems: `10000`
 
   **Items:**
 
@@ -7291,7 +7296,7 @@ no additional properties
 - **Path:** `/recurring-templates/{id}/assignments/bulk-generate`
 - **Tags:** Tarefas recorrentes
 
-`duePeriod` limita a um período do mês, por exemplo uma semana que falhou.
+`duePeriod` limita a um período do mês, por exemplo uma semana que falhou. Período de antes de uma troca de periodicidade gera o mês como a recorrência é hoje.
 
 **Quem pode:** Admin
 
@@ -7393,46 +7398,6 @@ no additional properties
 
 ##### 200 Default Response
 
-<a id="scalar-operation-post-recurring-templatesbulk-generate"></a>
-
-### Gerar a competência de todas as recorrências
-
-- **Method:** `POST`
-- **Path:** `/recurring-templates/bulk-generate`
-- **Tags:** Tarefas recorrentes
-
-**Quem pode:** Admin
-
-**Servers:** [Inherited servers](#scalar-context-global-servers)
-
-#### Authentication
-
-- **bearerAuth**: HTTP bearer (`JWT`)
-
-#### Request body
-
-**Required:** `true`
-
-**Content type:** `application/json`
-
-no additional properties
-
-- **`dueMonth` (required)**: `string`, format: `date-time`
-
-<a id="scalar-example-82"></a>
-
-**Generated example:**
-
-```json
-{
-  "dueMonth": "2026-01-15T12:00:00.000Z"
-}
-```
-
-#### Responses
-
-##### 200 Default Response
-
 <a id="scalar-operation-get-client-users"></a>
 
 ### Listar usuários do portal
@@ -7492,7 +7457,7 @@ no additional properties
 - **`password`**: `string`
 - **`phone`**: `string`
 
-<a id="scalar-example-83"></a>
+<a id="scalar-example-82"></a>
 
 **Generated example:**
 
@@ -7549,7 +7514,7 @@ no additional properties
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`importId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-84"></a>
+<a id="scalar-example-83"></a>
 
 **Generated example:**
 
@@ -7599,7 +7564,7 @@ no additional properties
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`importId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-85"></a>
+<a id="scalar-example-84"></a>
 
 **Generated example:**
 
@@ -7781,7 +7746,7 @@ no additional properties
 - **`password`**: `string`
 - **`phone`**: `string | null`
 
-<a id="scalar-example-86"></a>
+<a id="scalar-example-85"></a>
 
 **Generated example:**
 
@@ -7934,7 +7899,7 @@ no additional properties
 
     `integer`, minimum: `0`
 
-<a id="scalar-example-87"></a>
+<a id="scalar-example-86"></a>
 
 **Generated example:**
 
@@ -8077,7 +8042,7 @@ no additional properties
     `integer`, minimum: `0`
 - **`name`**: `string`, minLength: `1`
 
-<a id="scalar-example-88"></a>
+<a id="scalar-example-87"></a>
 
 **Generated example:**
 
@@ -8200,7 +8165,7 @@ no additional properties
 - **`targetWarningSound`**: `string`, possible values: `"CHIME", "BELL", "SOFT_PING", "MUTE", "ORG_CUSTOM"`
 - **`targetWarningVolume`**: `integer`, minimum: `0`, maximum: `100`
 
-<a id="scalar-example-89"></a>
+<a id="scalar-example-88"></a>
 
 **Generated example:**
 
@@ -8245,7 +8210,7 @@ O robô identifica cliente, obrigação e competência e sugere a tarefa.
 
   PDF de até 20 MB.
 
-<a id="scalar-example-90"></a>
+<a id="scalar-example-89"></a>
 
 **Generated example:**
 
@@ -8374,7 +8339,7 @@ no additional properties
 - **`code` (required)**: `string`, minLength: `1`
 - **`name` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-91"></a>
+<a id="scalar-example-90"></a>
 
 **Generated example:**
 
@@ -8439,7 +8404,7 @@ no additional properties
 
   `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-92"></a>
+<a id="scalar-example-91"></a>
 
 **Generated example:**
 
@@ -8487,7 +8452,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-93"></a>
+<a id="scalar-example-92"></a>
 
 **Generated example:**
 
@@ -8536,7 +8501,7 @@ no additional properties
 - **`deliverableId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`paymentDueDate`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 
-<a id="scalar-example-94"></a>
+<a id="scalar-example-93"></a>
 
 **Generated example:**
 
@@ -8698,7 +8663,7 @@ no additional properties
 
 - **`taskId` (required)**: `string`, minLength: `1`
 
-<a id="scalar-example-95"></a>
+<a id="scalar-example-94"></a>
 
 **Generated example:**
 
@@ -8822,7 +8787,7 @@ O arquivo a aprovar vai depois dos campos.
 
   O que o cliente deve aprovar (até 200 caracteres)
 
-<a id="scalar-example-96"></a>
+<a id="scalar-example-95"></a>
 
 **Generated example:**
 
@@ -8871,7 +8836,7 @@ no additional properties
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 - **`reason` (required)**: `string`, possible values: `"APPROVED_OUTSIDE", "NO_RESPONSE"`
 
-<a id="scalar-example-97"></a>
+<a id="scalar-example-96"></a>
 
 **Generated example:**
 
@@ -8916,7 +8881,7 @@ no additional properties
 
 - **`note`**: `string`, maxLength: `2000`
 
-<a id="scalar-example-98"></a>
+<a id="scalar-example-97"></a>
 
 **Generated example:**
 
@@ -8960,7 +8925,7 @@ no additional properties
 
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 
-<a id="scalar-example-99"></a>
+<a id="scalar-example-98"></a>
 
 **Generated example:**
 
@@ -9000,7 +8965,7 @@ no additional properties
 
   PDF de até 20 MB.
 
-<a id="scalar-example-100"></a>
+<a id="scalar-example-99"></a>
 
 **Generated example:**
 
@@ -9083,7 +9048,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-101"></a>
+<a id="scalar-example-100"></a>
 
 **Generated example:**
 
@@ -9171,7 +9136,7 @@ no additional properties
   - **`largura`**: `number`
 - **`excluirModeloId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-102"></a>
+<a id="scalar-example-101"></a>
 
 **Generated example:**
 
@@ -9262,7 +9227,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-103"></a>
+<a id="scalar-example-102"></a>
 
 **Generated example:**
 

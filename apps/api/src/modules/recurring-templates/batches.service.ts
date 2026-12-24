@@ -10,6 +10,7 @@ import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { departmentNotServedFailureMessage, dueDateOf } from './generate-occurrence'
 import { resolveDueRule, rulesForClient } from './recurrence-location'
 import { addMonths, monthKey, monthStart, occurrencesInMonth, openMonths, parseMonth, type Occurrence } from './occurrences'
+import { knownOccurrences } from './known-occurrences'
 import type { BatchInput } from './batches.schema'
 
 // Linking and creating together, for many clients or many recurrences. Planned and saved here; the worker
@@ -118,15 +119,9 @@ async function planBatch(db: Db, organizationId: string, input: BatchInput, toda
     if (wanted.length + unticked.length + links.length > MAX_ITEMS) throw new AppError(422, TOO_MANY)
   }
 
-  const key = (templateId: string, clientId: string, duePeriod: string) => `${templateId}|${clientId}|${duePeriod}`
-  const status = new Map((wanted.length === 0 ? [] : await db.recurringGenerationLog.findMany({
-    where: {
-      template: { organizationId }, duePeriod: { in: [...new Set(wanted.map((w) => w.occurrence.duePeriod))] }, status: { in: ['SUCCESS', 'SKIPPED'] },
-      ...(input.templateIds && { templateId: { in: input.templateIds } }), ...(input.clientIds && { clientId: { in: input.clientIds } }),
-    },
-    select: { templateId: true, clientId: true, duePeriod: true, status: true },
-  })).map((l) => [key(l.templateId, l.clientId, l.duePeriod ?? ''), l.status]))
-  const statusOf = (w: PlannedItem) => status.get(key(w.template.id, w.client.id, w.occurrence.duePeriod))
+  const asked = (w: PlannedItem) => ({ templateId: w.template.id, clientId: w.client.id, occurrence: w.occurrence })
+  const known = await knownOccurrences(db, wanted.map(asked))
+  const statusOf = (w: PlannedItem) => known(asked(w)).status
 
   const create = wanted.filter((w) => statusOf(w) !== 'SUCCESS' && (input.includeSkipped || statusOf(w) !== 'SKIPPED'))
   const late = create.map((w) => ({ ...w, due: dueDateOf(w.template, w.client, w.occurrence, holidays) })).filter((w) => w.due < today)
@@ -172,7 +167,7 @@ export async function createBatch(organizationId: string, input: BatchInput, act
     if (plan.leaveOut.length > 0) {
       await tx.recurringGenerationLog.createMany({
         data: plan.leaveOut.map(({ template, client, occurrence }) => ({
-          templateId: template.id, clientId: client.id, duePeriod: occurrence.duePeriod, competence: occurrence.competence, status: 'SKIPPED' as const,
+          templateId: template.id, clientId: client.id, duePeriod: occurrence.duePeriod, dueMonth: occurrence.dueMonth, competence: occurrence.competence, status: 'SKIPPED' as const,
         })),
         skipDuplicates: true,
       })

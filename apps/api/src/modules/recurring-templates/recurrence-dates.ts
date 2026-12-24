@@ -43,16 +43,6 @@ function addDaysUTC(date: Date, days: number): Date {
   return result
 }
 
-function startOfMonthUTC(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
-}
-
-/** Segunda-feira da semana ISO em que `date` cai (ou a própria data, se já for segunda). */
-function mondayOfWeek(date: Date): Date {
-  const isoDay = date.getUTCDay() === 0 ? 7 : date.getUTCDay() // 1=segunda..7=domingo
-  return addDaysUTC(date, 1 - isoDay)
-}
-
 /**
  * Vencimento pra periodicidade WEEKLY — a única que ainda usa "competência" como entrada
  * primária (a competência É a segunda-feira da semana, não existe ambiguidade com vencimento
@@ -89,7 +79,7 @@ export function computeCompetenceFromDueMonth(dueMonthStart: Date, rules: Recurr
 /**
  * Inverso de computeCompetenceFromDueMonth — dado uma competência já conhecida (ex: de um
  * log de geração que falhou), devolve o mês de vencimento que a gerou. Pra WEEKLY, dueMonth
- * É a própria competência (mesma convenção usada em generateTaskForAssignment). Usado pelo
+ * É a própria competência. Usado pelo
  * retry de falhas: regenerar com a MESMA competência que falhou, não com um valor arbitrário.
  */
 export function computeDueMonthFromCompetence(
@@ -103,52 +93,4 @@ export function computeDueMonthFromCompetence(
 export function computeTargetDate(dueDate: Date, rules: RecurrenceDateRules, holidays: HolidaySet = NO_HOLIDAYS): Date {
   const target = addDaysUTC(dueDate, rules.targetOffsetDays)
   return rollToBusinessDay(target, rules.targetBusinessDayRoll, holidays)
-}
-
-/**
- * Início do período de competência corrente (não o próximo) — usado só pela
- * geração manual, que não espera o gatilho `generationDayOfPeriod` bater; o
- * operador escolhe rodar na hora, pro período que está valendo hoje.
- */
-export function computeCurrentPeriodStart(today: Date, periodicity: Periodicity): Date {
-  switch (periodicity) {
-    case 'MONTHLY':
-      return startOfMonthUTC(today)
-    case 'WEEKLY':
-      return mondayOfWeek(today)
-    case 'QUARTERLY': {
-      const quarterStartMonth = Math.floor(today.getUTCMonth() / 3) * 3
-      return new Date(Date.UTC(today.getUTCFullYear(), quarterStartMonth, 1))
-    }
-    case 'ANNUAL':
-      return new Date(Date.UTC(today.getUTCFullYear(), 0, 1))
-  }
-}
-
-/**
- * Dado um instante arbitrário (não necessariamente "hoje"), retorna o início canônico do
- * período (semana/mês/trimestre/ano) em que ele cai. Usado pra canonicalizar um override
- * arbitrário vindo da API (geração manual/lote) pra bater com a chave de idempotência que
- * o cron geraria pro mesmo período real.
- */
-export function normalizeToPeriodStart(date: Date, periodicity: Periodicity): Date {
-  return computeCurrentPeriodStart(date, periodicity)
-}
-
-/** Next due month of the template, `monthsAhead` from today or the first after it in the months it is due. */
-export function computeNextDueMonth(today: Date, rules: Pick<RecurrenceDateRules, 'periodicity' | 'dueMonthAnchor'>, monthsAhead = 1): Date {
-  if (rules.periodicity === 'WEEKLY') return computeCurrentPeriodStart(today, rules.periodicity)
-
-  let candidate = addMonthsUTC(startOfMonthUTC(today), monthsAhead)
-  if (rules.periodicity === 'MONTHLY') return candidate
-
-  const matchesAnchor = (d: Date): boolean =>
-    rules.periodicity === 'QUARTERLY'
-      ? d.getUTCMonth() % 3 === (rules.dueMonthAnchor - 1) % 3
-      : d.getUTCMonth() === rules.dueMonthAnchor - 1
-
-  while (!matchesAnchor(candidate)) {
-    candidate = addMonthsUTC(candidate, 1)
-  }
-  return candidate
 }

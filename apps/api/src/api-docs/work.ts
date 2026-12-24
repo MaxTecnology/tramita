@@ -7,7 +7,7 @@ import { createOSModelSchema, listOSModelsQuerySchema, updateOSModelSchema } fro
 import { createProcessTemplateSchema, updateProcessTemplateSchema } from '@/modules/process-templates/process-templates.schema'
 import { createDelayReasonSchema, setDelayReasonSchema, updateDelayReasonSchema } from '@/modules/delay-reasons/delay-reasons.schema'
 import {
-  bulkGenerateAllSchema, bulkGenerateSchema, bulkRegenerateSchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
+  bulkGenerateSchema, bulkRegenerateSchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
   generationRuleSchema, previewRuleSchema, skipOccurrencesSchema,
 } from '@/modules/recurring-templates/recurring-templates.schema'
 import { batchSchema } from '@/modules/recurring-templates/batches.schema'
@@ -83,8 +83,8 @@ export const WORK_DOCS: RouteDocs = {
   'DELETE /delay-reasons/:id': { summary: 'Remover motivo de atraso' },
 
   'GET /recurring-templates': { summary: 'Listar tarefas recorrentes' },
-  'GET /recurring-templates/failed-generations': { summary: 'Gerações que falharam' },
-  'GET /recurring-templates/missing': { summary: 'Tarefas recorrentes sem gerar', description: 'Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes atendidos pelos departamentos dele.' },
+  'GET /recurring-templates/failed-generations': { summary: 'Gerações que falharam', description: 'O gerente vê só os clientes que ele acompanha.' },
+  'GET /recurring-templates/missing': { summary: 'Tarefas recorrentes sem gerar', description: 'Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes que ele acompanha.' },
   'GET /recurring-templates/generation-rule': { summary: 'Dia de geração do escritório', description: 'Todo dia `day`, o sistema gera as tarefas que vencem no mês seguinte.' },
   'PUT /recurring-templates/generation-rule': { summary: 'Mudar o dia de geração do escritório', description: 'De 1 a 28. Fica na trilha de auditoria. Vale na próxima conferência diária (6h).', body: generationRuleSchema },
   'POST /recurring-templates/generation-rule/preview': { summary: 'Prévia de uma mudança na geração', description: 'Nada é gravado. Diz os meses que a mudança abre agora (`months`), quantas tarefas a próxima conferência cria por causa dela (`tasks`) e o primeiro mês ainda não aberto (`firstUnopenedMonth`), a partir do qual vale uma periodicidade nova. Sem `templateId`, só `day`.', body: previewRuleSchema },
@@ -95,17 +95,16 @@ export const WORK_DOCS: RouteDocs = {
   'GET /recurring-templates/batches': { summary: 'Lotes de tarefas recorrentes', description: 'Os 10 mais recentes, com o andamento.' },
   'GET /recurring-templates/batches/:id': { summary: 'Andamento de um lote', description: 'Totais e até 200 falhas com o motivo.' },
   'GET /recurring-templates/:id': { summary: 'Detalhe da tarefa recorrente' },
-  'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência' },
-  'GET /recurring-templates/:id/generation-log': { summary: 'Registro das gerações' },
+  'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência', description: 'O gerente vê só os clientes que ele acompanha.' },
+  'GET /recurring-templates/:id/generation-log': { summary: 'Registro das gerações', description: 'O gerente vê só os clientes que ele acompanha.' },
   'POST /recurring-templates': { summary: 'Criar tarefa recorrente', body: createTemplateSchema },
   'PATCH /recurring-templates/:id': { summary: 'Alterar tarefa recorrente', body: updateTemplateSchema },
   'DELETE /recurring-templates/:id': { summary: 'Remover tarefa recorrente' },
   'POST /recurring-templates/:id/assignments': { summary: 'Incluir cliente na recorrência', body: createAssignmentSchema },
   'PATCH /recurring-templates/:id/assignments/:assignmentId': { summary: 'Alterar cliente da recorrência', body: updateAssignmentSchema },
   'DELETE /recurring-templates/:id/assignments/:assignmentId': { summary: 'Tirar cliente da recorrência' },
-  'POST /recurring-templates/:id/assignments/bulk-generate': { summary: 'Gerar a competência para todos os clientes da recorrência', description: '`duePeriod` limita a um período do mês, por exemplo uma semana que falhou.', body: bulkGenerateSchema },
+  'POST /recurring-templates/:id/assignments/bulk-generate': { summary: 'Gerar a competência para todos os clientes da recorrência', description: '`duePeriod` limita a um período do mês, por exemplo uma semana que falhou. Período de antes de uma troca de periodicidade gera o mês como a recorrência é hoje.', body: bulkGenerateSchema },
   'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', description: 'Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.', body: bulkRegenerateSchema },
-  'POST /recurring-templates/bulk-generate': { summary: 'Gerar a competência de todas as recorrências', body: bulkGenerateAllSchema },
 
   'GET /template-imports/template': { summary: 'Baixar modelo de importação de tarefas recorrentes e modelos de OS', description: 'Planilha .xlsx gerada para o escritório: abas Recorrentes, OS, Vencimento local e Documentos, com listas de departamentos e dos tipos do robô ativos (globais e do escritório). 409 sem departamento. Só o admin; até 30 por hora por escritório.' },
   'POST /template-imports': { summary: 'Enviar planilha de tarefas recorrentes e modelos de OS (prévia)', description: 'Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Coluna opcional faltando ou coluna fora do modelo viram aviso (não erro). Só o admin; até 10 por hora por escritório.', upload: { file: 'Modelo .xlsx do Tramita, até 5 MB' } },

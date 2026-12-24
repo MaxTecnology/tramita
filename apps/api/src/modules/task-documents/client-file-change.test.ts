@@ -9,7 +9,8 @@ import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
   createTestColumn, createTestTask, createTestClientUser, grantClientAccess, getAuthHeader, createTestRecurringAssignment,
 } from '@/test/helpers'
-import { createTemplate, generateManually } from '@/modules/recurring-templates/recurring-templates.service'
+import { createTemplate } from '@/modules/recurring-templates/recurring-templates.service'
+import { generatedTask } from '@/test/recurring'
 
 const LOCKED = 'O escritório já está conferindo. Para trocar o arquivo, fale na conversa.'
 
@@ -37,7 +38,7 @@ async function setup() {
     visibleToClient: true, isActive: true, documentDeliveries: [], documentRequests: [{ name: 'XML DE ENTRADAS' }],
   })
   const a = await createTestRecurringAssignment(tpl.id, org.id, { clientId: client.id })
-  const { taskId } = await generateManually(tpl.id, a.id, org.id, '2026-11-01T00:00:00.000Z')
+  const { taskId } = await generatedTask(tpl.id, a.id, '2026-11-01T00:00:00.000Z')
   await prisma.task.update({ where: { id: taskId! }, data: { assigneeId: admin.id } })
   const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId! }, include: { documentRequirements: true } })
   const requirement = task.documentRequirements[0]

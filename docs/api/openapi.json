@@ -8929,6 +8929,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
+        "description": "O gerente vê só os clientes que ele acompanha.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -8942,8 +8943,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/recurring-templates/missing": {
@@ -8952,7 +8952,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
-        "description": "Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes atendidos pelos departamentos dele.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes que ele acompanha.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -9377,6 +9377,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
+        "description": "O gerente vê só os clientes que ele acompanha.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -9400,8 +9401,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       },
       "post": {
         "summary": "Incluir cliente na recorrência",
@@ -9460,6 +9460,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
+        "description": "O gerente vê só os clientes que ele acompanha.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -9483,8 +9484,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/recurring-templates/by-client/{clientId}": {
@@ -9569,7 +9569,7 @@
                       "pattern": "^[cC][^\\s-]{8,}$"
                     },
                     "minItems": 1,
-                    "maxItems": 1000
+                    "maxItems": 10000
                   },
                   "months": {
                     "type": "array",
@@ -9673,7 +9673,7 @@
                       "pattern": "^[cC][^\\s-]{8,}$"
                     },
                     "minItems": 1,
-                    "maxItems": 1000
+                    "maxItems": 10000
                   },
                   "months": {
                     "type": "array",
@@ -9949,7 +9949,7 @@
         "tags": [
           "Tarefas recorrentes"
         ],
-        "description": "`duePeriod` limita a um período do mês, por exemplo uma semana que falhou.\n\n**Quem pode:** Admin",
+        "description": "`duePeriod` limita a um período do mês, por exemplo uma semana que falhou. Período de antes de uma troca de periodicidade gera o mês como a recorrência é hoje.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -10067,48 +10067,6 @@
         "x-roles": [
           "Admin"
         ]
-      }
-    },
-    "/recurring-templates/bulk-generate": {
-      "post": {
-        "summary": "Gerar a competência de todas as recorrências",
-        "tags": [
-          "Tarefas recorrentes"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "dueMonth": {
-                    "type": "string",
-                    "format": "date-time"
-                  }
-                },
-                "required": [
-                  "dueMonth"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        },
-        "x-roles": [
-          "Admin"
-        ],
-        "description": "**Quem pode:** Admin"
       }
     },
     "/client-users": {

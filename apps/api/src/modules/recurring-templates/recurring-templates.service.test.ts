@@ -5,22 +5,17 @@ import {
   createTemplate,
   updateTemplate,
   deleteTemplate,
-  getTemplateById,
   createAssignment,
   updateAssignment,
-  deleteAssignment,
-  generateTaskForAssignment,
-  generateManually,
   generateBulkForTemplate,
-  generateBulkForAllTemplates,
   getFailedGenerations,
   regenerateTask,
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
+import { generateTaskForAssignment } from '@/test/recurring'
 import { departmentNotServedFailureMessage, UNEXPECTED_FAILURE } from './generate-occurrence'
 import * as tasksService from '@/modules/tasks/tasks.service'
 import * as auditService from '@/modules/audit/audit.service'
-import { logger } from '@/lib/logger'
 import { afterFirstTaskFindFirst } from '@/test/race'
 import {
   createTestOrg,
@@ -478,57 +473,6 @@ describe('generateTaskForAssignment', () => {
   })
 })
 
-describe('generateManually', () => {
-  async function setupTemplate() {
-    const plan = await createTestPlan()
-    const org = await createTestOrg(plan.id)
-    const dept = await createTestDepartment(org.id)
-    const client = await createTestClient(org.id)
-    const template = await createTemplate(org.id, {
-      departmentId: dept.id, title: 'X', periodicity: 'MONTHLY', priority: 'MEDIUM',
-      competenceMonthOffset: 0, dueDayOfPeriod: 10, dueMonthAnchor: 1, dueBusinessDayRoll: 'NONE',
-      targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
-      generationMonthOffset: 1, generationDayOfPeriod: 5,
-      autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: true, notifyViaEmail: false,
-      visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
-    })
-    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
-    return { template, assignment }
-  }
-
-  it('lança 409 se já existe SUCCESS pra essa competência', async () => {
-    const { template, assignment } = await setupTemplate()
-    vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
-
-    const dueMonthOverride = new Date().toISOString()
-    await generateManually(template.id, assignment.id, template.organizationId, dueMonthOverride)
-
-    await expect(
-      generateManually(template.id, assignment.id, template.organizationId, dueMonthOverride),
-    ).rejects.toMatchObject({ statusCode: 409 })
-
-    vi.restoreAllMocks()
-  })
-
-  it('canonicaliza um dueMonthOverride não-canônico pro início do período (MONTHLY)', async () => {
-    const { template, assignment } = await setupTemplate()
-    vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
-
-    // instante arbitrário dentro de setembro/2026, não o dia 1 canônico
-    const nonCanonical = new Date(Date.UTC(2026, 8, 17, 13, 22, 0)).toISOString()
-
-    const { taskId } = await generateManually(template.id, assignment.id, template.organizationId, nonCanonical)
-
-    // competenceMonthOffset=0 nesse template → competência derivada coincide com o mês de
-    // vencimento canonicalizado (setembro); dueDayOfPeriod=10 → vence 10/setembro.
-    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
-    expect(task.competence?.toISOString().slice(0, 10)).toBe('2026-09-01')
-    expect(task.dueDate?.toISOString().slice(0, 10)).toBe('2026-09-10')
-
-    vi.restoreAllMocks()
-  })
-})
-
 describe('generateBulkForTemplate', () => {
   it('gera parcial: sucesso + já existe + falha de ID inválido no mesmo lote, sem derrubar os outros', async () => {
     const plan = await createTestPlan()
@@ -639,48 +583,6 @@ describe('generateBulkForTemplate', () => {
 
     const tasks = await prisma.task.findMany({ where: { recurringTemplateId: template.id } })
     expect(tasks).toHaveLength(5)
-
-    vi.restoreAllMocks()
-  })
-})
-
-describe('generateBulkForAllTemplates', () => {
-  it('roda todos os templates ativos da org, inclusive os sem vínculo (0 geradas)', async () => {
-    const plan = await createTestPlan()
-    const org = await createTestOrg(plan.id)
-    const dept = await createTestDepartment(org.id)
-    const client = await createTestClient(org.id)
-    vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
-
-    const withAssignment = await createTemplate(org.id, {
-      departmentId: dept.id, title: 'Com vínculo', periodicity: 'MONTHLY', priority: 'MEDIUM',
-      dueDayOfPeriod: 10, dueMonthAnchor: 1, dueBusinessDayRoll: 'NONE',
-      targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
-      competenceMonthOffset: 1,
-      generationMonthOffset: 1, generationDayOfPeriod: 20,
-      autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false,
-      visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
-    })
-    await createTestRecurringAssignment(withAssignment.id, org.id, { clientId: client.id })
-
-    await createTemplate(org.id, {
-      departmentId: dept.id, title: 'Sem vínculo', periodicity: 'MONTHLY', priority: 'MEDIUM',
-      dueDayOfPeriod: 10, dueMonthAnchor: 1, dueBusinessDayRoll: 'NONE',
-      targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
-      competenceMonthOffset: 1,
-      generationMonthOffset: 1, generationDayOfPeriod: 20,
-      autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false,
-      visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
-    })
-
-    const dueMonth = new Date(Date.UTC(2026, 9, 1)).toISOString()
-    const summaries = await generateBulkForAllTemplates(org.id, dueMonth)
-
-    expect(summaries).toHaveLength(2)
-    const withAssignmentSummary = summaries.find((s) => s.templateTitle === 'Com vínculo')
-    const withoutAssignmentSummary = summaries.find((s) => s.templateTitle === 'Sem vínculo')
-    expect(withAssignmentSummary?.result.generated).toBe(1)
-    expect(withoutAssignmentSummary?.result.generated).toBe(0)
 
     vi.restoreAllMocks()
   })

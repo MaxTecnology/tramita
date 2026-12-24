@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **249**
+- Rotas: **248**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **6**
-- Sem teste de rota: **69**
+- Sem uso no web nem chamador externo conhecido: **5**
+- Sem teste de rota: **68**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -21,7 +21,6 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
-| POST | `/recurring-templates/bulk-generate` | Admin | não |
 
 ## Cliente fora de /portal
 
@@ -336,7 +335,6 @@
 | POST | `/recurring-templates/batches` | Admin | web | **não** |
 | GET | `/recurring-templates/batches/:id` | Admin | web | **não** |
 | POST | `/recurring-templates/batches/preview` | Admin | web | **não** |
-| POST | `/recurring-templates/bulk-generate` | Admin | — | **não** |
 | GET | `/recurring-templates/by-client/:clientId` | Admin | web | **não** |
 | GET | `/recurring-templates/failed-generations` | Admin, Gerente | web | sim |
 | GET | `/recurring-templates/generation-rule` | Admin, Gerente | web | **não** |

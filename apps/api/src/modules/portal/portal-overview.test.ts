@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { app } from '@/test/setup'
 import * as queue from '@/lib/queue'
 import { prisma } from '@/lib/prisma'
-import { createTemplate, generateManually } from '@/modules/recurring-templates/recurring-templates.service'
+import { createTemplate } from '@/modules/recurring-templates/recurring-templates.service'
+import { generatedTask } from '@/test/recurring'
 import { insertProtocol } from '@/modules/protocols/protocols.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
@@ -41,7 +42,7 @@ async function setup() {
   const mk = async (deptId: string, title: string, doc: string) => {
     const t = await createTemplate(org.id, { ...templateBase, departmentId: deptId, title, documentRequests: [{ name: doc }] })
     const a = await createTestRecurringAssignment(t.id, org.id, { clientId: client.id })
-    const { taskId } = await generateManually(t.id, a.id, org.id, '2026-11-01T00:00:00.000Z')
+    const { taskId } = await generatedTask(t.id, a.id, '2026-11-01T00:00:00.000Z')
     return prisma.task.findUniqueOrThrow({ where: { id: taskId! }, include: { documentRequirements: true } })
   }
   const fiscalTask = await mk(fiscal.id, 'Apuração', 'Extrato')

@@ -9,8 +9,8 @@ import {
 } from '@/test/helpers'
 
 // The data part of the migration, run again over rows in the old shape
-async function backfill() {
-  const sql = readFileSync(join(__dirname, '../../../prisma/migrations/20261224150100_recurring_due_period/migration.sql'), 'utf8')
+async function backfill(migration = '20261224150100_recurring_due_period') {
+  const sql = readFileSync(join(__dirname, `../../../prisma/migrations/${migration}/migration.sql`), 'utf8')
   const part = sql.split('-- backfill:start')[1].split('-- backfill:end')[0]
   const statements = part.split('\n').filter((l) => !l.startsWith('--')).join('\n').split(';').map((s) => s.trim()).filter(Boolean)
   for (const statement of statements) await prisma.$executeRawUnsafe(statement)
@@ -122,5 +122,22 @@ describe('migration: due period of what was already generated', () => {
       expect((await prisma.recurringTaskAssignment.findUniqueOrThrow({ where: { id: link.id } })).startMonth)
         .toEqual(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + opened + extra + 1, 1)))
     }
+  })
+})
+
+describe('migration: due month of each record', () => {
+  it('a month is itself; a week is the month of its due day, by the rule of the client\'s place', async () => {
+    const o = await office()
+    await prisma.client.update({ where: { id: o.client.id }, data: { estado: 'SP' } })
+    const [monthly, byDefault, byState] = [await o.template(), await o.template({ periodicity: 'WEEKLY', day: 1 }), await o.template({ periodicity: 'WEEKLY', day: 1 })]
+    await prisma.recurringTaskTemplate.update({ where: { id: byState.id }, data: { dueScope: 'STATE', dueRules: { create: { uf: 'SP', dueDayOfPeriod: 5, dueBusinessDayRoll: 'NONE' } } } })
+    const month = async (templateId: string, duePeriod: string | null) => {
+      const { id } = await prisma.recurringGenerationLog.create({ data: { templateId, clientId: o.client.id, competence: utc(2027, 1), duePeriod, status: 'SUCCESS' } })
+      return async () => (await stored(id)).dueMonth
+    }
+    // 2027-W13 starts on Monday 29/03: Friday is already April
+    const logs = [await month(monthly.id, '2027-02'), await month(monthly.id, null), await month(byDefault.id, '2027-W13'), await month(byState.id, '2027-W13')]
+    await backfill('20261224180000_recurring_log_due_month')
+    expect(await Promise.all(logs.map((read) => read()))).toEqual([utc(2027, 2), null, utc(2027, 3), utc(2027, 4)])
   })
 })

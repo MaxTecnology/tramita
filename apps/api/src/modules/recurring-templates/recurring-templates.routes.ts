@@ -11,7 +11,6 @@ import {
   createAssignmentSchema,
   updateAssignmentSchema,
   bulkGenerateSchema,
-  bulkGenerateAllSchema,
   bulkRegenerateSchema,
   generationRuleSchema,
   previewRuleSchema,
@@ -29,7 +28,6 @@ import {
   deleteAssignment,
   listGenerationLog,
   generateBulkForTemplate,
-  generateBulkForAllTemplates,
   getFailedGenerations,
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
@@ -53,7 +51,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   app.get('/failed-generations', {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
-    return reply.send(await getFailedGenerations(request.user.organizationId!))
+    return reply.send(await getFailedGenerations(request.user.organizationId!, await getStaffScope(request)))
   })
 
   app.get('/missing', {
@@ -80,14 +78,14 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const { q } = request.query as { q?: string }
-    return reply.send(await listAssignments(id, request.user.organizationId!, q))
+    return reply.send(await listAssignments(id, request.user.organizationId!, q, await getStaffScope(request)))
   })
 
   app.get('/:id/generation-log', {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    return reply.send(await listGenerationLog(id, request.user.organizationId!))
+    return reply.send(await listGenerationLog(id, request.user.organizationId!, await getStaffScope(request)))
   })
 
   // Nota: `requireRole('ORG_ADMIN')` é passado explicitamente no preHandler de cada rota de
@@ -200,11 +198,5 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     return reply.send(
       await regenerateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, actorFrom(request)),
     )
-  })
-
-  app.post('/bulk-generate', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
-    const result = bulkGenerateAllSchema.safeParse(request.body)
-    if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    return reply.send(await generateBulkForAllTemplates(request.user.organizationId!, result.data.dueMonth))
   })
 }

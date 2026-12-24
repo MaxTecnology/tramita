@@ -1,6 +1,6 @@
-import { rulesForClient, type DueRuleTemplate } from './recurrence-location'
-import { generateOccurrence, UNEXPECTED_FAILURE, type GenerationOutcome } from './generate-occurrence'
-import { addMonths, monthKey, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths, parseMonth, type OccurrenceRules } from './occurrences'
+import { rulesForClient } from './recurrence-location'
+import { generateOccurrence, UNEXPECTED_FAILURE } from './generate-occurrence'
+import { addMonths, monthKey, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths } from './occurrences'
 import { noticeClient } from './recurring-notices'
 import { moveStartMonth, resetStartMonth } from './start-month'
 import { startOfTodayInBRT } from '@/lib/date-only'
@@ -10,11 +10,8 @@ import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.
 import { Prisma, type BusinessDayRoll } from '@prisma/client'
 import { logger } from '@/lib/logger'
 import type { Actor } from '@/modules/tasks/tasks.service'
-import {
-  computeDueMonthFromCompetence,
-  computeNextDueMonth,
-  normalizeToPeriodStart,
-} from './recurrence-dates'
+import { clientWhere, visibleClientIds, type StaffScope } from '@/modules/staff-scope/staff-scope'
+import { computeDueMonthFromCompetence } from './recurrence-dates'
 import type {
   CreateTemplateBody,
   UpdateTemplateBody,
@@ -211,7 +208,6 @@ export async function updateTemplate(id: string, organizationId: string, data: U
     if (periodicity !== current.periodicity) {
       const { recurringGenerationDay } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { recurringGenerationDay: true } })
       const open = openMonths(today, recurringGenerationDay, current.extraLeadMonths)
-      await leaveOutAnsweredMonths(tx, current, { ...current, ...templateData, dueRules: rules.map((r) => ({ ...r, uf: r.uf ?? null, ibgeCityCode: r.ibgeCityCode ?? null })) })
       await moveStartMonth(tx, { templateId: id }, addMonths(open[open.length - 1], 1))
     }
 
@@ -239,37 +235,6 @@ export async function updateTemplate(id: string, organizationId: string, data: U
   }, CATALOG_TX)
 }
 
-type PeriodRules = DueRuleTemplate & OccurrenceRules
-
-// Under the new periodicity a month has other periods, with no record: without this, a month already created or
-// skipped (past, open or asked for ahead) could get new tasks on top. A month with no answer is left alone: if
-// it is open it shows as missing, for a person to decide. From the records and not from the links: a client
-// unlinked now may be linked again.
-async function leaveOutAnsweredMonths(tx: Prisma.TransactionClient, before: PeriodRules & { id: string; organizationId: string }, after: PeriodRules): Promise<void> {
-  const answered = await tx.recurringGenerationLog.findMany({
-    where: { templateId: before.id, status: { in: ['SUCCESS', 'SKIPPED'] }, duePeriod: { not: null } }, select: { clientId: true, duePeriod: true },
-  })
-  const clients = new Map((await tx.client.findMany({
-    where: { organizationId: before.organizationId, id: { in: [...new Set(answered.map((l) => l.clientId))] } },
-    select: { id: true, name: true, estado: true, ibgeCityCode: true },
-  })).map((c) => [c.id, c]))
-  const rows = new Map<string, Prisma.RecurringGenerationLogCreateManyInput>()
-  for (const { clientId, duePeriod } of answered) {
-    const client = clients.get(clientId)
-    const month = client && duePeriod && dueMonthOf(duePeriod, rulesForClient(before, client))
-    if (!month) continue
-    for (const o of occurrencesInMonth(month, rulesForClient(after, client))) {
-      rows.set(`${clientId}|${o.duePeriod}`, { templateId: before.id, clientId, duePeriod: o.duePeriod, competence: o.competence, status: 'SKIPPED' })
-    }
-  }
-  if (rows.size > 0) await tx.recurringGenerationLog.createMany({ data: [...rows.values()], skipDuplicates: true })
-}
-
-// A month says itself when it is due, even if the recurrence no longer has it. A week needs the due day, so only
-// while weekly: the change away from weekly already left the same month marked by its own key
-const dueMonthOf = (duePeriod: string, rules: OccurrenceRules): Date | null =>
-  duePeriod.includes('W') ? occurrenceOfPeriod(duePeriod, rules)?.dueMonth ?? null : parseMonth(duePeriod)
-
 export async function deleteTemplate(id: string, organizationId: string) {
   await getTemplateById(id, organizationId)
 
@@ -282,12 +247,12 @@ export async function deleteTemplate(id: string, organizationId: string) {
   return { ok: true }
 }
 
-export async function listAssignments(templateId: string, organizationId: string, search?: string) {
+export async function listAssignments(templateId: string, organizationId: string, search?: string, scope: StaffScope = { kind: 'ALL' }) {
   await getTemplateById(templateId, organizationId)
   return prisma.recurringTaskAssignment.findMany({
     where: {
       templateId,
-      ...(search ? { client: { name: { contains: search, mode: 'insensitive' } } } : {}),
+      client: { ...(search && { name: { contains: search, mode: 'insensitive' as const } }), AND: [clientWhere(scope)] },
     },
     // Where each client is: the screen marks those outside the template's listed places
     include: { client: { select: { id: true, name: true, codigo: true, estado: true, cidade: true, ibgeCityCode: true } } },
@@ -359,65 +324,15 @@ export async function deleteAssignment(templateId: string, assignmentId: string,
   return { ok: true }
 }
 
-// One occurrence given by the start of its period: 1st of the due month, or the Monday of the week.
-export async function generateTaskForAssignment(
-  templateId: string,
-  assignmentId: string,
-  periodStart: Date,
-): Promise<GenerationOutcome> {
-  const assignment = await prisma.recurringTaskAssignment.findUnique({
-    where: { id: assignmentId }, select: { templateId: true, clientId: true, template: true },
-  })
-  if (!assignment || assignment.templateId !== templateId) return { status: 'FAILED', errorMessage: 'Vínculo não encontrado' }
-  const { template, clientId } = assignment
-  const occurrence = occurrenceStarting(periodStart, template)
-  if (!occurrence) return { status: 'FAILED', errorMessage: 'A recorrência não vence nesse mês' }
-  return generateOccurrence({ organizationId: template.organizationId, templateId, clientId, occurrence, allowSkipped: false })
-}
-
-export async function generateManually(
-  templateId: string,
-  assignmentId: string,
-  organizationId: string,
-  dueMonthOverride?: string,
-) {
-  const template = await getTemplateById(templateId, organizationId)
-  const assignment = await getAssignmentOrThrow(templateId, assignmentId, organizationId)
-
-  // Canonicaliza o override pro início do período a que ele pertence — mesmo raciocínio de
-  // idempotência de antes (ver comentário original). Sem override: usa o próximo ciclo normal
-  // do template (o que o cron geraria no próximo disparo), não mais "o mês/semana atual cru".
-  const dueMonth = dueMonthOverride
-    ? normalizeToPeriodStart(new Date(dueMonthOverride), template.periodicity)
-    : computeNextDueMonth(new Date(), template, 1 + template.extraLeadMonths)
-
-  const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-
-  if (outcome.status === 'ALREADY_EXISTS' || outcome.status === 'SKIPPED') {
-    throw new AppError(409, 'Já existe tarefa gerada pra essa competência e esse cliente')
-  }
-  if (outcome.status === 'FAILED') {
-    throw new AppError(422, `Falha ao gerar: ${outcome.errorMessage}`)
-  }
-  return { taskId: outcome.taskId }
-}
-
-export async function listGenerationLog(templateId: string, organizationId: string) {
-  const template = await getTemplateById(templateId, organizationId)
+export async function listGenerationLog(templateId: string, organizationId: string, scope: StaffScope = { kind: 'ALL' }) {
+  await getTemplateById(templateId, organizationId)
+  const visible = await visibleClientIds(organizationId, scope)
   const logs = await prisma.recurringGenerationLog.findMany({
-    where: { templateId },
+    where: { templateId, ...(visible && { clientId: { in: [...visible] } }) },
     include: { template: { select: { title: true } } },
     orderBy: { createdAt: 'desc' },
   })
-  const clients = new Map((await prisma.client.findMany({
-    where: { organizationId, id: { in: [...new Set(logs.map((l) => l.clientId))] } }, select: { id: true, name: true, estado: true, ibgeCityCode: true },
-  })).map((c) => [c.id, c]))
-  // The due month of a week depends on the due day: said here, so the screen does not have to work it out
-  return logs.map((log) => {
-    const client = clients.get(log.clientId)
-    const occurrence = log.duePeriod ? occurrenceOfPeriod(log.duePeriod, client ? rulesForClient(template, client) : template) : null
-    return { ...log, dueMonth: occurrence ? monthKey(occurrence.dueMonth) : null }
-  })
+  return logs.map((log) => ({ ...log, dueMonth: log.dueMonth ? monthKey(log.dueMonth) : null }))
 }
 
 export interface BulkGenerationResult {
@@ -476,9 +391,11 @@ async function generateMonth(
     }
   }
 
+  // A failure of before the periodicity changed: its month is created as the recurrence is now
+  const oldPeriod = !!duePeriod && duePeriod.includes('W') !== (template.periodicity === 'WEEKLY')
   for (const assignment of assignments) {
-    const occurrences = occurrencesInMonth(month, rulesForClient(template, assignment.client)).filter((o) => !duePeriod || o.duePeriod === duePeriod)
-    if (duePeriod && occurrences.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'A recorrência mudou e não vence mais nesse período.' })
+    const occurrences = occurrencesInMonth(month, rulesForClient(template, assignment.client)).filter((o) => !duePeriod || oldPeriod || o.duePeriod === duePeriod)
+    if (duePeriod && occurrences.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'A recorrência mudou e não vence mais nesse período. Dispense esta falha.' })
     for (const occurrence of occurrences) {
       // One client that throws (e.g. the database blinked) does not stop the others nor lose their result
       try {
@@ -487,6 +404,7 @@ async function generateMonth(
           result.generated++
           created.add(assignment.clientId)
         } else if (outcome.status === 'FAILED') result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
+        else if (oldPeriod) result.failed.push({ clientName: assignment.client.name, errorMessage: 'Este mês já tem tarefa ou foi dispensado. Dispense esta falha.' })
         else result.alreadyExists++
       } catch (err) {
         logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, templateId, clientId: assignment.clientId }, 'bulk generation item failed')
@@ -496,34 +414,6 @@ async function generateMonth(
   }
 
   return result
-}
-
-export interface BulkGenerationSummary {
-  templateId: string
-  templateTitle: string
-  result: BulkGenerationResult
-}
-
-export async function generateBulkForAllTemplates(
-  organizationId: string,
-  dueMonthRaw: string,
-): Promise<BulkGenerationSummary[]> {
-  const templates = await prisma.recurringTaskTemplate.findMany({
-    where: { organizationId, isActive: true },
-    include: { assignments: { where: { isActive: true } } },
-  })
-
-  const summaries: BulkGenerationSummary[] = []
-  const created = new Set<string>()
-  for (const template of templates) {
-    const assignmentIds = template.assignments.map((a) => a.id)
-    const result = assignmentIds.length > 0
-      ? await generateMonth(template.id, organizationId, dueMonthRaw, assignmentIds, created)
-      : { generated: 0, alreadyExists: 0, failed: [] }
-    summaries.push({ templateId: template.id, templateTitle: template.title, result })
-  }
-  await noticeClients(organizationId, created)
-  return summaries
 }
 
 export interface FailedGeneration {
@@ -539,17 +429,18 @@ export interface FailedGeneration {
   createdAt: string
 }
 
-export async function getFailedGenerations(organizationId: string): Promise<FailedGeneration[]> {
+export async function getFailedGenerations(organizationId: string, scope: StaffScope = { kind: 'ALL' }): Promise<FailedGeneration[]> {
+  const visible = await visibleClientIds(organizationId, scope)
   const logs = await prisma.recurringGenerationLog.findMany({
     // Without a period: the leftover failure of a period that already has its answer
-    where: { status: 'FAILED', duePeriod: { not: null }, template: { organizationId } },
-    include: { template: { include: { dueRules: true } } },
+    where: { status: 'FAILED', duePeriod: { not: null }, template: { organizationId }, ...(visible && { clientId: { in: [...visible] } }) },
+    include: { template: true },
     orderBy: { createdAt: 'desc' },
   })
   if (logs.length === 0) return []
 
   const clientIds = [...new Set(logs.map((l) => l.clientId))]
-  const clients = await prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, name: true, estado: true, ibgeCityCode: true } })
+  const clients = await prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, name: true } })
   const clientById = new Map(clients.map((c) => [c.id, c]))
 
   // Um log só é "retryable" se o cliente ainda está vinculado (ativo) a esse template —
@@ -570,7 +461,6 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
 
   return logs.map((log) => {
     const client = clientById.get(log.clientId)
-    const rules = client ? rulesForClient(log.template, client) : log.template
     return {
       templateId: log.template.id,
       templateTitle: log.template.title,
@@ -578,7 +468,7 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
       clientName: client?.name ?? '(cliente removido)',
       competence: log.competence.toISOString(),
       duePeriod: log.duePeriod,
-      dueMonth: ((log.duePeriod && occurrenceOfPeriod(log.duePeriod, rules)?.dueMonth) || computeDueMonthFromCompetence(log.competence, rules)).toISOString(),
+      dueMonth: (log.dueMonth ?? computeDueMonthFromCompetence(log.competence, log.template)).toISOString(),
       retryable: retryableKeys.has(`${log.templateId}:${log.clientId}`),
       errorMessage: log.errorMessage ?? '',
       createdAt: log.createdAt.toISOString(),

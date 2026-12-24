@@ -6,7 +6,7 @@ const ids = (max: number, message: string) => z.array(z.string().cuid()).min(1).
 // (neither, by month)
 export const batchSchema = z.object({
   templateIds: ids(200, 'Selecione até 200 recorrências por vez').optional(),
-  clientIds: ids(1000, 'Selecione até 1.000 clientes por vez').optional(),
+  clientIds: ids(10_000, 'Selecione até 10.000 clientes por vez').optional(),
   // Due months. None, when linking: only links, and the automatic control starts at the next month to open
   months: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mês inválido')).max(25),
   // Links the chosen clients to the chosen recurrences before creating

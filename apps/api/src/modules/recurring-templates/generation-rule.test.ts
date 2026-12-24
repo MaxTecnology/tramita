@@ -198,6 +198,84 @@ describe('periodicity changed', () => {
     // An open month nobody ever answered is still missing
     expect(new Set(months)).toEqual(new Set(openMonths(today, 20, 0).slice(1).map(monthKey)))
   })
+
+  const change = (o: Awaited<ReturnType<typeof office>>, id: string, to: object) => o.call(o.admin, 'PATCH', `/${id}`, to)
+  const WEEKLY = { periodicity: 'WEEKLY', dueDayOfPeriod: 5 }
+  const MONTHLY = { periodicity: 'MONTHLY', dueDayOfPeriod: 10 }
+  // Created by hand in a past month, whatever the periodicity is now
+  const create = async (o: Awaited<ReturnType<typeof office>>, id: string, month: Date, duePeriod?: string) => {
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: id } })
+    return (await o.call(o.admin, 'POST', `/${id}/assignments/bulk-generate`, { dueMonth: month.toISOString(), duePeriod, assignmentIds: [link.id] })).json()
+  }
+  const previewOf = async (o: Awaited<ReturnType<typeof office>>, id: string, month: Date) =>
+    (await o.call(o.admin, 'POST', '/batches/preview', { templateIds: [id], clientIds: [o.client.id], months: [monthKey(month)] })).json()
+
+  it('two changes in a row, the one between not due in the month: still not doubled', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth), WEEKLY as Partial<NewTemplate>)
+    await create(o, t.id, past)
+    await change(o, t.id, { periodicity: 'ANNUAL', dueDayOfPeriod: 10, dueMonthAnchor: thisMonth.getUTCMonth() + 1 })
+    await change(o, t.id, MONTHLY)
+    expect(await previewOf(o, t.id, past)).toMatchObject({ toCreate: 0, exists: 1, skipped: 0 })
+    expect(await create(o, t.id, past)).toMatchObject({ generated: 0, alreadyExists: 1 })
+  })
+
+  it('a month that has its task counts as existing, not as skipped; asking for the skipped ones does not double it', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth))
+    await create(o, t.id, past)
+    await change(o, t.id, WEEKLY)
+    expect(await previewOf(o, t.id, past)).toMatchObject({ toCreate: 0, skipped: 0 })
+    const all = await o.call(o.admin, 'POST', '/batches/preview', { templateIds: [t.id], clientIds: [o.client.id], months: [monthKey(past)], includeSkipped: true })
+    expect(all.json()).toMatchObject({ toCreate: 0 })
+    // Nobody skipped anything: the history does not say so
+    expect((await o.call(o.admin, 'GET', `/${t.id}/generation-log`)).json()).toEqual([expect.objectContaining({ status: 'SUCCESS', dueMonth: monthKey(past) })])
+  })
+
+  it('its task deleted, the month can be asked for again', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth))
+    await create(o, t.id, past)
+    await change(o, t.id, WEEKLY)
+    const task = await prisma.task.findFirstOrThrow({ where: { recurringTemplateId: t.id } })
+    await app.inject({ method: 'DELETE', url: `/tasks/${task.id}`, headers: { authorization: await getAuthHeader(o.admin.email, 'Test@1234') } })
+    const preview = await previewOf(o, t.id, past)
+    expect(preview).toMatchObject({ toCreate: 0, exists: 0 })
+    expect(preview.skipped).toBeGreaterThanOrEqual(4)
+  })
+
+  it('a failure of the old periodicity: trying again creates the month as it is now, and it leaves the list', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth))
+    const served = await prisma.clientAssignment.findFirstOrThrow({ where: { clientId: o.client.id } })
+    await prisma.clientAssignment.delete({ where: { id: served.id } })
+    await create(o, t.id, past)
+    await prisma.clientAssignment.create({ data: served })
+    await change(o, t.id, WEEKLY)
+    const [failure] = await getFailedGenerations(o.org.id)
+    expect(failure).toMatchObject({ duePeriod: monthKey(past), dueMonth: past.toISOString() })
+    const result = await create(o, t.id, past, monthKey(past))
+    expect(result.failed).toEqual([])
+    expect(result.generated).toBeGreaterThanOrEqual(4)
+    expect(await getFailedGenerations(o.org.id)).toEqual([])
+  })
+
+  it('a failed week of a month that has other weeks: says why it is not created', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth), WEEKLY as Partial<NewTemplate>)
+    await create(o, t.id, past)
+    const log = await prisma.recurringGenerationLog.findFirstOrThrow({ where: { templateId: t.id } })
+    await prisma.recurringGenerationLog.update({ where: { id: log.id }, data: { status: 'FAILED', taskId: null, errorMessage: 'x' } })
+    await change(o, t.id, MONTHLY)
+    const result = await create(o, t.id, past, log.duePeriod!)
+    expect(result).toMatchObject({ generated: 0, failed: [{ errorMessage: expect.stringContaining('já tem tarefa') }] })
+    expect(await getFailedGenerations(o.org.id)).toHaveLength(1)
+  })
 })
 
 describe('what a manager sees of the missing', () => {
@@ -214,14 +292,29 @@ describe('what a manager sees of the missing', () => {
   })
 })
 
+describe('what a manager sees of a recurrence', () => {
+  it('failures, links and history only of the clients of their departments; the admin sees all', async () => {
+    const o = await office()
+    const t = await o.linked('2027-01')
+    await prisma.recurringGenerationLog.create({ data: { templateId: t.id, clientId: o.client.id, duePeriod: '2027-01', dueMonth: day('2027-01-01'), competence: day('2026-12-01'), status: 'FAILED', errorMessage: 'x' } })
+    const seen = async (who: { email: string }) => Promise.all(['/failed-generations', `/${t.id}/assignments`, `/${t.id}/generation-log`].map(async (url) => (await o.call(who, 'GET', url)).json().length))
+    expect(await seen(o.admin)).toEqual([1, 1, 1])
+    expect(await seen(o.manager)).toEqual([0, 0, 0])
+    await prisma.userDepartment.create({ data: { userId: o.manager.id, departmentId: o.dept.id } })
+    expect(await seen(o.manager)).toEqual([1, 1, 1])
+  })
+})
+
 describe('one failed week', () => {
   it('comes with the month it is due for that client (state rule)', async () => {
     const o = await office()
     await prisma.client.update({ where: { id: o.client.id }, data: { estado: 'SP' } })
     // Monday by default, Friday in SP: the week of 29/03/2027 is due on 02/04 there
     const t = await o.linked('2027-01', { periodicity: 'WEEKLY', dueDayOfPeriod: 1, dueScope: 'STATE', dueRules: [{ uf: 'SP', dueDayOfPeriod: 5, dueBusinessDayRoll: 'NONE' }] })
-    await prisma.recurringGenerationLog.create({ data: { templateId: t.id, clientId: o.client.id, duePeriod: '2027-W13', competence: day('2027-03-29'), status: 'FAILED', errorMessage: 'x' } })
-    expect((await getFailedGenerations(o.org.id))[0].dueMonth.slice(0, 7)).toBe('2027-04')
+    await prisma.clientAssignment.deleteMany({ where: { clientId: o.client.id } })
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: t.id } })
+    await o.call(o.admin, 'POST', `/${t.id}/assignments/bulk-generate`, { dueMonth: '2027-04-01T00:00:00.000Z', duePeriod: '2027-W13', assignmentIds: [link.id] })
+    expect((await getFailedGenerations(o.org.id))[0]).toMatchObject({ duePeriod: '2027-W13', dueMonth: '2027-04-01T00:00:00.000Z' })
   })
 
   it('is tried again alone, not the whole month', async () => {
