@@ -129,7 +129,7 @@ describe('several tasks', () => {
     while (await processBatchSlice(batchId));
     const r = await getBatch(batchId, s.org.id)
     expect(r).toMatchObject({ moved: 1, updated: 1, created: 0 })
-    expect(r.failures).toMatchObject([{ clientName: 'ACME', errorMessage: expect.stringContaining('não foi apagada') }])
+    expect(r.failures).toMatchObject([{ clientName: 'ACME', errorMessage: expect.stringContaining('ficou como estava') }])
     expect(await s.dues()).toEqual(['clean 10 OPEN', 'moved 15 OPEN'])
   })
 

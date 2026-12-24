@@ -16,7 +16,7 @@ import { noticeAdjusted, noticeClient } from './recurring-notices'
 export const BATCH_SLICE_MS = 50_000
 const STOPPED = 'A assinatura do escritório foi interrompida antes desta tarefa ser gerada.'
 const LEFT_OUT = 'Foi dispensada ou excluída depois do pedido, por isso não foi gerada.'
-const MOVED = 'Teve movimentação depois da prévia, por isso não foi apagada.'
+const MOVED = 'Teve movimentação depois da prévia, por isso ficou como estava.'
 const CHANGED = 'A recorrência mudou e não vence mais nesse período.'
 
 // One batch at a time per office, the oldest first: who asks for many does not hold up the other offices.

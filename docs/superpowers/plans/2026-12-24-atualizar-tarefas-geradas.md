@@ -39,8 +39,8 @@
 - `Task.modelSnapshot Json?`; `Task.replacesTaskId String? @unique` (relação consigo mesma, `SetNull`).
 - `RecurringBatch.kind` (`GENERATE` padrão, `UPDATE`), `RecurringBatch.options Json?`; `RecurringBatchItem.action` (`REGENERATE`, `ADJUST`, `REPLACE`, nulo ao gerar) e `sourceTaskId String?`; `RecurringBatchItemStatus` + `UPDATED`, `MOVED`; `NotificationEvent` + `RECURRING_TASKS_ADJUSTED`.
 - `type ModelSnapshot = { title: string; description: string | null; priority: Priority; requests: string[]; deliveries: string[] }`; `snapshotOf(template): ModelSnapshot`; `readSnapshot(value: Prisma.JsonValue | null): ModelSnapshot | null` (Zod; inválido vira nulo).
-- [ ] Testes: tarefa gerada nasce com o registro; editar título de recorrente grava `details_changed` e `isTaskPristine` passa a `false`; editar título de OS não grava.
-- [ ] Ver falhar; implementar; `db-migration-checker`; testes de `recurring-templates` e `tasks`; commit.
+- [x] Testes: tarefa gerada nasce com o registro; editar título de recorrente grava `details_changed` e `isTaskPristine` passa a `false`; editar título de OS não grava.
+- [x] Ver falhar; implementar; `db-migration-checker`; testes de `recurring-templates` e `tasks`; commit.
 
 ### Tarefa 2: Plano de cada tarefa e prévia
 **Arquivos:** criar `recurring-templates/task-updates.plan.ts`, `task-updates.schema.ts` e testes.
@@ -48,16 +48,16 @@
 - `TaskUpdateInput = { templateId; months: string[]; clientIds?: string[] } | { taskId }` + `overwriteText: boolean`.
 - Cada linha: `{ taskId, clientId, clientName, duePeriod, group: 'CLEAN'|'MOVED'|'CLOSED'|'EQUAL'|'BLOCKED', movements: string[], changes: { field, before, after }[], reason?: string }`; no topo, contagens e `modelHash` (sha256 do modelo com documentos e regras de local).
 - `movementsOf(tx, taskId): Promise<string[]>` em `task-pristine.ts`, com as mesmas checagens de `isTaskPristine` (que passa a usá-la), em pt-BR: "conversa", "documento enviado", "aviso enviado", "entrega", "aprovação", "alteração manual".
-- [ ] Testes: um por grupo; vencimento 10→15 mostra antes e depois; título editado à mão não aparece em `changes`; tarefa sem registro só com `overwriteText`; documento incluído à mão nunca sai; documento do modelo com arquivo não sai; periodicidade trocada → `BLOCKED`; ids de outro escritório → 404.
-- [ ] Ver falhar; implementar; commit.
+- [x] Testes: um por grupo; vencimento 10→15 mostra antes e depois; título editado à mão não aparece em `changes`; tarefa sem registro só com `overwriteText`; documento incluído à mão nunca sai; documento do modelo com arquivo não sai; periodicidade trocada → `BLOCKED`; ids de outro escritório → 404.
+- [x] Ver falhar; implementar; commit.
 
 ### Tarefa 3: Executar numa tarefa
 **Arquivos:** criar `recurring-templates/task-updates.apply.ts` e teste; `generate-occurrence.ts` (`replace` ganha `mode: 'DELETE' | 'DISREGARD'` e `reason`); `tasks.service.ts` (extrair `disregardInTx`; `reconsiderTask`); `audit.types.ts` (`task.adjusted`, `task.replaced`); `status-writers.test.ts`.
 **Produz:** `applyTaskUpdate({ organizationId, taskId, action, reason?, overwriteText, actor, batchItemId? }): Promise<{ status: 'CREATED'|'UPDATED'|'MOVED'|'EQUAL'; taskId: string } | { status: 'FAILED'; errorMessage: string }>`.
 - `REGENERATE` com movimentação devolve `MOVED` e não toca na tarefa. `ADJUST` recalcula o plano com a tarefa travada, grava histórico e trilha e atualiza `modelSnapshot`. `REPLACE` exige motivo (mínimo `REASON_MIN`), desconsidera e gera na mesma transação.
 - Ajuste: documento novo → "Com impedimento", sem aviso; saiu o último pendente → volta a "Aberta", nunca "Concluída".
-- [ ] Testes: comentário entre prévia e execução → `MOVED`, tarefa intacta; geração que falha em `REPLACE` → antiga continua ativa; dois `REPLACE` ao mesmo tempo → uma ativa; ajuste com conclusão automática ligada não conclui e não enfileira aviso; reconsiderar substituída → 409 com o id da nova; substituta regenerada mantém a ligação; substituta excluída → reconsiderar a antiga funciona e a conferência das 6h não cria outra.
-- [ ] Ver falhar; implementar; testes de `tasks`, `requests` e `recurring-templates`; commit.
+- [x] Testes: comentário entre prévia e execução → `MOVED`, tarefa intacta; geração que falha em `REPLACE` → antiga continua ativa; dois `REPLACE` ao mesmo tempo → uma ativa; ajuste com conclusão automática ligada não conclui e não enfileira aviso; reconsiderar substituída → 409 com o id da nova; substituta regenerada mantém a ligação; substituta excluída → reconsiderar a antiga funciona e a conferência das 6h não cria outra.
+- [x] Ver falhar; implementar; testes de `tasks`, `requests` e `recurring-templates`; commit.
 
 ### Tarefa 4: Lote, aviso opcional e rotas
 **Arquivos:** criar `recurring-templates/task-updates.service.ts`; `batches.processor.ts` (desvio por `kind`), `batches.service.ts` (contagens novas), `recurring-notices.ts`, `workers/recurring-notice-delivery.ts`, `lib/template.ts` (texto padrão e variáveis), rotas, `api-docs/work.ts`, SPEC.
@@ -65,8 +65,8 @@
 - Corpo da confirmação: seleção + `modelHash`, `movedAction: 'ADJUST'|'REPLACE'|'KEEP'`, `perTask?: { taskId, action }[]`, `reason?`, `overwriteText`, `notifyClients` (padrão `false`).
 - `modelHash` diferente → 409 "O modelo mudou depois da prévia. Confira de novo."
 - Aviso marcado: um por cliente, com a lista das ajustadas, mesmas chaves, departamentos, horário e ritmo do aviso de criação. Limpa ou substituída usa o aviso normal de tarefa nova.
-- [ ] Testes: lote interrompido e retomado não repete; gerente → 403; lote de outro escritório → 404; sem marcar, nenhum aviso; marcado, um por cliente; assinatura interrompida para o lote; `REPLACE` sem motivo → 422.
-- [ ] Ver falhar; implementar; `audit:routes`, `docs:api`; commit.
+- [x] Testes: lote interrompido e retomado não repete; gerente → 403; lote de outro escritório → 404; sem marcar, nenhum aviso; marcado, um por cliente; assinatura interrompida para o lote; `REPLACE` sem motivo → 422.
+- [x] Ver falhar; implementar; `audit:routes`, `docs:api`; commit.
 
 ### Tarefa 5: Telas
 **Arquivos:** criar `apps/web/src/components/recurring/TaskUpdateDialog.tsx`, `TaskUpdateRows.tsx`, `hooks/useTaskUpdates.ts`; `RecurringTemplateManage.tsx`, `TaskDrawer.tsx`, `BatchProgress.tsx`, tela de Mensagens (evento novo), `types/index.ts`; guia em `apps/docs`; e2e.
@@ -74,11 +74,20 @@
 - Diálogo: mês e clientes → grupos com contagem → lista do grupo B com o que cada tarefa tem e "antes → depois" → escolha geral e por cliente → confirmar → progresso → resultado, com as que mudaram de grupo.
 - Substituir mostra: "Documento já enviado fica na tarefa antiga e será pedido de novo."
 - Tarefa desconsiderada e a nova mostram o link uma para a outra.
-- [ ] Testes de componente: ajuste vem escolhido; aviso vem desmarcado; substituir sem motivo não confirma; 409 refaz a prévia.
-- [ ] e2e: muda o vencimento do modelo, limpa uma sem movimentação e ajusta uma com conversa, que continua lá.
-- [ ] Telas reais em claro/escuro, celular e lote grande; guia; commit.
+- [x] Testes de componente: ajuste vem escolhido; aviso vem desmarcado; substituir sem motivo não confirma; 409 refaz a prévia.
+- [x] e2e: muda o vencimento do modelo, limpa uma sem movimentação e ajusta uma com conversa, que continua lá.
+- [x] Telas reais em claro/escuro, celular e lote grande; guia; commit.
 
 ### Tarefa 6: Fechamento
 - [ ] Suítes completas (API em partes, web, e2e), `tsc`, builds Docker, `prisma migrate diff`.
-- [ ] `security-auditor`, `db-migration-checker` e `code-reviewer`; corrigir achados com teste.
+- [x] `security-auditor`, `db-migration-checker` e `code-reviewer`; corrigir achados com teste.
 - [ ] Atualizar este plano, o desenho e a memória; pedir ok do merge e, depois, do push.
+
+## Decisões tomadas na revisão
+
+- Tarefa de antes do registro do modelo, sem movimentação mas com texto ou visibilidade diferente: não é apagada ("possível edição à mão"). Antes desta entrega a edição não deixava rastro.
+- O aviso de ajuste segue as mesmas chaves do aviso de criação; a prévia diz a quem ele chega (`noticeReach`).
+- Terceira migration, `20261225090200_task_id_indexes`: cinco tabelas eram lidas por tarefa sem índice.
+- Limites do modelo recorrente: 50 documentos por lista, nome e título com 200 caracteres, instruções com 10.000.
+- No deploy: usar "Atualizar tarefas geradas" só depois que o worker novo estiver no ar. O antigo encerraria o lote sem atualizar nada.
+- As rotas `POST /tasks/:id/regenerate` e `bulk-regenerate` ficam para abas abertas e saem na próxima entrega.
