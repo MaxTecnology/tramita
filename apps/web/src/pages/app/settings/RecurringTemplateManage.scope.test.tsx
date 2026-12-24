@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -12,7 +12,7 @@ const API = 'http://localhost:3000'
 const template = (onlyListedLocations: boolean) => ({
   id: 't1', title: 'ICMS', departmentId: 'dp', department: { id: 'dp', name: 'Fiscal' }, periodicity: 'MONTHLY', priority: 'MEDIUM',
   dueDayOfPeriod: 20, dueBusinessDayRoll: 'NONE', dueMonthAnchor: 1, competenceMonthOffset: 1, targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
-  generationMonthOffset: 1, generationDayOfPeriod: 1, autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false,
+  extraLeadMonths: 0, autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false,
   visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
   dueScope: 'STATE', onlyListedLocations,
   dueRules: [{ id: 'r1', uf: 'SE', ibgeCityCode: null, dueDayOfPeriod: 15, dueBusinessDayRoll: 'NONE', municipality: null }],
@@ -24,7 +24,7 @@ const assignments = [
 ]
 
 const clients = [
-  { id: 'c3', name: 'Oficina', codigo: '3', estado: 'SE', cidade: 'Aracaju', ibgeCityCode: 2800308, servedDepartmentIds: ['dp'] },
+  { id: 'c3', name: 'Oficina', codigo: '3', estado: 'SE', cidade: 'Lagarto', ibgeCityCode: 2803500, servedDepartmentIds: ['dp'] },
   { id: 'c4', name: 'Farmácia', codigo: '4', estado: 'BA', cidade: 'Salvador', ibgeCityCode: 2927408, servedDepartmentIds: ['dp'] },
 ]
 
@@ -71,13 +71,25 @@ describe('vínculos de recorrência com vencimento por localidade', () => {
     expect(screen.getByRole('button', { name: /Gerar selecionados \(2\)/ })).toBeInTheDocument()
   })
 
-  it('linking a client outside the listed places warns, without blocking', async () => {
+  it('a client outside the listed places, or not served by the department, cannot be ticked and says why', async () => {
+    clients.push({ id: 'c5', name: 'Bar', codigo: '5', estado: 'SE', cidade: 'Aracaju', ibgeCityCode: 2800308, servedDepartmentIds: ['outro'] })
     renderManage(true)
-    const picker = await screen.findByRole('combobox', { name: 'Cliente a vincular' })
-    await waitFor(() => expect(within(picker).getByRole('option', { name: /Farmácia — fora dos locais da recorrência/ })).toBeInTheDocument())
-    await userEvent.selectOptions(picker, 'c4')
-    expect(screen.getByText('Este cliente está fora dos locais da recorrência: a tarefa dele não será gerada.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Vincular cliente' })).toBeEnabled()
+    expect(await screen.findByRole('checkbox', { name: /Farmácia.*Fora dos locais da recorrência/ })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: /Bar.*Não é atendido pelo departamento Fiscal/ })).toBeDisabled()
+    clients.pop()
+  })
+
+  it('links several clients in one go', async () => {
+    const previews: unknown[] = []
+    renderManage(false)
+    server.use(http.post(`${API}/recurring-templates/batches/preview`, async ({ request }) => {
+      previews.push(await request.json())
+      return HttpResponse.json({ toLink: 2, toCreate: 4, bornLate: 0, exists: 0, skipped: 0, blocked: 0, problems: [], bornLateItems: [] })
+    }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar todos (2)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vincular e gerar (2)' }))
+    expect(await screen.findByRole('button', { name: 'Vincular e gerar 4 tarefas' })).toBeInTheDocument()
+    expect(previews[0]).toMatchObject({ templateIds: ['t1'], clientIds: ['c3', 'c4'], link: true })
   })
 
   it('each client shows the due day it will get: its place rule or the default', async () => {

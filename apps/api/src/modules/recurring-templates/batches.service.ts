@@ -205,6 +205,24 @@ async function saveLinks(tx: Db, plan: Plan, months: string[], today: Date): Pro
   }
 }
 
+// The active recurrences of the office as one client sees them, to choose what to link
+export async function listClientRecurrences(clientId: string, organizationId: string) {
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, organizationId }, select: { name: true, estado: true, ibgeCityCode: true, clientAssignments: { select: { departmentId: true } } },
+  })
+  if (!client) throw new AppError(404, 'Cliente não encontrado')
+  const served = new Set(client.clientAssignments.map((a) => a.departmentId))
+  const templates = await prisma.recurringTaskTemplate.findMany({
+    where: { organizationId, isActive: true }, orderBy: { title: 'asc' },
+    include: { dueRules: true, department: { select: { id: true, name: true } }, assignments: { where: { clientId, isActive: true }, select: { startMonth: true } } },
+  })
+  return templates.map((t) => ({
+    id: t.id, title: t.title, periodicity: t.periodicity, dueMonthAnchor: t.dueMonthAnchor, department: t.department,
+    linked: t.assignments.length > 0, startMonth: t.assignments[0] ? monthKey(t.assignments[0].startMonth) : null,
+    served: served.has(t.departmentId), inPlace: resolveDueRule(t, client).ok,
+  }))
+}
+
 export interface BatchView {
   id: string
   status: 'RUNNING' | 'DONE'

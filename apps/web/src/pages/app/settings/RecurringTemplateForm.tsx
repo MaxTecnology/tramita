@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ArrowLeft, Download, Upload, CalendarClock, FileText, Settings2, Tag } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn, mensagemDeErro } from '@/lib/utils'
 import type { RecurringTaskTemplate, Department, ObligationType } from '@/types'
 import { PRIORITY_LABEL } from '@/components/shared/TaskDrawer'
 import { Section, Field, Segmented, Toggle, DocumentList, fieldCls } from './formBlocks'
 import { nextOccurrences, describeRule } from './recurringPreview'
+import { useGenerationDay, previewRule, ruleChangeText } from '@/hooks/useGenerationRule'
 import { useHolidayDays } from '@/lib/holidays'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { DueRulesEditor, type DueRuleDraft, type DueScope } from '@/components/recurring/DueRulesEditor'
@@ -45,11 +46,9 @@ const COMPETENCE_OPTIONS = [
   { value: 2, label: '2 meses antes' },
   { value: 3, label: '3 meses antes' },
 ]
-const GENERATION_OFFSET_OPTIONS = [
-  { value: 0, label: 'mesmo mês do vencimento' },
-  { value: 1, label: 'mês anterior ao vencimento' },
-  { value: 2, label: '2 meses antes do vencimento' },
-  { value: 3, label: '3 meses antes do vencimento' },
+const EXTRA_LEAD_OPTIONS = [
+  { value: 0, label: 'Não: no mês anterior ao vencimento' },
+  ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `${n} ${n === 1 ? 'mês' : 'meses'} a mais` })),
 ]
 
 interface FormState {
@@ -64,8 +63,7 @@ interface FormState {
   competenceMonthOffset: number
   targetOffsetDays: number
   targetBusinessDayRoll: Roll
-  generationMonthOffset: number
-  generationDayOfPeriod: number
+  extraLeadMonths: number
   autoCompleteOnAllActivitiesDone: boolean
   notifyViaWhatsapp: boolean
   notifyViaEmail: boolean
@@ -84,7 +82,7 @@ const EMPTY_FORM: FormState = {
   departmentId: '', title: '', description: '', periodicity: 'MONTHLY', priority: 'MEDIUM',
   dueDayOfPeriod: 10, dueBusinessDayRoll: 'NONE', dueMonthAnchor: 1, competenceMonthOffset: 1,
   targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
-  generationMonthOffset: 1, generationDayOfPeriod: 20,
+  extraLeadMonths: 0,
   autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: true, notifyViaEmail: false,
   visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
   dueScope: 'FEDERAL', onlyListedLocations: false, dueRules: [],
@@ -104,6 +102,7 @@ export default function RecurringTemplateForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [checking, setChecking] = useState(false)
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }))
 
   const { data: template, isLoading } = useQuery<RecurringTaskTemplate>({
@@ -115,6 +114,7 @@ export default function RecurringTemplateForm() {
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const officeDay = useGenerationDay()
   const { data: obrigacoes = [] } = useQuery<ObligationType[]>({
     queryKey: ['document-reader-obrigacoes'],
     queryFn: () => api.get('/document-reader/obrigacoes').then((r) => r.data),
@@ -127,8 +127,7 @@ export default function RecurringTemplateForm() {
       title: template.title, description: template.description ?? '',
       periodicity: template.periodicity, priority: template.priority, dueDayOfPeriod: template.dueDayOfPeriod,
       dueBusinessDayRoll: template.dueBusinessDayRoll, dueMonthAnchor: template.dueMonthAnchor, competenceMonthOffset: template.competenceMonthOffset, targetOffsetDays: template.targetOffsetDays,
-      targetBusinessDayRoll: template.targetBusinessDayRoll, generationMonthOffset: template.generationMonthOffset,
-      generationDayOfPeriod: template.generationDayOfPeriod, autoCompleteOnAllActivitiesDone: template.autoCompleteOnAllActivitiesDone,
+      targetBusinessDayRoll: template.targetBusinessDayRoll, extraLeadMonths: template.extraLeadMonths, autoCompleteOnAllActivitiesDone: template.autoCompleteOnAllActivitiesDone,
       notifyViaWhatsapp: template.notifyViaWhatsapp, notifyViaEmail: template.notifyViaEmail, visibleToClient: template.visibleToClient,
       isActive: template.isActive,
       documentRequests: template.documentRequests.map((d) => ({ name: d.name })),
@@ -167,6 +166,27 @@ export default function RecurringTemplateForm() {
     },
   })
 
+  // Changing when it is due or created may open months at once: said before saving
+  async function save() {
+    const changed = template && (['periodicity', 'dueDayOfPeriod', 'dueMonthAnchor', 'extraLeadMonths'] as const).some((k) => template[k] !== form[k])
+    if (template && changed && template.isActive && form.isActive) {
+      setChecking(true)
+      try {
+        const preview = await previewRule({
+          templateId: template.id, periodicity: form.periodicity, dueDayOfPeriod: form.dueDayOfPeriod, dueMonthAnchor: form.dueMonthAnchor, extraLeadMonths: form.extraLeadMonths,
+        })
+        const text = ruleChangeText(preview, { newPeriodicity: template.periodicity !== form.periodicity })
+        if (text && !(await askConfirm({ title: 'Salvar a mudança no calendário?', description: text, confirmLabel: 'Salvar' }))) return
+      } catch (err) {
+        toast.error(mensagemDeErro(err, 'Não foi possível conferir o que a mudança gera'))
+        return
+      } finally {
+        setChecking(false)
+      }
+    }
+    saveMutation.mutate()
+  }
+
   // Rules belong to one scope: changing it clears them, after asking
   async function changeScope(next: DueScope) {
     if (next === form.dueScope) return
@@ -186,11 +206,11 @@ export default function RecurringTemplateForm() {
   const dayOptions = isWeekly ? [1, 2, 3, 4, 5, 6, 7] : Array.from({ length: 31 }, (_, i) => i + 1)
   // Last year too: a target before a January due date falls in December (5 years, the route's limit)
   const holidayDays = useHolidayDays(new Date().getFullYear() - 1, new Date().getFullYear() + 3)
-  const occurrences = nextOccurrences(form, new Date(), 3, holidayDays)
-  const sentence = describeRule(form)
+  const occurrences = nextOccurrences(form, officeDay, new Date(), 3, holidayDays)
+  const sentence = describeRule(form, officeDay)
   const departmentName = departments.find((d) => d.id === form.departmentId)?.name
   const robotCount = form.documentDeliveries.filter((d) => d.obligationTypeId).length
-  const canSave = !!form.title.trim() && !!form.departmentId && !saveMutation.isPending
+  const canSave = !!form.title.trim() && !!form.departmentId && !saveMutation.isPending && !checking
 
   if (isEditing && isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
@@ -206,7 +226,7 @@ export default function RecurringTemplateForm() {
         </div>
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); if (canSave) saveMutation.mutate() }} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
+      <form onSubmit={(e) => { e.preventDefault(); if (canSave) void save() }} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
         <div className="space-y-5 min-w-0">
           <Section step={1} icon={<Tag size={14} />} title="Identificação" hint="O que é a tarefa e quem cuida dela.">
             <Field label="Título">
@@ -324,27 +344,13 @@ export default function RecurringTemplateForm() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Criar a tarefa no dia">
-                {(fid) => (
-                  <select id={fid} value={form.generationDayOfPeriod} onChange={(e) => set('generationDayOfPeriod', Number(e.target.value))} className={fieldCls}>
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                )}
-              </Field>
-              <Field label="Do">
-                {(fid) => (
-                  <select id={fid} value={form.generationMonthOffset} onChange={(e) => set('generationMonthOffset', Number(e.target.value))} className={fieldCls}>
-                    {GENERATION_OFFSET_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                )}
-              </Field>
-            </div>
-            {form.generationMonthOffset === 0 && (
-              <p className="rounded-md bg-warning-bg px-3 py-2 text-xs text-warning-text">
-                Criada no mesmo mês do vencimento: se o dia de criação for depois do vencimento, a tarefa já nasce vencida.
-              </p>
-            )}
+            <Field label="Gerar com mais antecedência" hint={`O escritório gera todo dia ${officeDay} o que vence no mês seguinte. Escolha só para o que precisa nascer antes disso.`}>
+              {(fid) => (
+                <select id={fid} value={form.extraLeadMonths} onChange={(e) => set('extraLeadMonths', Number(e.target.value))} className={fieldCls}>
+                  {EXTRA_LEAD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              )}
+            </Field>
 
             {occurrences[0] && (
               <div className="rounded-lg border border-border bg-neutral-bg/40 px-3 py-3">

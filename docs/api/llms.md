@@ -196,6 +196,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /recurring-templates/{id}/assignments](#scalar-operation-get-recurring-templatesidassignments)
 - [POST /recurring-templates/{id}/assignments](#scalar-operation-post-recurring-templatesidassignments)
 - [GET /recurring-templates/{id}/generation-log](#scalar-operation-get-recurring-templatesidgeneration-log)
+- [GET /recurring-templates/by-client/{clientId}](#scalar-operation-get-recurring-templatesby-clientclientid)
 - [GET /recurring-templates/batches](#scalar-operation-get-recurring-templatesbatches)
 - [POST /recurring-templates/batches](#scalar-operation-post-recurring-templatesbatches)
 - [GET /recurring-templates/batches/{id}](#scalar-operation-get-recurring-templatesbatchesid)
@@ -1841,7 +1842,7 @@ Preenche razão social e endereço no cadastro, com estado e cidade (código IBG
 - **Path:** `/clients/{id}`
 - **Tags:** Clientes
 
-Sai das listas e o portal dele é bloqueado; o histórico continua.
+Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.
 
 **Quem pode:** Admin, Gerente
 
@@ -6890,6 +6891,32 @@ no additional properties
 #### Path parameters
 
 - **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-get-recurring-templatesby-clientclientid"></a>
+
+### Recorrências de um cliente
+
+- **Method:** `GET`
+- **Path:** `/recurring-templates/by-client/{clientId}`
+- **Tags:** Tarefas recorrentes
+
+As ativas do escritório: `linked` e desde qual mês (`startMonth`), se o departamento atende o cliente (`served`) e se o local dele tem vencimento (`inPlace`).
+
+**Quem pode:** Admin
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`clientId` (required)**: `string`
 
 #### Responses
 

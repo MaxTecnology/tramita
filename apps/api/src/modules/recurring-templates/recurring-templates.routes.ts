@@ -33,7 +33,7 @@ import {
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
 import { batchIdParamsSchema, batchSchema } from './batches.schema'
-import { createBatch, getBatch, listBatches, previewBatch } from './batches.service'
+import { createBatch, getBatch, listBatches, listClientRecurrences, previewBatch } from './batches.service'
 import { enqueueBatchSafely } from './batches.queue'
 import { getGenerationDay, getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 
@@ -97,6 +97,11 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   // ORG_MANAGER/ORG_MEMBER, quebrando a leitura liberada pretendida. Ver mesmo padrão em
   // process-templates.routes.ts.
   const adminOnly = [requireRole('ORG_ADMIN')]
+
+  app.get('/by-client/:clientId', { preHandler: adminOnly }, async (request, reply) => {
+    const { clientId } = request.params as { clientId: string }
+    return reply.send(await listClientRecurrences(clientId, request.user.organizationId!))
+  })
 
   app.get('/batches', { preHandler: adminOnly }, async (request, reply) => {
     return reply.send(await listBatches(request.user.organizationId!))

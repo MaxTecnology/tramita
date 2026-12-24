@@ -275,11 +275,11 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 → `email`/`password` não existem mais direto no `Client` — o login do portal é do `ClientUser`, não da empresa. `clientUsers` é obrigatório (mínimo 1 item), cada item vincula um `ClientUser` existente (`existingId`) ou cria um novo (`name`/`email`/`password`), sempre com `departmentIds` (mínimo 1) definindo o escopo de acesso daquele usuário àquele cliente
 
 ### PATCH `/clients/:id` — mesmo payload, todos os campos opcionais; `clientUsers` quando enviado substitui os vínculos existentes
-### DELETE `/clients/:id` — soft delete (não conta no limite ao desativar)
+### DELETE `/clients/:id` — soft delete (não conta no limite ao desativar). A resposta traz `openTasks`: tarefas do cliente que continuam abertas
 
 ### POST `/clients/:id/reactivate` _(ORG_ADMIN | ORG_MANAGER)_ — volta o cliente desativado a ativo. Passa pelo `checkPlanLimit` como um cadastro novo (422 `'Limite de clientes atingido (máximo: N)'`); cliente ativo ou de outro escritório → 404 `'Cliente não encontrado'`. Departamento com responsável desativado → 409 nomeando o departamento (troque no cadastro e reative); código/CPF/CNPJ tomado por outro cliente ativo → 409 com a mensagem de duplicidade. Cliente desativado pode ser editado (`PATCH /clients/:id`).
 
-**Portal de cliente desativado:** o escopo de acesso (`getClientAccessScope`) só considera clientes ativos — desativar fecha o portal daquele cliente para todos os usuários dele em todos os caminhos; reativar reabre. As recorrências voltam a gerar a partir das próximas competências; as do período desativado não são geradas.
+**Portal de cliente desativado:** o escopo de acesso (`getClientAccessScope`) só considera clientes ativos — desativar fecha o portal daquele cliente para todos os usuários dele em todos os caminhos; reativar reabre. As recorrências voltam a gerar a partir do mês atual; as do período desativado não são geradas.
 
 ### GET `/clients/lookup-cnpj/:cnpj` _(ORG_ADMIN | ORG_MANAGER)_ — razão social + endereço, estado (UF) e cidade (`ibgeCityCode`) pra preencher o formulário de cadastro
 → Proxied pelo backend (`src/lib/cnpj-lookup.ts`): **BrasilAPI** primeiro (traz o código IBGE); **CNPJ.ws** (3 req/min por IP, instável) só se a BrasilAPI falhar por 5xx, 429, timeout (8 s) ou resposta inválida. 404 da BrasilAPI = `'CNPJ não encontrado'` sem consultar a reserva
@@ -560,6 +560,7 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 
 ### POST `/recurring-templates/batches/preview` e POST `/recurring-templates/batches` _(ORG_ADMIN)_
 `{ templateIds?, clientIds?, months: ["2027-02"], link?, includeSkipped? }`. Prévia → contagens (`toLink`, `toCreate`, `bornLate`, `exists`, `skipped`, `blocked`) e motivos. Criação → 202 `{ batchId }`: vínculos, dispensas e itens na mesma transação; o worker `recurring-batches-queue` cria em fatias de até 50 s, com um aviso por cliente. Queda ou deploy no meio: continua de onde parou (conferência a cada minuto). Trilha `recurring.batch_started` e `recurring.batch_finished`.
+### GET `/recurring-templates/by-client/:clientId` _(ORG_ADMIN)_ — recorrências ativas vistas por um cliente: `linked`, `startMonth`, `served`, `inPlace`
 ### GET `/recurring-templates/batches` e GET `/recurring-templates/batches/:id` _(ORG_ADMIN)_ — andamento, totais e falhas
 
 ### GET `/recurring-templates/:id/generation-log` _(ORG_ADMIN | ORG_MANAGER)_ — histórico de gerações (SUCCESS/FAILED) por competência

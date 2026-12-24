@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMunicipalities } from '@/hooks/useMunicipalities'
+import { ClientRecurrences } from '@/components/recurring/ClientRecurrences'
 import { UFS, isUf } from '@/lib/uf'
 import {
   computeClientFormStatus,
@@ -23,7 +24,7 @@ import {
   type CoverageRow,
 } from './clientFormStatus'
 
-type Tab = 'empresa' | 'departamentos' | 'acesso'
+type Tab = 'empresa' | 'departamentos' | 'acesso' | 'recorrentes'
 
 interface Department { id: string; name: string }
 interface TeamMember { id: string; name: string; role: string; departmentIds: string[] }
@@ -35,9 +36,11 @@ interface Props {
   isSaving: boolean
   onSubmit: (state: ClientFormState) => void
   onCancel: () => void
+  // Saved client, seen by an admin: links and generates its recurring tasks
+  recurring?: { clientId: string; clientName: string; isActive: boolean }
 }
 
-export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel }: Props) {
+export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel, recurring }: Props) {
   const [form, setForm] = useState<ClientFormState>(initial)
   // A client saved before state/city were standardized: show what was typed then, as a reference
   const [previousPlace] = useState(() => {
@@ -64,6 +67,7 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel 
     { id: 'empresa', label: 'Empresa', complete: status.empresa },
     { id: 'departamentos', label: 'Departamentos', complete: status.departamentos },
     { id: 'acesso', label: 'Acesso ao portal', complete: status.acesso },
+    ...(recurring ? [{ id: 'recorrentes' as const, label: 'Tarefas recorrentes', complete: true }] : []),
   ]
 
   function setCompany(patch: Partial<CompanyForm>) {
@@ -98,14 +102,14 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel 
 
   return (
     <div className="space-y-4">
-      <div className="flex border-b border-border">
+      <div className="flex overflow-x-auto border-b border-border">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
             className={cn(
-              'flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
+              'flex flex-shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
               tab === t.id ? 'border-accent text-accent' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
@@ -135,6 +139,8 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel 
           onChange={setClientUsers}
         />
       )}
+
+      {tab === 'recorrentes' && recurring && <ClientRecurrences {...recurring} />}
 
       <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
         {!status.canSave && (

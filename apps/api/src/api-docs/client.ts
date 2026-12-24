@@ -18,7 +18,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /clients/search-users': { summary: 'Buscar usuários do portal para vincular ao cliente' },
   'POST /clients': { summary: 'Cadastrar cliente', description: 'Respeita o limite de clientes do plano.', body: clientBodySchema },
   'PATCH /clients/:id': { summary: 'Alterar cliente', body: clientBodySchema },
-  'DELETE /clients/:id': { summary: 'Desativar cliente', description: 'Sai das listas e o portal dele é bloqueado; o histórico continua.' },
+  'DELETE /clients/:id': { summary: 'Desativar cliente', description: 'Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.' },
   'POST /clients/:id/reactivate': { summary: 'Reativar cliente', description: 'Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.' },
   'GET /clients/:id/users': { summary: 'Usuários do portal ligados ao cliente' },
   'GET /clients/import/template': { summary: 'Baixar modelo de importação de clientes', description: 'Planilha .xlsx gerada para o escritório, com listas de departamentos/responsáveis. 409 sem departamento com alguém da equipe. Até 30 por hora por escritório.' },

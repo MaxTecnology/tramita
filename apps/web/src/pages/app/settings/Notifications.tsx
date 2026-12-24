@@ -53,6 +53,7 @@ interface NotificationLog {
 
 const EVENT_LABEL: Record<string, string> = {
   TASK_CREATED: 'Tarefa criada',
+  RECURRING_TASKS_CREATED: 'Tarefas recorrentes criadas',
   TASK_MOVED: 'Tarefa movida',
   TASK_COMPLETED: 'Tarefa concluída',
   TASK_COMMENT_ADDED: 'Comentário adicionado',
@@ -261,7 +262,7 @@ export default function Notifications() {
           <Section title="Avisos de tarefas">
             <SwitchRow
               label="Tarefa criada"
-              description="Notifica o cliente quando uma nova tarefa é aberta pra ele (inclusive tarefas recorrentes)"
+              description="Notifica o cliente quando uma nova tarefa é aberta para ele. As recorrentes geradas juntas vão em uma mensagem só."
               checked={form.taskCreated ?? false}
               onChange={(v) => setForm({ ...form, taskCreated: v })}
             />

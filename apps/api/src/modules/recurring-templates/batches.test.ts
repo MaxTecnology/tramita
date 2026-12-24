@@ -145,6 +145,23 @@ describe('the whole office by month', () => {
   })
 })
 
+describe('the recurrences of a client', () => {
+  it('says which are linked, since when, and which its departments do not cover', async () => {
+    const o = await office()
+    const a = await o.client('A')
+    const [das, folha] = [await o.template('DAS'), await o.template('Folha', { departmentId: o.folha.id })]
+    await o.template('Parada', { isActive: false })
+    await createTestRecurringAssignment(das.id, o.org.id, { clientId: a.id, startMonth: day('2027-02-01') })
+    const res = await o.call('GET', `/by-client/${a.id}`)
+    expect(res.json()).toEqual([
+      expect.objectContaining({ id: das.id, title: 'DAS', linked: true, startMonth: '2027-02', served: true, periodicity: 'MONTHLY', dueMonthAnchor: 1 }),
+      expect.objectContaining({ id: folha.id, title: 'Folha', linked: false, startMonth: null, served: false }),
+    ])
+    const other = await office()
+    expect((await other.call('GET', `/by-client/${a.id}`)).statusCode).toBe(404)
+  })
+})
+
 describe('limits and isolation', () => {
   it('months beyond 12 before or after → 400; the ends are accepted', async () => {
     const o = await office()

@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
+import { mensagemDeErro } from '@/lib/utils'
+import type { RecurringBatch, RecurringBatchDetail } from '@/types'
+
+const WATCH_MS = 2_000
+
+// Everything a batch or a skip changes on the screens of recurring tasks
+function useRefreshRecurring() {
+  const qc = useQueryClient()
+  return () => {
+    for (const key of ['recurring-templates', 'recurring-assignments', 'recurring-assignments-all', 'recurring-generation-log', 'recurring-failed-generations', 'recurring-missing', 'recurring-by-client', 'recurring-batches']) {
+      void qc.invalidateQueries({ queryKey: [key] })
+    }
+  }
+}
+
+export function useRecurringBatches() {
+  return useQuery<RecurringBatch[]>({
+    queryKey: ['recurring-batches'],
+    queryFn: () => api.get('/recurring-templates/batches').then((r) => r.data),
+    refetchInterval: ({ state }) => (state.data?.some((b) => b.status === 'RUNNING') ? WATCH_MS : false),
+  })
+}
+
+// Watches one batch until it ends, then refreshes the lists behind it
+export function useRecurringBatch(id: string | null) {
+  const refresh = useRefreshRecurring()
+  const query = useQuery<RecurringBatchDetail>({
+    queryKey: ['recurring-batch', id],
+    queryFn: () => api.get(`/recurring-templates/batches/${id}`).then((r) => r.data),
+    enabled: !!id,
+    refetchInterval: ({ state }) => (state.data?.status === 'DONE' ? false : WATCH_MS),
+  })
+  const ended = query.data?.status === 'DONE'
+  const refreshed = useRef<string | null>(null)
+  useEffect(() => {
+    if (!ended || refreshed.current === id) return
+    refreshed.current = id
+    refresh()
+  })
+  return query
+}
+
+export interface BatchRequest {
+  templateIds?: string[]
+  clientIds?: string[]
+  months: string[]
+  link?: boolean
+  includeSkipped?: boolean
+}
+
+export function useStartBatch(onStarted: (batchId: string) => void) {
+  const refresh = useRefreshRecurring()
+  return useMutation({
+    mutationFn: (request: BatchRequest) => api.post<{ batchId: string }>('/recurring-templates/batches', request).then((r) => r.data),
+    onSuccess: ({ batchId }) => { refresh(); onStarted(batchId) },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível gerar em lote')),
+  })
+}
+
+export interface SkipRequest { templateId: string; items: { clientId: string; duePeriod: string }[] }
+
+// "Dispensar": the automatic generation leaves these out; a person can still create them later
+export function useSkipOccurrences() {
+  const refresh = useRefreshRecurring()
+  return useMutation({
+    mutationFn: (request: SkipRequest) => api.post<{ skipped: number }>('/recurring-templates/occurrences/skip', request).then((r) => r.data),
+    onSuccess: ({ skipped }) => { toast.success(skipped === 1 ? '1 geração dispensada' : `${skipped} gerações dispensadas`); refresh() },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível dispensar')),
+  })
+}

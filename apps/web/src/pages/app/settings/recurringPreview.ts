@@ -1,6 +1,6 @@
 // Mirror of the API's recurrence-dates.ts for the template form: the next generations and a plain
 // sentence of the rule, computed on screen while the office adjusts the template (no round trip).
-// On the generation day of month G the task due in month G + generationMonthOffset is created.
+// On the office day of month G, what is due in month G + 1 + extraLeadMonths is created.
 
 export type Roll = 'NONE' | 'FORWARD' | 'BACKWARD'
 export interface PreviewRules {
@@ -11,8 +11,7 @@ export interface PreviewRules {
   competenceMonthOffset: number
   targetOffsetDays: number
   targetBusinessDayRoll: Roll
-  generationMonthOffset: number
-  generationDayOfPeriod: number
+  extraLeadMonths: number
 }
 
 export interface Occurrence { createdOn: Date; target: Date; due: Date; competence: Date }
@@ -38,16 +37,16 @@ function dueMonthMatches(rules: PreviewRules, month: number): boolean {
   return true
 }
 
-export function nextOccurrences(rules: PreviewRules, today: Date, count: number, holidays: ReadonlySet<string> = new Set()): Occurrence[] {
+export function nextOccurrences(rules: PreviewRules, officeDay: number, today: Date, count: number, holidays: ReadonlySet<string> = new Set()): Occurrence[] {
   if (rules.periodicity === 'WEEKLY') return []
   const out: Occurrence[] = []
   const todayDay = utc(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   // Walk generation months from the current one; at most 3 years ahead (annual templates)
   for (let i = 0; i < 40 && out.length < count; i++) {
     const g = utc(today.getUTCFullYear(), today.getUTCMonth() + i)
-    const createdOn = utc(g.getUTCFullYear(), g.getUTCMonth(), clampDay(g.getUTCFullYear(), g.getUTCMonth(), rules.generationDayOfPeriod))
+    const createdOn = utc(g.getUTCFullYear(), g.getUTCMonth(), officeDay)
     if (createdOn < todayDay) continue
-    const dueMonth = utc(g.getUTCFullYear(), g.getUTCMonth() + rules.generationMonthOffset)
+    const dueMonth = utc(g.getUTCFullYear(), g.getUTCMonth() + 1 + rules.extraLeadMonths)
     if (!dueMonthMatches(rules, dueMonth.getUTCMonth())) continue
     const y = dueMonth.getUTCFullYear()
     const m = dueMonth.getUTCMonth()
@@ -61,7 +60,10 @@ export function nextOccurrences(rules: PreviewRules, today: Date, count: number,
 
 const WEEKDAY = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
 
-export function describeRule(rules: PreviewRules): string {
+export function describeRule(rules: PreviewRules, officeDay: number): string {
+  const created = rules.extraLeadMonths === 0
+    ? `no dia ${officeDay} do mês anterior ao vencimento`
+    : `no dia ${officeDay}, ${rules.extraLeadMonths + 1} meses antes do vencimento`
   const rollText = rules.dueBusinessDayRoll === 'FORWARD'
     ? ' (adiado para o próximo dia útil se cair no fim de semana)'
     : rules.dueBusinessDayRoll === 'BACKWARD' ? ' (antecipado para o dia útil anterior se cair no fim de semana)' : ''
@@ -70,7 +72,7 @@ export function describeRule(rules: PreviewRules): string {
     : `${Math.abs(rules.targetOffsetDays)} ${Math.abs(rules.targetOffsetDays) === 1 ? 'dia' : 'dias'} ${rules.targetOffsetDays < 0 ? 'antes' : 'depois'} do vencimento`
 
   if (rules.periodicity === 'WEEKLY') {
-    return `Toda semana, vence na ${WEEKDAY[rules.dueDayOfPeriod] ?? ''}${rollText}. Meta interna: ${target}.`
+    return `Toda semana, vence na ${WEEKDAY[rules.dueDayOfPeriod] ?? ''}${rollText}. Meta interna: ${target}. As tarefas do mês são criadas ${created}.`
   }
 
   const period = rules.periodicity === 'MONTHLY'
@@ -81,11 +83,5 @@ export function describeRule(rules: PreviewRules): string {
   const competence = rules.competenceMonthOffset === 0
     ? 'referente ao mesmo mês'
     : rules.competenceMonthOffset === 1 ? 'referente ao mês anterior' : `referente a ${rules.competenceMonthOffset} meses antes`
-  const day = rules.generationDayOfPeriod
-  const created = rules.generationMonthOffset === 0
-    ? `no dia ${day} do mesmo mês do vencimento`
-    : rules.generationMonthOffset === 1
-      ? `no dia ${day} do mês anterior ao vencimento`
-      : `no dia ${day} de ${rules.generationMonthOffset} meses antes do vencimento`
   return `${period}, vence no dia ${rules.dueDayOfPeriod}${rollText}, ${competence}. Meta interna: ${target}. A tarefa é criada ${created}.`
 }

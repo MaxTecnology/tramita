@@ -2228,7 +2228,7 @@
         "tags": [
           "Clientes"
         ],
-        "description": "Sai das listas e o portal dele é bloqueado; o histórico continua.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -9485,6 +9485,38 @@
           "Gerente"
         ],
         "description": "**Quem pode:** Admin, Gerente"
+      }
+    },
+    "/recurring-templates/by-client/{clientId}": {
+      "get": {
+        "summary": "Recorrências de um cliente",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "As ativas do escritório: `linked` e desde qual mês (`startMonth`), se o departamento atende o cliente (`served`) e se o local dele tem vencimento (`inPlace`).\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "clientId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
       }
     },
     "/recurring-templates/batches": {

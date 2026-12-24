@@ -7,7 +7,7 @@ import { FailedGenerationsAlert } from './FailedGenerationsAlert'
 
 const failure = {
   templateId: 't1', templateTitle: 'DAS mensal', clientId: 'c1', clientName: 'ACME',
-  competence: '2026-10-01T00:00:00.000Z', dueMonth: '2026-11-01T00:00:00.000Z', retryable: true,
+  competence: '2026-10-01T00:00:00.000Z', duePeriod: '2026-11', dueMonth: '2026-11-01T00:00:00.000Z', retryable: true,
   errorMessage: 'O departamento Fiscal não atende mais o cliente ACME.', createdAt: '2026-11-11T00:00:00.000Z',
 }
 
@@ -63,4 +63,12 @@ it('many failures: the first three, the rest on demand, and the way to the full 
 it('one failure is said in the singular', async () => {
   renderAs('ORG_ADMIN')
   expect(await screen.findByText('1 tarefa recorrente não foi gerada')).toBeInTheDocument()
+})
+
+it('the admin skips a failure: it leaves the list and is not tried again', async () => {
+  let sent: unknown = null
+  renderAs('ORG_ADMIN')
+  server.use(http.post('http://localhost:3000/recurring-templates/occurrences/skip', async ({ request }) => { sent = await request.json(); return HttpResponse.json({ skipped: 1 }) }))
+  ;(await screen.findByRole('button', { name: 'Dispensar' })).click()
+  await waitFor(() => expect(sent).toEqual({ templateId: 't1', items: [{ clientId: 'c1', duePeriod: '2026-11' }] }))
 })
