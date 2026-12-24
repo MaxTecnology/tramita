@@ -32,6 +32,9 @@ import {
   getFailedGenerations,
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
+import { batchIdParamsSchema, batchSchema } from './batches.schema'
+import { createBatch, getBatch, listBatches, previewBatch } from './batches.service'
+import { enqueueBatchSafely } from './batches.queue'
 import { getGenerationDay, getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 
 export async function recurringTemplatesRoutes(app: FastifyInstance) {
@@ -94,6 +97,30 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   // ORG_MANAGER/ORG_MEMBER, quebrando a leitura liberada pretendida. Ver mesmo padrão em
   // process-templates.routes.ts.
   const adminOnly = [requireRole('ORG_ADMIN')]
+
+  app.get('/batches', { preHandler: adminOnly }, async (request, reply) => {
+    return reply.send(await listBatches(request.user.organizationId!))
+  })
+
+  app.get('/batches/:id', { preHandler: adminOnly }, async (request, reply) => {
+    const result = batchIdParamsSchema.safeParse(request.params)
+    if (!result.success) throw new AppError(404, 'Lote não encontrado')
+    return reply.send(await getBatch(result.data.id, request.user.organizationId!))
+  })
+
+  app.post('/batches/preview', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = batchSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await previewBatch(request.user.organizationId!, result.data))
+  })
+
+  app.post('/batches', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = batchSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    const batch = await createBatch(request.user.organizationId!, result.data, actorFrom(request))
+    await enqueueBatchSafely(batch.batchId)
+    return reply.status(202).send(batch)
+  })
 
   app.put('/generation-rule', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
     const result = generationRuleSchema.safeParse(request.body)

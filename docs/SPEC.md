@@ -558,6 +558,10 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 ### POST `/recurring-templates/occurrences/skip` _(ORG_ADMIN)_ — `{ "templateId", "items": [{ "clientId", "duePeriod" }] }` (até 2.000)
 → `{ "skipped": number }`. O que já tem tarefa não muda. Período que a recorrência não tem → 400, salvo se há falha registrada nele. Trilha `recurring.occurrence_skipped`
 
+### POST `/recurring-templates/batches/preview` e POST `/recurring-templates/batches` _(ORG_ADMIN)_
+`{ templateIds?, clientIds?, months: ["2027-02"], link?, includeSkipped? }`. Prévia → contagens (`toLink`, `toCreate`, `bornLate`, `exists`, `skipped`, `blocked`) e motivos. Criação → 202 `{ batchId }`: vínculos, dispensas e itens na mesma transação; o worker `recurring-batches-queue` cria em fatias de até 50 s, com um aviso por cliente. Queda ou deploy no meio: continua de onde parou (conferência a cada minuto). Trilha `recurring.batch_started` e `recurring.batch_finished`.
+### GET `/recurring-templates/batches` e GET `/recurring-templates/batches/:id` _(ORG_ADMIN)_ — andamento, totais e falhas
+
 ### GET `/recurring-templates/:id/generation-log` _(ORG_ADMIN | ORG_MANAGER)_ — histórico de gerações (SUCCESS/FAILED) por competência
 
 ### POST `/recurring-templates/:id/assignments/bulk-generate` _(ORG_ADMIN)_ — geração manual em lote, pra um template e uma lista de vínculos escolhidos na tela

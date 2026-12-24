@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **244**
+- Rotas: **248**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **10**
-- Sem teste de rota: **64**
+- Sem uso no web nem chamador externo conhecido: **14**
+- Sem teste de rota: **68**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -21,6 +21,10 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
+| GET | `/recurring-templates/batches` | Admin | não |
+| POST | `/recurring-templates/batches` | Admin | não |
+| GET | `/recurring-templates/batches/:id` | Admin | não |
+| POST | `/recurring-templates/batches/preview` | Admin | não |
 | GET | `/recurring-templates/generation-rule` | Admin, Gerente | não |
 | PUT | `/recurring-templates/generation-rule` | Admin | não |
 | POST | `/recurring-templates/generation-rule/preview` | Admin | não |
@@ -336,6 +340,10 @@
 | POST | `/recurring-templates/:id/assignments/bulk-generate` | Admin | web | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | web | **não** |
 | GET | `/recurring-templates/:id/generation-log` | Admin, Gerente | web | **não** |
+| GET | `/recurring-templates/batches` | Admin | — | **não** |
+| POST | `/recurring-templates/batches` | Admin | — | **não** |
+| GET | `/recurring-templates/batches/:id` | Admin | — | **não** |
+| POST | `/recurring-templates/batches/preview` | Admin | — | **não** |
 | POST | `/recurring-templates/bulk-generate` | Admin | web | **não** |
 | GET | `/recurring-templates/failed-generations` | Admin, Gerente | web | sim |
 | GET | `/recurring-templates/generation-rule` | Admin, Gerente | — | **não** |

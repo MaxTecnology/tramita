@@ -12,6 +12,7 @@ import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startInviteRunsTicker, startInviteRunsWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
+import { startRecurringBatchesTicker, startRecurringBatchesWorker, stopRecurringBatches } from '@/modules/recurring-templates/batches.queue'
 import { startInviteRenewalWorker } from '@/modules/password-links/invite-renewal.queue'
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
@@ -39,6 +40,8 @@ async function main() {
     startInviteRunsWorker(),
     startInviteRenewalWorker(),
     startInviteRunsTicker(),
+    startRecurringBatchesWorker(),
+    startRecurringBatchesTicker(),
     await startDocumentReaderPurgeCronWorker(),
     await startInboxPurgeCronWorker(),
     await startPasswordLinksPurgeCronWorker(),
@@ -56,6 +59,7 @@ async function main() {
   onShutdownSignal(async () => {
     clearInterval(heartbeat)
     stopInviteRuns()
+    stopRecurringBatches()
     const jobs = await closeWithin(workers.map((w) => () => w.close()), 25_000)
     const connections = await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
     return bothDone(jobs, connections)

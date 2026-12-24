@@ -10,6 +10,7 @@ import {
   bulkGenerateAllSchema, bulkGenerateSchema, bulkRegenerateSchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
   generationRuleSchema, previewRuleSchema, skipOccurrencesSchema,
 } from '@/modules/recurring-templates/recurring-templates.schema'
+import { batchSchema } from '@/modules/recurring-templates/batches.schema'
 import { createHolidaySchema, holidayDaysQuerySchema, listHolidaysQuerySchema } from '@/modules/holidays/holidays.schema'
 import { createDepartmentSchema, listDepartmentsQuerySchema, updateDepartmentSchema } from '@/modules/departments/departments.schema'
 import { closeApprovalSchema } from '@/modules/approvals/approvals.schema'
@@ -88,6 +89,10 @@ export const WORK_DOCS: RouteDocs = {
   'PUT /recurring-templates/generation-rule': { summary: 'Mudar o dia de geração do escritório', description: 'De 1 a 28. Fica na trilha de auditoria. Vale na próxima conferência diária (6h).', body: generationRuleSchema },
   'POST /recurring-templates/generation-rule/preview': { summary: 'Prévia de uma mudança na geração', description: 'Nada é gravado. Diz os meses que a mudança abre agora (`months`), quantas tarefas a próxima conferência cria por causa dela (`tasks`) e o primeiro mês ainda não aberto (`firstUnopenedMonth`), a partir do qual vale uma periodicidade nova. Sem `templateId`, só `day`.', body: previewRuleSchema },
   'POST /recurring-templates/occurrences/skip': { summary: 'Dispensar gerações', description: 'A conferência diária não gera mais essas tarefas e a falha sai do alerta; uma pessoa ainda pode gerar depois. O que já tem tarefa não muda. `duePeriod` é o mês (`2027-02`) ou a semana (`2027-W05`) do vencimento. Fica na trilha de auditoria.', body: skipOccurrencesSchema },
+  'POST /recurring-templates/batches/preview': { summary: 'Prévia de um lote de tarefas recorrentes', description: 'Nada é gravado. Conta os vínculos novos, o que será criado, o que já existe, o que foi dispensado ou excluído antes, o que já nasce vencido e, em `problems`, quem não pode receber e por quê (até 200). `link: true` vincula os `clientIds` às `templateIds`; sem listas, vale para o escritório inteiro. `months` são meses de vencimento, de 12 atrás a 12 à frente. Mais de 10.000 tarefas → 422.', body: batchSchema },
+  'POST /recurring-templates/batches': { summary: 'Vincular e gerar tarefas recorrentes em lote', description: 'Grava os vínculos e o lote e responde 202 com `batchId`; a criação roda em segundo plano, com um aviso por cliente. O controle automático de um vínculo novo começa no primeiro mês escolhido; mês já aberto que ficou de fora é dispensado. Sem `months`, só vincula, e o controle começa no próximo mês a abrir. Fica na trilha de auditoria.', body: batchSchema },
+  'GET /recurring-templates/batches': { summary: 'Lotes de tarefas recorrentes', description: 'Os 10 mais recentes, com o andamento.' },
+  'GET /recurring-templates/batches/:id': { summary: 'Andamento de um lote', description: 'Totais e até 200 falhas com o motivo.' },
   'GET /recurring-templates/:id': { summary: 'Detalhe da tarefa recorrente' },
   'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência' },
   'GET /recurring-templates/:id/generation-log': { summary: 'Registro das gerações' },

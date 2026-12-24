@@ -8,7 +8,8 @@ import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import { AUDITED_TX, ensureRecurringSystemBoard, resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-pristine'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
-import { resolveDueRule } from './recurrence-location'
+import type { HolidaySet } from '@/lib/business-days'
+import { resolveDueRule, type ClientLocation, type DueRuleTemplate } from './recurrence-location'
 import { computeDueDate, computeDueDateFromMonth, computeTargetDate, type RecurrenceDateRules } from './recurrence-dates'
 import type { Occurrence } from './occurrences'
 
@@ -24,6 +25,8 @@ export interface GenerateInput {
   allowSkipped: boolean
   // Regenerate: this untouched task gives its place to the new one, in the same transaction
   replace?: { taskId: string; actor: Actor }
+  // Item of a batch: marked as created together with the task, so resuming the batch never loses count
+  batchItemId?: string
 }
 
 export type GenerationOutcome =
@@ -88,6 +91,7 @@ export async function generateOccurrence(input: GenerateInput): Promise<Generati
       const assigneeId = await responsibleOf(tx, template, clientId, client.name)
       const id = await createTask(tx, template, { columnId: board.columns[0].id, assigneeId, competence: occurrence.competence, ...dates })
       await claim(tx, input, id, template.visibleToClient)
+      if (input.batchItemId) await tx.recurringBatchItem.update({ where: { id: input.batchItemId }, data: { status: 'CREATED', taskId: id, errorMessage: null } })
       if (replace && replaced) {
         const actor = toAuditActor(replace.actor, actorName ?? '')
         const event = { organizationId, entityType: 'task' as const, entityId: replace.taskId, clientId }
@@ -140,14 +144,20 @@ async function datesOf(template: Template, client: { name: string; estado: strin
   // The due day of the client's place (state/city rules)
   const placed = resolveDueRule(template, client)
   if (!placed.ok) throw new ExplainedFailure(placed.message)
-  const rules: RecurrenceDateRules = { ...template, dueDayOfPeriod: placed.dueDayOfPeriod, dueBusinessDayRoll: placed.dueBusinessDayRoll }
   // The due date can roll into next year, and the target before it fall back into last year
   const year = occurrence.dueMonth.getUTCFullYear()
   const holidays = await loadHolidaySet(template.organizationId, [year - 1, year, year + 1])
-  const dueDate = template.periodicity === 'WEEKLY'
+  const dueDate = dueDateOf(template, client, occurrence, holidays)
+  return { dueDate, targetDate: computeTargetDate(dueDate, template, holidays) }
+}
+
+// For a client whose place the template covers (resolveDueRule ok); otherwise, by the default day
+export function dueDateOf(template: DueRuleTemplate & RecurrenceDateRules, client: ClientLocation, occurrence: Occurrence, holidays: HolidaySet): Date {
+  const placed = resolveDueRule(template, client)
+  const rules: RecurrenceDateRules = placed.ok ? { ...template, dueDayOfPeriod: placed.dueDayOfPeriod, dueBusinessDayRoll: placed.dueBusinessDayRoll } : template
+  return template.periodicity === 'WEEKLY'
     ? computeDueDate(occurrence.periodStart, rules, holidays)
     : computeDueDateFromMonth(occurrence.periodStart, rules, holidays)
-  return { dueDate, targetDate: computeTargetDate(dueDate, rules, holidays) }
 }
 
 // Regenerate: same rule as deleting (isTaskPristine), with the task locked. The copy is read under the lock:

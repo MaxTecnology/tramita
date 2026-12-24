@@ -10,6 +10,7 @@ export type AuditAction =
   | 'recurring.rule_changed'
   | 'recurring.occurrence_skipped'
   | 'recurring.batch_started'
+  | 'recurring.batch_finished'
   | 'portal_invites.started'
   | 'portal_invites.extended'
   | 'portal_invites.cancelled'
