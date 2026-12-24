@@ -266,7 +266,21 @@ troca de senha). Configurar no serviço Redis do Dokploy:
 - **Política de memória:** `maxmemory-policy noeviction`. Com qualquer outra política, o Redis apaga jobs da
   fila quando enche.
 
-Comando do serviço, se o Dokploy pedir: `redis-server --appendonly yes --maxmemory-policy noeviction`.
+**Como ligar sem perder dados.** Não basta mudar o comando do serviço e reiniciar: com `appendonly yes` e sem
+arquivo AOF ainda criado, o Redis **sobe vazio**, mesmo havendo `dump.rdb` (testado em 2026-12-24, Redis 7.4). Este
+Redis é compartilhado: perderia também os dados dos outros sistemas. A ordem é:
+1. Conferir que o serviço tem um volume em `/data` (Dokploy → Redis → Volumes). Sem volume, parar aqui.
+2. No terminal do container do Redis, com ele no ar (pedir a senha com `--askpass`, sem escrevê-la no comando):
+   ```bash
+   redis-cli --askpass CONFIG SET appendonly yes
+   redis-cli --askpass CONFIG SET maxmemory-policy noeviction
+   redis-cli --askpass INFO persistence | grep -E 'aof_enabled|aof_rewrite|aof_last_bgrewrite_status'
+   ```
+   Seguir só com `aof_enabled:1`, `aof_rewrite_in_progress:0`, `aof_rewrite_scheduled:0` e
+   `aof_last_bgrewrite_status:ok`. Anotar o total de chaves com `redis-cli --askpass DBSIZE`.
+3. Só então acrescentar `--appendonly yes --maxmemory-policy noeviction` ao comando do serviço, **mantendo o que já
+   está lá** (a senha, por exemplo), e reiniciar. O `CONFIG SET` sozinho se perde no próximo reinício.
+4. Conferir `DBSIZE` (parecido com o anterior: chaves com prazo podem ter vencido) e `/health/ready`.
 
 Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, falhos depois de 7.
 

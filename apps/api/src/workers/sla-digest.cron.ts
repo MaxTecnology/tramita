@@ -81,7 +81,7 @@ async function runSlaDigestForOrg(
 
   // Org sem linha em NotificationConfig (nunca visitou a tela de Configurações) provisiona aqui,
   // com os defaults do schema — sem isso, o enqueue abaixo funcionaria mas o worker de envio
-  // descartaria o job silenciosamente (`processNotificationJob` retorna se `!config`), quebrando
+  // descartaria o job silenciosamente (`deliverNotification` retorna se `!config`), quebrando
   // o "digest ligado por padrão" pra qualquer org nova.
   const notificationConfig = org.notificationConfig ?? await prisma.notificationConfig.create({
     data: { organizationId: org.id },

@@ -1,7 +1,7 @@
 // apps/api/src/workers/notification-worker.test.ts
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { prisma } from '@/lib/prisma'
-import { processNotificationJob } from '@/workers/notification.worker'
+import { deliverNow } from '@/test/notice-helpers'
 import * as maximizebot from '@/lib/maximizebot'
 import * as mailer from '@/lib/mailer'
 import {
@@ -21,7 +21,7 @@ import type { NotificationJob } from '@/lib/queue'
 
 type JobInput = { data: NotificationJob }
 
-describe('processNotificationJob', () => {
+describe('deliverNotification', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
@@ -56,7 +56,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
     const logs = await prisma.notificationLog.findMany()
@@ -95,9 +95,9 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
-    const log = await prisma.notificationLog.findFirst({ where: { organizationId: org.id } })
+    const log = await prisma.notificationLog.findFirst({ where: { organizationId: org.id, channel: 'WHATSAPP' } })
     expect(log?.status).toBe('FAILED')
     expect(log?.error).toBe('API error')
   })
@@ -121,7 +121,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await expect(processNotificationJob(job)).resolves.toBeUndefined()
+    await expect(deliverNow(job.data)).resolves.toBeUndefined()
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
   })
 
@@ -153,7 +153,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(mailer.sendEmail).toHaveBeenCalledTimes(2)
     const recipients = vi.mocked(mailer.sendEmail).mock.calls.map((call) => call[0]).sort()
@@ -193,7 +193,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
     expect(mailer.sendEmail).toHaveBeenCalledWith(
@@ -201,6 +201,8 @@ describe('processNotificationJob', () => {
       expect.anything(),
       expect.anything(),
       expect.anything(),
+      undefined,
+      expect.stringMatching(/^notice\//),
     )
   })
 
@@ -231,7 +233,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(mailer.sendEmail).not.toHaveBeenCalled()
     const logs = await prisma.notificationLog.findMany({ where: { taskId: task.id } })
@@ -261,7 +263,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
     const log = await prisma.notificationLog.findFirst()
@@ -289,7 +291,7 @@ describe('processNotificationJob', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(mailer.sendEmail).not.toHaveBeenCalled()
   })
@@ -306,7 +308,7 @@ describe('TASK_ASSUMED (aviso à equipe)', () => {
     const carlos = await createTestUser(org.id, { role: 'ORG_MEMBER' })
     await prisma.notificationConfig.create({ data: { organizationId: org.id, emailEnabled: true } })
 
-    await processNotificationJob({ data: { event: 'TASK_ASSUMED', organizationId: org.id, recipientType: 'USER', userId: carlos.id, metadata: { taskTitle: 'DAS', clientName: 'ACME', assumedByName: 'Bruna' } } })
+    await deliverNow({ event: 'TASK_ASSUMED', organizationId: org.id, recipientType: 'USER', userId: carlos.id, metadata: { taskTitle: 'DAS', clientName: 'ACME', assumedByName: 'Bruna' } })
 
     expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
     expect(vi.mocked(mailer.sendEmail).mock.calls[0][2]).toContain('Bruna assumiu *DAS* (ACME).')
@@ -317,7 +319,7 @@ describe('TASK_ASSUMED (aviso à equipe)', () => {
     const carlos = await createTestUser(org.id, { role: 'ORG_MEMBER' })
     await prisma.notificationConfig.create({ data: { organizationId: org.id, emailEnabled: true, taskAssumed: false } })
 
-    await processNotificationJob({ data: { event: 'TASK_ASSUMED', organizationId: org.id, recipientType: 'USER', userId: carlos.id, metadata: { taskTitle: 'DAS', clientName: 'ACME', assumedByName: 'Bruna' } } })
+    await deliverNow({ event: 'TASK_ASSUMED', organizationId: org.id, recipientType: 'USER', userId: carlos.id, metadata: { taskTitle: 'DAS', clientName: 'ACME', assumedByName: 'Bruna' } })
 
     expect(mailer.sendEmail).not.toHaveBeenCalled()
   })
@@ -362,9 +364,7 @@ describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => 
   it('envia WhatsApp só pro telefone dos usuários do departamento e e-mail pra todos eles', async () => {
     const { org, client, task, folhaComTelefone, folhaSemTelefone } = await setup()
 
-    await processNotificationJob({
-      data: { event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} },
-    })
+    await deliverNow({ event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     const whatsappNumbers = vi.mocked(maximizebot.sendWhatsApp).mock.calls.map((c) => c[1].number)
     expect(whatsappNumbers).toEqual(['5582911111111'])
@@ -379,9 +379,7 @@ describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => 
   it('o número da empresa (client.whatsapp) não recebe nada', async () => {
     const { org, client, task } = await setup()
 
-    await processNotificationJob({
-      data: { event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} },
-    })
+    await deliverNow({ event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     const numbers = vi.mocked(maximizebot.sendWhatsApp).mock.calls.map((c) => c[1].number)
     expect(numbers).not.toContain('5511900000000')
@@ -390,9 +388,7 @@ describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => 
   it('tarefa interna (visibleToClient=false) não notifica ninguém', async () => {
     const { org, client, task } = await setup(false)
 
-    await processNotificationJob({
-      data: { event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} },
-    })
+    await deliverNow({ event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
     expect(mailer.sendEmail).not.toHaveBeenCalled()
@@ -404,9 +400,7 @@ describe('notificação ao cliente por departamento (e-mail e WhatsApp)', () => 
       data: { organizationId: org.id, clientId: client.id, title: 'Pedido', departmentId: folha.id },
     })
 
-    await processNotificationJob({
-      data: { event: 'REQUEST_APPROVED', organizationId: org.id, clientId: client.id, requestId: request.id, metadata: { requestTitle: 'Pedido' } },
-    })
+    await deliverNow({ event: 'REQUEST_APPROVED', organizationId: org.id, clientId: client.id, requestId: request.id, metadata: { requestTitle: 'Pedido' } })
 
     expect(vi.mocked(maximizebot.sendWhatsApp).mock.calls.map((c) => c[1].number)).toEqual(['5582911111111'])
     expect(vi.mocked(mailer.sendEmail).mock.calls.map((c) => c[0])).toContain(folhaComTelefone.email)
@@ -444,7 +438,7 @@ describe('destinatários: evento sem departamento e telefone repetido', () => {
   it('dois usuários com o mesmo telefone recebem um WhatsApp só', async () => {
     const { org, client, task } = await setup()
 
-    await processNotificationJob({ data: { event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} } })
+    await deliverNow({ event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
     expect(mailer.sendEmail).toHaveBeenCalledTimes(2)
@@ -453,7 +447,7 @@ describe('destinatários: evento sem departamento e telefone repetido', () => {
   it('evento ao cliente sem tarefa nem solicitação não envia nada (não sabe o departamento)', async () => {
     const { org, client } = await setup()
 
-    await processNotificationJob({ data: { event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, metadata: {}, forceChannels: ['WHATSAPP', 'EMAIL'] } })
+    await deliverNow({ event: 'TASK_MOVED', organizationId: org.id, clientId: client.id, metadata: {}, forceChannels: ['WHATSAPP', 'EMAIL'] })
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
     expect(mailer.sendEmail).not.toHaveBeenCalled()

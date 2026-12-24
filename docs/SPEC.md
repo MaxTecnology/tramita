@@ -916,8 +916,6 @@ interface NotificationJob {
 5. Novas tentativas após 1, 5, 15 e 60 min (5 no total); depois, `FAILED`.
 6. Aviso com mais de 24 h não sai: fica no histórico como `FAILED`, "Não enviado: o aviso passou de 24 horas na fila".
 
-`notification-queue` só termina os avisos enfileirados pela versão anterior; remover após o deploy de 2026-12.
-
 **Envio MaximizeBot:**
 ```typescript
 await axios.post(

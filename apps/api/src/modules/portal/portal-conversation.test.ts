@@ -6,7 +6,7 @@ import * as mailer from '@/lib/mailer'
 import * as b2 from '@/lib/b2'
 import { multipartBody } from '@/test/multipart'
 import { prisma } from '@/lib/prisma'
-import { processNotificationJob } from '@/workers/notification.worker'
+import { deliverNow } from '@/test/notice-helpers'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, serveClientDepartment,
   createTestTask, createTestClientUser, grantClientAccess, getAuthHeader,
@@ -103,9 +103,7 @@ describe('link do aviso de comentário', () => {
     const c = await setup()
     const send = vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
     await prisma.notificationConfig.create({ data: { organizationId: c.org.id, emailEnabled: true, commentAdded: true } })
-    await processNotificationJob({
-      data: { event: 'TASK_COMMENT_ADDED', organizationId: c.org.id, clientId: c.acme.id, taskId: c.folha.id, metadata: { commentText: 'Oi', commentAuthorName: 'Carla' } },
-    })
+    await deliverNow({ event: 'TASK_COMMENT_ADDED', organizationId: c.org.id, clientId: c.acme.id, taskId: c.folha.id, metadata: { commentText: 'Oi', commentAuthorName: 'Carla' } })
     const html = send.mock.calls[0][3]
     expect(html).toContain(`/portal/send?competence=2026-11&task=${c.folha.id}`)
   })

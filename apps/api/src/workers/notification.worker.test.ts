@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import * as maximizebot from '@/lib/maximizebot'
 import * as mailer from '@/lib/mailer'
-import { processNotificationJob } from '@/workers/notification.worker'
+import { deliverNow } from '@/test/notice-helpers'
 import { logger } from '@/lib/logger'
 import type { NotificationJob } from '@/lib/queue'
 import {
@@ -43,7 +43,7 @@ async function setup(taskMoved: boolean) {
   return { org, client, task }
 }
 
-describe('processNotificationJob — Column.notifyClient forceChannels', () => {
+describe('deliverNotification — Column.notifyClient forceChannels', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -62,7 +62,7 @@ describe('processNotificationJob — Column.notifyClient forceChannels', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
     const logs = await prisma.notificationLog.findMany({ where: { taskId: task.id, event: 'TASK_MOVED' } })
@@ -83,7 +83,7 @@ describe('processNotificationJob — Column.notifyClient forceChannels', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
     const sentBody = (maximizebot.sendWhatsApp as ReturnType<typeof vi.fn>).mock.calls[0][1].body as string
@@ -103,7 +103,7 @@ describe('processNotificationJob — Column.notifyClient forceChannels', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
     const logs = await prisma.notificationLog.findMany({ where: { taskId: task.id, event: 'TASK_MOVED' } })
@@ -123,13 +123,13 @@ describe('processNotificationJob — Column.notifyClient forceChannels', () => {
       },
     }
 
-    await processNotificationJob(job)
+    await deliverNow(job.data)
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('processNotificationJob — TASK_BLOCKED respeita config.taskBlocked', () => {
+describe('deliverNotification — TASK_BLOCKED respeita config.taskBlocked', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -161,9 +161,7 @@ describe('processNotificationJob — TASK_BLOCKED respeita config.taskBlocked', 
   it('envia TASK_BLOCKED quando config.taskBlocked está ligado', async () => {
     const { org, client, task } = await setupTaskBlocked(true)
 
-    await processNotificationJob({
-      data: { event: 'TASK_BLOCKED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} },
-    })
+    await deliverNow({ event: 'TASK_BLOCKED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
     const logs = await prisma.notificationLog.findMany({ where: { taskId: task.id, event: 'TASK_BLOCKED' } })
@@ -173,9 +171,7 @@ describe('processNotificationJob — TASK_BLOCKED respeita config.taskBlocked', 
   it('não envia nada quando config.taskBlocked está desligado — nunca usa forceChannels pra contornar', async () => {
     const { org, client, task } = await setupTaskBlocked(false)
 
-    await processNotificationJob({
-      data: { event: 'TASK_BLOCKED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} },
-    })
+    await deliverNow({ event: 'TASK_BLOCKED', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} })
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
     const logs = await prisma.notificationLog.findMany({ where: { taskId: task.id, event: 'TASK_BLOCKED' } })
@@ -183,7 +179,7 @@ describe('processNotificationJob — TASK_BLOCKED respeita config.taskBlocked', 
   })
 })
 
-describe('processNotificationJob — WhatsApp respeita visibleToClient (igual ao branch de EMAIL)', () => {
+describe('deliverNotification — WhatsApp respeita visibleToClient (igual ao branch de EMAIL)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -192,14 +188,12 @@ describe('processNotificationJob — WhatsApp respeita visibleToClient (igual ao
     const { org, client, task } = await setup(true)
     await prisma.task.update({ where: { id: task.id }, data: { visibleToClient: false } })
 
-    await processNotificationJob({
-      data: {
-        event: 'TASK_MOVED',
-        organizationId: org.id,
-        clientId: client.id,
-        taskId: task.id,
-        metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
-      },
+    await deliverNow({
+      event: 'TASK_MOVED',
+      organizationId: org.id,
+      clientId: client.id,
+      taskId: task.id,
+      metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
     })
 
     expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
@@ -210,14 +204,12 @@ describe('processNotificationJob — WhatsApp respeita visibleToClient (igual ao
   it('envia WhatsApp normalmente quando visibleToClient=true (comportamento preservado)', async () => {
     const { org, client, task } = await setup(true)
 
-    await processNotificationJob({
-      data: {
-        event: 'TASK_MOVED',
-        organizationId: org.id,
-        clientId: client.id,
-        taskId: task.id,
-        metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
-      },
+    await deliverNow({
+      event: 'TASK_MOVED',
+      organizationId: org.id,
+      clientId: client.id,
+      taskId: task.id,
+      metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
     })
 
     expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
@@ -226,7 +218,7 @@ describe('processNotificationJob — WhatsApp respeita visibleToClient (igual ao
   })
 })
 
-describe('processNotificationJob — SLA_DIGEST por usuário', () => {
+describe('deliverNotification — SLA_DIGEST por usuário', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -241,14 +233,12 @@ describe('processNotificationJob — SLA_DIGEST por usuário', () => {
     })
     const user = await createTestUser(org.id, { role: 'ORG_ADMIN', phone: '5511999999999' })
 
-    await processNotificationJob({
-      data: {
-        event: 'SLA_DIGEST',
-        organizationId: org.id,
-        recipientType: 'USER',
-        userId: user.id,
-        metadata: { taskCount: '2', criticalCount: '1', taskListText: '- Tarefa X — crítico' },
-      },
+    await deliverNow({
+      event: 'SLA_DIGEST',
+      organizationId: org.id,
+      recipientType: 'USER',
+      userId: user.id,
+      metadata: { taskCount: '2', criticalCount: '1', taskListText: '- Tarefa X — crítico' },
     })
 
     const logs = await prisma.notificationLog.findMany({ where: { organizationId: org.id, event: 'SLA_DIGEST' } })
@@ -265,14 +255,12 @@ describe('processNotificationJob — SLA_DIGEST por usuário', () => {
     })
     const user = await createTestUser(org.id, { role: 'ORG_ADMIN' }) // sem phone
 
-    await processNotificationJob({
-      data: {
-        event: 'SLA_DIGEST',
-        organizationId: org.id,
-        recipientType: 'USER',
-        userId: user.id,
-        metadata: { taskCount: '1', criticalCount: '0', taskListText: '- Tarefa Y — atenção' },
-      },
+    await deliverNow({
+      event: 'SLA_DIGEST',
+      organizationId: org.id,
+      recipientType: 'USER',
+      userId: user.id,
+      metadata: { taskCount: '1', criticalCount: '0', taskListText: '- Tarefa Y — atenção' },
     })
 
     const logs = await prisma.notificationLog.findMany({ where: { organizationId: org.id, event: 'SLA_DIGEST' } })
@@ -289,14 +277,12 @@ describe('processNotificationJob — SLA_DIGEST por usuário', () => {
     })
     const user = await createTestUser(org.id, { role: 'ORG_ADMIN', phone: '5511999999999', isActive: false })
 
-    await processNotificationJob({
-      data: {
-        event: 'SLA_DIGEST',
-        organizationId: org.id,
-        recipientType: 'USER',
-        userId: user.id,
-        metadata: { taskCount: '1', criticalCount: '0', taskListText: '- Tarefa Z — atenção' },
-      },
+    await deliverNow({
+      event: 'SLA_DIGEST',
+      organizationId: org.id,
+      recipientType: 'USER',
+      userId: user.id,
+      metadata: { taskCount: '1', criticalCount: '0', taskListText: '- Tarefa Z — atenção' },
     })
 
     const logs = await prisma.notificationLog.findMany({ where: { organizationId: org.id, event: 'SLA_DIGEST' } })
@@ -304,7 +290,7 @@ describe('processNotificationJob — SLA_DIGEST por usuário', () => {
   })
 })
 
-describe('processNotificationJob — eventos USER pré-existentes nunca ganham WHATSAPP de volta', () => {
+describe('deliverNotification — eventos USER pré-existentes nunca ganham WHATSAPP de volta', () => {
   it('TASK_COMMENT_ADDED continua só por EMAIL mesmo com WhatsApp da org configurado e usuário com phone', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)
@@ -315,14 +301,12 @@ describe('processNotificationJob — eventos USER pré-existentes nunca ganham W
     })
     const user = await createTestUser(org.id, { role: 'ORG_ADMIN', phone: '5511999999999' })
 
-    await processNotificationJob({
-      data: {
-        event: 'TASK_COMMENT_ADDED',
-        organizationId: org.id,
-        recipientType: 'USER',
-        userId: user.id,
-        metadata: { taskTitle: 'Tarefa X', commentText: 'oi', commentAuthorName: 'Fulano' },
-      },
+    await deliverNow({
+      event: 'TASK_COMMENT_ADDED',
+      organizationId: org.id,
+      recipientType: 'USER',
+      userId: user.id,
+      metadata: { taskTitle: 'Tarefa X', commentText: 'oi', commentAuthorName: 'Fulano' },
     })
 
     const logs = await prisma.notificationLog.findMany({ where: { organizationId: org.id, event: 'TASK_COMMENT_ADDED' } })
@@ -330,7 +314,7 @@ describe('processNotificationJob — eventos USER pré-existentes nunca ganham W
   })
 })
 
-describe('processNotificationJob — falha no envio aparece no log da aplicação, não só no banco', () => {
+describe('deliverNotification — falha no envio aparece no log da aplicação, não só no banco', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -340,14 +324,12 @@ describe('processNotificationJob — falha no envio aparece no log da aplicaçã
     const { org, client, task } = await setup(true)
     vi.mocked(maximizebot.sendWhatsApp).mockRejectedValueOnce(new Error('Request failed with status code 401'))
 
-    await processNotificationJob({
-      data: {
-        event: 'TASK_MOVED',
-        organizationId: org.id,
-        clientId: client.id,
-        taskId: task.id,
-        metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
-      },
+    await deliverNow({
+      event: 'TASK_MOVED',
+      organizationId: org.id,
+      clientId: client.id,
+      taskId: task.id,
+      metadata: { taskTitle: task.title, fromColumn: 'A', toColumn: 'B' },
     })
 
     const call = warn.mock.calls.find(([, msg]) => msg === 'Falha ao enviar notificação')
@@ -373,14 +355,12 @@ describe('processNotificationJob — falha no envio aparece no log da aplicaçã
     const user = await createTestUser(org.id, { role: 'ORG_ADMIN' })
     vi.mocked(mailer.sendEmail).mockRejectedValueOnce(new Error('API key is invalid'))
 
-    await processNotificationJob({
-      data: {
-        event: 'SLA_DIGEST',
-        organizationId: org.id,
-        recipientType: 'USER',
-        userId: user.id,
-        metadata: { taskCount: '1', criticalCount: '0', taskListText: '- X' },
-      },
+    await deliverNow({
+      event: 'SLA_DIGEST',
+      organizationId: org.id,
+      recipientType: 'USER',
+      userId: user.id,
+      metadata: { taskCount: '1', criticalCount: '0', taskListText: '- X' },
     })
 
     const call = warn.mock.calls.find(([, msg]) => msg === 'Falha ao enviar notificação')
@@ -388,16 +368,14 @@ describe('processNotificationJob — falha no envio aparece no log da aplicaçã
   })
 })
 
-describe('processNotificationJob — o que o emissor manda chega ao texto', () => {
+describe('deliverNotification — o que o emissor manda chega ao texto', () => {
   beforeEach(() => { vi.clearAllMocks() })
 
   it('DOCUMENT_REJECTED diz qual documento foi recusado', async () => {
     const { org, client, task } = await setup(false)
-    await processNotificationJob({
-      data: {
-        event: 'DOCUMENT_REJECTED', organizationId: org.id, clientId: client.id, taskId: task.id,
-        metadata: { taskTitle: task.title, documentName: 'Extrato de outubro', rejectionReason: 'Ilegível' },
-      },
+    await deliverNow({
+      event: 'DOCUMENT_REJECTED', organizationId: org.id, clientId: client.id, taskId: task.id,
+      metadata: { taskTitle: task.title, documentName: 'Extrato de outubro', rejectionReason: 'Ilegível' },
     })
     const sentBody = (maximizebot.sendWhatsApp as ReturnType<typeof vi.fn>).mock.calls[0][1].body as string
     expect(sentBody).toContain('Extrato de outubro')
@@ -407,11 +385,9 @@ describe('processNotificationJob — o que o emissor manda chega ao texto', () =
     const org = await createTestOrg((await createTestPlan()).id)
     await prisma.notificationConfig.create({ data: { organizationId: org.id, emailEnabled: true } })
     const admin = await createTestUser(org.id, { role: 'ORG_ADMIN' })
-    await processNotificationJob({
-      data: {
-        event: 'RECURRING_GENERATION_FAILED', organizationId: org.id, recipientType: 'USER', userId: admin.id,
-        metadata: { templateTitle: 'ICMS mensal', errorMessage: 'Cliente sem departamento' },
-      },
+    await deliverNow({
+      event: 'RECURRING_GENERATION_FAILED', organizationId: org.id, recipientType: 'USER', userId: admin.id,
+      metadata: { templateTitle: 'ICMS mensal', errorMessage: 'Cliente sem departamento' },
     })
     const [, subject, text] = (mailer.sendEmail as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string, string]
     expect(`${subject} ${text}`).toContain('ICMS mensal')
