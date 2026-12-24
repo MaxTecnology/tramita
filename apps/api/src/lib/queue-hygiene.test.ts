@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { Queue, UnrecoverableError } from 'bullmq'
+import { UnrecoverableError } from 'bullmq'
 import { vi } from 'vitest'
 import { logger } from '@/lib/logger'
 import { noticeQueue, queueNotice } from '@/lib/queue'
