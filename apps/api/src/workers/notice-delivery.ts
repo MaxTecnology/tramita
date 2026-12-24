@@ -14,7 +14,7 @@ export class NoticeTakenOverError extends Error {
   }
 }
 
-// The pending notice being processed. Absent for a job queued by the previous version: one attempt, no resume
+// The pending notice being processed
 export interface NoticeAttempt {
   id: string
   // Too old to go out: only the history is written
@@ -37,7 +37,7 @@ export interface Delivery {
   portalUrl: string
   buttonLabel: string
   config: NotificationConfig
-  notice?: NoticeAttempt
+  notice: NoticeAttempt
 }
 
 export const EXPIRED = 'Não enviado: o aviso passou de 24 horas na fila'
@@ -45,7 +45,7 @@ export const EXPIRED = 'Não enviado: o aviso passou de 24 horas na fila'
 // One message to one person on one channel. The history is written before the send, so a notice taken up
 // again knows who was already reached. True: did not go out, try again later.
 export async function deliver(d: Delivery): Promise<boolean> {
-  await d.notice?.keepAlive()
+  await d.notice.keepAlive()
   const log = await reserve(d)
   if (!log) return false
   const subject = log.subject ?? d.subject
@@ -53,8 +53,7 @@ export async function deliver(d: Delivery): Promise<boolean> {
     // The text of the first attempt: the e-mail provider refuses the same key with another content
     if (d.channel === 'EMAIL') {
       const html = wrapEmailHtml(subject, log.message, d.portalUrl, d.buttonLabel)
-      if (d.notice) await sendEmail(d.recipient, subject, log.message, html, undefined, `notice/${log.id}`)
-      else await sendEmail(d.recipient, subject, log.message, html)
+      await sendEmail(d.recipient, subject, log.message, html, undefined, `notice/${log.id}`)
     } else {
       await sendWhatsApp(d.config.maximizebotToken!, {
         number: d.recipient,
@@ -74,7 +73,7 @@ export async function deliver(d: Delivery): Promise<boolean> {
 async function recordFailure(d: Delivery, log: NotificationLog, err: unknown): Promise<boolean> {
   const reason = err instanceof Error ? err.message : String(err)
   const failure = classifyDeliveryFailure(err, d.channel)
-  const again = failure === 'retry' && !!d.notice && !d.notice.last
+  const again = failure === 'retry' && !d.notice.last
   // Recipient (phone/e-mail) stays out of the app log: it is in notification_logs
   logger.warn({ organizationId: d.organizationId, clientId: d.clientId, taskId: d.taskId, requestId: d.requestId, event: d.event, channel: d.channel, reason, again }, 'Falha ao enviar notificação')
   await save(log.id, {
@@ -90,7 +89,7 @@ const save = (id: string, data: Prisma.NotificationLogUpdateInput) => prisma.not
 // The history row of this message, marked as being sent; null when there is nothing (more) to send
 async function reserve(d: Delivery): Promise<NotificationLog | null> {
   const { notice } = d
-  const previous = notice && await prisma.notificationLog.findUnique({
+  const previous = await prisma.notificationLog.findUnique({
     where: { noticeId_channel_recipient: { noticeId: notice.id, channel: d.channel, recipient: d.recipient } },
   })
   if (previous) {
@@ -115,10 +114,10 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
   const log = await prisma.notificationLog.create({
     data: {
       organizationId: d.organizationId, clientId: d.clientId, event: d.event as NotificationEvent, channel: d.channel,
-      taskId: d.taskId, requestId: d.requestId, recipient: d.recipient, message: d.message, noticeId: notice?.id,
+      taskId: d.taskId, requestId: d.requestId, recipient: d.recipient, message: d.message, noticeId: notice.id,
       ...(d.channel === 'EMAIL' && { subject: d.subject }),
-      ...(notice?.expired ? { status: 'FAILED', error: EXPIRED } : { status: 'PENDING', sendingSince: new Date() }),
+      ...(notice.expired ? { status: 'FAILED', error: EXPIRED } : { status: 'PENDING', sendingSince: new Date() }),
     },
   })
-  return notice?.expired ? null : log
+  return notice.expired ? null : log
 }

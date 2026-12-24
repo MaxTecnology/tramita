@@ -20,11 +20,8 @@ export interface NotificationJob {
   forceChannels?: MessageChannel[]
 }
 
-// TODO: remove with its worker (worker.ts) after the 2026-12 deploy. Only jobs queued by the previous version.
-export const notificationQueue = new Queue('notification-queue', { connection: queueRedis })
-
 // Says "send this notice": the notice itself is in the database (pending_notices), so losing Redis loses
-// nothing. A new name on purpose: during a deploy the previous worker still reads notification-queue.
+// nothing.
 export const NOTICE_QUEUE = 'notice-queue'
 export const noticeQueue = new Queue<{ noticeId: string }>(NOTICE_QUEUE, { connection: queueRedis })
 
@@ -54,4 +51,19 @@ export async function enqueueNotification(job: NotificationJob): Promise<void> {
   await queueNotice(noticeId).catch((err: unknown) => {
     logger.warn({ noticeId, event: job.event, organizationId: job.organizationId, error: errorName(err) }, 'notification not queued now; the worker will find it')
   })
+}
+
+// Notices went through this queue until 2026-12-23. Its finished jobs carry names and comment texts, and the
+// retention only runs when another job of the same queue ends: without this they would stay in Redis for good.
+// TODO: remove once it ran in production (worker.ts calls it)
+export async function dropLegacyNotificationQueue(): Promise<void> {
+  try {
+    const legacy = new Queue('notification-queue', { connection: queueRedis })
+    const { waiting, active, delayed, paused, prioritized } = await legacy.getJobCounts('waiting', 'active', 'delayed', 'paused', 'prioritized')
+    const left = waiting + active + delayed + paused + prioritized
+    if (left > 0) logger.warn({ left }, 'old notification queue kept: it still has jobs')
+    else await legacy.obliterate()
+  } catch (err) {
+    logger.warn({ error: errorName(err) }, 'could not remove the old notification queue')
+  }
 }

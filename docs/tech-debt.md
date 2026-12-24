@@ -13,7 +13,8 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   para backups, e ligar Object Lock/versionamento nele; repetir o teste uma vez por mês.
 - **Persistência do Redis fica no Dokploy**, fora do repositório (Redis compartilhado com outros apps).
   Sem `appendonly` e `noeviction`, um reinício perde leituras de PDF e importações na fila (avisos não:
-  estão no banco desde 2026-12-22). Passo a passo em `docs/OPERACAO.md` §5.
+  estão no banco desde 2026-12-22). Passo a passo em `docs/OPERACAO.md` §5. Ligar com o Redis no ar **antes** de
+  mudar o comando: mudar só o comando e reiniciar apaga tudo (testado em 2026-12-24, Redis 7.4).
 - **`notification_logs` fica para sempre (decisão do Max, 2026-12-19):** é prova do que foi avisado, a
   quem e quando, para pendências de anos anteriores. Sem limpeza automática. Índice `(organizationId,
   createdAt)` criado para as consultas por período não pesarem com o crescimento.
@@ -85,9 +86,9 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
 - **Aviso perdido com o Redis fora ✅ (2026-12-22):** o aviso fica em `pending_notices` até terminar. Restam:
   - ele é gravado logo depois da ação, não na mesma transação: se a api morrer entre os dois, ou o banco falhar
     só nesse instante (log `notification not saved`), o aviso se perde. Fechar isso mexe em ~25 pontos;
-  - remover `notificationQueue` (`src/lib/queue.ts`) e `startNotificationWorker`, que só terminam os avisos
-    enfileirados pela versão anterior, no deploy seguinte ao desta mudança. Fechar junto as linhas `PENDING`
-    de `notification_logs` com `noticeId` nulo (worker antigo derrubado no meio de um envio);
+  - fila antiga (`notification-queue`) e seu worker removidos em 2026-12-24; as linhas `PENDING` que ela deixou
+    viram "Sem confirmação do provedor" por migration. Falta tirar `dropLegacyNotificationQueue`
+    (`src/lib/queue.ts`), que apaga a fila do Redis na subida do worker, depois que rodar em produção;
   - a repetição é evitada por endereço: se alguém corrigir o telefone de uma pessoa entre duas tentativas do mesmo
     aviso, o número novo conta como outra pessoa.
 

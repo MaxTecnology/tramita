@@ -1,6 +1,4 @@
 // apps/api/src/workers/notification.worker.ts
-import { Worker } from 'bullmq'
-import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { appUrl } from '@/lib/app-url'
@@ -9,7 +7,6 @@ import type { NotificationConfig, NotificationEvent, MessageChannel } from '@pri
 import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
-import { observeWorker } from '@/lib/queue-hygiene'
 import { deliver, type NoticeAttempt } from './notice-delivery'
 
 const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
@@ -33,13 +30,8 @@ const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   APPROVAL_CHANGES_REQUESTED: 'approvalChangesRequested',
 }
 
-// A job queued by the previous version: one attempt per person, as it was
-export async function processNotificationJob(job: { data: NotificationJob }): Promise<void> {
-  await deliverNotification(job.data)
-}
-
 // True: someone was not reached and it is worth trying again later
-export async function deliverNotification(data: NotificationJob, notice?: NoticeAttempt): Promise<boolean> {
+export async function deliverNotification(data: NotificationJob, notice: NoticeAttempt): Promise<boolean> {
   const { event, organizationId, recipientType = 'CLIENT', clientId, userId, taskId, requestId, metadata, channels, forceChannels } = data
 
   const config = await prisma.notificationConfig.findUnique({ where: { organizationId } })
@@ -80,7 +72,7 @@ async function processClientNotification(
     requestId?: string
     metadata: Record<string, string | undefined>
     channels?: MessageChannel[]
-    notice?: NoticeAttempt
+    notice: NoticeAttempt
   },
 ): Promise<boolean> {
   const { event, organizationId, clientId, taskId, requestId, metadata, channels: channelOverride, notice } = params
@@ -201,7 +193,7 @@ async function processUserNotification(
     requestId?: string
     metadata: Record<string, string | undefined>
     channels?: MessageChannel[]
-    notice?: NoticeAttempt
+    notice: NoticeAttempt
   },
 ): Promise<boolean> {
   const { event, organizationId, userId, taskId, requestId, metadata, channels: channelOverride, notice } = params
@@ -257,12 +249,4 @@ async function processUserNotification(
     again ||= failed
   }
   return again
-}
-
-// TODO: remove after the 2026-12 deploy, with notificationQueue (lib/queue.ts). New notices: notices.worker.ts
-export function startNotificationWorker() {
-  return observeWorker(new Worker<NotificationJob>('notification-queue', processNotificationJob, {
-    connection: bullmqRedis,
-    concurrency: 5,
-  }), 'notification-queue')
 }

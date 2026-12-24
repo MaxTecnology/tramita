@@ -6,7 +6,7 @@ import * as sse from '@/lib/sse'
 import * as b2Module from '@/lib/b2'
 import { prisma } from '@/lib/prisma'
 import * as mailer from '@/lib/mailer'
-import { processNotificationJob } from '@/workers/notification.worker'
+import { deliverNow } from '@/test/notice-helpers'
 import { purgeReadNotifications } from '@/workers/inbox-purge.cron'
 import { multipartBody } from '@/test/multipart'
 import {
@@ -168,7 +168,7 @@ describe('débitos — aprovação', () => {
 
     const send = vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
     await prisma.notificationConfig.create({ data: { organizationId: c.org.id, emailEnabled: true, approvalChangesRequested: true } })
-    await processNotificationJob({ data: jobs[0] })
+    await deliverNow(jobs[0])
     expect(send.mock.calls[0][3]).toContain(`/app/tasks?task=${c.task.id}`)
   })
 
