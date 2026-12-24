@@ -248,10 +248,11 @@ SQL
 **Passo 4 — subir.** Primeiro a `api` (as migrations rodam na subida); quando ela ficar healthy, o
 `worker`. Conferir `/health/ready`, os logs (§6) e entrar no sistema.
 
-- **Filas no Redis:** os jobs que estavam na fila continuam lá e o worker os processa ao subir. Aviso de
-  tarefa que não existe no banco restaurado é descartado sem envio (o worker confere a tarefa antes). Aviso
-  de uma ação perdida numa tarefa que ainda existe (ex.: comentário feito depois do backup) ainda pode sair;
-  é o único efeito visível para o cliente.
+- **Filas no Redis:** os jobs que estavam na fila (leitura de PDF, importação) continuam lá e o worker os processa
+  ao subir.
+- **Avisos:** os que estavam pendentes no momento do backup voltam em `pending_notices` e o worker os envia, mesmo
+  que já tenham saído depois do backup: o cliente pode receber de novo. Com mais de 24 h, não saem. Para não
+  reenviar nada, apagar as linhas de `pending_notices` antes de subir o `worker`.
 
 **Passo 5 —** manter o `db_tramita_antigo_*` até ter certeza de que nada dele é necessário; só então apagá-lo.
 
@@ -269,18 +270,26 @@ troca de senha). Configurar no serviço Redis do Dokploy:
 **Como ligar sem perder dados.** Não basta mudar o comando do serviço e reiniciar: com `appendonly yes` e sem
 arquivo AOF ainda criado, o Redis **sobe vazio**, mesmo havendo `dump.rdb` (testado em 2026-12-24, Redis 7.4). Este
 Redis é compartilhado: perderia também os dados dos outros sistemas. A ordem é:
-1. Conferir que o serviço tem um volume em `/data` (Dokploy → Redis → Volumes). Sem volume, parar aqui.
-2. No terminal do container do Redis, com ele no ar (pedir a senha com `--askpass`, sem escrevê-la no comando):
-   ```bash
-   redis-cli --askpass CONFIG SET appendonly yes
-   redis-cli --askpass CONFIG SET maxmemory-policy noeviction
-   redis-cli --askpass INFO persistence | grep -E 'aof_enabled|aof_rewrite|aof_last_bgrewrite_status'
+1. Conferir que o serviço tem um volume em `/data` (Dokploy → Redis → Volumes). Sem volume, parar aqui. Copiar o
+   comando atual do serviço, inteiro.
+2. No terminal do container do Redis, com ele no ar, abrir `redis-cli --askpass` (pede a senha sem deixá-la no
+   histórico) e rodar, um por vez:
    ```
-   Seguir só com `aof_enabled:1`, `aof_rewrite_in_progress:0`, `aof_rewrite_scheduled:0` e
-   `aof_last_bgrewrite_status:ok`. Anotar o total de chaves com `redis-cli --askpass DBSIZE`.
-3. Só então acrescentar `--appendonly yes --maxmemory-policy noeviction` ao comando do serviço, **mantendo o que já
-   está lá** (a senha, por exemplo), e reiniciar. O `CONFIG SET` sozinho se perde no próximo reinício.
-4. Conferir `DBSIZE` (parecido com o anterior: chaves com prazo podem ter vencido) e `/health/ready`.
+   CONFIG GET dir
+   INFO keyspace
+   CONFIG SET appendonly yes
+   CONFIG SET maxmemory-policy noeviction
+   INFO persistence
+   ```
+   `dir` tem que ser `/data`. Guardar a saída do `INFO keyspace`: ela conta as chaves de **todos** os bancos (o
+   `DBSIZE` só conta um, e os outros sistemas podem usar outro). Seguir só quando o `INFO persistence` mostrar
+   `aof_enabled:1`, `aof_rewrite_in_progress:0`, `aof_rewrite_scheduled:0` e `aof_last_bgrewrite_status:ok`.
+3. Só então pôr `--appendonly yes --maxmemory-policy noeviction` no comando do serviço e reiniciar. O `CONFIG SET`
+   sozinho se perde no próximo reinício. **Cuidado com a senha:** manter o `--requirepass` que já estiver no comando.
+   Com o campo vazio, conferir antes como o Dokploy passa a senha: um comando próprio pode substituir o padrão e
+   subir o Redis **sem senha**, o que derruba o acesso de todos os sistemas.
+4. Conferir: `redis-cli ping` sem senha tem que ser recusado (`NOAUTH`); `INFO keyspace` parecido com o de antes
+   (chaves com prazo podem ter vencido); `/health/ready` com 200.
 
 Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, falhos depois de 7.
 
@@ -301,6 +310,7 @@ Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, f
   | `notice not processed` | falha interna ao processar um aviso; tenta de novo até completar 24 h |
   | `notice taken over by another worker` | um worker travou por mais de 5 min e outro assumiu o aviso; nada se perde |
   | `notice dropped` | aviso descartado: conteúdo ilegível ou mais de 24 h com falha interna |
+  | `old notification queue kept: it still has jobs` | sobrou aviso na fila antiga, que ninguém mais lê: conferir o conteúdo antes de apagar `bull:notification-queue:*` |
   | `queue job failed` | job que esgotou as tentativas |
   | `queue worker error` | o worker perdeu o Redis |
   | `worker heartbeat not recorded` | o worker não conseguiu gravar o batimento |
