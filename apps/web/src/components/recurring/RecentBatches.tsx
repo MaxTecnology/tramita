@@ -15,7 +15,7 @@ export function RecentBatches({ runningOnly = false }: { runningOnly?: boolean }
 
   return (
     <section aria-labelledby="recent-batches" className="rounded-lg border border-border bg-surface p-4">
-      <h2 id="recent-batches" className="text-sm font-semibold text-foreground">{runningOnly ? 'Geração em andamento' : 'Últimas gerações em lote'}</h2>
+      <h2 id="recent-batches" className="text-sm font-semibold text-foreground">{runningOnly ? 'Em andamento' : 'Últimas gerações em lote'}</h2>
       <ul className="mt-2 divide-y divide-border">
         {batches.map((b) => (
           <li key={b.id} className="py-3 first:pt-1 last:pb-0">
@@ -23,9 +23,9 @@ export function RecentBatches({ runningOnly = false }: { runningOnly?: boolean }
               <>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <p className="text-sm text-foreground">{batchSummary(b)}</p>
-                  {b.failed > 0 && (
+                  {b.failed + b.moved > 0 && (
                     <button type="button" aria-expanded={open === b.id} onClick={() => setOpen(open === b.id ? null : b.id)} className="text-sm text-accent hover:underline">
-                      {open === b.id ? 'Ocultar falhas' : 'Ver falhas'}
+                      {open === b.id ? 'Ocultar' : 'Ver'} {b.kind === 'UPDATE' ? 'o que não mudou' : 'falhas'}
                     </button>
                   )}
                 </div>

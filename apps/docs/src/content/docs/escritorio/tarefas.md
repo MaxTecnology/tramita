@@ -60,12 +60,12 @@ Clique numa tarefa para abrir a gaveta à direita. **Esc** ou um clique fora fec
 ### Dados da tarefa
 - **Título** — clique no título (ou no lápis ao lado) para renomear.
 - **Status**, **Prioridade** (Baixa, Média, Alta, Urgente), **Departamento** e **Responsável**. A tarefa pode ser passada a qualquer pessoa da equipe, inclusive de outro departamento; ela continua no departamento dela.
-- **Prazo** e **Meta**. Em tarefas recorrentes essas datas aparecem travadas com a nota *Definida pela tarefa recorrente*: para mudar, ajuste a recorrência e gere de novo.
+- **Prazo** e **Meta**. Em tarefas recorrentes essas datas aparecem travadas com a nota *Definida pela tarefa recorrente*: para mudar, ajuste a recorrência e use **Atualizar pelo modelo**.
 - **Competência** — o mês a que a obrigação se refere.
 - **Cliente pode ver** — desmarcado, a tarefa é de controle interno: o cliente não a vê e não recebe aviso dela.
 - **Descrição** — orientações, combinados, o que falta.
 
-Em tarefas recorrentes, o Admin tem **Gerar de novo**: apaga a tarefa e gera outra para a mesma competência com a configuração atual da recorrência. Só funciona se a tarefa ainda não teve movimentação (comentário, anexo ou mudança de coluna).
+Em tarefas recorrentes em aberto, o Admin tem **Atualizar pelo modelo**: leva à tarefa a configuração atual da recorrência, com prévia do que muda. Tarefa com movimentação nunca é apagada. Veja [Atualizar tarefas já geradas](/configuracoes/tarefas-recorrentes/#atualizar-tarefas-já-geradas).
 
 ### Abas
 - **Comentários** — conversa da tarefa. Marque **Interno (o cliente não vê)** para uma nota só da equipe. Se a tarefa nasceu de uma solicitação do cliente, a **Conversa da solicitação de origem** aparece abaixo, recolhida; responder ali fala na solicitação, não na tarefa.

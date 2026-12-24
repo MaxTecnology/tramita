@@ -7,8 +7,8 @@ import { addMonths, currentMonth, monthLabel, monthsToOffer } from '@/lib/recurr
 import { useRecurringBatch, useStartBatch, type BatchRequest } from '@/hooks/useRecurringBatches'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { MonthYearPicker } from '@/components/shared/MonthYearPicker'
 import type { BatchPreview, RecurringTaskTemplate } from '@/types'
+import { AnotherMonth } from './AnotherMonth'
 import { BatchProgress } from './BatchProgress'
 
 interface Props {
@@ -30,7 +30,6 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
   const next = addMonths(currentMonth(), 1)
   const [offered, setOffered] = useState(() => initial ?? monthsToOffer(templates))
   const [months, setMonths] = useState(() => initial ?? monthsToOffer(templates).filter((m) => m <= next))
-  const [another, setAnother] = useState(() => addMonths(offered[offered.length - 1] ?? next, 1))
   const [includeSkipped, setIncludeSkipped] = useState(false)
   const [batchId, setBatchId] = useState<string | null>(null)
 
@@ -49,7 +48,7 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
   const { data: batch } = useRecurringBatch(batchId)
 
   const toggle = (month: string) => setMonths((m) => (m.includes(month) ? m.filter((x) => x !== month) : [...m, month]))
-  function addAnother() {
+  function addAnother(another: string) {
     setOffered((o) => [...new Set([...o, another])].sort())
     setMonths((m) => [...new Set([...m, another])])
   }
@@ -85,10 +84,7 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
                     </label>
                   ))}
                 </div>
-                <div role="group" aria-label="Outro mês" className="flex flex-wrap items-center gap-2">
-                  <MonthYearPicker value={another} onChange={setAnother} />
-                  <Button type="button" size="sm" variant="outline" onClick={addAnother}>Incluir mês</Button>
-                </div>
+                <AnotherMonth from={addMonths(offered[offered.length - 1] ?? next, 1)} onAdd={addAnother} />
                 {target.link && (
                   <p className="text-xs text-muted-foreground">
                     {months.length > 0
@@ -138,7 +134,7 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
   )
 }
 
-function Line({ label, value, strong, tone = 'text-foreground' }: { label: string; value: number; strong?: boolean; tone?: string }) {
+export function Line({ label, value, strong, tone = 'text-foreground' }: { label: string; value: number; strong?: boolean; tone?: string }) {
   return (
     <div className={`flex items-center justify-between px-3 py-2 ${tone}`}>
       <dt>{label}</dt>
@@ -147,7 +143,7 @@ function Line({ label, value, strong, tone = 'text-foreground' }: { label: strin
   )
 }
 
-function Details({ title, total, rows }: { title: string; total: number; rows: string[] }) {
+export function Details({ title, total, rows }: { title: string; total: number; rows: string[] }) {
   return (
     <details className="text-sm">
       <summary className="cursor-pointer text-foreground">{title}: ver quais</summary>
