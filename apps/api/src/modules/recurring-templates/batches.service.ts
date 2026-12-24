@@ -17,6 +17,8 @@ import type { BatchInput } from './batches.schema'
 
 const MONTHS_AROUND = 12
 const MAX_ITEMS = 10_000
+const MAX_OPEN_BATCHES = 10
+const TOO_MANY = `São mais de ${MAX_ITEMS.toLocaleString('pt-BR')} vínculos e tarefas de uma vez. Escolha menos clientes, recorrências ou meses.`
 const LISTED = 200
 // A batch at the limits writes thousands of rows
 const BATCH_TX = { timeout: 30_000 } as const
@@ -81,6 +83,8 @@ async function planBatch(db: Db, organizationId: string, input: BatchInput, toda
   if (input.templateIds && templates.length !== new Set(input.templateIds).size) throw new AppError(404, 'Recorrência não encontrada')
   if (input.clientIds && clients.length !== new Set(input.clientIds).size) throw new AppError(404, 'Cliente não encontrado')
 
+  if (input.link && templates.length * clients.length > MAX_ITEMS) throw new AppError(422, TOO_MANY)
+
   const pair = (templateId: string, clientId: string) => `${templateId}|${clientId}`
   const linked = new Set((await db.recurringTaskAssignment.findMany({
     where: { isActive: true, template: { organizationId }, ...(input.templateIds && { templateId: { in: input.templateIds } }), ...(input.clientIds && { clientId: { in: input.clientIds } }) },
@@ -111,7 +115,7 @@ async function planBatch(db: Db, organizationId: string, input: BatchInput, toda
         unticked.push(...open.filter((m) => !chosen.has(monthKey(m))).flatMap(items))
       }
     }
-    if (wanted.length > MAX_ITEMS) throw new AppError(422, `São mais de ${MAX_ITEMS.toLocaleString('pt-BR')} tarefas de uma vez. Escolha menos clientes, recorrências ou meses.`)
+    if (wanted.length + unticked.length + links.length > MAX_ITEMS) throw new AppError(422, TOO_MANY)
   }
 
   const key = (templateId: string, clientId: string, duePeriod: string) => `${templateId}|${clientId}|${duePeriod}`
@@ -151,6 +155,10 @@ export async function previewBatch(organizationId: string, input: BatchInput, to
 export async function createBatch(organizationId: string, input: BatchInput, actor: Actor, today: Date = startOfTodayInBRT(new Date())): Promise<{ batchId: string }> {
   const [holidays, actorName] = [await batchHolidays(organizationId, today), await resolveActorName(actor.id, actor.type)]
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'recurring-batches:' + organizationId}::text))`
+    if ((await tx.recurringBatch.count({ where: { organizationId, status: 'RUNNING' } })) >= MAX_OPEN_BATCHES) {
+      throw new AppError(409, `O escritório já tem ${MAX_OPEN_BATCHES} gerações em andamento. Espere uma terminar para pedir outra.`)
+    }
     if (input.link) {
       // Templates first, then clients: the order of createAssignment. Only of this office
       await tx.$queryRaw`SELECT id FROM "recurring_task_templates" WHERE id = ANY(${input.templateIds}) AND "organizationId" = ${organizationId} ORDER BY id FOR SHARE`
@@ -171,7 +179,7 @@ export async function createBatch(organizationId: string, input: BatchInput, act
     }
     const nothingToCreate = plan.create.length === 0
     const batch = await tx.recurringBatch.create({
-      data: { organizationId, createdById: actor.id, ...(nothingToCreate && { status: 'DONE', finishedAt: new Date() }) }, select: { id: true },
+      data: { organizationId, createdById: actor.id, includeSkipped: input.includeSkipped, ...(nothingToCreate && { status: 'DONE', finishedAt: new Date() }) }, select: { id: true },
     })
     await tx.recurringBatchItem.createMany({
       data: plan.create.map(({ template, client, occurrence }) => ({ batchId: batch.id, templateId: template.id, clientId: client.id, duePeriod: occurrence.duePeriod })),

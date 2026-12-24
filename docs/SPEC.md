@@ -547,28 +547,29 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → **Regra do escritório:** todo dia `recurringGenerationDay` (1 a 28, padrão 20) abre o mês seguinte. Meses abertos = o atual, o seguinte a partir desse dia e os de `extraLeadMonths`.
 → **Ocorrência:** `(modelo, cliente, período de vencimento)`, única no banco (`recurring_generation_logs`). O período é o do vencimento antes de antecipar/adiar por fim de semana: `2027-02`, ou `2027-W05` na semanal (a semana é do mês em que vence).
 → **Conferência diária (6h de Brasília, `daily-check.ts`):** gera o que falta nos meses abertos, a partir do início de cada vínculo (`startMonth`). Não depende do dia exato. Mês encerrado, dispensado ou com tarefa já excluída não volta sozinho. Cliente, vínculo ou recorrência desativados não geram; ao reativar, o início passa para o mês atual. Escritório suspenso, cancelado ou com carência vencida não gera; ao voltar, os meses abertos são cobertos. Falha é tentada de novo no dia seguinte e avisa o administrador uma vez.
-→ **Trocar a periodicidade** vale a partir do primeiro mês ainda não aberto.
+→ **Trocar a periodicidade** vale a partir do primeiro mês ainda não aberto. Os meses abertos que já tinham resposta ficam dispensados na periodicidade nova; os que ninguém gerou nem dispensou continuam em `/missing`.
 → **Aviso ao cliente (`RECURRING_TASKS_CREATED`):** um por cliente para todas as tarefas geradas juntas, cada pessoa só com os departamentos dela. Pedido de documento segue a chave "Tarefa com impedimento" do escritório; "Tarefa criada" segue a do escritório e as da recorrência. Montado na hora do envio e registrado em cada tarefa (`notification_log_tasks`). O da conferência sai a partir das 8h; 5 segundos entre clientes do mesmo escritório.
 
 ### GET `/recurring-templates/generation-rule` _(ORG_ADMIN | ORG_MANAGER)_ → `{ "day": 20 }`
 ### PUT `/recurring-templates/generation-rule` _(ORG_ADMIN)_ — `{ "day": 1..28 }`; trilha `recurring.rule_changed`
 ### POST `/recurring-templates/generation-rule/preview` _(ORG_ADMIN)_ — `{ day? , templateId?, extraLeadMonths?, periodicity?, dueDayOfPeriod?, dueMonthAnchor? }`
 → `{ "months": ["2027-02"], "tasks": 12, "firstUnopenedMonth": "2027-02" }`: só o que a mudança acrescenta. Nada é gravado
-### GET `/recurring-templates/missing` _(ORG_ADMIN | ORG_MANAGER)_ — meses abertos antes do início do vínculo, sem tarefa e sem dispensa: `[{ templateId, templateTitle, clientId, clientName, duePeriod, dueMonth }]`
+### GET `/recurring-templates/missing` _(ORG_ADMIN | ORG_MANAGER)_ — meses abertos antes do início do vínculo, sem tarefa e sem dispensa: `[{ templateId, templateTitle, clientId, clientName, duePeriod, dueMonth }]`. O gerente vê só os clientes atendidos pelos departamentos dele
 ### POST `/recurring-templates/occurrences/skip` _(ORG_ADMIN)_ — `{ "templateId", "items": [{ "clientId", "duePeriod" }] }` (até 2.000)
-→ `{ "skipped": number }`. O que já tem tarefa não muda. Período que a recorrência não tem → 400, salvo se há falha registrada nele. Trilha `recurring.occurrence_skipped`
+→ `{ "skipped": number }`. O que já tem tarefa não muda. Período que a recorrência não tem → 400, salvo se há falha registrada nele. Só vencimentos de até 12 meses para cada lado. Trilha `recurring.occurrence_skipped`
 
 ### POST `/recurring-templates/batches/preview` e POST `/recurring-templates/batches` _(ORG_ADMIN)_
-`{ templateIds?, clientIds?, months: ["2027-02"], link?, includeSkipped? }`. Prévia → contagens (`toLink`, `toCreate`, `bornLate`, `exists`, `skipped`, `blocked`) e motivos. Criação → 202 `{ batchId }`: vínculos, dispensas e itens na mesma transação; o worker `recurring-batches-queue` cria em fatias de até 50 s, com um aviso por cliente. Queda ou deploy no meio: continua de onde parou (conferência a cada minuto). Trilha `recurring.batch_started` e `recurring.batch_finished`.
+`{ templateIds?, clientIds?, months: ["2027-02"], link?, includeSkipped? }`. Prévia → contagens (`toLink`, `toCreate`, `bornLate`, `exists`, `skipped`, `blocked`) e motivos. Criação → 202 `{ batchId }`: vínculos, dispensas e itens na mesma transação; o worker `recurring-batches-queue` cria em fatias de até 50 s, com um aviso por cliente. Queda ou deploy no meio: continua de onde parou (conferência a cada minuto). Um lote por vez em cada escritório, o mais antigo primeiro. Mais de 10.000 vínculos e tarefas → 422; mais de 10 lotes abertos → 409. O que foi dispensado ou excluído depois do pedido não é criado (falha com o motivo), salvo com `includeSkipped`. Trilha `recurring.batch_started` e `recurring.batch_finished`.
 ### GET `/recurring-templates/by-client/:clientId` _(ORG_ADMIN)_ — recorrências ativas vistas por um cliente: `linked`, `startMonth`, `served`, `inPlace`
 ### GET `/recurring-templates/batches` e GET `/recurring-templates/batches/:id` _(ORG_ADMIN)_ — andamento, totais e falhas
 
-### GET `/recurring-templates/:id/generation-log` _(ORG_ADMIN | ORG_MANAGER)_ — histórico de gerações (SUCCESS/FAILED) por competência
+### GET `/recurring-templates/:id/generation-log` _(ORG_ADMIN | ORG_MANAGER)_ — histórico de gerações (SUCCESS/FAILED/SKIPPED) por vencimento; `dueMonth` é o mês em que o período vence (`null` se a recorrência mudou e não tem mais esse período)
 
 ### POST `/recurring-templates/:id/assignments/bulk-generate` _(ORG_ADMIN)_ — geração manual em lote, pra um template e uma lista de vínculos escolhidos na tela
 ```json
-{ "dueMonth": "ISO8601", "assignmentIds": ["string"] }
+{ "dueMonth": "ISO8601", "duePeriod": "2027-W05 (opcional)", "assignmentIds": ["string"] }
 ```
+→ `duePeriod` limita a um período do mês: "Gerar novamente" de uma semana que falhou não gera o mês inteiro
 → `dueMonth` é sempre o mês de vencimento escolhido no seletor da tela (não a competência) — ver nota do endpoint de geração manual acima. Pra templates WEEKLY, gera uma Task por semana cujo vencimento cai no mês escolhido
 → Resposta: `{ "generated": number, "alreadyExists": number, "failed": [{ "clientName": "string", "errorMessage": "string" }] }` — uma falha isolada (ID inválido, erro de negócio, exceção pontual) nunca derruba o lote inteiro; cada item entra no balde correspondente
 ### POST `/recurring-templates/bulk-generate` _(ORG_ADMIN)_ — mesma geração em lote, porém pra TODOS os templates ativos da organização de uma vez (console global), cada um com seus próprios vínculos ativos

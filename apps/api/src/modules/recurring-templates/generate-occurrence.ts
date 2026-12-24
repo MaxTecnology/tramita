@@ -227,9 +227,9 @@ async function claim(tx: Prisma.TransactionClient, input: GenerateInput, taskId:
 async function recordFailure(input: GenerateInput, templateTitle: string, errorMessage: string): Promise<void> {
   const { organizationId, templateId, clientId, occurrence } = input
   const key = { templateId, clientId, duePeriod: occurrence.duePeriod }
-  // Never over a task another run created meanwhile
+  // Never over a task another run created meanwhile, nor over a skip the person did not ask to undo
   const updated = await prisma.recurringGenerationLog.updateMany({
-    where: { ...key, status: { not: 'SUCCESS' } }, data: { status: 'FAILED', errorMessage, competence: occurrence.competence },
+    where: { ...key, status: { in: input.allowSkipped ? ['FAILED', 'SKIPPED'] : ['FAILED'] } }, data: { status: 'FAILED', errorMessage, competence: occurrence.competence },
   })
   if (updated.count === 0) {
     const made = await prisma.recurringGenerationLog.createMany({ data: [{ ...key, competence: occurrence.competence, status: 'FAILED', errorMessage }], skipDuplicates: true })

@@ -14,6 +14,7 @@ import { createTemplate, generateBulkForAllTemplates, regenerateTask, type NewTe
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 import { noticeAbandoned, noticeClient } from './recurring-notices'
+import * as subscription from '@/lib/subscription'
 
 beforeEach(() => {
   vi.spyOn(maximizebot, 'sendWhatsApp').mockResolvedValue(undefined)
@@ -217,6 +218,41 @@ describe('proof and repetition', () => {
     expect(await noticeAbandoned(later)).toBe(0)
   })
 
+  it('tried again after a task was hidden from the client: the message no longer has it', async () => {
+    const o = await office()
+    await o.task('DAS')
+    const hidden = await o.task('Interna')
+    await o.only([{ phone: '5511', departments: [o.fiscal.id] }])
+    await noticeClient(o.org.id, o.client.id)
+    vi.mocked(maximizebot.sendWhatsApp).mockRejectedValue(new AxiosError('connect ECONNREFUSED', 'ECONNREFUSED'))
+    await o.send()
+    vi.mocked(maximizebot.sendWhatsApp).mockReset().mockResolvedValue(undefined)
+    await prisma.task.update({ where: { id: hidden }, data: { visibleToClient: false } })
+    await prisma.pendingNotice.updateMany({ data: { nextAttemptAt: new Date(Date.now() - 1000) } })
+    await o.send()
+    expect(whats()).toHaveLength(1)
+    expect(whats()[0].body).toContain('DAS')
+    expect(whats()[0].body).not.toContain('Interna')
+    // The history shows what was sent
+    const log = await prisma.notificationLog.findFirstOrThrow({ where: { organizationId: o.org.id }, include: { tasks: true } })
+    expect(log.message).not.toContain('Interna')
+    expect(log.tasks.map((t) => t.taskId)).not.toContain(hidden)
+  })
+
+  it('abandoned: one client that errors does not hold the others; a stopped office waits', async () => {
+    const [a, b, c] = [await office(), await office(), await office()]
+    for (const o of [a, b, c]) await o.task('DAS')
+    await prisma.organization.update({ where: { id: c.org.id }, data: { subscriptionStatus: 'SUSPENDED' } })
+    const real = subscription.subscriptionStopped
+    vi.spyOn(subscription, 'subscriptionStopped').mockImplementation(async (id) => {
+      if (id === a.org.id) throw new Error('boom')
+      return real(id)
+    })
+    expect(await noticeAbandoned(new Date(Date.now() + 11 * 60_000))).toBe(1)
+    expect(await b.notices()).toHaveLength(1)
+    expect(await c.notices()).toHaveLength(0)
+  })
+
   it('another office cannot take the notice of this one', async () => {
     const [a, b] = [await office(), await office()]
     await a.task('DAS')
@@ -252,6 +288,24 @@ describe('when it goes out', () => {
     // Each job carries its own wait: the search by the minute would send them together
     const waits = vi.mocked(noticeQueue.add).mock.calls.map(([, , opts]) => Math.round((opts?.delay ?? 0) / 5_000) * 5_000)
     expect(waits.map((w) => w - waits[0])).toEqual([0, 5_000, 10_000])
+  })
+
+  it('keeps the 5 seconds after a notice already sent, and does not wait for one far ahead', async () => {
+    const o = await office()
+    const [b, c] = [await createTestClient(o.org.id), await createTestClient(o.org.id)]
+    await o.task('DAS')
+    for (const x of [b, c]) await o.task(`DAS ${x.id}`, {}, x.id)
+    const now = Date.now()
+    await noticeClient(o.org.id, o.client.id)
+    await prisma.pendingNotice.deleteMany() // sent
+    await noticeClient(o.org.id, b.id)
+    const [second] = await o.notices()
+    expect(second.nextAttemptAt.getTime() - now).toBeGreaterThanOrEqual(5_000)
+    // A retry an hour from now is not in the way
+    await prisma.pendingNotice.update({ where: { id: second.id }, data: { nextAttemptAt: new Date(now + 3_600_000) } })
+    await noticeClient(o.org.id, c.id)
+    const [third] = await o.notices()
+    expect(third.nextAttemptAt.getTime() - now).toBeLessThan(60_000)
   })
 
   it('asked by a person: right away', async () => {

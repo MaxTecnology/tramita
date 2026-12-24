@@ -84,8 +84,13 @@ export const updateAssignmentSchema = z.object({
 export type CreateAssignmentBody = z.infer<typeof createAssignmentSchema>
 export type UpdateAssignmentBody = z.infer<typeof updateAssignmentSchema>
 
+// Due month ("2027-02") or ISO week ("2027-W05")
+export const duePeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\d|5[0-3]))$/, 'Período de vencimento inválido')
+
 export const bulkGenerateSchema = z.object({
   dueMonth: z.string().datetime(),
+  // Only this period of the month (one failed week, not the whole month)
+  duePeriod: duePeriodSchema.optional(),
   assignmentIds: z.array(z.string().cuid()).min(1, 'Selecione ao menos um cliente'),
 })
 
@@ -122,9 +127,6 @@ export const previewRuleSchema = z.object({
 })
 
 export type PreviewRuleBody = z.infer<typeof previewRuleSchema>
-
-// Due month ("2027-02") or ISO week ("2027-W05")
-export const duePeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\d|5[0-3]))$/, 'Período de vencimento inválido')
 
 export const skipOccurrencesSchema = z.object({
   templateId: z.string().cuid(),

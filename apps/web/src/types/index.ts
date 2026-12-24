@@ -313,6 +313,8 @@ export interface RecurringGenerationLog {
   competence: string
   // Due month ('2027-02') or week ('2027-W05'); null in a leftover failure
   duePeriod: string | null
+  // Month that period is due in ('2027-02'); null when the recurrence, as it is now, has no such period
+  dueMonth: string | null
   // SKIPPED: left out on purpose, or its task was deleted
   status: 'SUCCESS' | 'FAILED' | 'SKIPPED'
   taskId: string | null

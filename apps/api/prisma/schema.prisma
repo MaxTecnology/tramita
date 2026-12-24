@@ -45,6 +45,8 @@ model Organization {
   manualNextDueDate   DateTime?
   // Recurring tasks: on this day (1-28) the tasks due in the following month are created
   recurringGenerationDay Int              @default(20)
+  // When the last notice of new recurring tasks leaves: the next client waits a few seconds after it
+  lastRecurringNoticeAt DateTime?
   isActive            Boolean             @default(true)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
@@ -805,6 +807,8 @@ model RecurringBatch {
   organizationId String
   createdById    String?
   status         RecurringBatchStatus @default(RUNNING)
+  // Also creates what had been skipped, or whose task was deleted
+  includeSkipped Boolean              @default(false)
   createdAt      DateTime             @default(now())
   finishedAt     DateTime?
 

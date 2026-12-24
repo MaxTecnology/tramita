@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { sendWhatsApp } from '@/lib/maximizebot'
@@ -55,7 +56,7 @@ export async function deliver(d: Delivery): Promise<boolean> {
     // The text of the first attempt: the e-mail provider refuses the same key with another content
     if (d.channel === 'EMAIL') {
       const html = wrapEmailHtml(subject, log.message, d.portalUrl, d.buttonLabel)
-      await sendEmail(d.recipient, subject, log.message, html, undefined, `notice/${log.id}`)
+      await sendEmail(d.recipient, subject, log.message, html, undefined, sendKey(d, log))
     } else {
       await sendWhatsApp(d.config.maximizebotToken!, {
         number: d.recipient,
@@ -72,6 +73,10 @@ export async function deliver(d: Delivery): Promise<boolean> {
   return false
 }
 
+// A message about several tasks may change between attempts (see refreshed): another text, another key
+const sendKey = (d: Delivery, log: NotificationLog) =>
+  `notice/${log.id}${d.taskIds ? `/${createHash('sha256').update(log.message).digest('hex').slice(0, 16)}` : ''}`
+
 async function recordFailure(d: Delivery, log: NotificationLog, err: unknown): Promise<boolean> {
   const reason = err instanceof Error ? err.message : String(err)
   const failure = classifyDeliveryFailure(err, d.channel)
@@ -87,6 +92,11 @@ async function recordFailure(d: Delivery, log: NotificationLog, err: unknown): P
 }
 
 const save = (id: string, data: Prisma.NotificationLogUpdateInput) => prisma.notificationLog.update({ where: { id }, data })
+
+const refreshed = (d: Delivery, taskIds: string[], id: string) => prisma.notificationLog.update({
+  where: { id },
+  data: { message: d.message, ...(d.channel === 'EMAIL' && { subject: d.subject }), tasks: { deleteMany: {}, create: taskIds.map((taskId) => ({ taskId })) } },
+})
 
 // The history row of this message, marked as being sent; null when there is nothing (more) to send
 async function reserve(d: Delivery): Promise<NotificationLog | null> {
@@ -111,6 +121,8 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
       data: { sendingSince: new Date() },
     })
     if (taken.count === 0) throw new NoticeTakenOverError()
+    // Refused before (not lost halfway): a task hidden or deleted since then must not be in the text
+    if (d.taskIds && !previous.sendingSince && previous.message !== d.message) return refreshed(d, d.taskIds, previous.id)
     return previous
   }
   const log = await prisma.notificationLog.create({

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { brtMidnightInstant, startOfTodayInBRT } from '@/lib/date-only'
 import { queueNotice, saveNotice } from '@/lib/queue'
+import { subscriptionStopped } from '@/lib/subscription'
 import { AUDITED_TX } from '@/modules/tasks/tasks.service'
 
 // The notice of new recurring tasks: one per client, however many tasks. The tasks say they still have to be
@@ -17,6 +18,14 @@ const ABANDONED_MS = 10 * 60_000
 // Nobody is told at dawn about what was created on its own: 8 a.m. in Brasília, on the day given by its label
 export const officeHoursStart = (today: Date): Date => new Date(brtMidnightInstant(new Date(today.getTime() + 12 * 3_600_000)).getTime() + 8 * 3_600_000)
 
+// First moment from `from` on with no other notice of the office less than the gap away. The last one given
+// also counts, because a notice already sent is no longer among the waiting ones
+function freeSlot(from: number, taken: Date[]): Date {
+  let at = from
+  for (const t of taken.map((d) => d.getTime()).sort((a, b) => a - b)) if (Math.abs(t - at) < GAP_MS) at = t + GAP_MS
+  return new Date(at)
+}
+
 // Called when all the tasks of the client in this run exist
 export async function noticeClient(organizationId: string, clientId: string, notBefore: Date = new Date()): Promise<boolean> {
   const saved = await prisma.$transaction(async (tx) => {
@@ -29,10 +38,12 @@ export async function noticeClient(organizationId: string, clientId: string, not
     })
     const taskIds = due.flatMap((d) => (d.taskId ? [d.taskId] : []))
     if (taskIds.length === 0) return null
-    const last = await tx.pendingNotice.findFirst({
-      where: { organizationId, payload: { path: ['event'], equals: EVENT } }, orderBy: { nextAttemptAt: 'desc' }, select: { nextAttemptAt: true },
+    const waiting = await tx.pendingNotice.findMany({
+      where: { organizationId, payload: { path: ['event'], equals: EVENT } }, select: { nextAttemptAt: true },
     })
-    const sendAt = new Date(Math.max(notBefore.getTime(), Date.now(), last ? last.nextAttemptAt.getTime() + GAP_MS : 0))
+    const { lastRecurringNoticeAt: last } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { lastRecurringNoticeAt: true } })
+    const sendAt = freeSlot(Math.max(notBefore.getTime(), Date.now()), [...waiting.map((w) => w.nextAttemptAt), ...(last ? [last] : [])])
+    await tx.organization.update({ where: { id: organizationId }, data: { lastRecurringNoticeAt: sendAt } })
     const id = await saveNotice(tx, { event: EVENT, organizationId, clientId, taskIds, metadata: {} }, sendAt)
     return { id, delay: sendAt.getTime() - Date.now() }
   }, AUDITED_TX)
@@ -55,7 +66,15 @@ export async function noticeAbandoned(now: Date = new Date()): Promise<number> {
   })).map((i) => i.clientId))
   let sent = 0
   for (const { clientId, template } of rows) {
-    if (!busy.has(clientId) && await noticeClient(template.organizationId, clientId, officeHoursStart(startOfTodayInBRT(now)))) sent++
+    if (busy.has(clientId)) continue
+    const { organizationId } = template
+    // One client that errors does not hold up the others, of this office or of another
+    try {
+      if (await subscriptionStopped(organizationId)) continue
+      if (await noticeClient(organizationId, clientId, officeHoursStart(startOfTodayInBRT(now)))) sent++
+    } catch (err) {
+      logger.error({ organizationId, clientId, error: err instanceof Error ? err.name : 'unknown' }, 'abandoned notice of recurring tasks not saved; next try in a minute')
+    }
   }
   return sent
 }

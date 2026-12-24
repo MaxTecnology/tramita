@@ -8,8 +8,9 @@ import {
 import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { createBatch, getBatch, previewBatch } from './batches.service'
 import { batchSchema } from './batches.schema'
-import { processBatchSlice } from './batches.processor'
+import { processBatchSlice, processOfficeSlice } from './batches.processor'
 import { recurringBatchesQueue } from './batches.queue'
+import { deleteTask } from '@/modules/tasks/tasks.service'
 import { getMissingOccurrences, skipOccurrences } from './generation-rule'
 import { runDailyCheck } from './daily-check'
 import { monthKey } from './occurrences'
@@ -173,6 +174,35 @@ describe('limits and isolation', () => {
     expect((await o.call('POST', '/batches', { months: ['2027-02'], link: true })).statusCode).toBe(400)
   })
 
+  it('links count too: 11 recurrences × 1,000 clients is refused, even with no month', async () => {
+    const o = await office()
+    const templates = []
+    for (let i = 0; i < 11; i++) templates.push(await o.template(`R${i}`))
+    await prisma.client.createMany({ data: Array.from({ length: 1000 }, (_, i) => ({ organizationId: o.org.id, name: `C${i}`, codigo: `C${i}`, clientType: 'PF' as const, cpf: String(i).padStart(11, '0') })) })
+    const clientIds = (await prisma.client.findMany({ where: { organizationId: o.org.id }, select: { id: true } })).map((c) => c.id)
+    await expect(previewBatch(o.org.id, o.input({ templateIds: templates.map((t) => t.id), clientIds, months: [], link: true }), TODAY)).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('one office cannot pile up batches: at most 10 open', async () => {
+    const o = await office()
+    const [a, t] = [await o.client('A'), await o.template('DAS')]
+    await o.run({ templateIds: [t.id], clientIds: [a.id], months: [], link: true })
+    await prisma.recurringBatch.createMany({ data: Array.from({ length: 10 }, () => ({ organizationId: o.org.id })) })
+    await expect(o.start({ templateIds: [t.id], clientIds: [a.id], months: ['2027-01'] })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('the batches of an office run one at a time, the oldest first', async () => {
+    const o = await office()
+    const [a, t] = [await o.client('A'), await o.template('DAS')]
+    const first = await o.start({ templateIds: [t.id], clientIds: [a.id], months: ['2027-01'], link: true })
+    const second = await o.start({ templateIds: [t.id], clientIds: [a.id], months: ['2027-02'], includeSkipped: true })
+    expect(await processOfficeSlice(o.org.id)).toBe(true)
+    expect((await getBatch(first.batchId, o.org.id)).status).toBe('DONE')
+    expect((await getBatch(second.batchId, o.org.id)).status).toBe('RUNNING')
+    expect(await processOfficeSlice(o.org.id)).toBe(false)
+    expect((await getBatch(second.batchId, o.org.id)).status).toBe('DONE')
+  })
+
   it('a client or recurrence of another office → 404 and nothing is written', async () => {
     const [o, other] = [await office(), await office()]
     const [a, t, theirClient, theirTemplate] = [await o.client('A'), await o.template('DAS'), await other.client('X'), await other.template('Y')]
@@ -203,7 +233,7 @@ describe('limits and isolation', () => {
     const res = await o.call('POST', '/batches', { templateIds: [t.id], clientIds: [a.id], months: [month], link: true })
     expect(res.statusCode).toBe(202)
     const { batchId } = res.json() as { batchId: string }
-    expect(recurringBatchesQueue.add).toHaveBeenCalledWith('slice', { batchId }, expect.objectContaining({ jobId: `recurring-batch-${batchId}` }))
+    expect(recurringBatchesQueue.add).toHaveBeenCalledWith('slice', { organizationId: o.org.id }, expect.objectContaining({ jobId: `recurring-batches-${o.org.id}` }))
     while (await processBatchSlice(batchId));
     const events = await prisma.$queryRaw<{ action: string; actor_id: string; snapshot: unknown }[]>`
       SELECT action, actor_id, snapshot FROM audit.events WHERE chain_key = ${o.org.id} ORDER BY seq`
@@ -261,6 +291,19 @@ describe('running the batch', () => {
     while (await processBatchSlice(o.batchId));
     expect(await getBatch(o.batchId, o.org.id)).toMatchObject({ created: 2, exists: 2 })
     expect(await o.dues()).toHaveLength(4)
+  })
+
+  it('left out after it was asked (deleted, skipped): stays out, and says so', async () => {
+    const o = await four()
+    await runDailyCheck(day('2027-01-05'))
+    const task = await prisma.task.findFirstOrThrow({ where: { recurringTemplateId: o.t.id, column: { board: { clientId: o.a.id } } } })
+    await deleteTask(task.id, o.org.id, o.actor)
+    await skipOccurrences(o.org.id, { templateId: o.t.id, items: [{ clientId: o.b.id, duePeriod: '2027-02' }] }, o.actor)
+    while (await processBatchSlice(o.batchId));
+    expect(await o.dues()).toEqual(['DAS/A/2027-02-10', 'DAS/B/2027-01-10'])
+    const view = await getBatch(o.batchId, o.org.id)
+    expect(view).toMatchObject({ created: 1, exists: 1, failed: 2 })
+    expect(view.failures[0].errorMessage).toContain('dispensada ou excluída')
   })
 
   it('one failure does not stop the others, and says why', async () => {

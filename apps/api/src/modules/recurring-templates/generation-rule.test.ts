@@ -8,6 +8,8 @@ import {
 import { createTemplate, getFailedGenerations, type NewTemplate } from './recurring-templates.service'
 import { getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 import { runDailyCheck } from './daily-check'
+import { addMonths, monthKey, monthStart, openMonths } from './occurrences'
+import { startOfTodayInBRT } from '@/lib/date-only'
 
 const day = (s: string) => new Date(`${s}T00:00:00.000Z`)
 beforeEach(() => { vi.spyOn(noticeQueue, 'add').mockResolvedValue({} as never) })
@@ -137,7 +139,68 @@ describe('what is missing', () => {
   })
 })
 
+describe('periodicity changed', () => {
+  const today = startOfTodayInBRT(new Date())
+  const thisMonth = monthStart(today)
+
+  it('the open months already answered are not offered again under the new periodicity', async () => {
+    const o = await office()
+    const t = await o.linked(monthKey(thisMonth))
+    await runDailyCheck(today)
+    const before = await prisma.task.count()
+    expect((await o.call(o.admin, 'PATCH', `/${t.id}`, { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })).statusCode).toBe(200)
+    expect(await getMissingOccurrences(o.org.id, today)).toEqual([])
+    await runDailyCheck(today)
+    expect(await prisma.task.count()).toBe(before)
+  })
+
+  it('nor the ones created by hand before the control of the link started', async () => {
+    const o = await office()
+    const t = await o.linked(monthKey(addMonths(thisMonth, 3)))
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: t.id } })
+    await o.call(o.admin, 'POST', `/${t.id}/assignments/bulk-generate`, { dueMonth: thisMonth.toISOString(), assignmentIds: [link.id] })
+    await o.call(o.admin, 'PATCH', `/${t.id}`, { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })
+    const months = (await getMissingOccurrences(o.org.id, today)).map((m) => m.dueMonth.slice(0, 7))
+    expect(months).not.toContain(monthKey(thisMonth))
+    // An open month nobody ever answered is still missing
+    expect(new Set(months)).toEqual(new Set(openMonths(today, 20, 0).slice(1).map(monthKey)))
+  })
+})
+
+describe('what a manager sees of the missing', () => {
+  it('only clients served by the departments of the manager', async () => {
+    const o = await office()
+    await o.linked('2020-01')
+    const t = await prisma.recurringTaskTemplate.findFirstOrThrow({ where: { organizationId: o.org.id } })
+    await prisma.recurringTaskAssignment.updateMany({ where: { templateId: t.id }, data: { startMonth: addMonths(monthStart(new Date()), 3) } })
+    const seen = async (who: { email: string }) => ((await o.call(who, 'GET', '/missing')).json() as unknown[]).length
+    expect(await seen(o.admin)).toBeGreaterThan(0)
+    expect(await seen(o.manager)).toBe(0)
+    await prisma.userDepartment.create({ data: { userId: o.manager.id, departmentId: o.dept.id } })
+    expect(await seen(o.manager)).toBe(await seen(o.admin))
+  })
+})
+
+describe('one failed week', () => {
+  it('is tried again alone, not the whole month', async () => {
+    const o = await office()
+    const t = await o.linked('2027-01', { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: t.id } })
+    const res = await o.call(o.admin, 'POST', `/${t.id}/assignments/bulk-generate`, { dueMonth: '2027-02-01T00:00:00.000Z', duePeriod: '2027-W05', assignmentIds: [link.id] })
+    expect(res.json()).toMatchObject({ generated: 1, failed: [] })
+    const log = (await o.call(o.admin, 'GET', `/${t.id}/generation-log`)).json()
+    // The week of 01/02, due on Friday 05/02
+    expect(log).toEqual([expect.objectContaining({ duePeriod: '2027-W05', dueMonth: '2027-02' })])
+  })
+})
+
 describe('skipping', () => {
+  it('only around today: 12 months to each side', async () => {
+    const o = await office()
+    const t = await o.linked('2027-01')
+    expect((await o.call(o.admin, 'POST', '/occurrences/skip', { templateId: t.id, items: [{ clientId: o.client.id, duePeriod: '9999-01' }] })).statusCode).toBe(400)
+  })
+
   it('a skipped failure leaves the alert, does not come back and is in the audit trail', async () => {
     const o = await office()
     const t = await o.linked('2027-01')

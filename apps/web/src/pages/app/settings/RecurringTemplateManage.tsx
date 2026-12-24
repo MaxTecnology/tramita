@@ -37,9 +37,10 @@ function nextDueMonth(template: RecurringTaskTemplate): string {
   return month
 }
 
-// Answer of the chosen month for a client. Weekly: the first week of the month still says how it is
-function logOfMonth(logs: RecurringGenerationLog[], clientId: string, month: string, weekly: boolean) {
-  return logs.find((l) => l.clientId === clientId && (weekly ? l.competence.slice(0, 7) === month : l.duePeriod === month))
+// Answer of the chosen month for a client. A month of weeks shows what needs attention first
+function logOfMonth(logs: RecurringGenerationLog[], clientId: string, month: string) {
+  const ofMonth = logs.filter((l) => l.clientId === clientId && (l.dueMonth ?? l.duePeriod) === month)
+  return ofMonth.find((l) => l.status === 'FAILED') ?? ofMonth.find((l) => l.status === 'SUCCESS') ?? ofMonth[0]
 }
 
 const LOG_TAG: Record<RecurringGenerationLog['status'], { label: string; className: string }> = {
@@ -167,6 +168,7 @@ export default function RecurringTemplateManage() {
     mutationFn: (failure: FailedGeneration) =>
       api.post<BulkGenerationResult>(`/recurring-templates/${failure.templateId}/assignments/bulk-generate`, {
         dueMonth: failure.dueMonth,
+        duePeriod: failure.duePeriod,
         // Usa allAssignments (sem filtro de busca) — não assignments (filtrado pelo search state),
         // senão o cliente da falha pode não estar na lista filtrada e assignmentIds fica vazio,
         // o que falha a validação .min(1) do backend e quebra o botão "Gerar novamente".
@@ -304,7 +306,7 @@ export default function RecurringTemplateManage() {
             <p className="text-xs text-muted-foreground">Nenhum cliente encontrado.</p>
           ) : (
             assignments.map((a) => {
-              const log = logOfMonth(logs, a.clientId, dueMonth, template.periodicity === 'WEEKLY')
+              const log = logOfMonth(logs, a.clientId, dueMonth)
               return (
                 <div key={a.id} className="flex items-center justify-between text-sm bg-neutral-bg rounded px-2 py-1.5">
                   <label className="flex items-center gap-2 flex-1 cursor-pointer min-w-0">

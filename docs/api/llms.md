@@ -6568,7 +6568,7 @@ no additional properties
 - **Path:** `/recurring-templates/missing`
 - **Tags:** Tarefas recorrentes
 
-Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados.
+Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados. O gerente vê só os clientes atendidos pelos departamentos dele.
 
 **Quem pode:** Admin, Gerente
 
@@ -6952,7 +6952,7 @@ Os 10 mais recentes, com o andamento.
 - **Path:** `/recurring-templates/batches`
 - **Tags:** Tarefas recorrentes
 
-Grava os vínculos e o lote e responde 202 com `batchId`; a criação roda em segundo plano, com um aviso por cliente. O controle automático de um vínculo novo começa no primeiro mês escolhido; mês já aberto que ficou de fora é dispensado. Sem `months`, só vincula, e o controle começa no próximo mês a abrir. Fica na trilha de auditoria.
+Grava os vínculos e o lote e responde 202 com `batchId`; a criação roda em segundo plano, com um aviso por cliente. O controle automático de um vínculo novo começa no primeiro mês escolhido; mês já aberto que ficou de fora é dispensado. Sem `months`, só vincula, e o controle começa no próximo mês a abrir. Um lote por vez em cada escritório; mais de 10 abertos → 409. Fica na trilha de auditoria.
 
 **Quem pode:** Admin
 
@@ -7046,7 +7046,7 @@ Totais e até 200 falhas com o motivo.
 - **Path:** `/recurring-templates/batches/preview`
 - **Tags:** Tarefas recorrentes
 
-Nada é gravado. Conta os vínculos novos, o que será criado, o que já existe, o que foi dispensado ou excluído antes, o que já nasce vencido e, em `problems`, quem não pode receber e por quê (até 200). `link: true` vincula os `clientIds` às `templateIds`; sem listas, vale para o escritório inteiro. `months` são meses de vencimento, de 12 atrás a 12 à frente. Mais de 10.000 tarefas → 422.
+Nada é gravado. Conta os vínculos novos, o que será criado, o que já existe, o que foi dispensado ou excluído antes, o que já nasce vencido e, em `problems`, quem não pode receber e por quê (até 200). `link: true` vincula os `clientIds` às `templateIds`; sem listas, vale para o escritório inteiro. `months` são meses de vencimento, de 12 atrás a 12 à frente. Mais de 10.000 vínculos e tarefas → 422.
 
 **Quem pode:** Admin
 
@@ -7291,6 +7291,8 @@ no additional properties
 - **Path:** `/recurring-templates/{id}/assignments/bulk-generate`
 - **Tags:** Tarefas recorrentes
 
+`duePeriod` limita a um período do mês, por exemplo uma semana que falhou.
+
 **Quem pode:** Admin
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -7317,6 +7319,7 @@ no additional properties
 
   `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`dueMonth` (required)**: `string`, format: `date-time`
+- **`duePeriod`**: `string`, pattern: `^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\d|5[0-3]))$`
 
 <a id="scalar-example-80"></a>
 
@@ -7325,6 +7328,7 @@ no additional properties
 ```json
 {
   "dueMonth": "2026-01-15T12:00:00.000Z",
+  "duePeriod": "",
   "assignmentIds": [
     ""
   ]

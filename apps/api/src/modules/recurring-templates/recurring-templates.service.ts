@@ -1,6 +1,6 @@
-import { rulesForClient } from './recurrence-location'
+import { rulesForClient, type DueRuleTemplate } from './recurrence-location'
 import { generateOccurrence, UNEXPECTED_FAILURE, type GenerationOutcome } from './generate-occurrence'
-import { addMonths, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths } from './occurrences'
+import { addMonths, monthKey, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths, type OccurrenceRules } from './occurrences'
 import { noticeClient } from './recurring-notices'
 import { moveStartMonth, resetStartMonth } from './start-month'
 import { startOfTodayInBRT } from '@/lib/date-only'
@@ -212,6 +212,7 @@ export async function updateTemplate(id: string, organizationId: string, data: U
     if (periodicity !== current.periodicity) {
       const { recurringGenerationDay } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { recurringGenerationDay: true } })
       const open = openMonths(today, recurringGenerationDay, current.extraLeadMonths)
+      await leaveOutAnsweredMonths(tx, current, { ...current, ...templateData, dueRules: rules.map((r) => ({ ...r, uf: r.uf ?? null, ibgeCityCode: r.ibgeCityCode ?? null })) }, open)
       await moveStartMonth(tx, { templateId: id }, addMonths(open[open.length - 1], 1))
     }
 
@@ -237,6 +238,25 @@ export async function updateTemplate(id: string, organizationId: string, data: U
       include: { documentRequests: true, documentDeliveries: true, dueRules: DUE_RULES_INCLUDE },
     })
   }, CATALOG_TX)
+}
+
+type PeriodRules = DueRuleTemplate & OccurrenceRules
+
+// Under the new periodicity the open months have other periods, with no record: without this they would be
+// offered as missing, on top of the tasks they already have. A month the control did not answer for, and
+// nobody created nor skipped, is still missing.
+async function leaveOutAnsweredMonths(tx: Prisma.TransactionClient, before: PeriodRules & { id: string }, after: PeriodRules, open: Date[]): Promise<void> {
+  const links = await tx.recurringTaskAssignment.findMany({
+    where: { templateId: before.id }, select: { clientId: true, startMonth: true, client: { select: { name: true, estado: true, ibgeCityCode: true } } },
+  })
+  const answered = new Set((await tx.recurringGenerationLog.findMany({
+    where: { templateId: before.id, status: { in: ['SUCCESS', 'SKIPPED'] }, duePeriod: { not: null } }, select: { clientId: true, duePeriod: true },
+  })).map((l) => `${l.clientId}|${l.duePeriod}`))
+  const rows = links.flatMap(({ clientId, startMonth, client }) => open
+    .filter((month) => month >= startMonth || occurrencesInMonth(month, rulesForClient(before, client)).some((o) => answered.has(`${clientId}|${o.duePeriod}`)))
+    .flatMap((month) => occurrencesInMonth(month, rulesForClient(after, client)))
+    .map((o) => ({ templateId: before.id, clientId, duePeriod: o.duePeriod, competence: o.competence, status: 'SKIPPED' as const })))
+  if (rows.length > 0) await tx.recurringGenerationLog.createMany({ data: rows, skipDuplicates: true })
 }
 
 export async function deleteTemplate(id: string, organizationId: string) {
@@ -372,11 +392,20 @@ export async function generateManually(
 }
 
 export async function listGenerationLog(templateId: string, organizationId: string) {
-  await getTemplateById(templateId, organizationId)
-  return prisma.recurringGenerationLog.findMany({
+  const template = await getTemplateById(templateId, organizationId)
+  const logs = await prisma.recurringGenerationLog.findMany({
     where: { templateId },
     include: { template: { select: { title: true } } },
     orderBy: { createdAt: 'desc' },
+  })
+  const clients = new Map((await prisma.client.findMany({
+    where: { organizationId, id: { in: [...new Set(logs.map((l) => l.clientId))] } }, select: { id: true, name: true, estado: true, ibgeCityCode: true },
+  })).map((c) => [c.id, c]))
+  // The due month of a week depends on the due day: said here, so the screen does not have to work it out
+  return logs.map((log) => {
+    const client = clients.get(log.clientId)
+    const occurrence = log.duePeriod ? occurrenceOfPeriod(log.duePeriod, client ? rulesForClient(template, client) : template) : null
+    return { ...log, dueMonth: occurrence ? monthKey(occurrence.dueMonth) : null }
   })
 }
 
@@ -391,9 +420,10 @@ export async function generateBulkForTemplate(
   organizationId: string,
   dueMonthRaw: string,
   assignmentIds: string[],
+  duePeriod?: string,
 ): Promise<BulkGenerationResult> {
   const created = new Set<string>()
-  const result = await generateMonth(templateId, organizationId, dueMonthRaw, assignmentIds, created)
+  const result = await generateMonth(templateId, organizationId, dueMonthRaw, assignmentIds, created, duePeriod)
   await noticeClients(organizationId, created)
   return result
 }
@@ -413,6 +443,7 @@ async function generateMonth(
   dueMonthRaw: string,
   assignmentIds: string[],
   created: Set<string>,
+  duePeriod?: string,
 ): Promise<BulkGenerationResult> {
   const template = await getTemplateById(templateId, organizationId)
   const month = new Date(dueMonthRaw)
@@ -435,7 +466,9 @@ async function generateMonth(
   }
 
   for (const assignment of assignments) {
-    for (const occurrence of occurrencesInMonth(month, rulesForClient(template, assignment.client))) {
+    const occurrences = occurrencesInMonth(month, rulesForClient(template, assignment.client)).filter((o) => !duePeriod || o.duePeriod === duePeriod)
+    if (duePeriod && occurrences.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'A recorrência mudou e não vence mais nesse período.' })
+    for (const occurrence of occurrences) {
       // One client that throws (e.g. the database blinked) does not stop the others nor lose their result
       try {
         const outcome = await generateOccurrence({ organizationId, templateId, clientId: assignment.clientId, occurrence, allowSkipped: false })

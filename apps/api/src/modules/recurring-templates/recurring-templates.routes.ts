@@ -4,6 +4,7 @@ import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
+import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import {
   createTemplateSchema,
   updateTemplateSchema,
@@ -32,9 +33,9 @@ import {
   getFailedGenerations,
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
-import { batchIdParamsSchema, batchSchema } from './batches.schema'
+import { batchIdParamsSchema, batchSchema, clientParamsSchema } from './batches.schema'
 import { createBatch, getBatch, listBatches, listClientRecurrences, previewBatch } from './batches.service'
-import { enqueueBatchSafely } from './batches.queue'
+import { enqueueOfficeSafely } from './batches.queue'
 import { getGenerationDay, getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 
 export async function recurringTemplatesRoutes(app: FastifyInstance) {
@@ -58,7 +59,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   app.get('/missing', {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
-    return reply.send(await getMissingOccurrences(request.user.organizationId!))
+    return reply.send(await getMissingOccurrences(request.user.organizationId!, undefined, await getStaffScope(request)))
   })
 
   app.get('/generation-rule', {
@@ -99,8 +100,9 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   const adminOnly = [requireRole('ORG_ADMIN')]
 
   app.get('/by-client/:clientId', { preHandler: adminOnly }, async (request, reply) => {
-    const { clientId } = request.params as { clientId: string }
-    return reply.send(await listClientRecurrences(clientId, request.user.organizationId!))
+    const result = clientParamsSchema.safeParse(request.params)
+    if (!result.success) throw new AppError(404, 'Cliente não encontrado')
+    return reply.send(await listClientRecurrences(result.data.clientId, request.user.organizationId!))
   })
 
   app.get('/batches', { preHandler: adminOnly }, async (request, reply) => {
@@ -123,7 +125,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     const result = batchSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     const batch = await createBatch(request.user.organizationId!, result.data, actorFrom(request))
-    await enqueueBatchSafely(batch.batchId)
+    await enqueueOfficeSafely(request.user.organizationId!)
     return reply.status(202).send(batch)
   })
 
@@ -187,7 +189,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     const result = bulkGenerateSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(
-      await generateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds),
+      await generateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, result.data.duePeriod),
     )
   })
 

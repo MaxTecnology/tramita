@@ -20,3 +20,4 @@ export const batchSchema = z.object({
 
 export type BatchInput = z.infer<typeof batchSchema>
 export const batchIdParamsSchema = z.object({ id: z.string().cuid('Lote não encontrado') })
+export const clientParamsSchema = z.object({ clientId: z.string().cuid() })

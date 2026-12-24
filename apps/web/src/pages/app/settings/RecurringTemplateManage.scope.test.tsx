@@ -99,5 +99,17 @@ describe('vínculos de recorrência com vencimento por localidade', () => {
     const mercado = screen.getByText('Maceió (AL)').closest('div') as HTMLElement
     expect(within(mercado.parentElement as HTMLElement).getByText('Dia 20 (padrão)')).toBeInTheDocument()
   })
+
+  it('weekly: a week counts in the month it is due, and a failure shows before what was created', async () => {
+    renderManage(false)
+    const now = new Date()
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const log = (id: string, status: string, over: object = {}) => ({ id, templateId: 't1', clientId: assignments[0].clientId, competence: '2020-01-06T00:00:00.000Z', duePeriod: `2020-W0${id}`, dueMonth: month, status, taskId: null, errorMessage: null, createdAt: '2020-01-01T00:00:00.000Z', ...over })
+    server.use(
+      http.get(`${API}/recurring-templates/t1`, () => HttpResponse.json({ ...template(false), periodicity: 'WEEKLY', dueDayOfPeriod: 5 })),
+      http.get(`${API}/recurring-templates/t1/generation-log`, () => HttpResponse.json([log('1', 'SUCCESS'), log('2', 'FAILED'), log('3', 'SKIPPED', { clientId: 'other' })])),
+    )
+    expect(await screen.findByText('Falhou')).toBeInTheDocument()
+  })
 })
 

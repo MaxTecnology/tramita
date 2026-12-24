@@ -3,6 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { startOfTodayInBRT } from '@/lib/date-only'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { AUDITED_TX, resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
+import type { StaffScope } from '@/modules/staff-scope/staff-scope'
 import { rulesForClient } from './recurrence-location'
 import { addMonths, monthKey, occurrenceOfPeriod, openMonths } from './occurrences'
 import { isOwed, occurrenceStates, type OwingTemplate } from './owed-occurrences'
@@ -80,11 +81,15 @@ export interface MissingOccurrence {
 
 // Open months before the start of the control, never created nor skipped: only a person decides about them.
 // It is what the first deploy of this rule leaves behind, so nothing disappears in silence.
-export async function getMissingOccurrences(organizationId: string, today: Date = todayLabel()): Promise<MissingOccurrence[]> {
+// A manager sees the clients served by their departments, as everywhere else.
+export async function getMissingOccurrences(organizationId: string, today: Date = todayLabel(), scope: StaffScope = { kind: 'ALL' }): Promise<MissingOccurrence[]> {
   const day = await getGenerationDay(organizationId)
+  const visible = scope.kind === 'ALL' ? null : new Set((await prisma.clientAssignment.findMany({
+    where: { departmentId: { in: scope.departmentIds }, client: { organizationId } }, distinct: ['clientId'], select: { clientId: true },
+  })).map((a) => a.clientId))
   const states = await occurrenceStates(organizationId, (t) => openMonths(today, day, t.extraLeadMonths))
   return states
-    .filter((s) => s.status === null && s.occurrence.dueMonth < s.startMonth)
+    .filter((s) => s.status === null && s.occurrence.dueMonth < s.startMonth && (!visible || visible.has(s.client.id)))
     .map((s) => ({
       templateId: s.template.id, templateTitle: s.template.title, clientId: s.client.id, clientName: s.client.name,
       duePeriod: s.occurrence.duePeriod, dueMonth: s.occurrence.dueMonth.toISOString(),
@@ -104,18 +109,20 @@ export async function skipOccurrences(organizationId: string, { templateId, item
     where: { templateId, status: 'FAILED', OR: items }, select: { clientId: true, duePeriod: true },
   })).map((l) => `${l.clientId}|${l.duePeriod}`))
 
+  const today = todayLabel()
   const rows = items.filter((i) => !failed.has(`${i.clientId}|${i.duePeriod}`)).map(({ clientId, duePeriod }) => {
     const client = clients.get(clientId)
     if (!client) throw new AppError(404, 'Cliente não encontrado')
     const occurrence = occurrenceOfPeriod(duePeriod, rulesForClient(template, client))
     if (!occurrence) throw new AppError(400, 'A recorrência não vence nesse período')
+    if (occurrence.dueMonth < addMonths(today, -12) || occurrence.dueMonth > addMonths(today, 12)) throw new AppError(400, 'Dispense vencimentos de até 12 meses atrás a 12 meses à frente')
     return { templateId, clientId, duePeriod, competence: occurrence.competence, status: 'SKIPPED' as const }
   })
 
   const actorName = await resolveActorName(actor.id, actor.type)
   return prisma.$transaction(async (tx) => {
     const failures = await tx.recurringGenerationLog.updateManyAndReturn({
-      where: { templateId, status: 'FAILED', OR: items }, data: { status: 'SKIPPED', errorMessage: null }, select: { clientId: true, duePeriod: true },
+      where: { templateId, status: 'FAILED', OR: items }, data: { status: 'SKIPPED', errorMessage: null, failureNotifiedAt: null }, select: { clientId: true, duePeriod: true },
     })
     // Created meanwhile: the task that exists wins
     const created = await tx.recurringGenerationLog.createManyAndReturn({ data: rows, skipDuplicates: true, select: { clientId: true, duePeriod: true } })

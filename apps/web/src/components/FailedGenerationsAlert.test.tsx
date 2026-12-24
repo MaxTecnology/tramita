@@ -72,3 +72,15 @@ it('the admin skips a failure: it leaves the list and is not tried again', async
   ;(await screen.findByRole('button', { name: 'Dispensar' })).click()
   await waitFor(() => expect(sent).toEqual({ templateId: 't1', items: [{ clientId: 'c1', duePeriod: '2026-11' }] }))
 })
+
+it('a failed week says its due period and is tried again alone', async () => {
+  let sent: unknown = null
+  renderAs('ORG_ADMIN', [{ ...failure, duePeriod: '2027-W05', dueMonth: '2027-02-01T00:00:00.000Z' }])
+  server.use(
+    http.get('http://localhost:3000/recurring-templates/t1/assignments', () => HttpResponse.json([{ id: 'a1', clientId: 'c1' }])),
+    http.post('http://localhost:3000/recurring-templates/t1/assignments/bulk-generate', async ({ request }) => { sent = await request.json(); return HttpResponse.json({ generated: 1, alreadyExists: 0, failed: [] }) }),
+  )
+  expect(await screen.findByText(/vencimento semana 5 de 2027/)).toBeInTheDocument()
+  screen.getByRole('button', { name: 'Gerar novamente' }).click()
+  await waitFor(() => expect(sent).toEqual({ dueMonth: '2027-02-01T00:00:00.000Z', duePeriod: '2027-W05', assignmentIds: ['a1'] }))
+})

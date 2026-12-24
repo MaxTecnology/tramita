@@ -9,7 +9,7 @@ import { useSkipOccurrences } from '@/hooks/useRecurringBatches'
 import { MissingOccurrences } from '@/components/recurring/MissingOccurrences'
 import { useRetryFailedGeneration } from '@/hooks/useRetryFailedGeneration'
 import type { FailedGeneration } from '@/types'
-import { formatCompetence } from '@/lib/dates'
+import { periodLabel } from '@/lib/recurring'
 
 const VIEWER_ROLES = ['ORG_ADMIN', 'ORG_MANAGER']
 
@@ -61,7 +61,7 @@ export function FailedGenerationsAlert() {
                 <div className="min-w-0">
                   <p className="text-sm text-foreground">
                     <span className="font-medium">{f.templateTitle}</span>
-                    <span className="text-muted-foreground"> · {f.clientName} · competência {formatCompetence(f.competence)}</span>
+                    <span className="text-muted-foreground"> · {f.clientName} · vencimento {periodLabel(f.duePeriod)}</span>
                   </p>
                   <p className="text-xs text-danger-text">{f.errorMessage}</p>
                 </div>
