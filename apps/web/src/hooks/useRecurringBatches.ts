@@ -6,6 +6,8 @@ import { mensagemDeErro } from '@/lib/utils'
 import type { RecurringBatch, RecurringBatchDetail } from '@/types'
 
 const WATCH_MS = 2_000
+// The most the API takes in one request
+const SKIP_BLOCK = 2_000
 
 // Everything a batch or a skip changes on the screens of recurring tasks
 function useRefreshRecurring() {
@@ -67,8 +69,17 @@ export interface SkipRequest { templateId: string; items: { clientId: string; du
 export function useSkipOccurrences() {
   const refresh = useRefreshRecurring()
   return useMutation({
-    mutationFn: (request: SkipRequest) => api.post<{ skipped: number }>('/recurring-templates/occurrences/skip', request).then((r) => r.data),
-    onSuccess: ({ skipped }) => { toast.success(skipped === 1 ? '1 geração dispensada' : `${skipped} gerações dispensadas`); refresh() },
+    mutationFn: async ({ templateId, items }: SkipRequest) => {
+      let skipped = 0
+      // One block at a time; repeating after a failure is harmless, what was already skipped stays so
+      for (let i = 0; i < items.length; i += SKIP_BLOCK) {
+        const { data } = await api.post<{ skipped: number }>('/recurring-templates/occurrences/skip', { templateId, items: items.slice(i, i + SKIP_BLOCK) })
+        skipped += data.skipped
+      }
+      return skipped
+    },
+    onSuccess: (skipped) => toast.success(skipped === 1 ? '1 geração dispensada' : `${skipped} gerações dispensadas`),
+    onSettled: refresh,
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível dispensar')),
   })
 }

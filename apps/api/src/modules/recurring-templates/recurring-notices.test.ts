@@ -10,7 +10,7 @@ import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, createTestClientUser, grantClientAccess,
 } from '@/test/helpers'
-import { createTemplate, generateBulkForAllTemplates, regenerateTask, type NewTemplate } from './recurring-templates.service'
+import { createTemplate, regenerateTask, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 import { noticeAbandoned, noticeClient } from './recurring-notices'
@@ -262,17 +262,12 @@ describe('proof and repetition', () => {
 })
 
 describe('who generates asks for the notice', () => {
-  it('regenerate, and the whole office by month: one notice per client', async () => {
+  it('regenerate: one notice for the client', async () => {
     const o = await office()
     const id = await o.task('DAS')
     await o.task('DCTF')
     await regenerateTask(id, o.org.id, o.actor)
     expect(await o.notices()).toHaveLength(1)
-    await prisma.pendingNotice.deleteMany()
-    await generateBulkForAllTemplates(o.org.id, '2027-04-01T00:00:00.000Z')
-    const [notice, ...others] = await o.notices()
-    expect(others).toEqual([])
-    expect((notice.payload as { taskIds: string[] }).taskIds).toHaveLength(2)
   })
 })
 

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
-import { createTemplate, updateTemplate, generateManually } from './recurring-templates.service'
+import { createTemplate, updateTemplate } from './recurring-templates.service'
+import { generatedTask } from '@/test/recurring'
 import { createTestPlan, createTestOrg, createTestClient, createTestDepartment, createTestRecurringAssignment } from '@/test/helpers'
 
 afterEach(() => vi.restoreAllMocks())
@@ -41,7 +42,7 @@ describe('robô por documento a entregar', () => {
 
     const client = await createTestClient(org.id)
     const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
-    const { taskId } = await generateManually(template.id, assignment.id, org.id, new Date().toISOString())
+    const { taskId } = await generatedTask(template.id, assignment.id, new Date().toISOString())
     const deliverables = await prisma.taskDeliverable.findMany({ where: { taskId: taskId! }, orderBy: { position: 'asc' } })
     expect(deliverables.map((d) => [d.name, d.obligationTypeId])).toEqual([['Holerites', null], ['Guia FGTS', fgts.id], ['Guia DAS', das.id]])
   })

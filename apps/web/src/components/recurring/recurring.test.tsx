@@ -150,6 +150,13 @@ describe('MissingOccurrences', () => {
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Dispensar 2 gerações?' }))
   })
 
+  it('a group bigger than one request is skipped in blocks', async () => {
+    mockMissing(Array.from({ length: 2_001 }, (_, i) => item(`c${i}`, `Cliente ${i}`)))
+    wrap(<MissingOccurrences canAct />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Dispensar DAS de janeiro de 2027' }))
+    await waitFor(() => expect(skips.map((s) => (s as { items: unknown[] }).items.length)).toEqual([2_000, 1]))
+  })
+
   it('"Gerar" opens the preview of exactly those, and the result stays when the line is gone', async () => {
     mockMissing([item('c1', 'Padaria')])
     mockBatches(() => ({ toCreate: 1 }))

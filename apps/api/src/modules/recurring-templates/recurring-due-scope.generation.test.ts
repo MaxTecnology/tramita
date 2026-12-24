@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
 import { createTestPlan, createTestOrg, createTestDepartment, createTestClient, createTestRecurringAssignment } from '@/test/helpers'
-import { createTemplate, generateTaskForAssignment, generateBulkForTemplate } from './recurring-templates.service'
+import { createTemplate, generateBulkForTemplate } from './recurring-templates.service'
+import { generateTaskForAssignment } from '@/test/recurring'
 import type { DueRuleInput } from './recurring-templates.schema'
 
 beforeEach(() => {

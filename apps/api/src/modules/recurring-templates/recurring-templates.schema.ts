@@ -77,6 +77,8 @@ export const createAssignmentSchema = z.object({
   clientId: z.string().cuid(),
 })
 
+export const assignmentsQuerySchema = z.object({ q: z.string({ message: 'Busca inválida' }).max(200, 'Busca muito longa').optional() })
+
 export const updateAssignmentSchema = z.object({
   isActive: z.boolean().optional(),
 })
@@ -89,18 +91,13 @@ export const duePeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|
 
 export const bulkGenerateSchema = z.object({
   dueMonth: z.string().datetime(),
-  // Only this period of the month (one failed week, not the whole month)
+  // Only this period (one failed week, not the whole month); dueMonth then counts only if the period is from
+  // before a change of periodicity
   duePeriod: duePeriodSchema.optional(),
   assignmentIds: z.array(z.string().cuid()).min(1, 'Selecione ao menos um cliente'),
 })
 
 export type BulkGenerateBody = z.infer<typeof bulkGenerateSchema>
-
-export const bulkGenerateAllSchema = z.object({
-  dueMonth: z.string().datetime(),
-})
-
-export type BulkGenerateAllBody = z.infer<typeof bulkGenerateAllSchema>
 
 export const bulkRegenerateSchema = z.object({
   dueMonth: z.string().datetime(),

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
-import { createTemplate, updateTemplate, generateManually } from './recurring-templates.service'
+import { createTemplate, updateTemplate } from './recurring-templates.service'
+import { generatedTask } from '@/test/recurring'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
   createTestBoard, createTestColumn, createTestTask, createTestRecurringAssignment, getAuthHeader,
@@ -32,7 +33,7 @@ describe('exige pagamento nas entregas', () => {
     })
     const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
 
-    const { taskId } = await generateManually(template.id, assignment.id, org.id, new Date().toISOString())
+    const { taskId } = await generatedTask(template.id, assignment.id, new Date().toISOString())
 
     const deliverables = await prisma.taskDeliverable.findMany({ where: { taskId: taskId! }, orderBy: { position: 'asc' } })
     expect(deliverables.map((d) => [d.name, d.requiresPayment])).toEqual([['Guia DAS', true], ['Extrato', false]])

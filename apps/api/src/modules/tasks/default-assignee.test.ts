@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
-import { createTemplate, generateManually } from '@/modules/recurring-templates/recurring-templates.service'
+import { createTemplate } from '@/modules/recurring-templates/recurring-templates.service'
+import { generatedTask } from '@/test/recurring'
 import {
   createTestPlan,
   createTestOrg,
@@ -77,7 +78,7 @@ describe('responsável padrão da tarefa = responsável do departamento no clien
     })
     const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
 
-    const { taskId } = await generateManually(template.id, assignment.id, org.id, new Date().toISOString())
+    const { taskId } = await generatedTask(template.id, assignment.id, new Date().toISOString())
 
     const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId! } })
     expect(task.assigneeId).toBe(bruna.id)

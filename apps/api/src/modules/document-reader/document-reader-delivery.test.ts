@@ -172,11 +172,14 @@ describe('dois revisores ao mesmo tempo', () => {
 
   it('rejecting while another reviewer is attaching is refused with 409', async () => {
     const { org, doc, actor } = await setup()
-    vi.mocked(b2Module.downloadFile).mockImplementation(() => new Promise((r) => setTimeout(() => r(Buffer.from('%PDF-1.4')), 80)))
+    // The first reviewer stays in the middle of the download until the other one has its answer
+    let finishDownload = () => {}
+    vi.mocked(b2Module.downloadFile).mockImplementation(() => new Promise((r) => { finishDownload = () => r(Buffer.from('%PDF-1.4')) }))
 
     const attaching = confirmarSugestao(doc.id, org.id, actor)
-    await new Promise((r) => setTimeout(r, 20))
+    await vi.waitFor(() => expect(b2Module.downloadFile).toHaveBeenCalled(), { timeout: 5_000 })
     await expect(rejeitarDocumento(doc.id, org.id, actor)).rejects.toMatchObject({ statusCode: 409 })
+    finishDownload()
     await attaching
 
     expect((await prisma.receivedDocument.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('ATTACHED')

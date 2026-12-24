@@ -382,7 +382,9 @@ describe('runSlaDigest — recorrentes não geradas', () => {
     const manager = await createTestUser(org.id, { role: 'ORG_MANAGER' })
     const member = await createTestUser(org.id, { role: 'ORG_MEMBER' })
     const dept = await createTestDepartment(org.id)
+    await prisma.userDepartment.create({ data: { userId: manager.id, departmentId: dept.id } })
     const client = await createTestClient(org.id, { name: 'ACME' })
+    await prisma.clientAssignment.create({ data: { clientId: client.id, departmentId: dept.id, userId: admin.id } })
     const template = await prisma.recurringTaskTemplate.create({
       data: { organizationId: org.id, departmentId: dept.id, title: 'DAS mensal', periodicity: 'MONTHLY', dueDayOfPeriod: 10, generationDayOfPeriod: 1 },
     })
@@ -411,6 +413,18 @@ describe('runSlaDigest — recorrentes não geradas', () => {
     expect((adminCall.metadata.taskListText ?? '').split('\n')[0]).toBe(
       '- [recorrente não gerada] DAS mensal (ACME) — vencimento 11/2026: O departamento X não atende mais o cliente ACME.',
     )
+  })
+
+  it('o gerente só recebe a falha de cliente que ele acompanha', async () => {
+    const { enqueueNotification } = await import('@/lib/queue')
+    const { org, admin, manager } = await setupFailure(true)
+    const outsider = await createTestUser(org.id, { role: 'ORG_MANAGER' })
+
+    await runSlaDigest(new Date(Date.UTC(2026, 9, 19, 15, 0, 0)))
+
+    const recipients = vi.mocked(enqueueNotification).mock.calls.map((c) => c[0].userId)
+    expect(recipients.sort()).toEqual([admin.id, manager.id].sort())
+    expect(recipients).not.toContain(outsider.id)
   })
 
   it('não envia nada com o resumo desligado', async () => {

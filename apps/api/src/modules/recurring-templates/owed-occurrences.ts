@@ -2,6 +2,7 @@ import type { GenerationStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { rulesForClient } from './recurrence-location'
 import { occurrencesInMonth, type Occurrence } from './occurrences'
+import { knownOccurrences } from './known-occurrences'
 
 // What active recurrences × active clients owe in some due months, and what is already known about each one.
 // Daily check, rule preview, "what is missing" and batches read it from here, so the numbers always agree.
@@ -46,18 +47,11 @@ export async function occurrenceStates(
       return months.flatMap((month) => occurrencesInMonth(month, rules)).map((occurrence) => ({ template, client, startMonth, occurrence }))
     })
   })
-  if (found.length === 0) return []
 
   // One read for the whole office, not one per occurrence
-  const logs = await prisma.recurringGenerationLog.findMany({
-    where: { template: { organizationId }, duePeriod: { in: [...new Set(found.map((f) => f.occurrence.duePeriod))] } },
-    select: { templateId: true, clientId: true, duePeriod: true, status: true, taskId: true },
-  })
-  const known = new Map(logs.map((l) => [`${l.templateId}|${l.clientId}|${l.duePeriod}`, l]))
-  return found.map((f) => {
-    const log = known.get(`${f.template.id}|${f.client.id}|${f.occurrence.duePeriod}`)
-    return { ...f, status: log?.status ?? null, taskId: log?.taskId ?? null }
-  })
+  const wanted = (f: (typeof found)[number]) => ({ templateId: f.template.id, clientId: f.client.id, occurrence: f.occurrence })
+  const known = await knownOccurrences(prisma, found.map(wanted))
+  return found.map((f) => ({ ...f, ...known(wanted(f)) }))
 }
 
 // Created on its own by the daily check: inside the control of the link, never created or failed before

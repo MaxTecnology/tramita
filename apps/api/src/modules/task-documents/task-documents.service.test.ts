@@ -7,8 +7,10 @@ import {
   addDeliverable, deliverDocument, recalculateTaskStatus, listTaskDocuments,
 } from './task-documents.service'
 import {
-  createTemplate, createAssignment, generateTaskForAssignment,
+  createTemplate,
+  createAssignment,
 } from '@/modules/recurring-templates/recurring-templates.service'
+import { generateTaskForAssignment } from '@/test/recurring'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient,
   createTestBoard, createTestColumn, createTestTask, createTestDepartment,

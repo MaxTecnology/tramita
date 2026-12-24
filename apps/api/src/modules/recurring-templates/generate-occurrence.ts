@@ -12,6 +12,7 @@ import type { HolidaySet } from '@/lib/business-days'
 import { resolveDueRule, type ClientLocation, type DueRuleTemplate } from './recurrence-location'
 import { computeDueDate, computeDueDateFromMonth, computeTargetDate, type RecurrenceDateRules } from './recurrence-dates'
 import type { Occurrence } from './occurrences'
+import { knownOccurrences, lockOccurrences, ofAnotherPeriodicity, settleOldFailures } from './known-occurrences'
 
 // Creates the task of one occurrence (template, client, due period). The only way a recurring task is born:
 // daily check, by hand, batches and regeneration all come here.
@@ -68,11 +69,9 @@ export async function generateOccurrence(input: GenerateInput): Promise<Generati
   if (!client) throw new AppError(404, 'Cliente não encontrado')
 
   if (!replace) {
-    const log = await prisma.recurringGenerationLog.findUnique({
-      where: { templateId_clientId_duePeriod: { templateId, clientId, duePeriod: occurrence.duePeriod } }, select: { status: true },
-    })
-    if (log?.status === 'SUCCESS') return { status: 'ALREADY_EXISTS' }
-    if (log?.status === 'SKIPPED' && !input.allowSkipped) return { status: 'SKIPPED' }
+    const { status } = (await knownOccurrences(prisma, [input]))(input)
+    if (status === 'SUCCESS') return { status: 'ALREADY_EXISTS' }
+    if (status === 'SKIPPED' && !input.allowSkipped) return { status: 'SKIPPED' }
   }
 
   try {
@@ -211,8 +210,14 @@ async function createTask(
 async function claim(tx: Prisma.TransactionClient, input: GenerateInput, taskId: string, tellClient: boolean): Promise<void> {
   const { templateId, clientId, occurrence, replace } = input
   const key = { templateId, clientId, duePeriod: occurrence.duePeriod }
+  await lockOccurrences(tx, templateId, clientId)
+  // Created meanwhile under the other periodicity, just changed
+  if (!replace && await tx.recurringGenerationLog.findFirst({
+    where: { templateId, clientId, status: 'SUCCESS', dueMonth: occurrence.dueMonth, ...ofAnotherPeriodicity(occurrence.duePeriod) }, select: { id: true },
+  })) throw new LostRace()
+  await settleOldFailures(tx, [input])
   const data = {
-    status: 'SUCCESS' as const, taskId, competence: occurrence.competence, errorMessage: null, failureNotifiedAt: null,
+    status: 'SUCCESS' as const, taskId, competence: occurrence.competence, dueMonth: occurrence.dueMonth, errorMessage: null, failureNotifiedAt: null,
     noticeDueAt: tellClient ? new Date() : null,
   }
   const free: Prisma.RecurringGenerationLogWhereInput = replace
@@ -229,12 +234,14 @@ async function recordFailure(input: GenerateInput, templateTitle: string, errorM
   const key = { templateId, clientId, duePeriod: occurrence.duePeriod }
   // Never over a task another run created meanwhile, nor over a skip the person did not ask to undo
   const updated = await prisma.recurringGenerationLog.updateMany({
-    where: { ...key, status: { in: input.allowSkipped ? ['FAILED', 'SKIPPED'] : ['FAILED'] } }, data: { status: 'FAILED', errorMessage, competence: occurrence.competence },
+    where: { ...key, status: { in: input.allowSkipped ? ['FAILED', 'SKIPPED'] : ['FAILED'] } }, data: { status: 'FAILED', errorMessage, competence: occurrence.competence, dueMonth: occurrence.dueMonth },
   })
   if (updated.count === 0) {
-    const made = await prisma.recurringGenerationLog.createMany({ data: [{ ...key, competence: occurrence.competence, status: 'FAILED', errorMessage }], skipDuplicates: true })
+    const made = await prisma.recurringGenerationLog.createMany({ data: [{ ...key, competence: occurrence.competence, dueMonth: occurrence.dueMonth, status: 'FAILED', errorMessage }], skipDuplicates: true })
     if (made.count === 0) return
   }
+  // The month has its failure under the periodicity of now: one in the list, not two
+  await settleOldFailures(prisma, [input])
   // Once per failure, not on every retry
   const first = await prisma.recurringGenerationLog.updateMany({ where: { ...key, status: 'FAILED', failureNotifiedAt: null }, data: { failureNotifiedAt: new Date() } })
   if (first.count === 0) return

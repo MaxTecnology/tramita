@@ -6,9 +6,6 @@ import {
   computeCompetenceFromDueMonth,
   computeDueMonthFromCompetence,
   computeTargetDate,
-  computeCurrentPeriodStart,
-  normalizeToPeriodStart,
-  computeNextDueMonth,
   type RecurrenceDateRules,
 } from './recurrence-dates'
 
@@ -119,61 +116,6 @@ describe('computeDueDate (só WEEKLY)', () => {
     const competence = new Date(Date.UTC(2026, 1, 2)) // segunda-feira
     const due = computeDueDate(competence, rules)
     expect(due.toISOString().slice(0, 10)).toBe('2026-02-06')
-  })
-})
-
-describe('computeCurrentPeriodStart', () => {
-  it('mensal: início do mês corrente', () => {
-    const today = new Date(Date.UTC(2026, 2, 17))
-    expect(computeCurrentPeriodStart(today, 'MONTHLY').toISOString().slice(0, 10)).toBe('2026-03-01')
-  })
-
-  it('semanal: segunda-feira da semana corrente', () => {
-    const today = new Date(Date.UTC(2026, 2, 18)) // quarta-feira
-    expect(computeCurrentPeriodStart(today, 'WEEKLY').toISOString().slice(0, 10)).toBe('2026-03-16')
-  })
-
-  it('trimestral: início do trimestre corrente', () => {
-    const today = new Date(Date.UTC(2026, 4, 10)) // maio -> Q2 começa em abril
-    expect(computeCurrentPeriodStart(today, 'QUARTERLY').toISOString().slice(0, 10)).toBe('2026-04-01')
-  })
-
-  it('anual: início do ano corrente', () => {
-    const today = new Date(Date.UTC(2026, 7, 1))
-    expect(computeCurrentPeriodStart(today, 'ANNUAL').toISOString().slice(0, 10)).toBe('2026-01-01')
-  })
-})
-
-describe('normalizeToPeriodStart', () => {
-  it('mensal: canonicaliza um instante qualquer do mês pro dia 1 do mesmo mês', () => {
-    const arbitrary = new Date(Date.UTC(2026, 8, 17, 13, 22, 0))
-    expect(normalizeToPeriodStart(arbitrary, 'MONTHLY').toISOString().slice(0, 10)).toBe('2026-09-01')
-  })
-
-  it('semanal: canonicaliza um instante qualquer da semana pra segunda-feira daquela semana', () => {
-    const arbitrary = new Date(Date.UTC(2026, 8, 18, 23, 59, 0)) // sexta-feira
-    expect(normalizeToPeriodStart(arbitrary, 'WEEKLY').toISOString().slice(0, 10)).toBe('2026-09-14')
-  })
-
-  it('trimestral: canonicaliza um instante qualquer do trimestre pro início do trimestre', () => {
-    const arbitrary = new Date(Date.UTC(2026, 8, 30, 5, 0, 0)) // setembro -> Q3 começa em julho
-    expect(normalizeToPeriodStart(arbitrary, 'QUARTERLY').toISOString().slice(0, 10)).toBe('2026-07-01')
-  })
-
-  it('anual: canonicaliza um instante qualquer do ano pro dia 1º de janeiro', () => {
-    const arbitrary = new Date(Date.UTC(2026, 8, 17, 13, 22, 0))
-    expect(normalizeToPeriodStart(arbitrary, 'ANNUAL').toISOString().slice(0, 10)).toBe('2026-01-01')
-  })
-})
-
-describe('computeNextDueMonth', () => {
-  const next = (over: Partial<RecurrenceDateRules>, ahead?: number) => computeNextDueMonth(new Date(Date.UTC(2026, 9, 5)), { ...monthlyRules, ...over }, ahead).toISOString().slice(0, 10)
-  it('the next month, or the first one after it in the months the template is due', () => {
-    expect(next({})).toBe('2026-11-01')
-    expect(next({}, 2)).toBe('2026-12-01')
-    expect(next({ periodicity: 'QUARTERLY', dueMonthAnchor: 1 })).toBe('2027-01-01')
-    expect(next({ periodicity: 'ANNUAL', dueMonthAnchor: 3 })).toBe('2027-03-01')
-    expect(next({ periodicity: 'WEEKLY' })).toBe('2026-10-05')
   })
 })
 
