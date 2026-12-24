@@ -167,6 +167,19 @@ describe('periodicity changed', () => {
     expect(await prisma.task.count()).toBe(before)
   })
 
+  it('nor in a past month asked for later, even for a client unlinked and linked again', async () => {
+    const o = await office()
+    const past = addMonths(thisMonth, -2)
+    const t = await o.linked(monthKey(thisMonth))
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: t.id } })
+    await o.call(o.admin, 'POST', `/${t.id}/assignments/bulk-generate`, { dueMonth: past.toISOString(), assignmentIds: [link.id] })
+    await prisma.recurringTaskAssignment.delete({ where: { id: link.id } })
+    await o.call(o.admin, 'PATCH', `/${t.id}`, { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })
+    await createTestRecurringAssignment(t.id, o.org.id, { clientId: o.client.id, startMonth: thisMonth })
+    const preview = await o.call(o.admin, 'POST', '/batches/preview', { templateIds: [t.id], clientIds: [o.client.id], months: [monthKey(past)] })
+    expect(preview.json()).toMatchObject({ toCreate: 0 })
+  })
+
   it('an open month that had no answer yet is offered, not hidden', async () => {
     const o = await office()
     const t = await o.linked(monthKey(thisMonth)) // linked, and the daily check has not run

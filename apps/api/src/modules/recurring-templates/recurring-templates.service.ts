@@ -211,7 +211,7 @@ export async function updateTemplate(id: string, organizationId: string, data: U
     if (periodicity !== current.periodicity) {
       const { recurringGenerationDay } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { recurringGenerationDay: true } })
       const open = openMonths(today, recurringGenerationDay, current.extraLeadMonths)
-      await leaveOutAnsweredMonths(tx, current, { ...current, ...templateData, dueRules: rules.map((r) => ({ ...r, uf: r.uf ?? null, ibgeCityCode: r.ibgeCityCode ?? null })) }, open[0])
+      await leaveOutAnsweredMonths(tx, current, { ...current, ...templateData, dueRules: rules.map((r) => ({ ...r, uf: r.uf ?? null, ibgeCityCode: r.ibgeCityCode ?? null })) })
       await moveStartMonth(tx, { templateId: id }, addMonths(open[open.length - 1], 1))
     }
 
@@ -241,29 +241,32 @@ export async function updateTemplate(id: string, organizationId: string, data: U
 
 type PeriodRules = DueRuleTemplate & OccurrenceRules
 
-// Under the new periodicity a month has other periods, with no record: without this, the months already created
-// or skipped (also the ones asked for ahead) would get new tasks on top. A month with no answer is left alone:
-// if it is open it shows as missing, for a person to decide.
-async function leaveOutAnsweredMonths(tx: Prisma.TransactionClient, before: PeriodRules & { id: string }, after: PeriodRules, from: Date): Promise<void> {
-  const links = await tx.recurringTaskAssignment.findMany({
-    where: { templateId: before.id }, select: { clientId: true, client: { select: { name: true, estado: true, ibgeCityCode: true } } },
-  })
-  const clients = new Map(links.map((l) => [l.clientId, l.client]))
+// Under the new periodicity a month has other periods, with no record: without this, a month already created or
+// skipped (past, open or asked for ahead) could get new tasks on top. A month with no answer is left alone: if
+// it is open it shows as missing, for a person to decide. From the records and not from the links: a client
+// unlinked now may be linked again.
+async function leaveOutAnsweredMonths(tx: Prisma.TransactionClient, before: PeriodRules & { id: string; organizationId: string }, after: PeriodRules): Promise<void> {
   const answered = await tx.recurringGenerationLog.findMany({
-    where: { templateId: before.id, clientId: { in: [...clients.keys()] }, status: { in: ['SUCCESS', 'SKIPPED'] }, duePeriod: { not: null } },
-    select: { clientId: true, duePeriod: true },
+    where: { templateId: before.id, status: { in: ['SUCCESS', 'SKIPPED'] }, duePeriod: { not: null } }, select: { clientId: true, duePeriod: true },
   })
-  const months = new Map<string, { clientId: string; month: Date }>()
+  const clients = new Map((await tx.client.findMany({
+    where: { organizationId: before.organizationId, id: { in: [...new Set(answered.map((l) => l.clientId))] } },
+    select: { id: true, name: true, estado: true, ibgeCityCode: true },
+  })).map((c) => [c.id, c]))
+  const rows = new Map<string, Prisma.RecurringGenerationLogCreateManyInput>()
   for (const { clientId, duePeriod } of answered) {
-    const month = duePeriod && dueMonthOf(duePeriod, rulesForClient(before, clients.get(clientId)!))
-    if (month && month >= from) months.set(`${clientId}|${monthKey(month)}`, { clientId, month })
+    const client = clients.get(clientId)
+    const month = client && duePeriod && dueMonthOf(duePeriod, rulesForClient(before, client))
+    if (!month) continue
+    for (const o of occurrencesInMonth(month, rulesForClient(after, client))) {
+      rows.set(`${clientId}|${o.duePeriod}`, { templateId: before.id, clientId, duePeriod: o.duePeriod, competence: o.competence, status: 'SKIPPED' })
+    }
   }
-  const rows = [...months.values()].flatMap(({ clientId, month }) => occurrencesInMonth(month, rulesForClient(after, clients.get(clientId)!))
-    .map((o) => ({ templateId: before.id, clientId, duePeriod: o.duePeriod, competence: o.competence, status: 'SKIPPED' as const })))
-  if (rows.length > 0) await tx.recurringGenerationLog.createMany({ data: rows, skipDuplicates: true })
+  if (rows.size > 0) await tx.recurringGenerationLog.createMany({ data: [...rows.values()], skipDuplicates: true })
 }
 
-// A month says itself when it is due, even if the recurrence no longer has it; a week needs the due day
+// A month says itself when it is due, even if the recurrence no longer has it. A week needs the due day, so only
+// while weekly: the change away from weekly already left the same month marked by its own key
 const dueMonthOf = (duePeriod: string, rules: OccurrenceRules): Date | null =>
   duePeriod.includes('W') ? occurrenceOfPeriod(duePeriod, rules)?.dueMonth ?? null : parseMonth(duePeriod)
 
