@@ -91,7 +91,8 @@ export const duePeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|
 
 export const bulkGenerateSchema = z.object({
   dueMonth: z.string().datetime(),
-  // Only this period of the month (one failed week, not the whole month)
+  // Only this period (one failed week, not the whole month); dueMonth then counts only if the period is from
+  // before a change of periodicity
   duePeriod: duePeriodSchema.optional(),
   assignmentIds: z.array(z.string().cuid()).min(1, 'Selecione ao menos um cliente'),
 })

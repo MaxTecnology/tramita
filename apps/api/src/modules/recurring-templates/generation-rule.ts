@@ -125,9 +125,10 @@ export async function skipOccurrences(organizationId: string, { templateId, item
     const failures = await tx.recurringGenerationLog.updateManyAndReturn({
       where: { templateId, status: 'FAILED', OR: items }, data: { status: 'SKIPPED', errorMessage: null, failureNotifiedAt: null }, select: { clientId: true, duePeriod: true },
     })
+    // Before the new rows, in the order of the generation (claim): the other way round the two could deadlock
+    await settleOldFailures(tx, answered)
     // Created meanwhile: the task that exists wins
     const created = await tx.recurringGenerationLog.createManyAndReturn({ data: rows, skipDuplicates: true, select: { clientId: true, duePeriod: true } })
-    await settleOldFailures(tx, answered)
     const done = [...failures, ...created]
     if (done.length > 0) {
       await recordAudit(tx, toAuditActor(actor, actorName), {
