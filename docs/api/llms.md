@@ -6827,6 +6827,10 @@ O gerente vê só os clientes que ele acompanha.
 
 - **`id` (required)**: `string`
 
+#### Query parameters
+
+- **`q`**: `string`, maxLength: `200`
+
 #### Responses
 
 ##### 200 Default Response

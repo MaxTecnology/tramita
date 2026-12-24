@@ -10,7 +10,7 @@ import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { departmentNotServedFailureMessage, dueDateOf } from './generate-occurrence'
 import { resolveDueRule, rulesForClient } from './recurrence-location'
 import { addMonths, monthKey, monthStart, occurrencesInMonth, openMonths, parseMonth, type Occurrence } from './occurrences'
-import { knownOccurrences } from './known-occurrences'
+import { knownOccurrences, settleOldFailures } from './known-occurrences'
 import type { BatchInput } from './batches.schema'
 
 // Linking and creating together, for many clients or many recurrences. Planned and saved here; the worker
@@ -115,8 +115,9 @@ async function planBatch(db: Db, organizationId: string, input: BatchInput, toda
         // Open months left unticked: a choice, so the daily check must not create them nor call them missing
         unticked.push(...open.filter((m) => !chosen.has(monthKey(m))).flatMap(items))
       }
+      // Here, not after the clients: thousands of them by many weeks would be built just to be refused
+      if (wanted.length + unticked.length + links.length > MAX_ITEMS) throw new AppError(422, TOO_MANY)
     }
-    if (wanted.length + unticked.length + links.length > MAX_ITEMS) throw new AppError(422, TOO_MANY)
   }
 
   const asked = (w: PlannedItem) => ({ templateId: w.template.id, clientId: w.client.id, occurrence: w.occurrence })
@@ -171,6 +172,7 @@ export async function createBatch(organizationId: string, input: BatchInput, act
         })),
         skipDuplicates: true,
       })
+      await settleOldFailures(tx, plan.leaveOut.map(({ template, client, occurrence }) => ({ templateId: template.id, clientId: client.id, occurrence })))
     }
     const nothingToCreate = plan.create.length === 0
     const batch = await tx.recurringBatch.create({

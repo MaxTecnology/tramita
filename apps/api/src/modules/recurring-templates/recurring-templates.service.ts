@@ -394,8 +394,12 @@ async function generateMonth(
   // A failure of before the periodicity changed: its month is created as the recurrence is now
   const oldPeriod = !!duePeriod && duePeriod.includes('W') !== (template.periodicity === 'WEEKLY')
   for (const assignment of assignments) {
-    const occurrences = occurrencesInMonth(month, rulesForClient(template, assignment.client)).filter((o) => !duePeriod || oldPeriod || o.duePeriod === duePeriod)
+    const rules = rulesForClient(template, assignment.client)
+    // By the period itself, not by the month of the failure: fixing the client may have moved the week to another
+    const exact = duePeriod && !oldPeriod ? occurrenceOfPeriod(duePeriod, rules) : null
+    const occurrences = duePeriod && !oldPeriod ? (exact ? [exact] : []) : occurrencesInMonth(month, rules)
     if (duePeriod && occurrences.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'A recorrência mudou e não vence mais nesse período. Dispense esta falha.' })
+    const before = result.generated + result.failed.length
     for (const occurrence of occurrences) {
       // One client that throws (e.g. the database blinked) does not stop the others nor lose their result
       try {
@@ -404,12 +408,15 @@ async function generateMonth(
           result.generated++
           created.add(assignment.clientId)
         } else if (outcome.status === 'FAILED') result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
-        else if (oldPeriod) result.failed.push({ clientName: assignment.client.name, errorMessage: 'Este mês já tem tarefa ou foi dispensado. Dispense esta falha.' })
         else result.alreadyExists++
       } catch (err) {
         logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, templateId, clientId: assignment.clientId }, 'bulk generation item failed')
         result.failed.push({ clientName: assignment.client.name, errorMessage: err instanceof AppError ? err.message : UNEXPECTED_FAILURE })
       }
+    }
+    // Nothing new for an old failure: without a reason it would look solved and stay in the list
+    if (oldPeriod && occurrences.length > 0 && result.generated + result.failed.length === before) {
+      result.failed.push({ clientName: assignment.client.name, errorMessage: 'Este mês já tem tarefa ou foi dispensado. Dispense esta falha.' })
     }
   }
 

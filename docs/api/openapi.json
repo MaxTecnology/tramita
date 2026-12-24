@@ -9378,12 +9378,16 @@
           "Tarefas recorrentes"
         ],
         "description": "O gerente vê só os clientes que ele acompanha.\n\n**Quem pode:** Admin, Gerente",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
           {
             "schema": {
               "type": "string"
@@ -9391,6 +9395,11 @@
             "in": "path",
             "name": "id",
             "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {

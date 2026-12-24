@@ -7,6 +7,7 @@ import { visibleClientIds, type StaffScope } from '@/modules/staff-scope/staff-s
 import { rulesForClient } from './recurrence-location'
 import { addMonths, monthKey, occurrenceOfPeriod, openMonths } from './occurrences'
 import { isOwed, occurrenceStates, type OwingTemplate } from './owed-occurrences'
+import { settleOldFailures, type Wanted } from './known-occurrences'
 import type { PreviewRuleBody, SkipOccurrencesBody } from './recurring-templates.schema'
 
 // The office's one rule ("every day 20, create what is due next month"), what a change of it creates, and what
@@ -108,12 +109,14 @@ export async function skipOccurrences(organizationId: string, { templateId, item
   })).map((l) => `${l.clientId}|${l.duePeriod}`))
 
   const today = todayLabel()
+  const answered: Wanted[] = []
   const rows = items.filter((i) => !failed.has(`${i.clientId}|${i.duePeriod}`)).map(({ clientId, duePeriod }) => {
     const client = clients.get(clientId)
     if (!client) throw new AppError(404, 'Cliente não encontrado')
     const occurrence = occurrenceOfPeriod(duePeriod, rulesForClient(template, client))
     if (!occurrence) throw new AppError(400, 'A recorrência não vence nesse período')
     if (occurrence.dueMonth < addMonths(today, -12) || occurrence.dueMonth > addMonths(today, 12)) throw new AppError(400, 'Dispense vencimentos de até 12 meses atrás a 12 meses à frente')
+    answered.push({ templateId, clientId, occurrence })
     return { templateId, clientId, duePeriod, dueMonth: occurrence.dueMonth, competence: occurrence.competence, status: 'SKIPPED' as const }
   })
 
@@ -124,6 +127,7 @@ export async function skipOccurrences(organizationId: string, { templateId, item
     })
     // Created meanwhile: the task that exists wins
     const created = await tx.recurringGenerationLog.createManyAndReturn({ data: rows, skipDuplicates: true, select: { clientId: true, duePeriod: true } })
+    await settleOldFailures(tx, answered)
     const done = [...failures, ...created]
     if (done.length > 0) {
       await recordAudit(tx, toAuditActor(actor, actorName), {

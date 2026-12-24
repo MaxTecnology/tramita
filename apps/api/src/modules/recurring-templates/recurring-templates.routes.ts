@@ -9,6 +9,7 @@ import {
   createTemplateSchema,
   updateTemplateSchema,
   createAssignmentSchema,
+  assignmentsQuerySchema,
   updateAssignmentSchema,
   bulkGenerateSchema,
   bulkRegenerateSchema,
@@ -77,8 +78,9 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const { q } = request.query as { q?: string }
-    return reply.send(await listAssignments(id, request.user.organizationId!, q, await getStaffScope(request)))
+    const query = assignmentsQuerySchema.safeParse(request.query)
+    if (!query.success) throw new AppError(400, query.error.errors[0].message)
+    return reply.send(await listAssignments(id, request.user.organizationId!, query.data.q, await getStaffScope(request)))
   })
 
   app.get('/:id/generation-log', {

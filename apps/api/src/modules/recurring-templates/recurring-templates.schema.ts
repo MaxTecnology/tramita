@@ -77,6 +77,8 @@ export const createAssignmentSchema = z.object({
   clientId: z.string().cuid(),
 })
 
+export const assignmentsQuerySchema = z.object({ q: z.string({ message: 'Busca inválida' }).max(200, 'Busca muito longa').optional() })
+
 export const updateAssignmentSchema = z.object({
   isActive: z.boolean().optional(),
 })

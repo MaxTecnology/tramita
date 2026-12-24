@@ -12,7 +12,7 @@ import type { HolidaySet } from '@/lib/business-days'
 import { resolveDueRule, type ClientLocation, type DueRuleTemplate } from './recurrence-location'
 import { computeDueDate, computeDueDateFromMonth, computeTargetDate, type RecurrenceDateRules } from './recurrence-dates'
 import type { Occurrence } from './occurrences'
-import { knownOccurrences, ofAnotherPeriodicity, settleOldFailures } from './known-occurrences'
+import { knownOccurrences, lockOccurrences, ofAnotherPeriodicity, settleOldFailures } from './known-occurrences'
 
 // Creates the task of one occurrence (template, client, due period). The only way a recurring task is born:
 // daily check, by hand, batches and regeneration all come here.
@@ -210,11 +210,12 @@ async function createTask(
 async function claim(tx: Prisma.TransactionClient, input: GenerateInput, taskId: string, tellClient: boolean): Promise<void> {
   const { templateId, clientId, occurrence, replace } = input
   const key = { templateId, clientId, duePeriod: occurrence.duePeriod }
+  await lockOccurrences(tx, templateId, clientId)
   // Created meanwhile under the other periodicity, just changed
   if (!replace && await tx.recurringGenerationLog.findFirst({
     where: { templateId, clientId, status: 'SUCCESS', dueMonth: occurrence.dueMonth, ...ofAnotherPeriodicity(occurrence.duePeriod) }, select: { id: true },
   })) throw new LostRace()
-  await settleOldFailures(tx, templateId, clientId, occurrence)
+  await settleOldFailures(tx, [input])
   const data = {
     status: 'SUCCESS' as const, taskId, competence: occurrence.competence, dueMonth: occurrence.dueMonth, errorMessage: null, failureNotifiedAt: null,
     noticeDueAt: tellClient ? new Date() : null,
@@ -240,7 +241,7 @@ async function recordFailure(input: GenerateInput, templateTitle: string, errorM
     if (made.count === 0) return
   }
   // The month has its failure under the periodicity of now: one in the list, not two
-  await settleOldFailures(prisma, templateId, clientId, occurrence)
+  await settleOldFailures(prisma, [input])
   // Once per failure, not on every retry
   const first = await prisma.recurringGenerationLog.updateMany({ where: { ...key, status: 'FAILED', failureNotifiedAt: null }, data: { failureNotifiedAt: new Date() } })
   if (first.count === 0) return

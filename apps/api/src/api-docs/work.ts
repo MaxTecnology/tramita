@@ -7,7 +7,7 @@ import { createOSModelSchema, listOSModelsQuerySchema, updateOSModelSchema } fro
 import { createProcessTemplateSchema, updateProcessTemplateSchema } from '@/modules/process-templates/process-templates.schema'
 import { createDelayReasonSchema, setDelayReasonSchema, updateDelayReasonSchema } from '@/modules/delay-reasons/delay-reasons.schema'
 import {
-  bulkGenerateSchema, bulkRegenerateSchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
+  bulkGenerateSchema, bulkRegenerateSchema, assignmentsQuerySchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
   generationRuleSchema, previewRuleSchema, skipOccurrencesSchema,
 } from '@/modules/recurring-templates/recurring-templates.schema'
 import { batchSchema } from '@/modules/recurring-templates/batches.schema'
@@ -95,7 +95,7 @@ export const WORK_DOCS: RouteDocs = {
   'GET /recurring-templates/batches': { summary: 'Lotes de tarefas recorrentes', description: 'Os 10 mais recentes, com o andamento.' },
   'GET /recurring-templates/batches/:id': { summary: 'Andamento de um lote', description: 'Totais e até 200 falhas com o motivo.' },
   'GET /recurring-templates/:id': { summary: 'Detalhe da tarefa recorrente' },
-  'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência', description: 'O gerente vê só os clientes que ele acompanha.' },
+  'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência', querystring: assignmentsQuerySchema, description: 'O gerente vê só os clientes que ele acompanha.' },
   'GET /recurring-templates/:id/generation-log': { summary: 'Registro das gerações', description: 'O gerente vê só os clientes que ele acompanha.' },
   'POST /recurring-templates': { summary: 'Criar tarefa recorrente', body: createTemplateSchema },
   'PATCH /recurring-templates/:id': { summary: 'Alterar tarefa recorrente', body: updateTemplateSchema },

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { enqueueNotification } from '@/lib/queue'
 import { computeSlaLevel, type SlaLevel } from '@/lib/sla'
 import { expireOverdueProtocols } from '@/modules/protocols/protocols.service'
+import { loadStaffScope, visibleClientIds } from '@/modules/staff-scope/staff-scope'
 import { getFailedGenerations } from '@/modules/recurring-templates/recurring-templates.service'
 import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
@@ -183,6 +184,11 @@ async function runSlaDigestForOrg(
 
   // Só falhas que ainda dá pra resolver (vínculo ativo, cliente ativo) — as demais repetiriam todo dia.
   const failures = (await getFailedGenerations(org.id)).filter((f) => f.retryable)
+  // Managers: the clients they follow, as on the screens
+  const seenBy = new Map<string, Set<string> | null>()
+  if (failures.length > 0) {
+    for (const u of admins) seenBy.set(u.id, await visibleClientIds(org.id, await loadStaffScope({ sub: u.id, role: u.role, organizationId: org.id })))
+  }
   for (const failure of failures) {
     const dueMonth = new Date(failure.dueMonth)
     const entry: DigestEntry = {
@@ -193,6 +199,8 @@ async function runSlaDigestForOrg(
       dateLabel: `vencimento ${String(dueMonth.getUTCMonth() + 1).padStart(2, '0')}/${dueMonth.getUTCFullYear()}: ${failure.errorMessage}`,
     }
     for (const admin of admins) {
+      const seen = seenBy.get(admin.id)
+      if (seen && !seen.has(failure.clientId)) continue
       const bucket = byUserId.get(admin.id) ?? []
       bucket.push(entry)
       byUserId.set(admin.id, bucket)

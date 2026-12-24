@@ -136,8 +136,8 @@ describe('migration: due month of each record', () => {
       return async () => (await stored(id)).dueMonth
     }
     // 2027-W13 starts on Monday 29/03: Friday is already April
-    const logs = [await month(monthly.id, '2027-02'), await month(monthly.id, null), await month(byDefault.id, '2027-W13'), await month(byState.id, '2027-W13')]
+    const logs = [await month(monthly.id, '2027-02'), await month(monthly.id, null), await month(byDefault.id, '2027-W13'), await month(byState.id, '2027-W13'), await month(byState.id, '2026-W53')]
     await backfill('20261224180000_recurring_log_due_month')
-    expect(await Promise.all(logs.map((read) => read()))).toEqual([utc(2027, 2), null, utc(2027, 3), utc(2027, 4)])
+    expect(await Promise.all(logs.map((read) => read()))).toEqual([utc(2027, 2), null, utc(2027, 3), utc(2027, 4), utc(2027, 1)])
   })
 })
