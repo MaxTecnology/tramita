@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { noticeQueue } from '@/lib/queue'
 import { createTestClient, getAuthHeader } from '@/test/helpers'
 import { recurringOffice } from '@/test/recurring'
+import { updateTemplateSchema } from './recurring-templates.schema'
 import { createAssignment, updateTemplate } from './recurring-templates.service'
 import { getBatch } from './batches.service'
 import { processBatchSlice } from './batches.processor'
@@ -57,6 +58,29 @@ describe('several tasks', () => {
     expect(p.counts).toEqual({ MOVED: 1, CLEAN: 1, BLOCKED: 0, CLOSED: 0, EQUAL: 0 })
     expect(p.rows.map((r) => [r.clientName, r.group, r.movements])).toEqual([['Beta', 'MOVED', ['conversa']], ['ACME', 'CLEAN', []]])
     expect(p.rows[0]).not.toHaveProperty('patch')
+  })
+
+  it('preview: who the notice can reach', async () => {
+    const s = await setup()
+    const set = (data: object) => prisma.notificationConfig.upsert({ where: { organizationId: s.org.id }, create: { organizationId: s.org.id, ...data }, update: data })
+    await prisma.recurringTaskTemplate.update({ where: { id: s.template.id }, data: { notifyViaEmail: true, notifyViaWhatsapp: false } })
+    await set({ emailEnabled: true, taskCreated: true, taskBlocked: true })
+    expect((await s.preview()).noticeReach).toBe('ALL')
+    await set({ taskCreated: false })
+    expect((await s.preview()).noticeReach).toBe('WITH_DOCUMENTS')
+    await set({ taskBlocked: false })
+    expect((await s.preview()).noticeReach).toBe('NONE')
+    await set({ taskCreated: true, emailEnabled: false })
+    expect((await s.preview()).noticeReach).toBe('NONE')
+  })
+
+  it('preview: long texts and long lists are cut, and it says so', async () => {
+    const s = await setup()
+    await updateTemplate(s.template.id, s.org.id, { description: 'x'.repeat(5_000), documentRequests: Array.from({ length: 40 }, (_, i) => ({ name: `Doc ${i}` })) })
+    const [row] = (await s.preview()).rows
+    expect(row.changes).toHaveLength(30)
+    expect(row.changes.find((c) => c.field === 'Instruções')?.after).toHaveLength(201)
+    expect(row.notes.at(-1)).toMatch(/^e mais \d+ mudanças$/)
   })
 
   it('clean created again, moved adjusted; no notice about the adjusted one', async () => {
@@ -154,6 +178,17 @@ describe('refusals', () => {
       expect((await s.call(s.manager, url, body)).statusCode, url).toBe(403)
       expect((await s.call(other.admin, url, body)).statusCode, url).toBe(404)
     }
+  })
+})
+
+describe('size of a template', () => {
+  const docs = (n: number, name = 'Doc') => Array.from({ length: n }, () => ({ name }))
+  it.each([
+    ['documents', { documentRequests: docs(51) }], ['deliveries', { documentDeliveries: docs(51) }], ['a document name', { documentRequests: docs(1, 'x'.repeat(201)) }],
+    ['the title', { title: 'x'.repeat(201) }], ['the instructions', { description: 'x'.repeat(10_001) }],
+  ])('limits %s', (_what, body) => { expect(updateTemplateSchema.safeParse(body).success).toBe(false) })
+  it('takes up to the limit', () => {
+    expect(updateTemplateSchema.safeParse({ documentRequests: docs(50, 'x'.repeat(200)), title: 'x'.repeat(200), description: 'x'.repeat(10_000) }).success).toBe(true)
   })
 })
 

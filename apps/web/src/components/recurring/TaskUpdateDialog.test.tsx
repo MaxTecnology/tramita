@@ -16,7 +16,7 @@ const CLEAN = row('t1', 'ACME', 'CLEAN')
 const MOVED = row('t2', 'Beta', 'MOVED', { movements: ['conversa', 'documento'] })
 const preview = (rows: TaskUpdateRow[], extra: Partial<TaskUpdatePreview> = {}): TaskUpdatePreview => {
   const count = (g: TaskUpdateRow['group']) => rows.filter((r) => r.group === g).length
-  return { planHash: 'h1', withoutRecord: 0, rows, counts: { CLEAN: count('CLEAN'), MOVED: count('MOVED'), CLOSED: 0, EQUAL: 0, BLOCKED: count('BLOCKED') }, ...extra }
+  return { planHash: 'h1', withoutRecord: 0, adjustable: count('MOVED'), noticeReach: 'ALL', rows, counts: { CLEAN: count('CLEAN'), MOVED: count('MOVED'), CLOSED: 0, EQUAL: 0, BLOCKED: count('BLOCKED') }, ...extra }
 }
 let asked: unknown[] = []
 let sent: Record<string, unknown>[] = []
@@ -78,6 +78,17 @@ describe('several tasks', () => {
     open(preview([MOVED], { withoutRecord: 1 }))
     await userEvent.click(await screen.findByRole('checkbox', { name: /Atualizar também título/ }))
     await waitFor(() => expect(asked).toEqual([{ months: ['2027-02'], overwriteText: false }, { months: ['2027-02'], overwriteText: true }]))
+  })
+
+  it('notices off: cannot be asked, and says why; only with documents: says who', async () => {
+    open(preview([MOVED], { noticeReach: 'NONE' }))
+    expect(await screen.findByRole('checkbox', { name: /Avisar os clientes.*Ninguém receberia/ })).toBeDisabled()
+  })
+
+  it('beyond the listed ones, counts only what has something to adjust', async () => {
+    const many = preview([MOVED], { adjustable: 3 })
+    open({ ...many, counts: { ...many.counts, MOVED: 10 } })
+    expect(await screen.findByRole('button', { name: 'Atualizar 3 tarefas' })).toBeEnabled()
   })
 
   it('no month: nothing to confirm; something changed meanwhile: looks again', async () => {

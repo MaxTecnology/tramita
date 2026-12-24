@@ -52,9 +52,10 @@ async function rescheduleDeadlines(organizationId: string, date: Date) {
 }
 
 // National + office holidays of the given years, as 'YYYY-MM-DD' keys (lib/business-days)
-export async function loadHolidaySet(organizationId: string, years: number[]): Promise<HolidaySet> {
+// Inside a transaction, pass it: asking the pool for a second connection while holding one can exhaust it
+export async function loadHolidaySet(organizationId: string, years: number[], db: Prisma.TransactionClient = prisma): Promise<HolidaySet> {
   const sorted = [...new Set(years)].sort()
-  const custom = await prisma.holiday.findMany({
+  const custom = await db.holiday.findMany({
     where: { organizationId, date: { gte: toDate(`${sorted[0]}-01-01`), lte: toDate(`${sorted[sorted.length - 1]}-12-31`) } },
     select: { date: true },
   })

@@ -780,8 +780,9 @@ export async function deleteTask(id: string, organizationId: string, actor: Acto
 // deleting needs write access to the task.
 export async function getTaskActions(id: string, organizationId: string, actor: Actor, scope: StaffScope | null) {
   const task = await verifyTaskBelongsToOrg(id, organizationId)
-  const tied = { select: { id: true, title: true } }
-  const { replaces, replacedBy } = await prisma.task.findUniqueOrThrow({ where: { id }, select: { replaces: tied, replacedBy: tied } })
+  // The other one may be of another department: only if this person can open it
+  const tied = (where: Prisma.TaskWhereInput) => prisma.task.findFirst({ where: { AND: [where, scope ? taskWhere(scope) : {}] }, select: { id: true, title: true } })
+  const [replaces, replacedBy] = await Promise.all([tied({ replacedBy: { id } }), tied({ replacesTaskId: id })])
   const canReconsider = actor.role === 'ORG_ADMIN' && task.status === 'DISREGARDED' && !replacedBy
   let canDelete = actor.role === 'ORG_ADMIN' || actor.role === 'ORG_MANAGER'
   if (canDelete && scope) {

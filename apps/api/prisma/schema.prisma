@@ -795,6 +795,7 @@ model RecurringGenerationLog {
 
   @@unique([templateId, clientId, duePeriod])
   @@index([noticeDueAt])
+  @@index([taskId])
   @@map("recurring_generation_logs")
 }
 
@@ -898,6 +899,7 @@ model TaskDocumentRequirement {
   // Every file ever sent for this request (current one included), with how each was reviewed
   versions   Attachment[] @relation("RequirementVersions")
 
+  @@index([taskId])
   @@map("task_document_requirements")
 }
 
@@ -933,6 +935,7 @@ model TaskDeliverable {
   obligationType    ObligationType?    @relation(fields: [obligationTypeId], references: [id], onDelete: SetNull)
   receivedDocuments ReceivedDocument[]
 
+  @@index([taskId])
   @@map("task_deliverables")
 }
 
@@ -981,6 +984,7 @@ model Protocol {
   @@index([organizationId, dueDate])
   @@index([clientId])
   @@index([organizationId, requiresPayment, paidAt])
+  @@index([taskId])
   @@map("protocols")
 }
 
@@ -1381,6 +1385,7 @@ model ReceivedDocument {
   @@index([organizationId, status])
   // purgeRejectedDocuments (cron LGPD) filtra por status = REJECTED + reviewedAt < cutoff.
   @@index([status, reviewedAt])
+  @@index([taskId])
   @@map("received_documents")
 }
 

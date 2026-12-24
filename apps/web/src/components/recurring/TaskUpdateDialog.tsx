@@ -31,6 +31,12 @@ const CHOICES: { value: TaskUpdateChoice; label: string; help: string }[] = [
   { value: 'KEEP', label: 'Deixar como está', help: 'Só as sem movimentação são atualizadas.' },
 ]
 
+const NOTICE_HELP: Record<TaskUpdatePreview['noticeReach'], string> = {
+  ALL: 'Uma mensagem por cliente, com o novo vencimento.',
+  WITH_DOCUMENTS: 'Só recebe quem tem documento pendente na tarefa: o aviso Tarefa criada está desligado em Notificações ou nesta recorrência.',
+  NONE: 'Ninguém receberia: os avisos de tarefa estão desligados em Notificações ou nesta recorrência.',
+}
+
 // Takes the recurrence, as it is now, to tasks already created: what each one has, what would change, the choice,
 // and the result. Several tasks (a batch, with progress) or one (done at once).
 export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
@@ -60,6 +66,7 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
   const clean = preview?.rows.filter((r) => r.group === 'CLEAN') ?? []
   const effect = countEffect(preview, general, own)
   const reasonMissing = effect.replace > 0 && reason.trim().length < REASON_MIN
+  const noticeOff = preview?.noticeReach === 'NONE'
   const total = effect.clean + effect.adjust + effect.replace
   const toggle = (m: string) => setMonths((all) => (all.includes(m) ? all.filter((x) => x !== m) : [...all, m].sort()))
   const choose = (taskId: string, choice: TaskUpdateChoice | null) => setOwn(({ [taskId]: _old, ...rest }) => (choice ? { ...rest, [taskId]: choice } : rest))
@@ -72,7 +79,7 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
       planHash: preview.planHash,
       movedAction: general,
       perTask: Object.entries(own).filter(([taskId]) => shown.has(taskId)).map(([taskId, action]) => ({ taskId, action })),
-      ...(effect.replace > 0 && { reason: reason.trim() }), overwriteText, notifyClients: notifyClients && effect.adjust > 0,
+      ...(effect.replace > 0 && { reason: reason.trim() }), overwriteText, notifyClients: notifyClients && !noticeOff && effect.adjust > 0,
     })
   }
 
@@ -110,6 +117,17 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
                 <section aria-label="Prévia" aria-busy={isFetching} className="space-y-4">
                   {one ? <OneSummary preview={preview} /> : <Counts preview={preview} />}
 
+                  {preview.withoutRecord > 0 && (
+                    <label className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
+                      <input type="checkbox" checked={overwriteText} onChange={(e) => setOverwriteText(e.target.checked)} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[var(--color-accent)]" />
+                      <span>Atualizar também título, instruções e prioridade
+                        <span className="block text-xs text-muted-foreground">
+                          {preview.withoutRecord === 1 ? 'Uma tarefa é antiga e tem' : `${preview.withoutRecord} tarefas são antigas e têm`} texto diferente do modelo. Não dá para saber se alguém editou. Marcado, vale o texto do modelo.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
                   {clean.length > 0 && (
                     <div className="space-y-2">
                       <h3 className="text-sm font-medium text-foreground">{one ? 'Sem movimentação: será apagada e gerada de novo' : 'Sem movimentação: apagar e gerar de novo'}</h3>
@@ -129,16 +147,6 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
                           </label>
                         ))}
                       </fieldset>
-                      {preview.withoutRecord > 0 && (
-                        <label className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
-                          <input type="checkbox" checked={overwriteText} onChange={(e) => setOverwriteText(e.target.checked)} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[var(--color-accent)]" />
-                          <span>Atualizar também título, instruções e prioridade
-                            <span className="block text-xs text-muted-foreground">
-                              {preview.withoutRecord === 1 ? 'Uma tarefa é antiga' : `${preview.withoutRecord} tarefas são antigas`} e não dá para saber se alguém editou o texto. Marcado, vale o texto do modelo.
-                            </span>
-                          </span>
-                        </label>
-                      )}
                       <MovedRows alone={one} rows={moved} general={general} own={own} onChoose={choose} />
                       <More total={preview.counts.MOVED} shown={moved.length} />
                     </div>
@@ -151,12 +159,15 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
                     </div>
                   )}
                   {effect.adjust > 0 && (
-                    <label className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
-                      <input type="checkbox" checked={notifyClients} onChange={(e) => setNotifyClients(e.target.checked)} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[var(--color-accent)]" />
+                    <label className={`flex items-start gap-2 text-sm text-foreground ${noticeOff ? '' : 'cursor-pointer'}`}>
+                      <input type="checkbox" checked={notifyClients && !noticeOff} disabled={noticeOff} onChange={(e) => setNotifyClients(e.target.checked)} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[var(--color-accent)]" />
                       <span>{one ? 'Avisar o cliente sobre a mudança' : 'Avisar os clientes sobre a mudança'}
-                        <span className="block text-xs text-muted-foreground">{one ? 'Uma mensagem' : 'Uma mensagem por cliente'}, pelos canais e avisos ligados em Notificações.</span>
+                        <span className="block text-xs text-muted-foreground">{NOTICE_HELP[preview.noticeReach]}</span>
                       </span>
                     </label>
+                  )}
+                  {effect.clean + effect.replace > 0 && !noticeOff && (
+                    <p className="text-xs text-muted-foreground">Tarefa gerada de novo é uma tarefa nova: o cliente recebe o aviso normal, se estiver ligado.</p>
                   )}
                   {!one && preview.counts.BLOCKED > 0 && (
                     <Details title="Não dá para atualizar" total={preview.counts.BLOCKED} rows={preview.rows.filter((r) => r.group === 'BLOCKED').map((r) => `${rowName(r)}: ${r.reason}`)} />
@@ -182,20 +193,21 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
 function countEffect(preview: TaskUpdatePreview | undefined, general: TaskUpdateChoice, own: Record<string, TaskUpdateChoice>) {
   const effect = { clean: 0, adjust: 0, replace: 0 }
   if (!preview) return effect
-  const listed = { CLEAN: 0, MOVED: 0 }
+  const listed = { CLEAN: 0, MOVED: 0, adjustable: 0 }
   for (const row of preview.rows) {
     if (row.group === 'CLEAN') {
       listed.CLEAN++
       if (own[row.taskId] !== 'KEEP') effect.clean++
     } else if (row.group === 'MOVED') {
       listed.MOVED++
+      if (row.changes.length > 0) listed.adjustable++
       const choice = own[row.taskId] ?? general
       if (choice === 'REPLACE') effect.replace++
       if (choice === 'ADJUST' && row.changes.length > 0) effect.adjust++
     }
   }
   effect.clean += preview.counts.CLEAN - listed.CLEAN
-  if (general === 'ADJUST') effect.adjust += preview.counts.MOVED - listed.MOVED
+  if (general === 'ADJUST') effect.adjust += preview.adjustable - listed.adjustable
   if (general === 'REPLACE') effect.replace += preview.counts.MOVED - listed.MOVED
   return effect
 }

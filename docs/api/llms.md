@@ -6564,24 +6564,24 @@ no additional properties
 - **`departmentId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`dueDayOfPeriod` (required)**: `integer`, minimum: `1`, maximum: `31`
 - **`periodicity` (required)**: `string`, possible values: `"WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"`
-- **`title` (required)**: `string`, minLength: `1`
+- **`title` (required)**: `string`, minLength: `1`, maxLength: `200`
 - **`autoCompleteOnAllActivitiesDone`**: `boolean`, default: `false`
 - **`competenceMonthOffset`**: `integer`, default: `1`, minimum: `0`
-- **`description`**: `string`
-- **`documentDeliveries`**: `array`, default: `[]`
+- **`description`**: `string`, maxLength: `10000`
+- **`documentDeliveries`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
   no additional properties
-  - **`name` (required)**: `string`, minLength: `1`
+  - **`name` (required)**: `string`, minLength: `1`, maxLength: `200`
   - **`obligationTypeId`**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
   - **`requiresPayment`**: `boolean`, default: `false`
-- **`documentRequests`**: `array`, default: `[]`
+- **`documentRequests`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
   no additional properties
-  - **`name` (required)**: `string`, minLength: `1`
+  - **`name` (required)**: `string`, minLength: `1`, maxLength: `200`
 - **`dueBusinessDayRoll`**: `string`, possible values: `"NONE", "FORWARD", "BACKWARD"`, default: `"NONE"`
 - **`dueMonthAnchor`**: `integer`, default: `1`, minimum: `1`, maximum: `12`
 - **`dueRules`**: `array`, default: `[]`, maxItems: `5600`
@@ -6830,21 +6830,21 @@ no additional properties
 - **`autoCompleteOnAllActivitiesDone`**: `boolean`, default: `false`
 - **`competenceMonthOffset`**: `integer`, default: `1`, minimum: `0`
 - **`departmentId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
-- **`description`**: `string`
-- **`documentDeliveries`**: `array`, default: `[]`
+- **`description`**: `string`, maxLength: `10000`
+- **`documentDeliveries`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
   no additional properties
-  - **`name` (required)**: `string`, minLength: `1`
+  - **`name` (required)**: `string`, minLength: `1`, maxLength: `200`
   - **`obligationTypeId`**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
   - **`requiresPayment`**: `boolean`, default: `false`
-- **`documentRequests`**: `array`, default: `[]`
+- **`documentRequests`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
   no additional properties
-  - **`name` (required)**: `string`, minLength: `1`
+  - **`name` (required)**: `string`, minLength: `1`, maxLength: `200`
 - **`dueBusinessDayRoll`**: `string`, possible values: `"NONE", "FORWARD", "BACKWARD"`, default: `"NONE"`
 - **`dueDayOfPeriod`**: `integer`, minimum: `1`, maximum: `31`
 - **`dueMonthAnchor`**: `integer`, default: `1`, minimum: `1`, maximum: `12`
@@ -6869,7 +6869,7 @@ no additional properties
 - **`priority`**: `string`, possible values: `"LOW", "MEDIUM", "HIGH", "URGENT"`, default: `"MEDIUM"`
 - **`targetBusinessDayRoll`**: `string`, possible values: `"NONE", "FORWARD", "BACKWARD"`, default: `"NONE"`
 - **`targetOffsetDays`**: `integer`, default: `0`
-- **`title`**: `string`, minLength: `1`
+- **`title`**: `string`, minLength: `1`, maxLength: `200`
 - **`visibleToClient`**: `boolean`, default: `true`
 
 <a id="scalar-example-75"></a>

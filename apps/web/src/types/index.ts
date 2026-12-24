@@ -426,6 +426,10 @@ export interface TaskUpdatePreview {
   planHash: string
   counts: Record<TaskUpdateGroup, number>
   withoutRecord: number
+  // Of the ones with history, how many have something to adjust
+  adjustable: number
+  // Who a notice of the change can reach, by the switches of the office and of the recurrence
+  noticeReach: 'ALL' | 'WITH_DOCUMENTS' | 'NONE'
   rows: TaskUpdateRow[]
 }
 

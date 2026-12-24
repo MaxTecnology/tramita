@@ -40,6 +40,7 @@ export interface ApplyInput {
 
 export const TEMPLATE_CHANGED = 'A recorrência mudou depois do pedido. Confira a prévia de novo.'
 const CLOSED = 'A tarefa já foi concluída ou desconsiderada'
+const NOT_DELIVERED = { deliveredAt: null, attachmentId: null }
 const SYSTEM = { actorType: 'system', actorId: 'system', actorName: 'Sistema (checklist)' }
 
 export async function applyTaskUpdate(input: ApplyInput): Promise<UpdateOutcome> {
@@ -108,7 +109,7 @@ async function adjust(input: ApplyInput): Promise<UpdateOutcome> {
     }
     await recordAudit(tx, toAuditActor(actor, actorName), {
       organizationId, action: 'task.adjusted', entityType: 'task', entityId: taskId, clientId: row.clientId,
-      summary: `${actorName} ajustou a tarefa "${row.title}" ao modelo da recorrência`, snapshot: { changes },
+      summary: `${actorName} ajustou a tarefa "${row.title}" ao modelo da recorrência`, snapshot: { changes, overwriteText: input.overwriteText, notifyClient: input.notifyClient ?? false },
     })
     return { from: row.status, to: status, noticeId }
   }, AUDITED_TX))
@@ -123,15 +124,22 @@ async function adjust(input: ApplyInput): Promise<UpdateOutcome> {
   return { status: 'UPDATED', taskId }
 }
 
+// Instructions can be pages long: the whole text is in the audit trail
+export const shorten = (text: string) => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text)
+const SHOWN = 200
+
 const sentence = ({ field, before, after }: FieldChange) =>
-  before === null ? `${field}: incluído ${after ?? ''}` : after === null ? `${field}: retirado ${before}` : `${field}: ${before} → ${after}`
+  before === null ? `${field}: incluído ${shorten(after ?? '')}` : after === null ? `${field}: retirado ${shorten(before)}` : `${field}: ${shorten(before)} → ${shorten(after)}`
 
 // Returns the status it ends with. Never DONE: what finishes a task is someone's work, not a template
 async function applyPatch(tx: Prisma.TransactionClient, row: TaskUpdateRow, patch: AdjustPatch): Promise<TaskUpdateRow['status']> {
   const { taskId } = row
   const last = async (rows: Promise<{ _max: { position: number | null } }>) => ((await rows)._max.position ?? -1) + 1
-  await tx.taskDocumentRequirement.deleteMany({ where: { taskId, id: { in: patch.removeRequestIds } } })
-  await tx.taskDeliverable.deleteMany({ where: { taskId, id: { in: patch.removeDeliveryIds } } })
+  // Answering a document or delivering one does not take the task's lock: asked again in the write itself, and
+  // anything touched since the plan leaves the whole task as it was
+  const requests = await tx.taskDocumentRequirement.deleteMany({ where: { taskId, id: { in: patch.removeRequestIds }, status: 'PENDING', attachmentId: null } })
+  const deliveries = await tx.taskDeliverable.deleteMany({ where: { taskId, id: { in: patch.removeDeliveryIds }, ...NOT_DELIVERED } })
+  if (requests.count !== patch.removeRequestIds.length || deliveries.count !== patch.removeDeliveryIds.length) throw new AppError(409, HAD_MOVEMENT)
   if (patch.addRequests.length > 0) {
     const from = await last(tx.taskDocumentRequirement.aggregate({ where: { taskId }, _max: { position: true } }))
     await tx.taskDocumentRequirement.createMany({ data: patch.addRequests.map((name, i) => ({ taskId, name, position: from + i })) })
@@ -140,7 +148,10 @@ async function applyPatch(tx: Prisma.TransactionClient, row: TaskUpdateRow, patc
     const from = await last(tx.taskDeliverable.aggregate({ where: { taskId }, _max: { position: true } }))
     await tx.taskDeliverable.createMany({ data: patch.addDeliveries.map((d, i) => ({ taskId, ...d, position: from + i })) })
   }
-  for (const { id, ...data } of patch.updateDeliveries) await tx.taskDeliverable.updateMany({ where: { id, taskId }, data })
+  for (const { id, ...data } of patch.updateDeliveries) {
+    const { count } = await tx.taskDeliverable.updateMany({ where: { id, taskId, ...NOT_DELIVERED }, data })
+    if (count === 0) throw new AppError(409, HAD_MOVEMENT)
+  }
 
   const waiting = await tx.taskDocumentRequirement.count({ where: { taskId, status: { in: ['PENDING', 'REJECTED'] } } })
   const status = patch.addRequests.length > 0 ? 'BLOCKED' : patch.removeRequestIds.length > 0 && row.status === 'BLOCKED' && waiting === 0 ? 'OPEN' : row.status
@@ -149,7 +160,16 @@ async function applyPatch(tx: Prisma.TransactionClient, row: TaskUpdateRow, patc
   return status
 }
 
+// The task is already saved: an error here is ours to look at, not a failure to report
 async function tell(taskId: string, from: string, to: string, actor: Actor | null): Promise<void> {
+  try {
+    await tellOthers(taskId, from, to, actor)
+  } catch (err) {
+    logger.error({ taskId, error: err instanceof Error ? err.name : 'unknown' }, 'recurring task updated, but not what depends on it')
+  }
+}
+
+async function tellOthers(taskId: string, from: string, to: string, actor: Actor | null): Promise<void> {
   await afterStatusChange(taskId, from, to, actor ? { id: actor.id, name: await resolveActorName(actor.id, actor.type) } : null)
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { column: { select: { boardId: true } } } })
   if (task) await publishBoardEvent(task.column.boardId, { event: 'task:updated', data: { taskId } })

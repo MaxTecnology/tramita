@@ -4,6 +4,7 @@ import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
+import { organizationRateLimit } from '@/plugins/rate-limit'
 import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import {
   createTemplateSchema,
@@ -132,14 +133,18 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   })
 
   // Takes the template, as it is now, to the tasks already created: preview, then a batch
-  app.post('/:id/task-updates/preview', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+  app.post('/:id/task-updates/preview', {
+    preHandler: [...adminOnly, checkSubscription], config: { rateLimit: organizationRateLimit(60, '1 minute', 'task-updates-preview') },
+  }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const result = previewTaskUpdatesSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(await previewTaskUpdates(id, request.user.organizationId!, result.data))
   })
 
-  app.post('/:id/task-updates', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+  app.post('/:id/task-updates', {
+    preHandler: [...adminOnly, checkSubscription], config: { rateLimit: organizationRateLimit(20, '1 minute', 'task-updates') },
+  }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const result = startTaskUpdatesSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)

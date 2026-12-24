@@ -18,6 +18,9 @@ export const MAX_TASKS = 10_000
 export const SECOND_TASK = 'Há outra tarefa para o mesmo vencimento. Se esta estiver sobrando, exclua ou desconsidere.'
 export const PERIOD_CHANGED = 'A periodicidade ou os meses da recorrência mudaram: ela não vence mais no período desta tarefa'
 
+// From before the record of what the template gave, when editing a title or instructions left no trace
+export const MAYBE_EDITED = 'possível edição à mão (tarefa antiga)'
+
 export type TaskUpdateInput = { overwriteText: boolean } & ({ templateId: string; months: string[]; clientIds?: string[] } | { taskId: string })
 
 // CLEAN: nothing happened to it, deleted and created again. MOVED: has history, never deleted. CLOSED: finished
@@ -57,7 +60,7 @@ export interface TaskUpdateRow {
 export interface TaskUpdatePlan { templateId: string; templateHash: string; hash: string; withoutRecord: number; rows: TaskUpdateRow[] }
 
 const TEMPLATE = {
-  include: { documentRequests: { orderBy: { position: 'asc' } }, documentDeliveries: { orderBy: { position: 'asc' } }, dueRules: true, department: { select: { name: true } } },
+  include: { documentRequests: { orderBy: { position: 'asc' } }, documentDeliveries: { orderBy: { position: 'asc' } }, dueRules: { orderBy: { id: 'asc' } }, department: { select: { name: true } } },
 } satisfies Prisma.RecurringTaskTemplateDefaultArgs
 type Template = Prisma.RecurringTaskTemplateGetPayload<typeof TEMPLATE>
 
@@ -95,7 +98,7 @@ export async function planTaskUpdates(db: Db, organizationId: string, input: Tas
   }))
   // The due date can roll into next year, and the target before it fall back into last year
   const years = new Set([...occurrences.values()].flatMap((o) => (o ? [-1, 0, 1].map((n) => o.dueMonth.getUTCFullYear() + n) : [])))
-  const holidays: HolidaySet = years.size > 0 ? await loadHolidaySet(organizationId, [...years]) : new Set()
+  const holidays: HolidaySet = years.size > 0 ? await loadHolidaySet(organizationId, [...years], db) : new Set()
 
   let withoutRecord = 0
   const rows = tasks.map((task): TaskUpdateRow => {
@@ -112,13 +115,15 @@ export async function planTaskUpdates(db: Db, organizationId: string, input: Tas
     const dates = datesOf(template, client, occurrence, holidays)
     const notServed = client.clientAssignments.some((a) => a.departmentId === template.departmentId)
       ? undefined : departmentNotServedFailureMessage(template.department.name, client.name)
+    const textDiffers = readSnapshot(task.modelSnapshot) === null && textFields(template, task).length > 0
+    if (textDiffers) withoutRecord++
     if (row.movements.length === 0) {
       const changes = regenerateChanges(template, task, dates)
       if (changes.length === 0) return { ...row, group: 'EQUAL' }
-      return notServed ? { ...row, group: 'BLOCKED', reason: notServed } : { ...row, group: 'CLEAN', changes }
+      if (maybeEdited(template, task, input.overwriteText)) row.movements = [MAYBE_EDITED]
+      else return notServed ? { ...row, group: 'BLOCKED', reason: notServed } : { ...row, group: 'CLEAN', changes }
     }
     const adjust = adjustTo(template, task, dates, input.overwriteText)
-    if (adjust.textWithoutRecord) withoutRecord++
     const same = adjust.changes.length === 0 && adjust.notes.length === 0
     return { ...row, group: same ? 'EQUAL' : 'MOVED', changes: adjust.changes, notes: adjust.notes, patch: adjust.patch, ...(notServed && { replaceProblem: notServed }) }
   })
@@ -126,7 +131,8 @@ export async function planTaskUpdates(db: Db, organizationId: string, input: Tas
   const templateHash = hashOf({ ...template, updatedAt: null, department: null })
   return {
     templateId, templateHash, withoutRecord, rows,
-    hash: hashOf([templateHash, rows.map((r) => [r.taskId, r.group, r.changes, r.notes, r.reason ?? null])]),
+    // Row by row: thousands of them never become one string
+    hash: rows.reduce((h, r) => h.update(JSON.stringify([r.taskId, r.group, r.changes, r.notes, r.reason ?? null])), createHash('sha256').update(templateHash)).digest('hex'),
   }
 }
 
@@ -225,6 +231,13 @@ function documentChanges(requests: { missing: { name: string }[]; gone: { name: 
   ]
 }
 
+// Deleting it would lose what someone may have written, or show the client a task someone hid. The text
+// can be given up when asked; the visibility never is
+function maybeEdited(template: Template, task: Task, overwriteText: boolean): boolean {
+  if (readSnapshot(task.modelSnapshot) !== null) return false
+  return (!overwriteText && textFields(template, task).length > 0) || template.visibleToClient !== task.visibleToClient
+}
+
 // Created again: it will be the template, whole
 function regenerateChanges(template: Template, task: Task, dates: Dates): FieldChange[] {
   const requests = compare(template.documentRequests, task.documentRequirements)
@@ -266,11 +279,14 @@ function adjustTo(template: Template, task: Task, dates: Dates, overwriteText: b
     addDeliveries: deliveries.missing.map(({ name, requiresPayment, obligationTypeId }) => ({ name, requiresPayment, obligationTypeId })),
     removeDeliveryIds: goneDeliveries.map((d) => d.id),
     updateDeliveries: changedDeliveries.map(({ model, current }) => ({ id: current.id, requiresPayment: model.requiresPayment, obligationTypeId: model.obligationTypeId })),
-    snapshot: record || overwriteText ? snapshotOf(template) : null,
+    snapshot: record || overwriteText ? {
+      ...snapshotOf(template),
+      requests: given(template.documentRequests, requests.missing, record?.requests ?? []),
+      deliveries: given(template.documentDeliveries, deliveries.missing, record?.deliveries ?? []),
+    } : null,
   }
   return {
     patch,
-    textWithoutRecord: record === null && text.length > 0,
     changes: [
       ...taken.map(({ field, before, after }) => ({ field, before, after })), ...dated,
       ...documentChanges({ missing: requests.missing, gone: goneRequests }, { missing: deliveries.missing, gone: goneDeliveries, changed: changedDeliveries }),
@@ -281,6 +297,13 @@ function adjustTo(template: Template, task: Task, dates: Dates, overwriteText: b
       ...(template.visibleToClient !== task.visibleToClient ? [`Ajustada, continua ${task.visibleToClient ? 'visível' : 'oculta'} para o cliente`] : []),
     ],
   }
+}
+
+// What the template has given after this: added now, or given before and still in it. One asked by hand that
+// the template came to ask too stays out, so it never leaves with the template's
+function given(model: { name: string }[], added: { name: string }[], before: string[]): string[] {
+  const already = compare(added, model).extra
+  return [...added.map((a) => a.name), ...compare(already, before.map((name) => ({ name }))).pairs.map((p) => p.model.name)]
 }
 
 // Of what the template no longer has, what it had given: a document asked by hand is not in the record

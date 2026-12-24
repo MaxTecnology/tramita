@@ -83,7 +83,11 @@ Mudou o vencimento, os documentos ou o texto da recorrência? As próximas taref
    - **Ajustar a própria tarefa** (recomendado): muda datas, textos e documentos pedidos, e mantém a conversa e os arquivos. O que alguém editou à mão fica como está.
    - **Desconsiderar e gerar outra**: a antiga fica guardada com o histórico e o motivo, e uma nova entra no lugar. Documento já enviado fica na tarefa antiga e será pedido de novo.
    - **Deixar como está**.
-4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só, pelos avisos ligados em Notificações. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
+4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só. Ele segue o aviso **Tarefa criada**: desligado, só recebe quem tem documento pendente, e a tela avisa. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
+
+Tarefa gerada de novo ou no lugar de outra é uma tarefa nova: o cliente recebe o aviso normal de tarefa criada, se estiver ligado.
+
+Em tarefas antigas, de antes deste recurso, o Tramita não sabe se alguém editou o texto. Se título, instruções, prioridade ou visibilidade estiverem diferentes da recorrência, a tarefa aparece como **possível edição à mão** e não é apagada. Para usar o texto da recorrência, marque **Atualizar também título, instruções e prioridade**.
 
 Tarefas concluídas ou desconsideradas não mudam. Se alguém mexer numa tarefa depois da prévia, ela não é apagada: aparece no resultado como **ficou como estava**.
 

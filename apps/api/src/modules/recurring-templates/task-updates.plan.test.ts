@@ -8,7 +8,7 @@ import { recurringOffice } from '@/test/recurring'
 import { addDocumentRequirement } from '@/modules/task-documents/task-documents.service'
 import { updateTask } from '@/modules/tasks/tasks.service'
 import { updateTemplate } from './recurring-templates.service'
-import { planTaskUpdates } from './task-updates.plan'
+import { MAYBE_EDITED, planTaskUpdates } from './task-updates.plan'
 
 beforeEach(() => { vi.spyOn(noticeQueue, 'add').mockResolvedValue({} as never) })
 afterEach(() => { vi.restoreAllMocks() })
@@ -101,6 +101,26 @@ describe('adjusting keeps the work of people', () => {
     expect(kept.notes).toEqual(['Título fica como está'])
     expect((await s.plan()).withoutRecord).toBe(1)
     expect((await s.row(true)).changes.map((c) => c.field)).toEqual(['Título', 'Vencimento', 'Meta'])
+  })
+
+  it('from before the record, with nothing else on it: text or visibility that differ may be of a person, so it is not deleted', async () => {
+    const s = await setup()
+    await prisma.task.update({ where: { id: s.taskId }, data: { modelSnapshot: Prisma.DbNull, description: 'Pagar pelo banco do sócio' } })
+    await s.change({ dueDayOfPeriod: 15 })
+    expect(await s.row()).toMatchObject({ group: 'MOVED', movements: [MAYBE_EDITED], notes: ['Instruções ficam como estão'] })
+    expect((await s.plan()).withoutRecord).toBe(1)
+    // Giving the text up is a choice; showing the client a hidden task is not part of it
+    expect(await s.row(true)).toMatchObject({ group: 'CLEAN' })
+    expect((await s.plan(true)).withoutRecord).toBe(1)
+    await prisma.task.update({ where: { id: s.taskId }, data: { visibleToClient: false } })
+    expect(await s.row(true)).toMatchObject({ group: 'MOVED', movements: [MAYBE_EDITED] })
+  })
+
+  it('from before the record, only the dates differ: clean', async () => {
+    const s = await setup()
+    await forget(s.taskId)
+    await s.change({ dueDayOfPeriod: 15 })
+    expect(await s.row()).toMatchObject({ group: 'CLEAN' })
   })
 
   it('a document asked by hand never leaves; one of the template leaves only untouched', async () => {

@@ -176,13 +176,13 @@ async function removeReplaced(tx: Prisma.TransactionClient, taskId: string) {
   await lockTaskForPristineCheck(tx, taskId)
   const task = await tx.task.findUnique({
     where: { id: taskId },
-    select: { title: true, dueDate: true, assigneeId: true, competence: true, replacesTaskId: true, column: { select: { boardId: true, title: true } } },
+    select: { title: true, description: true, priority: true, visibleToClient: true, dueDate: true, assigneeId: true, competence: true, replacesTaskId: true, column: { select: { boardId: true, title: true } } },
   })
   if (!task) throw new AppError(404, 'Tarefa não encontrada')
   if (!(await isTaskPristine(tx, taskId))) throw new AppError(409, HAD_MOVEMENT)
   await tx.task.delete({ where: { id: taskId } })
   return {
-    title: task.title, boardId: task.column.boardId, columnTitle: task.column.title, dueDate: task.dueDate?.toISOString() ?? null,
+    title: task.title, description: task.description, priority: task.priority, visibleToClient: task.visibleToClient, boardId: task.column.boardId, columnTitle: task.column.title, dueDate: task.dueDate?.toISOString() ?? null,
     assigneeId: task.assigneeId, competence: task.competence?.toISOString() ?? null, replacesTaskId: task.replacesTaskId,
   }
 }

@@ -8793,10 +8793,12 @@
                   },
                   "title": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "description": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 10000
                   },
                   "periodicity": {
                     "type": "string",
@@ -8899,7 +8901,8 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "maxLength": 200
                         }
                       },
                       "required": [
@@ -8907,6 +8910,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "documentDeliveries": {
@@ -8916,7 +8920,8 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "maxLength": 200
                         },
                         "requiresPayment": {
                           "type": "boolean",
@@ -8939,6 +8944,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "dueScope": {
@@ -9207,10 +9213,12 @@
                   },
                   "title": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "description": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 10000
                   },
                   "periodicity": {
                     "type": "string",
@@ -9313,7 +9321,8 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "maxLength": 200
                         }
                       },
                       "required": [
@@ -9321,6 +9330,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "documentDeliveries": {
@@ -9330,7 +9340,8 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "maxLength": 200
                         },
                         "requiresPayment": {
                           "type": "boolean",
@@ -9353,6 +9364,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "dueScope": {

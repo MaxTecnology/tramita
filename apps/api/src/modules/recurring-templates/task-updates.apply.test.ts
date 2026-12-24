@@ -3,6 +3,8 @@ import '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { noticeQueue } from '@/lib/queue'
 import { recurringOffice } from '@/test/recurring'
+import * as deadline from '@/modules/os/os-deadline.service'
+import { addDocumentRequirement } from '@/modules/task-documents/task-documents.service'
 import { deleteTask, getTaskActions, moveTask, reconsiderTask, updateTask } from '@/modules/tasks/tasks.service'
 import { updateTemplate } from './recurring-templates.service'
 import { runDailyCheck } from './daily-check'
@@ -57,6 +59,44 @@ describe('clean: created again', () => {
 })
 
 describe('adjusted in place', () => {
+  it('a document asked by hand that the template came to ask too does not leave with it', async () => {
+    const s = await setup()
+    await addDocumentRequirement(s.taskId, s.org.id, 'Balanço', s.admin.id)
+    await s.change({ documentRequests: [{ name: 'Balanço' }, { name: 'Extrato' }] })
+    expect((await s.apply('ADJUST')).status).toBe('UPDATED')
+    await s.change({ documentRequests: [], dueDayOfPeriod: 15 })
+    expect((await s.apply('ADJUST')).status).toBe('UPDATED')
+    expect((await s.task()).documentRequirements.map((d) => d.name)).toEqual(['Balanço'])
+  })
+
+  it('a document answered while adjusting: nothing changes', async () => {
+    const s = await setup({ documentRequests: [{ name: 'Extrato' }] })
+    await s.talk()
+    await s.change({ documentRequests: [], dueDayOfPeriod: 15 })
+    let running: ReturnType<typeof s.apply> | undefined
+    await prisma.$transaction(async (tx) => {
+      await tx.taskDocumentRequirement.updateMany({ where: { taskId: s.taskId }, data: { status: 'NOT_APPLICABLE' } })
+      running = s.apply('ADJUST')
+      // It plans with the document still pending, and then waits for this row
+      await vi.waitFor(async () => {
+        const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%task_document_requirements%'`
+        expect(Number(n)).toBe(1)
+      }, { timeout: 4_000, interval: 50 })
+    }, { timeout: 8_000 })
+    expect(await running).toEqual({ status: 'MOVED', taskId: s.taskId })
+    const task = await s.task()
+    expect(task.documentRequirements).toMatchObject([{ name: 'Extrato', status: 'NOT_APPLICABLE' }])
+    expect(task.dueDate?.toISOString()).toContain('2027-02-10')
+  })
+
+  it('what comes after saving fails: the task is adjusted, and it says so', async () => {
+    const s = await setup()
+    await s.talk()
+    await s.change({ dueDayOfPeriod: 15 })
+    vi.spyOn(deadline, 'afterStatusChange').mockRejectedValue(new Error('redis'))
+    expect(await s.apply('ADJUST')).toEqual({ status: 'UPDATED', taskId: s.taskId })
+  })
+
   it('changes what came from the template, keeps the rest and says what changed', async () => {
     const s = await setup({ documentRequests: [{ name: 'Extrato' }] })
     await s.talk()
@@ -153,6 +193,16 @@ describe('disregarded, and another in its place', () => {
     expect(await audit(s.org.id, 'task.replaced')).toMatchObject([{ entity_id: s.taskId, changes: { taskId: [s.taskId, s.newId] } }])
     expect(await getTaskActions(s.taskId, s.org.id, s.actor, null)).toMatchObject({ canReconsider: false, replacedBy: { id: s.newId } })
     expect(await getTaskActions(s.newId, s.org.id, s.actor, null)).toMatchObject({ replaces: { id: s.taskId } })
+  })
+
+  it('the other one is of a department this person cannot open: not named', async () => {
+    const s = await replaced()
+    const other = await prisma.department.create({ data: { organizationId: s.org.id, name: 'Fiscal' } })
+    await prisma.task.update({ where: { id: s.newId }, data: { departmentId: other.id, assigneeId: null } })
+    const scope = { kind: 'LIMITED' as const, role: 'ORG_MANAGER' as const, userId: s.manager.id, organizationId: s.org.id, departmentIds: [s.dept.id], seesDepartment: true, assignments: [] }
+    const actor = { ...s.actor, id: s.manager.id, role: 'ORG_MANAGER' }
+    expect((await getTaskActions(s.taskId, s.org.id, actor, scope)).replacedBy).toBeNull()
+    expect((await getTaskActions(s.newId, s.org.id, actor, scope)).replaces).toMatchObject({ id: s.taskId })
   })
 
   it.each([undefined, '  ', 'abc'])('reason %j is refused', async (reason) => {

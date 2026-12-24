@@ -21,10 +21,10 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
-| POST | `/recurring-templates/:id/task-updates` | Admin | não |
+| POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | não |
 | POST | `/recurring-templates/:id/task-updates/preview` | Admin | não |
-| POST | `/tasks/:id/model-update` | Admin | não |
 | POST | `/tasks/:id/model-update/preview` | Admin | não |
+| POST | `/tasks/:id/regenerate` | Admin | não |
 
 ## Cliente fora de /portal
 
@@ -333,9 +333,9 @@
 | DELETE | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web | **não** |
 | PATCH | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web (indireto) | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-generate` | Admin | web | **não** |
-| POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | web | **não** |
+| POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | — | **não** |
 | GET | `/recurring-templates/:id/generation-log` | Admin, Gerente | web | **não** |
-| POST | `/recurring-templates/:id/task-updates` | Admin | — | **não** |
+| POST | `/recurring-templates/:id/task-updates` | Admin | web (indireto) | **não** |
 | POST | `/recurring-templates/:id/task-updates/preview` | Admin | — | **não** |
 | GET | `/recurring-templates/batches` | Admin | web | **não** |
 | POST | `/recurring-templates/batches` | Admin | web | **não** |
@@ -408,11 +408,11 @@
 | PATCH | `/tasks/:id/documents/requests/:reqId` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/documents/requests/:reqId/upload` | Admin, Gerente, Membro | web (indireto) | **não** |
 | GET | `/tasks/:id/history` | Admin, Gerente, Membro | web (indireto) | **não** |
-| POST | `/tasks/:id/model-update` | Admin | — | **não** |
+| POST | `/tasks/:id/model-update` | Admin | web (indireto) | **não** |
 | POST | `/tasks/:id/model-update/preview` | Admin | — | **não** |
 | PATCH | `/tasks/:id/move` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | web | sim |
-| POST | `/tasks/:id/regenerate` | Admin | web | **não** |
+| POST | `/tasks/:id/regenerate` | Admin | — | **não** |
 | POST | `/tasks/:id/release` | Admin, Gerente, Membro | web | sim |
 | GET | `/tasks/:taskId/comments` | Admin, Gerente, Membro, Cliente | web (indireto) | sim |
 | POST | `/tasks/:taskId/comments` | Admin, Gerente, Membro, Cliente | web (indireto) | sim |
