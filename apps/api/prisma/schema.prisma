@@ -43,6 +43,8 @@ model Organization {
   billingMode         BillingMode         @default(ASAAS)
   // MANUAL only: next payment of the agreement (date-only, UTC midnight)
   manualNextDueDate   DateTime?
+  // Recurring tasks: on this day (1-28) the tasks due in the following month are created
+  recurringGenerationDay Int              @default(20)
   isActive            Boolean             @default(true)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
@@ -649,8 +651,12 @@ model RecurringTaskTemplate {
   targetOffsetDays      Int             @default(0)
   targetBusinessDayRoll BusinessDayRoll @default(NONE)
 
+  // Months generated ahead of the office rule (Organization.recurringGenerationDay)
+  extraLeadMonths Int @default(0)
+
+  // No longer read: the office rule decides when to generate. Kept until a later delivery drops them
   generationMonthOffset Int @default(1)
-  generationDayOfPeriod Int
+  generationDayOfPeriod Int @default(20)
 
   autoCompleteOnAllActivitiesDone Boolean @default(false)
 
@@ -742,6 +748,8 @@ model RecurringTaskAssignment {
   templateId String
   clientId   String
   isActive   Boolean  @default(true)
+  // First due month the system answers for (1st day, midnight UTC): nothing before it is created on its own
+  startMonth DateTime @default(dbgenerated("date_trunc('month'::text, (now() AT TIME ZONE 'America/Sao_Paulo'::text))"))
   createdAt  DateTime @default(now())
 
   template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
@@ -756,20 +764,29 @@ model RecurringGenerationLog {
   templateId   String
   clientId     String
   competence   DateTime
+  // The occurrence: due month before the weekend roll ("2027-02") or ISO week ("2027-W05"). Text, because
+  // a month and a week can start on the same date. Null: second task of a period, made before this existed
+  duePeriod    String?
   status       GenerationStatus
   taskId       String?
   errorMessage String?
+  // The client still has to be told about the task (written with it; cleared when the notice is saved)
+  noticeDueAt  DateTime?
+  // The admins were told about this failure; cleared when it is solved
+  failureNotifiedAt DateTime?
   createdAt    DateTime         @default(now())
 
   template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
-  @@unique([templateId, clientId, competence])
+  @@unique([templateId, clientId, duePeriod])
+  @@index([noticeDueAt])
   @@map("recurring_generation_logs")
 }
 
 enum GenerationStatus {
   SUCCESS
   FAILED
+  SKIPPED // a person chose not to have it, or deleted its task: never created again on its own
 }
 
 model TaskDocumentRequirement {

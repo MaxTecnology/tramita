@@ -184,13 +184,13 @@ async function runSlaDigestForOrg(
   // Só falhas que ainda dá pra resolver (vínculo ativo, cliente ativo) — as demais repetiriam todo dia.
   const failures = (await getFailedGenerations(org.id)).filter((f) => f.retryable)
   for (const failure of failures) {
-    const competence = new Date(failure.competence)
+    const dueMonth = new Date(failure.dueMonth)
     const entry: DigestEntry = {
       kind: 'recurring_failure',
       title: failure.templateTitle,
       clientName: failure.clientName,
       level: 'FAILED',
-      dateLabel: `competência ${String(competence.getUTCMonth() + 1).padStart(2, '0')}/${competence.getUTCFullYear()}: ${failure.errorMessage}`,
+      dateLabel: `vencimento ${String(dueMonth.getUTCMonth() + 1).padStart(2, '0')}/${dueMonth.getUTCFullYear()}: ${failure.errorMessage}`,
     }
     for (const admin of admins) {
       const bucket = byUserId.get(admin.id) ?? []

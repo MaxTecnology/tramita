@@ -1,24 +1,16 @@
-import { loadHolidaySet } from '@/modules/holidays/holidays.service'
-import { resolveDueRule } from './recurrence-location'
+import { rulesForClient } from './recurrence-location'
+import { generateOccurrence, UNEXPECTED_FAILURE, type GenerationOutcome } from './generate-occurrence'
+import { occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting } from './occurrences'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
-import { Prisma, type BusinessDayRoll, type MessageChannel } from '@prisma/client'
-import { enqueueNotification } from '@/lib/queue'
+import { Prisma, type BusinessDayRoll } from '@prisma/client'
 import { logger } from '@/lib/logger'
-import { ensureRecurringSystemBoard, resolveActorName, AUDITED_TX, type Actor } from '@/modules/tasks/tasks.service'
-import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-pristine'
-import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
-import { notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
+import type { Actor } from '@/modules/tasks/tasks.service'
 import {
-  computeDueDate,
-  computeDueDateFromMonth,
-  computeCompetenceFromDueMonth,
   computeDueMonthFromCompetence,
-  computeTargetDate,
   computeNextDueMonth,
   normalizeToPeriodStart,
-  computeWeeklyCompetencesInMonth,
   type RecurrenceDateRules,
 } from './recurrence-dates'
 import type {
@@ -327,263 +319,20 @@ export async function deleteAssignment(templateId: string, assignmentId: string,
   return { ok: true }
 }
 
-export type GenerationOutcome =
-  | { status: 'SUCCESS'; taskId: string }
-  | { status: 'ALREADY_EXISTS' }
-  | { status: 'FAILED'; errorMessage: string }
-
-function isDuplicateGenerationLogError(err: unknown): boolean {
-  return (
-    err instanceof Prisma.PrismaClientKnownRequestError &&
-    err.code === 'P2002' &&
-    Array.isArray(err.meta?.target) &&
-    (err.meta!.target as string[]).includes('templateId')
-  )
-}
-
-// Sinaliza que essa execução perdeu a corrida pra outra execução concorrente ao tentar
-// reclamar um log FAILED existente (ver comentário no branch `existingLog` abaixo). Deve
-// ser tratada exatamente como isDuplicateGenerationLogError — mapeada pra ALREADY_EXISTS,
-// nunca cai no branch de "falha genuína" (que reescreveria o log SUCCESS do vencedor pra FAILED).
-class ConcurrentGenerationLossError extends Error {}
-
-export function departmentNotServedFailureMessage(departmentName: string, clientName: string): string {
-  return `O departamento ${departmentName} não atende mais o cliente ${clientName}. Marque o departamento no cadastro do cliente ou remova o vínculo do template.`
-}
-
-// Falha esperada e já explicada ao usuário — a mensagem vai crua pro log, sem o embrulho de
-// "erro inesperado".
-class GenerationUserFacingError extends Error {}
-
+// One occurrence given by the start of its period: 1st of the due month, or the Monday of the week.
 export async function generateTaskForAssignment(
   templateId: string,
   assignmentId: string,
-  dueMonth: Date,
+  periodStart: Date,
 ): Promise<GenerationOutcome> {
-  const template = await prisma.recurringTaskTemplate.findUnique({
-    where: { id: templateId },
-    include: { documentRequests: true, documentDeliveries: true, dueRules: true },
+  const assignment = await prisma.recurringTaskAssignment.findUnique({
+    where: { id: assignmentId }, select: { templateId: true, clientId: true, template: true },
   })
-  if (!template) return { status: 'FAILED', errorMessage: 'Template não encontrado' }
-
-  const assignment = await prisma.recurringTaskAssignment.findUnique({ where: { id: assignmentId } })
-  if (!assignment || assignment.templateId !== templateId) {
-    return { status: 'FAILED', errorMessage: 'Vínculo não encontrado' }
-  }
-
-  const rules: RecurrenceDateRules = template
-  // WEEKLY: dueMonth É a competência (contrato herdado, sem mudança de semântica — ver Task 1).
-  // Demais periodicidades: dueMonth é o 1º dia do mês de vencimento; competência é derivada
-  // dele (vencimento é a âncora, não mais o contrário).
-  const competence = rules.periodicity === 'WEEKLY' ? dueMonth : computeCompetenceFromDueMonth(dueMonth, rules)
-
-  const logKey = {
-    templateId_clientId_competence: { templateId, clientId: assignment.clientId, competence },
-  }
-  const existingLog = await prisma.recurringGenerationLog.findUnique({ where: logKey })
-  if (existingLog?.status === 'SUCCESS') return { status: 'ALREADY_EXISTS' }
-
-  try {
-    const served = await prisma.clientAssignment.findUnique({
-      where: { clientId_departmentId: { clientId: assignment.clientId, departmentId: template.departmentId } },
-      select: { userId: true },
-    })
-    // The client, once: its name for the messages and where it is for the due date
-    const client = await prisma.client.findUniqueOrThrow({
-      where: { id: assignment.clientId }, select: { name: true, estado: true, ibgeCityCode: true },
-    })
-    if (!served) {
-      const department = await prisma.department.findUnique({ where: { id: template.departmentId }, select: { name: true } })
-      throw new GenerationUserFacingError(departmentNotServedFailureMessage(department?.name ?? '', client.name))
-    }
-
-    // The due day of the client's place (state/city rules). Checked before anything is created: a
-    // client the scope cannot place gets nothing, not even its recurring board
-    const placed = resolveDueRule(template, client)
-    if (!placed.ok) throw new GenerationUserFacingError(placed.message)
-    const clientRules: RecurrenceDateRules = { ...rules, dueDayOfPeriod: placed.dueDayOfPeriod, dueBusinessDayRoll: placed.dueBusinessDayRoll }
-
-    const systemBoard = await ensureRecurringSystemBoard(assignment.clientId, template.organizationId)
-    const columnId = systemBoard.columns[0].id
-
-    // One business-day calendar: national + office holidays. The due date can roll into next year and
-    // a target before it can fall back into last year (due in early January, target in December)
-    const dueYear = dueMonth.getUTCFullYear()
-    const holidays = await loadHolidaySet(template.organizationId, [dueYear - 1, dueYear, dueYear + 1])
-    const dueDate = clientRules.periodicity === 'WEEKLY' ? computeDueDate(dueMonth, clientRules, holidays) : computeDueDateFromMonth(dueMonth, clientRules, holidays)
-    const targetDate = computeTargetDate(dueDate, clientRules, holidays)
-    const initialStatus = template.documentRequests.length > 0 ? 'BLOCKED' : 'OPEN'
-
-    const taskId = await prisma.$transaction(async (tx) => {
-      const position = await tx.task.count({ where: { columnId } })
-
-      const task = await tx.task.create({
-        data: {
-          title: template.title,
-          description: template.description,
-          priority: template.priority,
-          status: initialStatus,
-          columnId,
-          departmentId: template.departmentId,
-          assigneeId: served.userId,
-          competence,
-          dueDate,
-          targetDate,
-          recurringTemplateId: template.id,
-          visibleToClient: template.visibleToClient,
-          position,
-          tags: [],
-        },
-      })
-
-      if (template.documentRequests.length > 0) {
-        await tx.taskDocumentRequirement.createMany({
-          data: template.documentRequests.map((d, i) => ({ taskId: task.id, name: d.name, position: i })),
-        })
-      }
-      if (template.documentDeliveries.length > 0) {
-        await tx.taskDeliverable.createMany({
-          data: template.documentDeliveries.map((d, i) => ({ taskId: task.id, name: d.name, requiresPayment: d.requiresPayment, obligationTypeId: d.obligationTypeId, position: i })),
-        })
-      }
-
-      await tx.taskHistory.create({
-        data: {
-          taskId: task.id,
-          action: 'created',
-          toValue: task.title,
-          actorType: 'system',
-          actorId: 'system',
-          actorName: 'Sistema (recorrência)',
-        },
-      })
-
-      // Tarefa nasce BLOCKED quando o template exige documento — sem essa entrada, a métrica de
-      // impedimento nunca enxerga esse período (só veria uma "saída" de BLOCKED quando o cliente
-      // enviasse o documento, sem entrada correspondente pra reconstruir o intervalo).
-      if (initialStatus === 'BLOCKED') {
-        await tx.taskHistory.create({
-          data: {
-            taskId: task.id,
-            action: 'status_changed',
-            fromValue: 'OPEN',
-            toValue: 'BLOCKED',
-            actorType: 'system',
-            actorId: 'system',
-            actorName: 'Sistema (recorrência)',
-          },
-        })
-      }
-
-      // Reserva a chave de idempotência por último, dentro da mesma transação: se outra
-      // execução concorrente já reservou essa combinação (templateId, clientId, competence)
-      // entre a checagem acima e aqui, o unique constraint derruba a transação inteira —
-      // a Task recém-criada é revertida junto, nada fica duplicado no banco.
-      if (existingLog) {
-        // Quando já existe um log (tipicamente FAILED), não há unique constraint pra colidir
-        // num `update` direto — duas transações concorrentes fariam o mesmo update com sucesso
-        // e ambas commitariam sua própria Task. Por isso usamos updateMany com o status FAILED
-        // ainda na cláusula WHERE: só uma das duas transações consegue affetar a linha (a outra
-        // já a encontra SUCCESS, count = 0) — quem perde a corrida trata como ALREADY_EXISTS.
-        const claimed = await tx.recurringGenerationLog.updateMany({
-          where: { templateId, clientId: assignment.clientId, competence, status: 'FAILED' },
-          data: { status: 'SUCCESS', taskId: task.id, errorMessage: null },
-        })
-        if (claimed.count !== 1) {
-          throw new ConcurrentGenerationLossError()
-        }
-      } else {
-        await tx.recurringGenerationLog.create({
-          data: { templateId, clientId: assignment.clientId, competence, status: 'SUCCESS', taskId: task.id },
-        })
-      }
-
-      return task.id
-    })
-
-    // Tarefa recorrente pode nascer já BLOCKED (template com documentos exigidos) — não há um
-    // "status anterior" real pra uma tarefa recém-criada, mas passar 'OPEN' como anterior sintético
-    // é correto pro guard de notifyIfBlocked (previousStatus !== 'BLOCKED'), disparando a notificação
-    // exatamente quando initialStatus === 'BLOCKED'. Mesmo raciocínio de isolamento do bloco
-    // TASK_CREATED abaixo: a Task e o log SUCCESS já foram commitados, então uma falha só nessa
-    // notificação nunca pode cair no catch genérico (que reescreveria o log pra FAILED).
-    try {
-      await notifyIfBlocked(taskId, 'OPEN', initialStatus, assignment.clientId, template.organizationId, template.visibleToClient)
-    } catch (notifyErr) {
-      logger.error(
-        { err: notifyErr, taskId, templateId, clientId: assignment.clientId },
-        'Falha ao enfileirar notificação TASK_BLOCKED — geração da tarefa já foi concluída com sucesso',
-      )
-    }
-
-    if (template.notifyViaWhatsapp || template.notifyViaEmail) {
-      const channels: MessageChannel[] = []
-      if (template.notifyViaWhatsapp) channels.push('WHATSAPP')
-      if (template.notifyViaEmail) channels.push('EMAIL')
-      // Best-effort: a Task e o log SUCCESS já foram commitados na transação acima. Uma falha
-      // aqui (ex.: blip de conectividade com o Redis) é só um problema de notificação — nunca
-      // pode ser tratada pelo catch genérico abaixo, que reescreveria o log pra FAILED e reabriria
-      // a chave de idempotência, permitindo uma segunda Task pra mesma competência na próxima
-      // tentativa. Isolada no seu próprio try/catch: loga e segue, geração continua SUCCESS.
-      try {
-        await enqueueNotification({
-          event: 'TASK_CREATED',
-          organizationId: template.organizationId,
-          clientId: assignment.clientId,
-          taskId,
-          channels,
-          metadata: { taskTitle: template.title },
-        })
-      } catch (notifyErr) {
-        logger.error(
-          { err: notifyErr, taskId, templateId, clientId: assignment.clientId },
-          'Falha ao enfileirar notificação TASK_CREATED — geração da tarefa já foi concluída com sucesso',
-        )
-      }
-    }
-
-    return { status: 'SUCCESS', taskId }
-  } catch (err) {
-    if (isDuplicateGenerationLogError(err) || err instanceof ConcurrentGenerationLossError) {
-      // Perdeu a corrida pra outra execução concorrente que gerou essa competência primeiro
-      // — não é uma falha real, é o próprio mecanismo de idempotência funcionando.
-      return { status: 'ALREADY_EXISTS' }
-    }
-
-    let errorMessage: string
-    if (err instanceof GenerationUserFacingError) {
-      errorMessage = err.message
-    } else {
-      // O detalhe técnico (pode ser texto interno do Prisma) fica só no log; a mensagem gravada vai
-      // pro Dashboard e pro resumo diário.
-      logger.error({ err, templateId, clientId: assignment.clientId }, 'Falha inesperada na geração de tarefa recorrente')
-      errorMessage = 'Erro inesperado ao gerar a tarefa. Tente gerar novamente; se persistir, avise o suporte.'
-    }
-
-    await prisma.recurringGenerationLog.upsert({
-      where: logKey,
-      create: { templateId, clientId: assignment.clientId, competence, status: 'FAILED', errorMessage },
-      update: { status: 'FAILED', errorMessage, taskId: null },
-    })
-
-    const admins = await prisma.user.findMany({
-      where: { organizationId: template.organizationId, role: 'ORG_ADMIN', isActive: true },
-      select: { id: true },
-    })
-    await Promise.all(
-      admins.map((admin) =>
-        enqueueNotification({
-          event: 'RECURRING_GENERATION_FAILED',
-          organizationId: template.organizationId,
-          recipientType: 'USER',
-          userId: admin.id,
-          metadata: { templateTitle: template.title, errorMessage },
-        }),
-      ),
-    )
-
-    return { status: 'FAILED', errorMessage }
-  }
+  if (!assignment || assignment.templateId !== templateId) return { status: 'FAILED', errorMessage: 'Vínculo não encontrado' }
+  const { template, clientId } = assignment
+  const occurrence = occurrenceStarting(periodStart, template)
+  if (!occurrence) return { status: 'FAILED', errorMessage: 'A recorrência não vence nesse mês' }
+  return generateOccurrence({ organizationId: template.organizationId, templateId, clientId, occurrence, allowSkipped: false })
 }
 
 export async function generateManually(
@@ -601,11 +350,11 @@ export async function generateManually(
   // do template (o que o cron geraria no próximo disparo), não mais "o mês/semana atual cru".
   const dueMonth = dueMonthOverride
     ? normalizeToPeriodStart(new Date(dueMonthOverride), template.periodicity)
-    : computeNextDueMonth(new Date(), rules)
+    : computeNextDueMonth(new Date(), { ...rules, generationMonthOffset: 1 + template.extraLeadMonths })
 
   const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
 
-  if (outcome.status === 'ALREADY_EXISTS') {
+  if (outcome.status === 'ALREADY_EXISTS' || outcome.status === 'SKIPPED') {
     throw new AppError(409, 'Já existe tarefa gerada pra essa competência e esse cliente')
   }
   if (outcome.status === 'FAILED') {
@@ -636,19 +385,11 @@ export async function generateBulkForTemplate(
   assignmentIds: string[],
 ): Promise<BulkGenerationResult> {
   const template = await getTemplateById(templateId, organizationId)
-  const targetMonth = normalizeToPeriodStart(new Date(dueMonthRaw), template.periodicity)
-  // WEEKLY: o mês escolhido na tela não é uma única competência — é um mês calendário que
-  // pode conter várias semanas (segundas-feiras). Gerar só a semana canonicalizada pelo mês
-  // (como as demais periodicidades fazem) deixaria o resto do mês sem tarefa — ver finding 3
-  // da revisão final. Demais periodicidades: mantém o comportamento de sempre, uma única
-  // competência derivada do mês escolhido.
-  const dueMonths = template.periodicity === 'WEEKLY'
-    ? computeWeeklyCompetencesInMonth(targetMonth)
-    : [targetMonth]
+  const month = new Date(dueMonthRaw)
 
   const assignments = await prisma.recurringTaskAssignment.findMany({
     where: { id: { in: assignmentIds }, templateId },
-    include: { client: { select: { name: true } } },
+    include: { client: { select: { name: true, estado: true, ibgeCityCode: true } } },
   })
   const foundIds = new Set(assignments.map((a) => a.id))
 
@@ -664,20 +405,16 @@ export async function generateBulkForTemplate(
   }
 
   for (const assignment of assignments) {
-    for (const dueMonth of dueMonths) {
-      // generateTaskForAssignment só protege o trecho pós-checagem de idempotência com try/catch
-      // interno — busca de template/assignment, derivação de competência e lookup do log ficam
-      // fora dele e podem lançar (ex.: blip transitório de banco). Sem este try/catch aqui, uma
-      // exceção num item abortaria a chamada inteira, perdendo o `result` já acumulado dos itens
-      // anteriores — contradizendo a regra de que uma falha isolada nunca derruba o lote.
+    for (const occurrence of occurrencesInMonth(month, rulesForClient(template, assignment.client))) {
+      // One client that throws (e.g. the database blinked) does not stop the others nor lose their result
       try {
-        const outcome = await generateTaskForAssignment(templateId, assignment.id, dueMonth)
+        const outcome = await generateOccurrence({ organizationId, templateId, clientId: assignment.clientId, occurrence, allowSkipped: false })
         if (outcome.status === 'SUCCESS') result.generated++
-        else if (outcome.status === 'ALREADY_EXISTS') result.alreadyExists++
-        else result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
+        else if (outcome.status === 'FAILED') result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
+        else result.alreadyExists++
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err)
-        result.failed.push({ clientName: assignment.client.name, errorMessage })
+        logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, templateId, clientId: assignment.clientId }, 'bulk generation item failed')
+        result.failed.push({ clientName: assignment.client.name, errorMessage: err instanceof AppError ? err.message : UNEXPECTED_FAILURE })
       }
     }
   }
@@ -717,6 +454,7 @@ export interface FailedGeneration {
   clientId: string
   clientName: string
   competence: string
+  duePeriod: string | null
   dueMonth: string
   retryable: boolean
   errorMessage: string
@@ -725,8 +463,9 @@ export interface FailedGeneration {
 
 export async function getFailedGenerations(organizationId: string): Promise<FailedGeneration[]> {
   const logs = await prisma.recurringGenerationLog.findMany({
-    where: { status: 'FAILED', template: { organizationId } },
-    include: { template: { select: { id: true, title: true, periodicity: true, competenceMonthOffset: true } } },
+    // Without a period: the leftover failure of a period that already has its answer
+    where: { status: 'FAILED', duePeriod: { not: null }, template: { organizationId } },
+    include: { template: { select: { id: true, title: true, periodicity: true, competenceMonthOffset: true, dueDayOfPeriod: true, dueMonthAnchor: true } } },
     orderBy: { createdAt: 'desc' },
   })
   if (logs.length === 0) return []
@@ -759,7 +498,8 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
       clientId: log.clientId,
       clientName: clientNameById.get(log.clientId) ?? '(cliente removido)',
       competence: log.competence.toISOString(),
-      dueMonth: computeDueMonthFromCompetence(log.competence, rules).toISOString(),
+      duePeriod: log.duePeriod,
+      dueMonth: ((log.duePeriod && occurrenceOfPeriod(log.duePeriod, log.template)?.dueMonth) || computeDueMonthFromCompetence(log.competence, rules)).toISOString(),
       retryable: retryableKeys.has(`${log.templateId}:${log.clientId}`),
       errorMessage: log.errorMessage ?? '',
       createdAt: log.createdAt.toISOString(),
@@ -767,112 +507,36 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
   })
 }
 
-/**
- * Regenera uma tarefa recorrente que nasceu com dados errados (ex: template mal configurado) —
- * apaga a tarefa atual e gera uma nova pra mesma competência, usando a config ATUAL do template
- * (já corrigida). Só permitido se a tarefa é "virgem" (isTaskPristine, a mesma regra de excluir:
- * nada feito por pessoa, nenhum aviso enviado ao cliente); com histórico, ela só pode ser
- * desconsiderada. A cópia da tarefa antiga fica na trilha de auditoria (task.regenerated).
- *
- * Vive neste módulo (não em tasks.service.ts) pra evitar import circular: este arquivo já importa
- * de tasks.service.ts (ensureRecurringSystemBoard), então o caminho inverso quebraria a resolução
- * de módulos ESM/CJS.
- */
+// Creates the task again with the template as it is now, in the place of one nothing happened to
+// (isTaskPristine, the same rule as deleting). All or nothing: if the new one cannot be created, the old one
+// stays. The copy of the old task goes to the audit trail (task.regenerated).
+//
+// Lives here and not in tasks.service.ts, which this module already imports.
 export async function regenerateTask(taskId: string, organizationId: string, actor: Actor) {
   const task = await prisma.task.findFirst({
     where: { id: taskId },
-    include: { column: { include: { board: { select: { organizationId: true, clientId: true } } } } },
+    select: { recurringTemplateId: true, competence: true, column: { select: { board: { select: { organizationId: true, clientId: true } } } } },
   })
-  if (!task || task.column.board.organizationId !== organizationId) {
-    throw new AppError(404, 'Tarefa não encontrada')
-  }
-  if (!task.recurringTemplateId) {
-    throw new AppError(400, 'Essa tarefa não é recorrente')
-  }
-  if (!task.competence) {
-    throw new AppError(400, 'Tarefa recorrente sem competência registrada — não é possível regenerar')
-  }
+  if (!task || task.column.board.organizationId !== organizationId) throw new AppError(404, 'Tarefa não encontrada')
+  if (!task.recurringTemplateId) throw new AppError(400, 'Essa tarefa não é recorrente')
+  if (!task.competence) throw new AppError(400, 'Tarefa recorrente sem competência registrada — não é possível regenerar')
 
-  const template = await prisma.recurringTaskTemplate.findUnique({ where: { id: task.recurringTemplateId } })
-  if (!template) throw new AppError(404, 'Template de recorrência não encontrado')
-
+  const template = await getTemplateById(task.recurringTemplateId, organizationId)
   const clientId = task.column.board.clientId
-  const assignment = await prisma.recurringTaskAssignment.findFirst({
-    where: { templateId: template.id, clientId },
-  })
-  if (!assignment) {
-    throw new AppError(409, 'Cliente não está mais vinculado a esse template — vincule novamente antes de regenerar')
-  }
+  const link = await prisma.recurringTaskAssignment.findUnique({ where: { templateId_clientId: { templateId: template.id, clientId } }, select: { id: true } })
+  if (!link) throw new AppError(409, 'Cliente não está mais vinculado a esse template — vincule novamente antes de regenerar')
 
-  const dueMonth = computeDueMonthFromCompetence(task.competence, template)
+  const log = await prisma.recurringGenerationLog.findFirst({ where: { templateId: template.id, clientId, taskId }, select: { duePeriod: true } })
+  if (log && !log.duePeriod) throw new AppError(409, 'Há outra tarefa para o mesmo vencimento. Se esta estiver sobrando, exclua em vez de gerar de novo.')
+  const occurrence = log?.duePeriod
+    ? occurrenceOfPeriod(log.duePeriod, template)
+    : occurrenceStarting(computeDueMonthFromCompetence(task.competence, template), template)
+  if (!occurrence) throw new AppError(409, 'A periodicidade ou os meses da recorrência mudaram: ela não vence mais no período desta tarefa')
 
-  const competence = task.competence
-  const auditActor = toAuditActor(actor, await resolveActorName(actor.id, actor.type))
-
-  // Same rule as deleting (isTaskPristine), checked with the task locked. Deleting the task, freeing the
-  // idempotency key (templateId, clientId, competence) and recording the copy of the old task go together:
-  // if generating the new one fails afterwards, the trail still says what was removed and by whom.
-  // The copy is read with the task locked: it is the task as it was deleted, not as first read above.
-  const title = await prisma.$transaction(async (tx) => {
-    await lockTaskForPristineCheck(tx, taskId)
-    if (!(await isTaskPristine(tx, taskId))) {
-      throw new AppError(409, 'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente')
-    }
-    const locked = await tx.task.findUniqueOrThrow({
-      where: { id: taskId },
-      select: { title: true, dueDate: true, assigneeId: true, column: { select: { boardId: true, title: true } } },
-    })
-    await tx.recurringGenerationLog.deleteMany({ where: { templateId: template.id, clientId, competence } })
-    await tx.task.delete({ where: { id: taskId } })
-    await recordAudit(tx, auditActor, {
-      organizationId,
-      action: 'task.regenerated',
-      entityType: 'task',
-      entityId: taskId,
-      clientId,
-      summary: `${auditActor.name} gerou de novo a tarefa "${locked.title}"`,
-      snapshot: {
-        title: locked.title,
-        clientId,
-        boardId: locked.column.boardId,
-        columnTitle: locked.column.title,
-        dueDate: locked.dueDate?.toISOString() ?? null,
-        assigneeId: locked.assigneeId,
-        competence: competence.toISOString(),
-        recurringTemplateId: task.recurringTemplateId,
-      },
-    })
-    return locked.title
-  }, AUDITED_TX)
-
-  const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-  if (outcome.status === 'FAILED') {
-    throw new AppError(422, `Falha ao regenerar: ${outcome.errorMessage}`)
-  }
-  if (outcome.status === 'ALREADY_EXISTS') {
-    // Corrida rara: outra geração (cron ou outro operador) criou a tarefa pra essa competência
-    // entre o delete acima e esta chamada. A tarefa antiga já foi removida de qualquer forma —
-    // reportar como falha pro operador conferir o estado atual, não fingir sucesso.
-    throw new AppError(409, 'Já existe outra tarefa gerada pra essa competência — confira o board')
-  }
-  // The regeneration is done (old task's copy in task.regenerated, new task created): failing to record
-  // the link must not answer an error for work that happened. The link is also derivable (same template,
-  // client and competence), so it is logged instead.
-  try {
-    await prisma.$transaction((tx) => recordAudit(tx, auditActor, {
-      organizationId,
-      action: 'task.regenerated_linked',
-      entityType: 'task',
-      entityId: taskId,
-      clientId,
-      summary: `Nova tarefa "${title}" gerada no lugar da anterior`,
-      changes: { taskId: [taskId, outcome.taskId] },
-    }), AUDITED_TX)
-  } catch (error) {
-    logger.error({ error: error instanceof Error ? error.name : 'unknown', organizationId, taskId, newTaskId: outcome.taskId },
-      'audit link of regenerated task not recorded')
-  }
-  return { taskId: outcome.taskId }
+  const outcome = await generateOccurrence({ organizationId, templateId: template.id, clientId, occurrence, allowSkipped: true, replace: { taskId, actor } })
+  if (outcome.status === 'SUCCESS') return { taskId: outcome.taskId }
+  if (outcome.status === 'FAILED') throw new AppError(422, `Falha ao regenerar: ${outcome.errorMessage}`)
+  throw new AppError(409, 'Já existe outra tarefa gerada para esse vencimento — confira a lista de tarefas')
 }
 
 export interface BulkRegenerationResult {
@@ -880,13 +544,7 @@ export interface BulkRegenerationResult {
   failed: { clientName: string; errorMessage: string }[]
 }
 
-/**
- * Mesma ideia de generateBulkForTemplate, mas pra regenerateTask — útil quando a mesma tarefa
- * recorrente já foi gerada errada pra muitos clientes de uma vez (ex: template mal configurado
- * desde o início) e corrigir tarefa por tarefa na drawer não escala. Reaproveita regenerateTask
- * pra cada cliente selecionado, resolvendo qual tarefa regenerar a partir do log SUCCESS daquela
- * competência — não do ID da tarefa, que o operador não tem na tela de lote.
- */
+// regenerateTask for several clients of one template, in one due month
 export async function regenerateBulkForTemplate(
   templateId: string,
   organizationId: string,
@@ -895,12 +553,11 @@ export async function regenerateBulkForTemplate(
   actor: Actor,
 ): Promise<BulkRegenerationResult> {
   const template = await getTemplateById(templateId, organizationId)
-  const dueMonth = normalizeToPeriodStart(new Date(dueMonthRaw), template.periodicity)
-  const competence = template.periodicity === 'WEEKLY' ? dueMonth : computeCompetenceFromDueMonth(dueMonth, template)
+  const month = new Date(dueMonthRaw)
 
   const assignments = await prisma.recurringTaskAssignment.findMany({
     where: { id: { in: assignmentIds }, templateId },
-    include: { client: { select: { id: true, name: true } } },
+    include: { client: { select: { id: true, name: true, estado: true, ibgeCityCode: true } } },
   })
   const foundIds = new Set(assignments.map((a) => a.id))
 
@@ -913,19 +570,22 @@ export async function regenerateBulkForTemplate(
   }
 
   for (const assignment of assignments) {
-    try {
-      const log = await prisma.recurringGenerationLog.findUnique({
-        where: { templateId_clientId_competence: { templateId, clientId: assignment.client.id, competence } },
-      })
-      if (!log || log.status !== 'SUCCESS' || !log.taskId) {
-        result.failed.push({ clientName: assignment.client.name, errorMessage: 'Nenhuma tarefa gerada pra essa competência' })
-        continue
+    const periods = occurrencesInMonth(month, rulesForClient(template, assignment.client)).map((o) => o.duePeriod)
+    const logs = await prisma.recurringGenerationLog.findMany({
+      where: { templateId, clientId: assignment.client.id, duePeriod: { in: periods }, status: 'SUCCESS', taskId: { not: null } },
+      orderBy: { duePeriod: 'asc' },
+      select: { taskId: true },
+    })
+    if (logs.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'Nenhuma tarefa gerada pra essa competência' })
+    for (const { taskId } of logs) {
+      if (!taskId) continue
+      try {
+        await regenerateTask(taskId, organizationId, actor)
+        result.regenerated++
+      } catch (err) {
+        if (!(err instanceof AppError)) logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, taskId }, 'bulk regeneration item failed')
+        result.failed.push({ clientName: assignment.client.name, errorMessage: err instanceof AppError ? err.message : UNEXPECTED_FAILURE })
       }
-      await regenerateTask(log.taskId, organizationId, actor)
-      result.regenerated++
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err)
-      result.failed.push({ clientName: assignment.client.name, errorMessage })
     }
   }
 

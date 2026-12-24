@@ -389,7 +389,7 @@ describe('runSlaDigest — recorrentes não geradas', () => {
     await prisma.recurringTaskAssignment.create({ data: { templateId: template.id, clientId: client.id } })
     await prisma.recurringGenerationLog.create({
       data: {
-        templateId: template.id, clientId: client.id, competence: new Date(Date.UTC(2026, 9, 1)),
+        templateId: template.id, clientId: client.id, competence: new Date(Date.UTC(2026, 9, 1)), duePeriod: '2026-11',
         status: 'FAILED', errorMessage: 'O departamento X não atende mais o cliente ACME.',
       },
     })
@@ -409,7 +409,7 @@ describe('runSlaDigest — recorrentes não geradas', () => {
     expect(recipients).not.toContain(member.id)
     const adminCall = calls.find((c) => c.userId === admin.id)!
     expect((adminCall.metadata.taskListText ?? '').split('\n')[0]).toBe(
-      '- [recorrente não gerada] DAS mensal (ACME) — competência 10/2026: O departamento X não atende mais o cliente ACME.',
+      '- [recorrente não gerada] DAS mensal (ACME) — vencimento 11/2026: O departamento X não atende mais o cliente ACME.',
     )
   })
 
@@ -440,7 +440,7 @@ describe('runSlaDigest — falha sem como reprocessar', () => {
     })
     await prisma.recurringTaskAssignment.create({ data: { templateId: template.id, clientId: client.id } })
     await prisma.recurringGenerationLog.create({
-      data: { templateId: template.id, clientId: client.id, competence: new Date(Date.UTC(2026, 9, 1)), status: 'FAILED', errorMessage: 'x' },
+      data: { templateId: template.id, clientId: client.id, competence: new Date(Date.UTC(2026, 9, 1)), duePeriod: '2026-11', status: 'FAILED', errorMessage: 'x' },
     })
     await prisma.notificationConfig.create({ data: { organizationId: org.id, slaDigestEnabled: true } })
 

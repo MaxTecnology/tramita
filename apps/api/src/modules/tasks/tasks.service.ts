@@ -702,6 +702,8 @@ export async function deleteTask(id: string, organizationId: string, actor: Acto
     })
     // OS of a process that waited only for this one are released after the commit
     const dependents = await tx.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } })
+    // The occurrence of a recurring task stays, as skipped: it only comes back if a person asks for it
+    await tx.recurringGenerationLog.updateMany({ where: { taskId: id }, data: { status: 'SKIPPED', taskId: null, noticeDueAt: null } })
     await tx.task.delete({ where: { id } })
     const board = task.column.board
     await recordAudit(tx, toAuditActor(actor, actorName), {
