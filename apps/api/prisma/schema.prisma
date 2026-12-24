@@ -503,6 +503,11 @@ model Task {
   targetDate          DateTime?
   completedAt         DateTime?
   recurringTemplateId String?
+  // Recurring: what the template gave it (ModelSnapshot), to tell a person's edit from an old template.
+  // Null: created before this existed
+  modelSnapshot       Json?
+  // Recurring: the disregarded task this one was created in place of
+  replacesTaskId      String?             @unique
   visibleToClient     Boolean             @default(true)
   // OS (service order): the model it came from, when it was released (null = waiting for the OS it
   // depends on), its internal deadline in business days and the delay reason when it finished late
@@ -530,6 +535,8 @@ model Task {
   attachments          Attachment[]
   sourceForRequest     Request?
   recurringTemplate    RecurringTaskTemplate?    @relation(fields: [recurringTemplateId], references: [id])
+  replaces             Task?                     @relation("TaskReplacement", fields: [replacesTaskId], references: [id], onDelete: SetNull)
+  replacedBy           Task?                     @relation("TaskReplacement")
   documentRequirements TaskDocumentRequirement[]
   deliverables         TaskDeliverable[]
   approvals            TaskApproval[]
@@ -801,6 +808,19 @@ enum RecurringBatchItemStatus {
   CREATED
   EXISTS
   FAILED
+  UPDATED // the task was adjusted to the template
+  MOVED // to be deleted and created again, but something happened to it meanwhile: left as it was
+}
+
+enum RecurringBatchKind {
+  GENERATE
+  UPDATE // takes a change of the template to tasks already created
+}
+
+enum RecurringBatchAction {
+  REGENERATE // nothing happened to it: deleted and created again
+  ADJUST // changed in place
+  REPLACE // disregarded, and another created
 }
 
 // Tasks a person asked to create together. The worker does it in slices; what is left is here, not in the queue
@@ -809,6 +829,9 @@ model RecurringBatch {
   organizationId String
   createdById    String?
   status         RecurringBatchStatus @default(RUNNING)
+  kind           RecurringBatchKind   @default(GENERATE)
+  // UPDATE: the choices of who asked (reason, text, notice) and who it was, for the audit trail
+  options        Json?
   // Also creates what had been skipped, or whose task was deleted
   includeSkipped Boolean              @default(false)
   createdAt      DateTime             @default(now())
@@ -830,7 +853,13 @@ model RecurringBatchItem {
   clientId     String
   duePeriod    String
   status       RecurringBatchItemStatus @default(PENDING)
+  // The task created (or adjusted)
   taskId       String?
+  // UPDATE: what to do, and with which task
+  action       RecurringBatchAction?
+  sourceTaskId String?
+  // The client still has to be told about the adjustment (cleared when the notice is saved)
+  noticeDueAt  DateTime?
   errorMessage String?
 
   batch    RecurringBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
@@ -840,6 +869,7 @@ model RecurringBatchItem {
   @@unique([batchId, templateId, clientId, duePeriod])
   @@index([batchId, status, clientId])
   @@index([clientId, status])
+  @@index([noticeDueAt])
   @@map("recurring_batch_items")
 }
 
@@ -1171,6 +1201,7 @@ model MessageTemplate {
 enum NotificationEvent {
   TASK_CREATED
   RECURRING_TASKS_CREATED // one notice for all the recurring tasks a client got together
+  RECURRING_TASKS_ADJUSTED // the template changed and the office chose to tell the client
   TASK_MOVED
   TASK_COMPLETED
   TASK_COMMENT_ADDED

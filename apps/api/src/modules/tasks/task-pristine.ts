@@ -26,45 +26,76 @@ export async function lockTaskForPristineCheck(tx: Prisma.TransactionClient, tas
 // between OS, and deliverables/document requests configured but not used yet.
 // countSentNotices: false — cancelling an approved request. Notices block deleting and regenerating only;
 // cancelling never looked at them (the approval notice of that same request would block it otherwise).
-export async function isTaskPristine(
-  tx: Prisma.TransactionClient,
-  taskId: string,
-  opts: { ignoreRequestId?: string; countSentNotices?: boolean } = {},
-): Promise<boolean> {
-  const task = await tx.task.findUniqueOrThrow({ where: { id: taskId }, select: { sourceRequestId: true } })
-  if (task.sourceRequestId && task.sourceRequestId !== opts.ignoreRequestId) return false
-
-  const checks: (() => Promise<unknown>)[] = [
-    () => tx.taskHistory.findFirst({ where: { taskId, actorType: { in: ['user', 'client'] }, action: { not: 'created' } }, select: { id: true } }),
-    () => tx.comment.findFirst({ where: { taskId }, select: { id: true } }),
-    () => tx.attachment.findFirst({ where: { taskId }, select: { id: true } }),
-    () => tx.taskDeliverable.findFirst({ where: { taskId, deliveredAt: { not: null } }, select: { id: true } }),
-    () => tx.taskApproval.findFirst({ where: { taskId }, select: { id: true } }),
-    () => tx.protocol.findFirst({ where: { taskId }, select: { id: true } }),
-    () => tx.taskDocumentRequirement.findFirst({
-      where: { taskId, OR: [{ status: { not: 'PENDING' } }, { attachmentId: { not: null } }] },
-      select: { id: true },
-    }),
-    () => tx.receivedDocument.findFirst({ where: { taskId }, select: { id: true } }),
-    async () => opts.countSentNotices === false
-      ? null
-      : tx.notificationLog.findFirst({
-        where: {
-          AND: [
-            { OR: [{ taskId }, { tasks: { some: { taskId } } }] },
-            { OR: [{ status: 'SENT' }, { sendingSince: { not: null } }, { error: { startsWith: UNCONFIRMED } }] },
-          ],
-        },
-        select: { id: true },
-      }),
-    () => tx.request.findFirst({
-      where: { taskId, ...(opts.ignoreRequestId ? { id: { not: opts.ignoreRequestId } } : {}) },
-      select: { id: true },
-    }),
-  ]
+export async function isTaskPristine(tx: Prisma.TransactionClient, taskId: string, opts: PristineOptions = {}): Promise<boolean> {
+  await tx.task.findUniqueOrThrow({ where: { id: taskId }, select: { id: true } })
   // One at a time: an interactive transaction runs its queries in sequence anyway, and the first hit ends it.
-  for (const check of checks) {
-    if (await check()) return false
+  for (const { find } of movementChecks(tx, [taskId], opts)) {
+    if ((await find()).length > 0) return false
   }
   return true
+}
+
+// What happened to each task, in the words of the screen. A task that is not in the map is pristine
+export async function movementsOf(tx: Prisma.TransactionClient, taskIds: string[]): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>()
+  if (taskIds.length === 0) return found
+  for (const { label, find } of movementChecks(tx, taskIds, {})) {
+    for (const id of new Set(await find())) {
+      const labels = found.get(id) ?? []
+      if (!labels.includes(label)) found.set(id, [...labels, label])
+    }
+  }
+  return found
+}
+
+interface PristineOptions { ignoreRequestId?: string; countSentNotices?: boolean }
+
+// Each answers with the ids, among these, of the tasks it happened to
+function movementChecks(tx: Prisma.TransactionClient, ids: string[], opts: PristineOptions): { label: string; find: () => Promise<string[]> }[] {
+  const taskId = { in: ids }
+  const asked = new Set(ids)
+  const of = (rows: { taskId: string | null }[]) => rows.flatMap((r) => (r.taskId ? [r.taskId] : []))
+  const one = { select: { taskId: true }, distinct: ['taskId' as const] }
+  return [
+    {
+      label: 'solicitação do cliente',
+      find: async () => (await tx.task.findMany({
+        where: { id: taskId, sourceRequestId: { not: null }, ...(opts.ignoreRequestId ? { NOT: { sourceRequestId: opts.ignoreRequestId } } : {}) }, select: { id: true },
+      })).map((t) => t.id),
+    },
+    { label: 'conversa', find: async () => of(await tx.comment.findMany({ where: { taskId }, ...one })) },
+    { label: 'arquivo', find: async () => of(await tx.attachment.findMany({ where: { taskId }, ...one })) },
+    { label: 'entrega feita', find: async () => of(await tx.taskDeliverable.findMany({ where: { taskId, deliveredAt: { not: null } }, ...one })) },
+    { label: 'aprovação', find: async () => of(await tx.taskApproval.findMany({ where: { taskId }, ...one })) },
+    { label: 'protocolo', find: async () => of(await tx.protocol.findMany({ where: { taskId }, ...one })) },
+    {
+      label: 'documento respondido',
+      find: async () => of(await tx.taskDocumentRequirement.findMany({ where: { taskId, OR: [{ status: { not: 'PENDING' } }, { attachmentId: { not: null } }] }, ...one })),
+    },
+    { label: 'documento lido pelo robô', find: async () => of(await tx.receivedDocument.findMany({ where: { taskId }, ...one })) },
+    {
+      label: 'aviso enviado ao cliente',
+      find: async () => {
+        if (opts.countSentNotices === false) return []
+        const sent = await tx.notificationLog.findMany({
+          where: {
+            AND: [
+              { OR: [{ taskId }, { tasks: { some: { taskId } } }] },
+              { OR: [{ status: 'SENT' }, { sendingSince: { not: null } }, { error: { startsWith: UNCONFIRMED } }] },
+            ],
+          },
+          select: { taskId: true, tasks: { where: { taskId }, select: { taskId: true } } },
+        })
+        return [...of(sent), ...sent.flatMap((n) => of(n.tasks))].filter((id) => asked.has(id))
+      },
+    },
+    {
+      label: 'solicitação do cliente',
+      find: async () => of(await tx.request.findMany({ where: { taskId, ...(opts.ignoreRequestId ? { id: { not: opts.ignoreRequestId } } : {}) }, select: { taskId: true } })),
+    },
+    {
+      label: 'alteração feita por alguém',
+      find: async () => of(await tx.taskHistory.findMany({ where: { taskId, actorType: { in: ['user', 'client'] }, action: { not: 'created' } }, ...one })),
+    },
+  ]
 }

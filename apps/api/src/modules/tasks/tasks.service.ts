@@ -69,8 +69,8 @@ function readLockedTask(tx: Prisma.TransactionClient, id: string) {
   return tx.task.findUniqueOrThrow({
     where: { id },
     select: {
-      title: true, status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true,
-      completedAt: true, releasedAt: true,
+      title: true, description: true, competence: true, recurringTemplateId: true,
+      status: true, priority: true, assigneeId: true, departmentId: true, visibleToClient: true, completedAt: true, releasedAt: true,
       column: { select: { id: true, title: true, boardId: true, statusEffect: true } },
     },
   })
@@ -470,6 +470,18 @@ async function columnForStatus(
   return columns.find((c) => c.statusEffect === status) ?? columns.find((c) => !closed.includes(c.statusEffect)) ?? null
 }
 
+// Recurring tasks can be deleted and created again from the template: what a person wrote on one has to count
+// as movement, or it would be lost without a word
+function editedDetails(before: Awaited<ReturnType<typeof readLockedTask>>, data: UpdateTaskBody): string[] {
+  const competence = data.competence ? new Date(data.competence).getTime() : data.competence
+  return [
+    data.title !== undefined && data.title !== before.title && 'título',
+    data.description !== undefined && (data.description || null) !== (before.description || null) && 'instruções',
+    competence !== undefined && competence !== (before.competence?.getTime() ?? null) && 'competência',
+    data.visibleToClient !== undefined && data.visibleToClient !== before.visibleToClient && 'visibilidade para o cliente',
+  ].filter((name) => name !== false)
+}
+
 export async function updateTask(
   id: string,
   organizationId: string,
@@ -530,6 +542,9 @@ export async function updateTask(
     if (departmentChanges) {
       historyEntries.push({ action: 'department_changed', fromValue: before.departmentId, toValue: data.departmentId })
     }
+
+    const edited = before.recurringTemplateId ? editedDetails(before, data) : []
+    if (edited.length > 0) historyEntries.push({ action: 'details_changed', toValue: edited.join(', ') })
 
     const completedAt = data.status !== undefined ? resolveCompletedAt(before.status, data.status, new Date()) : undefined
     const columnMove = statusChanges ? await columnForStatus(before.column, data.status!, tx) : null

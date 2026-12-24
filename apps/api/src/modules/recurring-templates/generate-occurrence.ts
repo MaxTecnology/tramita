@@ -12,6 +12,7 @@ import type { HolidaySet } from '@/lib/business-days'
 import { resolveDueRule, type ClientLocation, type DueRuleTemplate } from './recurrence-location'
 import { computeDueDate, computeDueDateFromMonth, computeTargetDate, type RecurrenceDateRules } from './recurrence-dates'
 import type { Occurrence } from './occurrences'
+import { snapshotOf } from './model-snapshot'
 import { knownOccurrences, lockOccurrences, ofAnotherPeriodicity, settleOldFailures } from './known-occurrences'
 
 // Creates the task of one occurrence (template, client, due period). The only way a recurring task is born:
@@ -192,6 +193,7 @@ async function createTask(
       departmentId: template.departmentId,
       recurringTemplateId: template.id,
       visibleToClient: template.visibleToClient,
+      modelSnapshot: snapshotOf(template),
       position: await tx.task.count({ where: { columnId: at.columnId } }),
       tags: [],
       documentRequirements: { create: template.documentRequests.map((d, i) => ({ name: d.name, position: i })) },

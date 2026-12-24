@@ -59,6 +59,7 @@ const CLIENT_BASE = ['clientName', 'orgName', 'portalUrl'] as const
 export const EVENT_VARIABLES: Record<NotificationEvent, readonly TemplateVarKey[]> = {
   TASK_CREATED: [...CLIENT_BASE, 'taskTitle'],
   RECURRING_TASKS_CREATED: [...CLIENT_BASE, 'taskCount', 'taskListText'],
+  RECURRING_TASKS_ADJUSTED: [...CLIENT_BASE, 'taskCount', 'taskListText'],
   TASK_MOVED: [...CLIENT_BASE, 'taskTitle', 'fromColumn', 'toColumn'],
   TASK_COMPLETED: [...CLIENT_BASE, 'taskTitle'],
   TASK_COMMENT_ADDED: [...CLIENT_BASE, 'taskTitle', 'commentText', 'commentAuthorName'],
