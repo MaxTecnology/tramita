@@ -56,6 +56,7 @@ model Organization {
   notificationConfig     NotificationConfig?
   messageTemplates       MessageTemplate[]
   notificationLogs       NotificationLog[]
+  pendingNotices         PendingNotice[]
   subscriptionHistory    SubscriptionHistory[]
   departments            Department[]
   recurringTaskTemplates RecurringTaskTemplate[]
@@ -1130,12 +1131,37 @@ model NotificationLog {
   error          String?
   sentAt         DateTime?
   createdAt      DateTime           @default(now())
+  // The pending notice it belongs to (no FK: the notice is deleted when finished). With the unique below,
+  // a notice taken up again never reaches the same person twice on the same channel
+  noticeId       String?
+  // PENDING only. Filled: handed to the provider and no answer recorded. Null: waiting for the next attempt
+  sendingSince   DateTime?
+  subject        String?
 
   organization Organization @relation(fields: [organizationId], references: [id])
 
+  @@unique([noticeId, channel, recipient])
   @@index([organizationId, createdAt])
   @@index([taskId])
   @@map("notification_logs")
+}
+
+// A notice (WhatsApp/e-mail) not finished yet: written before Redis hears about it, deleted at the end.
+// What was sent, to whom, stays in notification_logs.
+model PendingNotice {
+  id             String    @id @default(cuid())
+  organizationId String
+  payload        Json // NotificationJob (lib/queue.ts)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  // Being processed until then; past it, the worker died and another may take over
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([nextAttemptAt])
+  @@map("pending_notices")
 }
 
 enum NotificationStatus {

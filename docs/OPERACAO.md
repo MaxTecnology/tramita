@@ -30,7 +30,8 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
      ```
      O nome é a pasta em `apps/api/prisma/migrations/` que aparece no erro.
   3. Fazer o redeploy no Dokploy. A migration roda de novo do zero; o worker sobe depois que a api fica healthy.
-  Enquanto a api não sobe, os jobs (avisos, leitura de PDF, importação) esperam no Redis: nada se perde, só atrasa.
+  Enquanto a api não sobe, os avisos esperam no banco e os outros jobs (leitura de PDF, importação) no Redis: nada se perde, só atrasa
+  (aviso com mais de 24 h não sai mais; fica como falha no histórico).
   Migration que passe de ~150 s (60 s de `start_period` + 3 checagens de 30 s) faz a api ser marcada unhealthy e o
   deploy falhar mesmo dando certo no banco: para migration longa, subir o `start_period` antes.
   Migrations deste projeto são sempre aditivas: voltar o código para a versão anterior funciona sem desfazer a migration.
@@ -258,7 +259,10 @@ SQL
 
 O Redis guarda as filas (avisos, importações, convites), o rate limit e o corte de sessões (logout,
 troca de senha). Configurar no serviço Redis do Dokploy:
-- **Persistência:** `appendonly yes`. Sem ela, um reinício do Redis perde os avisos na fila e os cortes de sessão.
+- **Persistência:** `appendonly yes`. Sem ela, um reinício do Redis perde leituras de PDF e importações na fila, encerra
+  todas as sessões (todo mundo entra de novo) e esquece os cortes de sessão recentes (um token de acesso já
+  emitido volta a valer pelos minutos que lhe restam). Os avisos ficam no banco (`pending_notices`) e saem em até
+  um minuto depois que o Redis volta.
 - **Política de memória:** `maxmemory-policy noeviction`. Com qualquer outra política, o Redis apaga jobs da
   fila quando enche.
 
@@ -278,7 +282,11 @@ Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, f
 
   | Mensagem | Significado |
   |---|---|
-  | `notification not queued` | aviso perdido porque o Redis estava fora |
+  | `notification not saved` | aviso **perdido**: o banco falhou logo depois da ação |
+  | `notification not queued now; the worker will find it` | Redis fora; o aviso está no banco e sai na busca de cada minuto |
+  | `notice not processed` | falha interna ao processar um aviso; tenta de novo até completar 24 h |
+  | `notice taken over by another worker` | um worker travou por mais de 5 min e outro assumiu o aviso; nada se perde |
+  | `notice dropped` | aviso descartado: conteúdo ilegível ou mais de 24 h com falha interna |
   | `queue job failed` | job que esgotou as tentativas |
   | `queue worker error` | o worker perdeu o Redis |
   | `worker heartbeat not recorded` | o worker não conseguiu gravar o batimento |

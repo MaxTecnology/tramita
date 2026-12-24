@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import { withTimeout } from '@/lib/timeout'
+import { ProviderError } from '@/lib/delivery-error'
 
 // The Resend SDK has no timeout of its own
 const SEND_TIMEOUT_MS = 15_000
@@ -22,6 +23,8 @@ export async function sendEmail(
   body: string,
   html?: string,
   fromOverride?: string,
+  // Same key within 24 h: the provider answers with the first send instead of sending again
+  idempotencyKey?: string,
 ): Promise<void> {
   const { error } = await withTimeout(getResend().emails.send({
     from: fromOverride ?? process.env.EMAIL_FROM ?? 'Tramita <notificacoes@autohubs.com.br>',
@@ -29,6 +32,6 @@ export async function sendEmail(
     subject,
     text: body,
     ...(html ? { html } : {}),
-  }), SEND_TIMEOUT_MS, 'E-mail: o provedor não respondeu em 15 s')
-  if (error) throw new Error(error.message)
+  }, idempotencyKey ? { idempotencyKey } : undefined), SEND_TIMEOUT_MS, 'E-mail: o provedor não respondeu em 15 s')
+  if (error) throw new ProviderError(error.message, error.name, error.statusCode)
 }

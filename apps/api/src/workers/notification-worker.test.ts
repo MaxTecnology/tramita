@@ -97,7 +97,7 @@ describe('processNotificationJob', () => {
 
     await processNotificationJob(job)
 
-    const log = await prisma.notificationLog.findFirst()
+    const log = await prisma.notificationLog.findFirst({ where: { organizationId: org.id } })
     expect(log?.status).toBe('FAILED')
     expect(log?.error).toBe('API error')
   })

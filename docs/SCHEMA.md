@@ -371,10 +371,30 @@ model NotificationLog {
   error          String?
   sentAt         DateTime?
   createdAt      DateTime           @default(now())
+  noticeId       String?            // aviso de origem (pending_notices); sem FK: o aviso é apagado ao terminar
+  sendingSince   DateTime?          // entregue ao provedor, sem resposta ainda
+  subject        String?            // assunto da primeira tentativa (e-mail)
 
   organization Organization @relation(fields: [organizationId], references: [id])
 
+  @@unique([noticeId, channel, recipient])
   @@map("notification_logs")
+}
+
+// Aviso ainda não terminado: a linha é apagada quando todos os destinatários têm resultado
+model PendingNotice {
+  id             String    @id @default(cuid())
+  organizationId String
+  payload        Json      // NotificationJob
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lockedUntil    DateTime? // reservado por um worker até esta hora
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([nextAttemptAt])
+  @@map("pending_notices")
 }
 
 enum NotificationStatus {
