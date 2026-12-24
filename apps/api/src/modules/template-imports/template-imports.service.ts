@@ -9,6 +9,8 @@ import { CATALOG_TX, lockOrgCatalog, type AssertCache } from '@/lib/catalog-lock
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
 import type { HolidaySet } from '@/lib/business-days'
+import { startOfTodayInBRT } from '@/lib/date-only'
+import { getGenerationDay } from '@/modules/recurring-templates/generation-rule'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import {
   assertDayOfPeriodValid, assertDeliveryObligations, assertDueRulesValid, insertTemplate,
@@ -40,6 +42,7 @@ const STALE_PAYLOAD = 'Esta prévia foi feita numa versão anterior do sistema. 
 const BUSY = 'O sistema está ocupado agora e nada foi gravado. Tente de novo em instantes.'
 const NOT_DONE = 'Não foi possível concluir a importação e nada foi gravado. Tente de novo.'
 const TOO_SLOW = 'A importação demorou mais que o permitido e nada foi gravado. Divida a planilha em arquivos menores e envie de novo.'
+// Only in previews stored before the generation went by due month
 const BORN_LATE = 'A tarefa seria criada depois do próprio vencimento.'
 const ALREADY_CONFIRMED = 'Esta importação já foi confirmada.'
 const PREVIEW_EXPIRED = 'A prévia expirou. Envie a planilha de novo.'
@@ -116,7 +119,7 @@ async function recurringRuleError(
     const parsed = createTemplateSchema.safeParse(input)
     if (!parsed.success) return firstIssue(parsed.error)
     const t = parsed.data
-    assertDayOfPeriodValid(t.periodicity, t.dueDayOfPeriod, t.generationDayOfPeriod)
+    assertDayOfPeriodValid(t.periodicity, t.dueDayOfPeriod)
     await assertDueRulesValid(t.dueScope, t.onlyListedLocations, t.dueRules, t.periodicity, db)
     await assertDepartmentBelongsToOrg(t.departmentId, organizationId, db, cache)
     await assertDeliveryObligations(t.documentDeliveries, organizationId, db, cache)
@@ -202,28 +205,19 @@ async function previewHolidays(organizationId: string): Promise<HolidaySet> {
   return loadHolidaySet(organizationId, [year - 1, year, year + 1, year + 2])
 }
 
-// Next dates of each recurring task, as "Gerar agora" would create them today
-function nextDates(items: CatalogRecurringItem[], cityNames: Map<number, string>, holidays: HolidaySet) {
-  const today = new Date()
-  const next: Record<number, NextOccurrence[]> = {}
-  const warnings: SheetProblem[] = []
-  for (const item of items) {
-    const entries = nextOccurrences(item.input, today, holidays, cityNames)
-    next[item.rowNumber] = entries
-    if (entries.some((e) => !e.noTask && e.bornLate)) {
-      warnings.push({ sheet: SHEETS.recurring, rowNumber: item.rowNumber, column: null, message: BORN_LATE, level: 'warning' })
-    }
-  }
-  return { next, warnings }
+// Next due date of each recurring task and when it would be created, by the generation day of the office
+function nextDates(items: CatalogRecurringItem[], cityNames: Map<number, string>, holidays: HolidaySet, officeDay: number) {
+  const today = startOfTodayInBRT(new Date())
+  return Object.fromEntries(items.map((item): [number, NextOccurrence[]] => [item.rowNumber, nextOccurrences(item.input, today, officeDay, holidays, cityNames)]))
 }
 
 export async function createPreview(organizationId: string, userId: string, fileName: string, buffer: Buffer): Promise<TemplateImportView> {
   const raw = await readCatalogWorkbook(buffer)
   const { ctx, cityNames } = await loadCatalogData(prisma, organizationId, cityKeysOf(raw))
   const v = await checkServiceRules(prisma, organizationId, validateCatalog(raw, ctx))
-  const { next, warnings } = nextDates(v.payload.recurring, cityNames, await previewHolidays(organizationId))
+  const next = nextDates(v.payload.recurring, cityNames, await previewHolidays(organizationId), await getGenerationDay(organizationId))
   const counts = countsOf(v.payload, v.rows)
-  const preview: CatalogPreview = { rows: v.rows, problems: [...v.problems, ...warnings], next }
+  const preview: CatalogPreview = { rows: v.rows, problems: v.problems, next }
 
   const created = await prisma.templateImport.create({
     data: {
@@ -345,7 +339,7 @@ function previewChanged(stored: CatalogPreview, checked: { rows: CatalogRowView[
 // documents of a skipped name ignored, the new errors added, next dates recomputed
 async function updatedPreview(
   db: Prisma.TransactionClient, stored: CatalogPreview,
-  checked: { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] }, holidays: HolidaySet,
+  checked: { payload: CatalogPayload; rows: CatalogRowView[]; problems: SheetProblem[] }, holidays: HolidaySet, officeDay: number,
 ): Promise<CatalogPreview> {
   const outcomeOf = new Map(checked.rows.map((r) => [rowKey(r), r.outcome]))
   const skippedNames = new Set(checked.rows.filter((r) => r.outcome === 'skip').map((r) => normalizeName(r.name)))
@@ -358,9 +352,9 @@ async function updatedPreview(
   const cities = codes.length > 0
     ? await db.municipality.findMany({ where: { ibgeCode: { in: codes } }, select: { ibgeCode: true, name: true, uf: true } })
     : []
-  const { next, warnings } = nextDates(checked.payload.recurring, new Map(cities.map((c) => [c.ibgeCode, `${c.name}/${c.uf}`])), holidays)
+  const next = nextDates(checked.payload.recurring, new Map(cities.map((c) => [c.ibgeCode, `${c.name}/${c.uf}`])), holidays, officeDay)
   const kept = stored.problems.filter((p) => !(p.level === 'warning' && p.message === BORN_LATE) && !ignored.has(rowKey(p)))
-  return { rows, problems: [...kept, ...checked.problems, ...warnings], next }
+  return { rows, problems: [...kept, ...checked.problems], next }
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -398,6 +392,7 @@ export function transactionFailure(err: unknown): AppError | null {
 export async function confirmImport(id: string, organizationId: string, actor: Actor): Promise<TemplateImportView> {
   const actorName = await resolveActorName(actor.id, actor.type)
   const holidays = await previewHolidays(organizationId)
+  const officeDay = await getGenerationDay(organizationId)
   const outcome = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM template_imports WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`
@@ -412,7 +407,7 @@ export async function confirmImport(id: string, organizationId: string, actor: A
     const stored = storedPreview(row.preview, id)
     const checked = await revalidatePayload(tx, organizationId, payload)
     if (previewChanged(stored, checked)) {
-      const preview = await updatedPreview(tx, stored, checked, holidays)
+      const preview = await updatedPreview(tx, stored, checked, holidays, officeDay)
       await tx.templateImport.update({
         where: { id },
         data: { preview: toJson(preview), payload: payloadJson(checked.payload), ...countsOf(checked.payload, preview.rows) },

@@ -6,7 +6,7 @@ import type { NewTemplate } from '@/modules/recurring-templates/recurring-templa
 import type { CreateOSModelBody } from '@/modules/os-models/os-models.schema'
 import type { RawRow } from '@/modules/client-imports/client-imports.types'
 import {
-  COLUMNS_BY_SHEET, COMPETENCE_OFFSETS, DATA_SHEETS, DC, DOCUMENT_KINDS, GENERATION_OFFSETS, LC, MAX_CELL_LENGTH, MONTHS, NO, OC,
+  COLUMNS_BY_SHEET, COMPETENCE_OFFSETS, DATA_SHEETS, DC, DOCUMENT_KINDS, EXTRA_LEADS, LC, LEGACY_GENERATION_OFFSETS, LEGACY_RC, LEGACY_TEMPLATE_VERSION, MAX_CELL_LENGTH, MONTHS, NO, OC,
   PERIODICITIES, PRIORITIES, QUARTER_GROUPS, RC, ROLLS, SHEETS, TEMPLATE_VERSION, WEEKDAYS, YES, type DocumentKind, type Periodicity,
   type SheetName,
 } from './catalog-columns'
@@ -39,6 +39,8 @@ const MSG = {
   roll: 'Escolha Manter, Antecipar ou Adiar.',
   competence: 'Escolha Mesmo mês, Mês anterior, 2 meses antes ou 3 meses antes.',
   generation: 'Escolha mesmo mês do vencimento, mês anterior ao vencimento, 2 ou 3 meses antes do vencimento.',
+  extraLead: 'Escolha Não ou de 1 mês a 6 meses.',
+  legacyDay: 'Esta planilha é do modelo anterior: o dia de criar a tarefa foi ignorado. Agora ele é um só para o escritório, em Tarefas recorrentes.',
   priority: 'Escolha Baixa, Média, Alta ou Urgente.',
   targetDays: 'Use um número inteiro de dias (negativo = antes do vencimento).',
   quarterMissing: 'Escolha os meses (obrigatório no trimestral).',
@@ -177,9 +179,11 @@ class RowReader {
   }
 }
 
+const isLegacy = (raw: RawCatalog) => raw.meta?.version === LEGACY_TEMPLATE_VERSION
+
 function assertShape(raw: RawCatalog, organizationId: string): void {
   if (!raw.meta || raw.meta.organizationId !== organizationId) throw new AppError(422, NOT_THIS_OFFICE)
-  if (raw.meta.version !== TEMPLATE_VERSION) throw new AppError(422, 'Modelo desatualizado. Baixe o modelo de novo.')
+  if (raw.meta.version !== TEMPLATE_VERSION && !isLegacy(raw)) throw new AppError(422, 'Modelo desatualizado. Baixe o modelo de novo.')
   for (const name of DATA_SHEETS) {
     const sheet = raw.sheets[name]
     if (!sheet) throw new AppError(422, `A planilha não segue o modelo: falta a aba "${name}".`)
@@ -195,10 +199,12 @@ function columnWarnings(raw: RawCatalog): SheetProblem[] {
   return DATA_SHEETS.flatMap((name) => {
     const headers = (raw.sheets[name]?.headers ?? []).map((h) => h.trim()).filter((h) => h !== '')
     const present = new Set(headers)
-    const known = new Set(COLUMNS_BY_SHEET[name])
+    const legacy: string[] = isLegacy(raw) && name === SHEETS.recurring ? Object.values(LEGACY_RC) : []
+    const known = new Set([...COLUMNS_BY_SHEET[name], ...legacy])
     const warn = (column: string, message: string): SheetProblem => ({ sheet: name, rowNumber: null, column, level: 'warning', message })
     return [
-      ...COLUMNS_BY_SHEET[name].filter((c) => !c.endsWith('*') && !present.has(c)).map((c) => warn(c, MSG.optionalMissing)),
+      ...(present.has(LEGACY_RC.generationDay) && legacy.length > 0 ? [warn(LEGACY_RC.generationDay, MSG.legacyDay)] : []),
+      ...COLUMNS_BY_SHEET[name].filter((c) => !c.endsWith('*') && !present.has(c) && !(legacy.length > 0 && c === RC.extraLead)).map((c) => warn(c, MSG.optionalMissing)),
       ...headers.filter((h) => !known.has(h)).map((h) => warn(h, MSG.unknownColumn)),
     ]
   })
@@ -222,7 +228,7 @@ interface Parent {
   build: () => NewTemplate | CreateOSModelBody | null
 }
 
-function parseRecurring(row: RawRow, ctx: CatalogContext): Parent {
+function parseRecurring(row: RawRow, ctx: CatalogContext, legacy: boolean): Parent {
   const r = new RowReader(SHEETS.recurring, row)
   const name = r.required(RC.name)
   const departmentName = r.required(RC.department)
@@ -245,10 +251,9 @@ function parseRecurring(row: RawRow, ctx: CatalogContext): Parent {
   }
   const dueBusinessDayRoll = r.choice(RC.dueRoll, ROLLS, 'NONE', MSG.roll)
   const competenceMonthOffset = r.choice(RC.competence, COMPETENCE_OFFSETS, 1, MSG.competence)
-  // Weekly tasks are created by the week: the creation day/month columns do not apply
-  const weekly = periodicity === 'WEEKLY'
-  const generationDayOfPeriod = weekly ? 20 : r.int(RC.generationDay, 20, [1, 31], MSG.day)
-  const generationMonthOffset = weekly ? 1 : r.choice(RC.generationOffset, GENERATION_OFFSETS, 1, MSG.generation)
+  // First template: "2 meses antes do vencimento" is one month more than the office rule. It ignored it for weekly
+  const legacyOffset = legacy && periodicity !== 'WEEKLY' ? r.choice(LEGACY_RC.generationOffset, LEGACY_GENERATION_OFFSETS, 1, MSG.generation) : 1
+  const extraLeadMonths = legacy ? Math.max(legacyOffset - 1, 0) : r.choice(RC.extraLead, EXTRA_LEADS, 0, MSG.extraLead)
   const targetOffsetDays = r.int(RC.targetDays, 0, [-366, 366], MSG.targetDays)
   const targetBusinessDayRoll = r.choice(RC.targetRoll, ROLLS, 'NONE', MSG.roll)
   const priority: Priority = r.choice(RC.priority, PRIORITIES, 'MEDIUM', MSG.priority)
@@ -267,7 +272,7 @@ function parseRecurring(row: RawRow, ctx: CatalogContext): Parent {
       const scope = parent.rules[0]?.place.kind
       return {
         departmentId, title: name, description, periodicity, priority, dueDayOfPeriod, dueBusinessDayRoll, dueMonthAnchor,
-        competenceMonthOffset, targetOffsetDays, targetBusinessDayRoll, generationMonthOffset, generationDayOfPeriod,
+        competenceMonthOffset, targetOffsetDays, targetBusinessDayRoll, extraLeadMonths,
         autoCompleteOnAllActivitiesDone, notifyViaWhatsapp, notifyViaEmail, visibleToClient, isActive: true,
         documentRequests: parent.requests, documentDeliveries: parent.deliveries,
         dueScope: scope === 'uf' ? 'STATE' : scope === 'city' ? 'CITY' : 'FEDERAL',
@@ -341,7 +346,7 @@ interface Dependent { reader: RowReader; name: string; outcome: RowOutcome }
 
 export function validateCatalog(raw: RawCatalog, ctx: CatalogContext): CatalogValidation {
   assertShape(raw, ctx.organizationId)
-  const recurring = (raw.sheets.Recorrentes?.rows ?? []).map((row) => parseRecurring(row, ctx))
+  const recurring = (raw.sheets.Recorrentes?.rows ?? []).map((row) => parseRecurring(row, ctx, isLegacy(raw)))
   const osModels = (raw.sheets.OS?.rows ?? []).map((row) => parseOS(row, ctx))
   const parents = [...recurring, ...osModels]
 

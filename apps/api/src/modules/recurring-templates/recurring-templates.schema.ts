@@ -44,8 +44,12 @@ export const createTemplateSchema = z.object({
   targetOffsetDays: z.number().int().default(0),
   targetBusinessDayRoll: z.enum(['NONE', 'FORWARD', 'BACKWARD']).default('NONE'),
 
+  // Months beyond the office rule ("every day 20, what is due next month")
+  extraLeadMonths: z.number().int().min(0).max(6, 'A antecedência extra vai até 6 meses').default(0),
+
+  // No longer used: accepted from screens opened before the office rule existed
   generationMonthOffset: z.number().int().min(0).default(1),
-  generationDayOfPeriod: z.number().int().min(1).max(31),
+  generationDayOfPeriod: z.number().int().min(1).max(31).default(20),
 
   autoCompleteOnAllActivitiesDone: z.boolean().default(false),
   notifyViaWhatsapp: z.boolean().default(true),
@@ -99,3 +103,32 @@ export const bulkRegenerateSchema = z.object({
 })
 
 export type BulkRegenerateBody = z.infer<typeof bulkRegenerateSchema>
+
+export const generationRuleSchema = z.object({
+  // Up to 28: every month has it
+  day: z.number().int('Escolha um dia de 1 a 28').min(1, 'Escolha um dia de 1 a 28').max(28, 'Escolha um dia de 1 a 28'),
+})
+
+// A change not saved yet: of the office day, or of one template
+export const previewRuleSchema = z.object({
+  day: generationRuleSchema.shape.day.optional(),
+  templateId: z.string().cuid().optional(),
+  extraLeadMonths: z.number().int().min(0).max(6).optional(),
+  periodicity: z.enum(['WEEKLY', 'MONTHLY', 'QUARTERLY', 'ANNUAL']).optional(),
+  dueDayOfPeriod: z.number().int().min(1).max(31).optional(),
+  dueMonthAnchor: z.number().int().min(1).max(12).optional(),
+}).refine((b) => b.templateId || (b.extraLeadMonths === undefined && b.periodicity === undefined && b.dueDayOfPeriod === undefined && b.dueMonthAnchor === undefined), {
+  message: 'Informe a recorrência que está sendo alterada',
+})
+
+export type PreviewRuleBody = z.infer<typeof previewRuleSchema>
+
+// Due month ("2027-02") or ISO week ("2027-W05")
+export const duePeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\d|5[0-3]))$/, 'Período de vencimento inválido')
+
+export const skipOccurrencesSchema = z.object({
+  templateId: z.string().cuid(),
+  items: z.array(z.object({ clientId: z.string().cuid(), duePeriod: duePeriodSchema })).min(1, 'Selecione ao menos uma tarefa').max(2000, 'Dispense até 2.000 por vez'),
+})
+
+export type SkipOccurrencesBody = z.infer<typeof skipOccurrencesSchema>

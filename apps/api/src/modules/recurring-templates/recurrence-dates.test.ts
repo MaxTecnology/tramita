@@ -6,9 +6,6 @@ import {
   computeCompetenceFromDueMonth,
   computeDueMonthFromCompetence,
   computeTargetDate,
-  computeCompetencesToGenerate,
-  computeDueMonthsToGenerate,
-  computeWeeklyCompetencesInMonth,
   computeCurrentPeriodStart,
   normalizeToPeriodStart,
   computeNextDueMonth,
@@ -23,8 +20,6 @@ const monthlyRules: RecurrenceDateRules = {
   dueBusinessDayRoll: 'NONE',
   targetOffsetDays: -2,
   targetBusinessDayRoll: 'NONE',
-  generationMonthOffset: 1,
-  generationDayOfPeriod: 20,
 }
 
 describe('computeDueDateFromMonth', () => {
@@ -103,14 +98,6 @@ describe('computeDueMonthFromCompetence', () => {
   })
 })
 
-describe('computeWeeklyCompetencesInMonth', () => {
-  it('retorna todas as segundas-feiras do mês calendário de outubro/2026', () => {
-    const monthDate = new Date(Date.UTC(2026, 9, 15)) // outubro
-    const mondays = computeWeeklyCompetencesInMonth(monthDate).map((d) => d.toISOString().slice(0, 10))
-    expect(mondays).toEqual(['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26'])
-  })
-})
-
 describe('computeTargetDate', () => {
   it('meta = vencimento + targetOffsetDays (negativo = antes)', () => {
     const due = new Date(Date.UTC(2026, 2, 15))
@@ -126,99 +113,12 @@ describe('computeTargetDate', () => {
   })
 })
 
-describe('computeDueMonthsToGenerate', () => {
-  it('mensal: dispara só no dia configurado, gera 1 mês de vencimento (gatilho + generationMonthOffset)', () => {
-    const trigger = new Date(Date.UTC(2026, 0, 20))
-    const notTrigger = new Date(Date.UTC(2026, 0, 19))
-    expect(computeDueMonthsToGenerate(trigger, monthlyRules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-02-01'])
-    expect(computeDueMonthsToGenerate(notTrigger, monthlyRules)).toEqual([])
-  })
-
-  it('generationMonthOffset=0 gera o mês de vencimento no próprio mês do gatilho', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, generationMonthOffset: 0 }
-    const trigger = new Date(Date.UTC(2026, 8, 20))
-    expect(computeDueMonthsToGenerate(trigger, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-09-01'])
-  })
-
-  it('trimestral: só gera quando o mês de vencimento calculado inicia um trimestre novo', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'QUARTERLY' }
-    const triggersNewQuarter = new Date(Date.UTC(2025, 11, 20)) // dezembro -> +1 mês = janeiro (Q1)
-    const doesNotTrigger = new Date(Date.UTC(2026, 0, 20)) // janeiro -> +1 mês = fevereiro
-    expect(computeDueMonthsToGenerate(triggersNewQuarter, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-01-01'])
-    expect(computeDueMonthsToGenerate(doesNotTrigger, rules)).toEqual([])
-  })
-
-  it('anual: só gera quando o mês de vencimento calculado é janeiro', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'ANNUAL' }
-    const triggersNewYear = new Date(Date.UTC(2026, 11, 20))
-    const doesNotTrigger = new Date(Date.UTC(2026, 0, 20))
-    expect(computeDueMonthsToGenerate(triggersNewYear, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2027-01-01'])
-    expect(computeDueMonthsToGenerate(doesNotTrigger, rules)).toEqual([])
-  })
-
-  it('lança erro se chamada com periodicidade WEEKLY', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'WEEKLY' }
-    expect(() => computeDueMonthsToGenerate(new Date(Date.UTC(2026, 0, 20)), rules)).toThrow()
-  })
-
-  it('trimestral: dueMonthAnchor=2 gera no grupo Fev/Mai/Ago/Nov, não no grupo padrão Jan/Abr/Jul/Out', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'QUARTERLY', dueMonthAnchor: 2, generationMonthOffset: 1 }
-    const triggersFebGroup = new Date(Date.UTC(2026, 0, 20)) // janeiro -> +1 mês = fevereiro (grupo 2)
-    const doesNotTrigger = new Date(Date.UTC(2026, 1, 20)) // fevereiro -> +1 mês = março (grupo 3, não o 2)
-    expect(computeDueMonthsToGenerate(triggersFebGroup, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-02-01'])
-    expect(computeDueMonthsToGenerate(doesNotTrigger, rules)).toEqual([])
-  })
-
-  it('trimestral: dueMonthAnchor=3 gera no grupo Mar/Jun/Set/Dez', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'QUARTERLY', dueMonthAnchor: 3, generationMonthOffset: 1 }
-    const triggersMarGroup = new Date(Date.UTC(2026, 1, 20)) // fevereiro -> +1 mês = março (grupo 3)
-    expect(computeDueMonthsToGenerate(triggersMarGroup, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-03-01'])
-  })
-
-  it('anual: dueMonthAnchor=3 (DEFIS em março) gera só quando o mês de vencimento calculado é março', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'ANNUAL', dueMonthAnchor: 3, generationMonthOffset: 1 }
-    const triggersMarch = new Date(Date.UTC(2026, 1, 20)) // fevereiro -> +1 mês = março
-    const doesNotTrigger = new Date(Date.UTC(2026, 0, 20)) // janeiro -> +1 mês = fevereiro
-    expect(computeDueMonthsToGenerate(triggersMarch, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual(['2026-03-01'])
-    expect(computeDueMonthsToGenerate(doesNotTrigger, rules)).toEqual([])
-  })
-
-  it('regressão do bug original: DAS com generationDayOfPeriod=20, generationMonthOffset=1, dueDayOfPeriod=10, competenceMonthOffset=1 — dispara 20/set, vence 10/out, competência setembro', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, dueDayOfPeriod: 10, generationDayOfPeriod: 20, generationMonthOffset: 1, competenceMonthOffset: 1 }
-    const trigger = new Date(Date.UTC(2026, 8, 20))
-    const [dueMonth] = computeDueMonthsToGenerate(trigger, rules)
-    expect(dueMonth.toISOString().slice(0, 10)).toBe('2026-10-01')
-    expect(computeDueDateFromMonth(dueMonth, rules).toISOString().slice(0, 10)).toBe('2026-10-10')
-    expect(computeCompetenceFromDueMonth(dueMonth, rules).toISOString().slice(0, 10)).toBe('2026-09-01')
-  })
-})
-
 describe('computeDueDate (só WEEKLY)', () => {
   it('semanal: competência é a segunda-feira da semana; dueDayOfPeriod=5 (sexta) cai na mesma semana', () => {
     const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'WEEKLY', dueDayOfPeriod: 5 }
     const competence = new Date(Date.UTC(2026, 1, 2)) // segunda-feira
     const due = computeDueDate(competence, rules)
     expect(due.toISOString().slice(0, 10)).toBe('2026-02-06')
-  })
-})
-
-describe('computeCompetencesToGenerate (só WEEKLY)', () => {
-  it('gera uma competência por cada dueDayOfPeriod que cai no mês seguinte inteiro', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'WEEKLY', dueDayOfPeriod: 1 }
-    const trigger = new Date(Date.UTC(2026, 0, 20))
-    const mondaysOfFebruary2026 = computeCompetencesToGenerate(trigger, rules).map((d) => d.toISOString().slice(0, 10))
-    expect(mondaysOfFebruary2026).toEqual(['2026-02-02', '2026-02-09', '2026-02-16', '2026-02-23'])
-  })
-
-  it('lança erro se chamada com periodicidade não-WEEKLY', () => {
-    expect(() => computeCompetencesToGenerate(new Date(Date.UTC(2026, 0, 20)), monthlyRules)).toThrow()
   })
 })
 
@@ -267,52 +167,15 @@ describe('normalizeToPeriodStart', () => {
 })
 
 describe('computeNextDueMonth', () => {
-  it('mensal: mesmo cálculo que o cron faria se disparasse hoje (gatilho + generationMonthOffset)', () => {
-    const today = new Date(Date.UTC(2026, 8, 15)) // qualquer dia de setembro, não precisa ser o dia de gatilho
-    expect(computeNextDueMonth(today, monthlyRules).toISOString().slice(0, 10)).toBe('2026-10-01')
-  })
-
-  it('semanal: usa computeCurrentPeriodStart (semana corrente), ignora generationMonthOffset', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'WEEKLY' }
-    const today = new Date(Date.UTC(2026, 2, 18)) // quarta-feira
-    expect(computeNextDueMonth(today, rules).toISOString().slice(0, 10)).toBe('2026-03-16')
-  })
-
-  it('trimestral: candidato mínimo já bate com dueMonthAnchor — devolve direto, sem avançar', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'QUARTERLY', dueMonthAnchor: 1, generationMonthOffset: 1 }
-    const today = new Date(Date.UTC(2025, 11, 15)) // dezembro -> +1 mês = janeiro, já é grupo 1 (Jan/Abr/Jul/Out)
-    expect(computeNextDueMonth(today, rules).toISOString().slice(0, 10)).toBe('2026-01-01')
-  })
-
-  it('trimestral: candidato mínimo não bate com dueMonthAnchor — avança até o próximo mês do grupo, nunca retrocede', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'QUARTERLY', dueMonthAnchor: 2, generationMonthOffset: 1 }
-    const today = new Date(Date.UTC(2025, 11, 15)) // dezembro -> +1 mês = janeiro, mas o grupo 2 é Fev/Mai/Ago/Nov
-    expect(computeNextDueMonth(today, rules).toISOString().slice(0, 10)).toBe('2026-02-01')
-  })
-
-  it('anual: candidato mínimo não bate com dueMonthAnchor (DEFIS em março) — avança até março, nunca pula pro ano seguinte sem necessidade', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'ANNUAL', dueMonthAnchor: 3, generationMonthOffset: 1 }
-    const today = new Date(Date.UTC(2026, 0, 15)) // janeiro -> +1 mês = fevereiro, âncora é março
-    expect(computeNextDueMonth(today, rules).toISOString().slice(0, 10)).toBe('2026-03-01')
-  })
-
-  it('resultado de computeNextDueMonth pra QUARTERLY/ANNUAL sempre bate com o que computeDueMonthsToGenerate aceitaria naquele mês (paridade cron vs manual)', () => {
-    const rules: RecurrenceDateRules = { ...monthlyRules, periodicity: 'ANNUAL', dueMonthAnchor: 3, generationMonthOffset: 1 }
-    const today = new Date(Date.UTC(2026, 0, 15))
-    const nextDueMonth = computeNextDueMonth(today, rules)
-    // Simula o cron disparando exatamente no mês de gatilho que produziria esse dueMonth
-    const triggerMonth = addMonthsUTCForTest(nextDueMonth, -rules.generationMonthOffset)
-    const trigger = new Date(Date.UTC(triggerMonth.getUTCFullYear(), triggerMonth.getUTCMonth(), rules.generationDayOfPeriod))
-    expect(computeDueMonthsToGenerate(trigger, rules).map((d) => d.toISOString().slice(0, 10)))
-      .toEqual([nextDueMonth.toISOString().slice(0, 10)])
+  const next = (over: Partial<RecurrenceDateRules>, ahead?: number) => computeNextDueMonth(new Date(Date.UTC(2026, 9, 5)), { ...monthlyRules, ...over }, ahead).toISOString().slice(0, 10)
+  it('the next month, or the first one after it in the months the template is due', () => {
+    expect(next({})).toBe('2026-11-01')
+    expect(next({}, 2)).toBe('2026-12-01')
+    expect(next({ periodicity: 'QUARTERLY', dueMonthAnchor: 1 })).toBe('2027-01-01')
+    expect(next({ periodicity: 'ANNUAL', dueMonthAnchor: 3 })).toBe('2027-03-01')
+    expect(next({ periodicity: 'WEEKLY' })).toBe('2026-10-05')
   })
 })
-
-function addMonthsUTCForTest(date: Date, months: number): Date {
-  const result = new Date(date)
-  result.setUTCMonth(result.getUTCMonth() + months)
-  return result
-}
 
 describe('rolagem com feriados (calendário único de dias úteis)', () => {
   const holidays = new Set(nationalHolidays(2026))

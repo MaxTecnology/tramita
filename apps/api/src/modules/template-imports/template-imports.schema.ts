@@ -8,8 +8,14 @@ export const importIdParamsSchema = z.object({ id: z.string().cuid('Importação
 // The Json fields of template_imports, read back through these (what was written by toJson)
 const sheetSchema = z.custom<SheetName>((v) => typeof v === 'string' && DATA_SHEETS.some((s) => s === v))
 
+// Stored before the office rule existed: more than one month ahead becomes the extra lead, as in the migration
+const recurringInputSchema = z.preprocess((stored) => {
+  const old = z.object({ generationMonthOffset: z.number(), extraLeadMonths: z.undefined() }).passthrough().safeParse(stored)
+  return old.success ? { ...old.data, extraLeadMonths: Math.min(Math.max(old.data.generationMonthOffset - 1, 0), 6) } : stored
+}, createTemplateSchema)
+
 export const catalogPayloadSchema = z.object({
-  recurring: z.array(z.object({ rowNumber: z.number().int(), name: z.string(), input: createTemplateSchema })),
+  recurring: z.array(z.object({ rowNumber: z.number().int(), name: z.string(), input: recurringInputSchema })),
   os: z.array(z.object({ rowNumber: z.number().int(), name: z.string(), input: createOSModelSchema })),
 })
 

@@ -4211,6 +4211,7 @@
                     "type": "string",
                     "enum": [
                       "TASK_CREATED",
+                      "RECURRING_TASKS_CREATED",
                       "TASK_MOVED",
                       "TASK_COMPLETED",
                       "TASK_COMMENT_ADDED",
@@ -8730,6 +8731,12 @@
                     ],
                     "default": "NONE"
                   },
+                  "extraLeadMonths": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6,
+                    "default": 0
+                  },
                   "generationMonthOffset": {
                     "type": "integer",
                     "minimum": 0,
@@ -8738,7 +8745,8 @@
                   "generationDayOfPeriod": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 31
+                    "maximum": 31,
+                    "default": 20
                   },
                   "autoCompleteOnAllActivitiesDone": {
                     "type": "boolean",
@@ -8892,8 +8900,7 @@
                   "departmentId",
                   "title",
                   "periodicity",
-                  "dueDayOfPeriod",
-                  "generationDayOfPeriod"
+                  "dueDayOfPeriod"
                 ],
                 "additionalProperties": false
               }
@@ -8937,6 +8944,93 @@
           "Gerente"
         ],
         "description": "**Quem pode:** Admin, Gerente"
+      }
+    },
+    "/recurring-templates/missing": {
+      "get": {
+        "summary": "Tarefas recorrentes sem gerar",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      }
+    },
+    "/recurring-templates/generation-rule": {
+      "get": {
+        "summary": "Dia de geração do escritório",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "Todo dia `day`, o sistema gera as tarefas que vencem no mês seguinte.\n\n**Quem pode:** Admin, Gerente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente"
+        ]
+      },
+      "put": {
+        "summary": "Mudar o dia de geração do escritório",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "De 1 a 28. Fica na trilha de auditoria. Vale na próxima conferência diária (6h).\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 28
+                  }
+                },
+                "required": [
+                  "day"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
       }
     },
     "/recurring-templates/{id}": {
@@ -9051,6 +9145,12 @@
                     ],
                     "default": "NONE"
                   },
+                  "extraLeadMonths": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6,
+                    "default": 0
+                  },
                   "generationMonthOffset": {
                     "type": "integer",
                     "minimum": 0,
@@ -9059,7 +9159,8 @@
                   "generationDayOfPeriod": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 31
+                    "maximum": 31,
+                    "default": 20
                   },
                   "autoCompleteOnAllActivitiesDone": {
                     "type": "boolean",
@@ -9384,6 +9485,140 @@
           "Gerente"
         ],
         "description": "**Quem pode:** Admin, Gerente"
+      }
+    },
+    "/recurring-templates/generation-rule/preview": {
+      "post": {
+        "summary": "Prévia de uma mudança na geração",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "Nada é gravado. Diz os meses que a mudança abre agora (`months`), quantas tarefas a próxima conferência cria por causa dela (`tasks`) e o primeiro mês ainda não aberto (`firstUnopenedMonth`), a partir do qual vale uma periodicidade nova. Sem `templateId`, só `day`.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 28
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
+                  },
+                  "extraLeadMonths": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  },
+                  "periodicity": {
+                    "type": "string",
+                    "enum": [
+                      "WEEKLY",
+                      "MONTHLY",
+                      "QUARTERLY",
+                      "ANNUAL"
+                    ]
+                  },
+                  "dueDayOfPeriod": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31
+                  },
+                  "dueMonthAnchor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/recurring-templates/occurrences/skip": {
+      "post": {
+        "summary": "Dispensar gerações",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "A conferência diária não gera mais essas tarefas e a falha sai do alerta; uma pessoa ainda pode gerar depois. O que já tem tarefa não muda. `duePeriod` é o mês (`2027-02`) ou a semana (`2027-W05`) do vencimento. Fica na trilha de auditoria.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "templateId": {
+                    "type": "string",
+                    "pattern": "^[cC][^\\s-]{8,}$"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "clientId": {
+                          "type": "string",
+                          "pattern": "^[cC][^\\s-]{8,}$"
+                        },
+                        "duePeriod": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\\d|5[0-3]))$"
+                        }
+                      },
+                      "required": [
+                        "clientId",
+                        "duePeriod"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 2000
+                  }
+                },
+                "required": [
+                  "templateId",
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
       }
     },
     "/recurring-templates/{id}/assignments/{assignmentId}": {

@@ -25,8 +25,7 @@ export const RC = {
   months: 'Nos meses',
   dueRoll: 'Se cair no fim de semana (Manter)',
   competence: 'Refere-se a (Mês anterior)',
-  generationDay: 'Criar a tarefa no dia (20)',
-  generationOffset: 'Do (mês anterior ao vencimento)',
+  extraLead: 'Gerar com mais antecedência (Não)',
   targetDays: 'Meta interna em dias (0)',
   targetRoll: 'Se a meta cair no fim de semana (Manter)',
   priority: 'Prioridade (Média)',
@@ -36,6 +35,12 @@ export const RC = {
   whatsapp: 'Avisar por WhatsApp (Sim)',
   email: 'Avisar por e-mail (Não)',
   onlyListed: 'Só para os locais listados (Não)',
+} as const
+
+// Columns of the first version of the template, before the office had one generation day. Its files are still read
+export const LEGACY_RC = {
+  generationDay: 'Criar a tarefa no dia (20)',
+  generationOffset: 'Do (mês anterior ao vencimento)',
 } as const
 
 export const OC = {
@@ -87,7 +92,8 @@ export const SHEET_ROW_LIMITS: Record<SheetName, number> = {
 }
 export const MAX_CATALOG_COLUMNS = 30
 export const MAX_CELL_LENGTH = 500
-export const TEMPLATE_VERSION = '1'
+export const TEMPLATE_VERSION = '2'
+export const LEGACY_TEMPLATE_VERSION = '1'
 
 export const YES = 'Sim'
 export const NO = 'Não'
@@ -103,7 +109,10 @@ export const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho
 
 export const ROLLS: Record<string, BusinessDayRoll> = { Manter: 'NONE', Antecipar: 'BACKWARD', Adiar: 'FORWARD' }
 export const COMPETENCE_OFFSETS: Record<string, number> = { 'Mesmo mês': 0, 'Mês anterior': 1, '2 meses antes': 2, '3 meses antes': 3 }
-export const GENERATION_OFFSETS: Record<string, number> = {
+export const EXTRA_LEADS: Record<string, number> = {
+  'Não': 0, '1 mês': 1, '2 meses': 2, '3 meses': 3, '4 meses': 4, '5 meses': 5, '6 meses': 6,
+}
+export const LEGACY_GENERATION_OFFSETS: Record<string, number> = {
   'mesmo mês do vencimento': 0,
   'mês anterior ao vencimento': 1,
   '2 meses antes do vencimento': 2,

@@ -41,14 +41,11 @@ async function assertObligationTypeAccessible(
   cache?.obligations.add(obligationTypeId)
 }
 
-export function assertDayOfPeriodValid(periodicity: string, dueDayOfPeriod: number, generationDayOfPeriod: number) {
+export function assertDayOfPeriodValid(periodicity: string, dueDayOfPeriod: number) {
   if (periodicity === 'WEEKLY') {
     if (dueDayOfPeriod > 7) {
       throw new AppError(400, 'Periodicidade semanal: dia do vencimento deve ser de 1 (segunda) a 7 (domingo)')
     }
-  }
-  if (generationDayOfPeriod > 31 || generationDayOfPeriod < 1) {
-    throw new AppError(400, 'Dia de geração deve ser de 1 a 31')
   }
 }
 
@@ -91,8 +88,8 @@ const DUE_RULES_INCLUDE = {
 type DueScope = 'FEDERAL' | 'STATE' | 'CITY'
 type RuleShape = { uf?: string; ibgeCityCode?: number; dueDayOfPeriod: number; dueBusinessDayRoll: BusinessDayRoll }
 // Location fields are optional to callers: without them the template is federal, as before
-export type NewTemplate = Omit<CreateTemplateBody, 'dueScope' | 'onlyListedLocations' | 'dueRules'> &
-  Partial<Pick<CreateTemplateBody, 'dueScope' | 'onlyListedLocations' | 'dueRules'>>
+type OptionalInCode = 'dueScope' | 'onlyListedLocations' | 'dueRules' | 'extraLeadMonths' | 'generationMonthOffset' | 'generationDayOfPeriod'
+export type NewTemplate = Omit<CreateTemplateBody, OptionalInCode> & Partial<Pick<CreateTemplateBody, OptionalInCode>>
 
 // Rules must fit the scope (state rules only name a UF, city rules only a city), name each place
 // once, point to an existing city and use a day valid for the periodicity
@@ -143,7 +140,7 @@ export async function insertTemplate(tx: Prisma.TransactionClient, organizationI
   const data = { ...input, dueScope: input.dueScope ?? 'FEDERAL', onlyListedLocations: input.onlyListedLocations ?? false, dueRules: input.dueRules ?? [] }
   await assertDepartmentBelongsToOrg(data.departmentId, organizationId, tx, cache)
   await assertDeliveryObligations(data.documentDeliveries, organizationId, tx, cache)
-  assertDayOfPeriodValid(data.periodicity, data.dueDayOfPeriod, data.generationDayOfPeriod)
+  assertDayOfPeriodValid(data.periodicity, data.dueDayOfPeriod)
   await assertDueRulesValid(data.dueScope, data.onlyListedLocations, data.dueRules, data.periodicity, tx)
 
   const { documentRequests, documentDeliveries, dueRules, ...templateData } = data
@@ -196,8 +193,7 @@ export async function updateTemplate(id: string, organizationId: string, data: U
     }
 
     const periodicity = data.periodicity ?? current.periodicity
-    const generationDayOfPeriod = data.generationDayOfPeriod ?? current.generationDayOfPeriod
-    assertDayOfPeriodValid(periodicity, data.dueDayOfPeriod ?? current.dueDayOfPeriod, generationDayOfPeriod)
+    assertDayOfPeriodValid(periodicity, data.dueDayOfPeriod ?? current.dueDayOfPeriod)
 
     // Changing the scope makes the stored rules meaningless: the new ones come in the same request
     const dueScope = data.dueScope ?? current.dueScope
@@ -357,13 +353,12 @@ export async function generateManually(
   const template = await getTemplateById(templateId, organizationId)
   const assignment = await getAssignmentOrThrow(templateId, assignmentId, organizationId)
 
-  const rules: RecurrenceDateRules = template
   // Canonicaliza o override pro início do período a que ele pertence — mesmo raciocínio de
   // idempotência de antes (ver comentário original). Sem override: usa o próximo ciclo normal
   // do template (o que o cron geraria no próximo disparo), não mais "o mês/semana atual cru".
   const dueMonth = dueMonthOverride
     ? normalizeToPeriodStart(new Date(dueMonthOverride), template.periodicity)
-    : computeNextDueMonth(new Date(), { ...rules, generationMonthOffset: 1 + template.extraLeadMonths })
+    : computeNextDueMonth(new Date(), template, 1 + template.extraLeadMonths)
 
   const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
 

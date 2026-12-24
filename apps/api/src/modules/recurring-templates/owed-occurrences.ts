@@ -23,6 +23,8 @@ export async function occurrenceStates(
   organizationId: string,
   monthsOf: (template: OwingTemplate) => Date[],
   filter: { templateIds?: string[]; clientIds?: string[] } = {},
+  // Rules not saved yet, to see what they would do
+  as: (template: OwingTemplate) => OwingTemplate = (t) => t,
 ): Promise<OccurrenceState[]> {
   const templates = await prisma.recurringTaskTemplate.findMany({
     where: { organizationId, isActive: true, ...(filter.templateIds && { id: { in: filter.templateIds } }) },
@@ -36,8 +38,9 @@ export async function occurrenceStates(
     orderBy: { title: 'asc' },
   })
 
-  const found = templates.flatMap(({ assignments, ...template }) => {
-    const months = monthsOf(template)
+  const found = templates.flatMap(({ assignments, ...stored }) => {
+    const template = as(stored)
+    const months = monthsOf(stored)
     return assignments.flatMap(({ client, startMonth }) => {
       const rules = rulesForClient(template, client)
       return months.flatMap((month) => occurrencesInMonth(month, rules)).map((occurrence) => ({ template, client, startMonth, occurrence }))

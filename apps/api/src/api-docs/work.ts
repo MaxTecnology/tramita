@@ -8,6 +8,7 @@ import { createProcessTemplateSchema, updateProcessTemplateSchema } from '@/modu
 import { createDelayReasonSchema, setDelayReasonSchema, updateDelayReasonSchema } from '@/modules/delay-reasons/delay-reasons.schema'
 import {
   bulkGenerateAllSchema, bulkGenerateSchema, bulkRegenerateSchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
+  generationRuleSchema, previewRuleSchema, skipOccurrencesSchema,
 } from '@/modules/recurring-templates/recurring-templates.schema'
 import { createHolidaySchema, holidayDaysQuerySchema, listHolidaysQuerySchema } from '@/modules/holidays/holidays.schema'
 import { createDepartmentSchema, listDepartmentsQuerySchema, updateDepartmentSchema } from '@/modules/departments/departments.schema'
@@ -82,6 +83,11 @@ export const WORK_DOCS: RouteDocs = {
 
   'GET /recurring-templates': { summary: 'Listar tarefas recorrentes' },
   'GET /recurring-templates/failed-generations': { summary: 'Gerações que falharam' },
+  'GET /recurring-templates/missing': { summary: 'Tarefas recorrentes sem gerar', description: 'Vencimentos dos meses já abertos que ficaram fora da geração automática (antes do início do vínculo) e não foram gerados nem dispensados.' },
+  'GET /recurring-templates/generation-rule': { summary: 'Dia de geração do escritório', description: 'Todo dia `day`, o sistema gera as tarefas que vencem no mês seguinte.' },
+  'PUT /recurring-templates/generation-rule': { summary: 'Mudar o dia de geração do escritório', description: 'De 1 a 28. Fica na trilha de auditoria. Vale na próxima conferência diária (6h).', body: generationRuleSchema },
+  'POST /recurring-templates/generation-rule/preview': { summary: 'Prévia de uma mudança na geração', description: 'Nada é gravado. Diz os meses que a mudança abre agora (`months`), quantas tarefas a próxima conferência cria por causa dela (`tasks`) e o primeiro mês ainda não aberto (`firstUnopenedMonth`), a partir do qual vale uma periodicidade nova. Sem `templateId`, só `day`.', body: previewRuleSchema },
+  'POST /recurring-templates/occurrences/skip': { summary: 'Dispensar gerações', description: 'A conferência diária não gera mais essas tarefas e a falha sai do alerta; uma pessoa ainda pode gerar depois. O que já tem tarefa não muda. `duePeriod` é o mês (`2027-02`) ou a semana (`2027-W05`) do vencimento. Fica na trilha de auditoria.', body: skipOccurrencesSchema },
   'GET /recurring-templates/:id': { summary: 'Detalhe da tarefa recorrente' },
   'GET /recurring-templates/:id/assignments': { summary: 'Clientes que recebem a recorrência' },
   'GET /recurring-templates/:id/generation-log': { summary: 'Registro das gerações' },
