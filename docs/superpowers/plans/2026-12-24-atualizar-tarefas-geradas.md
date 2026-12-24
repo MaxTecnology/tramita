@@ -79,7 +79,7 @@
 - [x] Telas reais em claro/escuro, celular e lote grande; guia; commit.
 
 ### Tarefa 6: Fechamento
-- [ ] Suítes completas (API em partes, web, e2e), `tsc`, builds Docker, `prisma migrate diff`.
+- [x] Suítes completas (API em partes, web, e2e), `tsc`, builds Docker, `prisma migrate diff`.
 - [x] `security-auditor`, `db-migration-checker` e `code-reviewer`; corrigir achados com teste.
 - [ ] Atualizar este plano, o desenho e a memória; pedir ok do merge e, depois, do push.
 
