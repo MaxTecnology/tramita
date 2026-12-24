@@ -10,6 +10,7 @@ import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
 import { ListTable } from '@/components/ui/list-table'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { SearchField } from '@/components/ui/search-field'
+import { OfficeRuleCard } from '@/components/recurring/OfficeRuleCard'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import type { FailedGeneration, RecurringTaskTemplate } from '@/types'
 
@@ -22,7 +23,8 @@ const WEEKDAY = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'
 
 function calendar(t: Row): string {
   const due = t.periodicity === 'WEEKLY' ? `vence ${WEEKDAY[t.dueDayOfPeriod] ?? `dia ${t.dueDayOfPeriod}`}` : `vence dia ${t.dueDayOfPeriod}`
-  return `${PERIODICITY_LABEL[t.periodicity]}, ${due}`
+  const early = t.extraLeadMonths > 0 ? `, gerada ${t.extraLeadMonths} ${t.extraLeadMonths === 1 ? 'mês' : 'meses'} antes da regra` : ''
+  return `${PERIODICITY_LABEL[t.periodicity]}, ${due}${early}`
 }
 
 function scope(t: Row): string {
@@ -87,6 +89,7 @@ export default function RecurringTemplates() {
           </>
         )}
       />
+      <OfficeRuleCard />
       {templates.length > 0 && (
         <SearchField className="mb-3 max-w-sm" label="Buscar tarefas recorrentes" value={search} onChange={setSearch} placeholder="Buscar pelo nome" />
       )}

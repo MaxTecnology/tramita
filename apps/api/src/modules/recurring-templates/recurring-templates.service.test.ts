@@ -16,8 +16,8 @@ import {
   getFailedGenerations,
   regenerateTask,
   regenerateBulkForTemplate,
-  departmentNotServedFailureMessage,
 } from './recurring-templates.service'
+import { departmentNotServedFailureMessage, UNEXPECTED_FAILURE } from './generate-occurrence'
 import * as tasksService from '@/modules/tasks/tasks.service'
 import * as auditService from '@/modules/audit/audit.service'
 import { logger } from '@/lib/logger'
@@ -310,7 +310,6 @@ describe('generateTaskForAssignment', () => {
 
   it('gera a tarefa com checklist copiado do template, dueDate/targetDate calculados e status BLOCKED (tem documento a cobrar)', async () => {
     const { template, assignment } = await setup()
-    const spy = vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
 
     // dueMonth é o mês de vencimento (âncora): dueDayOfPeriod=15 → vence 15/março.
     // competenceMonthOffset=1 → competência derivada é fevereiro.
@@ -329,7 +328,6 @@ describe('generateTaskForAssignment', () => {
     expect(task.competence?.toISOString().slice(0, 10)).toBe('2026-02-01')
     expect(task.documentRequirements).toHaveLength(1)
     expect(task.deliverables).toHaveLength(1)
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ event: 'TASK_CREATED', channels: ['WHATSAPP'] }))
 
     // A tarefa nasce BLOCKED (tem documento a cobrar) — precisa de uma entrada status_changed
     // no histórico desde o nascimento, senão a métrica de impedimento nunca enxerga esse
@@ -338,8 +336,6 @@ describe('generateTaskForAssignment', () => {
     const statusHistory = await prisma.taskHistory.findMany({ where: { taskId: task.id, action: 'status_changed' } })
     expect(statusHistory).toHaveLength(1)
     expect(statusHistory[0].toValue).toBe('BLOCKED')
-
-    spy.mockRestore()
   })
 
   it('gera a tarefa com a prioridade configurada no template, não com MEDIUM fixo', async () => {
@@ -377,82 +373,6 @@ describe('generateTaskForAssignment', () => {
     const task = await prisma.task.findUniqueOrThrow({ where: { id: outcome.taskId } })
     expect(task.dueDate?.toISOString().slice(0, 10)).toBe('2026-10-10')
     expect(task.competence?.toISOString().slice(0, 10)).toBe('2026-09-01')
-  })
-
-  it('gera com TASK_BLOCKED (exatamente uma vez) quando o template tem documento exigido', async () => {
-    const { template, assignment } = await setup()
-    const spy = vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
-
-    const dueMonth = new Date(Date.UTC(2026, 2, 1))
-    const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-    expect(outcome.status).toBe('SUCCESS')
-
-    const blockedCalls = spy.mock.calls.filter((c) => (c[0] as { event: string }).event === 'TASK_BLOCKED')
-    expect(blockedCalls).toHaveLength(1)
-    spy.mockRestore()
-  })
-
-  it('não gera TASK_BLOCKED quando o template não tem documento exigido (tarefa nasce OPEN)', async () => {
-    const plan = await createTestPlan()
-    const org = await createTestOrg(plan.id)
-    const dept = await createTestDepartment(org.id)
-    const client = await createTestClient(org.id)
-    const template = await createTemplate(org.id, {
-      departmentId: dept.id, title: 'Folha de pagamento', periodicity: 'MONTHLY', priority: 'MEDIUM',
-      competenceMonthOffset: 1, dueDayOfPeriod: 15, dueMonthAnchor: 1, dueBusinessDayRoll: 'NONE',
-      targetOffsetDays: -2, targetBusinessDayRoll: 'NONE',
-      generationMonthOffset: 1, generationDayOfPeriod: 20,
-      autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false,
-      visibleToClient: true, isActive: true,
-      documentRequests: [], documentDeliveries: [],
-    })
-    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
-    const spy = vi.spyOn(queue, 'enqueueNotification').mockResolvedValue()
-
-    const dueMonth = new Date(Date.UTC(2026, 2, 1))
-    const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-    expect(outcome.status).toBe('SUCCESS')
-    if (outcome.status !== 'SUCCESS') throw new Error('unreachable')
-
-    const task = await prisma.task.findUniqueOrThrow({ where: { id: outcome.taskId } })
-    expect(task.status).toBe('OPEN')
-
-    const blockedCalls = spy.mock.calls.filter((c) => (c[0] as { event: string }).event === 'TASK_BLOCKED')
-    expect(blockedCalls).toHaveLength(0)
-    spy.mockRestore()
-  })
-
-  it('falha ao enfileirar TASK_CREATED (ex.: blip do Redis) não reverte o SUCCESS nem reabre a idempotência', async () => {
-    const { template, assignment } = await setup()
-    const spy = vi.spyOn(queue, 'enqueueNotification').mockRejectedValueOnce(new Error('ECONNREFUSED'))
-
-    const dueMonth = new Date(Date.UTC(2026, 2, 1))
-    const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-
-    // (a) a função continua retornando SUCCESS mesmo com a notificação falhando
-    expect(outcome.status).toBe('SUCCESS')
-    if (outcome.status !== 'SUCCESS') throw new Error('unreachable')
-
-    // (b) o log de geração continua SUCCESS — não foi sobrescrito pra FAILED pelo catch genérico.
-    // Busca a competência real gravada na Task (derivada de dueMonth), não um valor recalculado
-    // à mão no teste — assim a asserção verifica o comportamento real do serviço.
-    const createdTask = await prisma.task.findUniqueOrThrow({ where: { id: outcome.taskId } })
-    const competence = createdTask.competence!
-    const log = await prisma.recurringGenerationLog.findUnique({
-      where: { templateId_clientId_competence: { templateId: template.id, clientId: assignment.clientId, competence } },
-    })
-    expect(log?.status).toBe('SUCCESS')
-    expect(log?.taskId).toBe(outcome.taskId)
-
-    // (c) a chave de idempotência não foi reaberta — uma segunda tentativa continua bloqueada
-    spy.mockResolvedValue()
-    const second = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
-    expect(second.status).toBe('ALREADY_EXISTS')
-
-    const count = await prisma.task.count({ where: { recurringTemplateId: template.id } })
-    expect(count).toBe(1)
-
-    spy.mockRestore()
   })
 
   it('idempotência: chamar duas vezes pra mesma competência não cria segunda tarefa', async () => {
@@ -519,7 +439,7 @@ describe('generateTaskForAssignment', () => {
     const competence = new Date(Date.UTC(2026, 1, 1)) // fevereiro
     const dueMonth = new Date(Date.UTC(2026, 2, 1)) // março
     await prisma.recurringGenerationLog.create({
-      data: { templateId: template.id, clientId: assignment.clientId, competence, status: 'FAILED', errorMessage: 'erro antigo' },
+      data: { templateId: template.id, clientId: assignment.clientId, competence, duePeriod: '2026-03', status: 'FAILED', errorMessage: 'erro antigo' },
     })
 
     const outcome = await generateTaskForAssignment(template.id, assignment.id, dueMonth)
@@ -535,7 +455,7 @@ describe('generateTaskForAssignment', () => {
     const competence = new Date(Date.UTC(2026, 1, 1)) // fevereiro
     const dueMonth = new Date(Date.UTC(2026, 2, 1)) // março (competenceMonthOffset=1)
     await prisma.recurringGenerationLog.create({
-      data: { templateId: template.id, clientId: assignment.clientId, competence, status: 'FAILED', errorMessage: 'erro antigo' },
+      data: { templateId: template.id, clientId: assignment.clientId, competence, duePeriod: '2026-03', status: 'FAILED', errorMessage: 'erro antigo' },
     })
 
     const [first, second] = await Promise.all([
@@ -550,7 +470,7 @@ describe('generateTaskForAssignment', () => {
     expect(count).toBe(1)
 
     const log = await prisma.recurringGenerationLog.findUnique({
-      where: { templateId_clientId_competence: { templateId: template.id, clientId: assignment.clientId, competence } },
+      where: { templateId_clientId_duePeriod: { templateId: template.id, clientId: assignment.clientId, duePeriod: '2026-03' } },
     })
     expect(log?.status).toBe('SUCCESS')
 
@@ -649,7 +569,7 @@ describe('generateBulkForTemplate', () => {
     vi.restoreAllMocks()
   })
 
-  it('exceção lançada por generateTaskForAssignment num item não aborta o lote: os demais completam e o item quebrado vira failed[]', async () => {
+  it('exceção lançada num item não aborta o lote: os demais completam e o item quebrado vira failed[]', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)
     const dept = await createTestDepartment(org.id)
@@ -669,20 +589,13 @@ describe('generateBulkForTemplate', () => {
     const assignmentA = await createTestRecurringAssignment(template.id, org.id, { clientId: clientA.id })
     const assignmentB = await createTestRecurringAssignment(template.id, org.id, { clientId: clientB.id })
 
-    // Força generateTaskForAssignment a lançar sincronicamente pro assignmentB — simula um blip
-    // de banco no trecho de generateTaskForAssignment que fica FORA do try/catch interno (a
-    // busca do assignment por findUnique, antes da checagem de idempotência). Isso exercita
-    // exatamente o caminho de exceção que generateBulkForTemplate precisa isolar, não o caminho
-    // de "ID inválido" (já coberto pelo teste anterior, que nunca lança — só entra em failed[]
-    // pela checagem de `foundIds`).
-    const originalFindUnique = prisma.recurringTaskAssignment.findUnique.bind(prisma.recurringTaskAssignment)
-    const patchedFindUnique = ((args: { where?: { id?: string } }) => {
-      if (args?.where?.id === assignmentB.id) {
-        throw new Error('simulated db blip')
-      }
-      return originalFindUnique(args as Parameters<typeof originalFindUnique>[0])
-    }) as unknown as typeof originalFindUnique
-    ;(prisma.recurringTaskAssignment as unknown as { findUnique: unknown }).findUnique = patchedFindUnique
+    // The database blinks while the second client is read, before generateOccurrence handles its own errors
+    const original = prisma.client.findFirst.bind(prisma.client)
+    const patched = ((args: { where?: { id?: string } }) => {
+      if (args?.where?.id === clientB.id) throw new Error('simulated db blip')
+      return original(args as Parameters<typeof original>[0])
+    }) as unknown as typeof original
+    ;(prisma.client as unknown as { findFirst: unknown }).findFirst = patched
 
     try {
       const dueMonth = new Date(Date.UTC(2026, 9, 1)).toISOString()
@@ -692,14 +605,14 @@ describe('generateBulkForTemplate', () => {
       expect(result.alreadyExists).toBe(0)
       expect(result.failed).toHaveLength(1)
       expect(result.failed[0].clientName).toBe(clientB.name)
-      expect(result.failed[0].errorMessage).toContain('simulated db blip')
+      expect(result.failed[0].errorMessage).toBe(UNEXPECTED_FAILURE)
     } finally {
-      ;(prisma.recurringTaskAssignment as unknown as { findUnique: unknown }).findUnique = originalFindUnique
+      ;(prisma.client as unknown as { findFirst: unknown }).findFirst = original
       vi.restoreAllMocks()
     }
   })
 
-  it('template WEEKLY: gera uma Task por cada segunda-feira do mês escolhido, não só uma', async () => {
+  it('template WEEKLY: gera uma Task por semana que vence no mês escolhido, não só uma', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)
     const dept = await createTestDepartment(org.id)
@@ -717,15 +630,15 @@ describe('generateBulkForTemplate', () => {
     })
     const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
 
-    // outubro/2026 tem 4 segundas-feiras: 05, 12, 19, 26
+    // Fridays of October 2026: 02 (week of 28/09), 09, 16, 23, 30
     const dueMonth = new Date(Date.UTC(2026, 9, 15)).toISOString()
     const result = await generateBulkForTemplate(template.id, org.id, dueMonth, [assignment.id])
 
-    expect(result.generated).toBe(4)
+    expect(result.generated).toBe(5)
     expect(result.failed).toHaveLength(0)
 
     const tasks = await prisma.task.findMany({ where: { recurringTemplateId: template.id } })
-    expect(tasks).toHaveLength(4)
+    expect(tasks).toHaveLength(5)
 
     vi.restoreAllMocks()
   })
@@ -794,7 +707,7 @@ describe('getFailedGenerations', () => {
     await prisma.recurringGenerationLog.create({
       data: {
         templateId: template.id, clientId: client.id,
-        competence: new Date(Date.UTC(2026, 8, 1)),
+        competence: new Date(Date.UTC(2026, 8, 1)), duePeriod: '2026-10',
         status: 'FAILED', errorMessage: 'Erro de teste',
       },
     })
@@ -802,7 +715,7 @@ describe('getFailedGenerations', () => {
     await prisma.recurringGenerationLog.create({
       data: {
         templateId: template.id, clientId: 'cmxxxxxxxxxxxxxxxxxxxxxxx1',
-        competence: new Date(Date.UTC(2026, 8, 1)),
+        competence: new Date(Date.UTC(2026, 8, 1)), duePeriod: '2026-10',
         status: 'FAILED', errorMessage: 'Erro órfão',
       },
     })
@@ -817,7 +730,7 @@ describe('getFailedGenerations', () => {
     vi.restoreAllMocks()
   })
 
-  it('deriva dueMonth = competência + competenceMonthOffset meses (não o contrário) e marca retryable corretamente', async () => {
+  it('devolve o mês de vencimento da falha e marca retryable corretamente', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)
     const dept = await createTestDepartment(org.id)
@@ -838,13 +751,10 @@ describe('getFailedGenerations', () => {
     // Cliente ainda vinculado (ativo) ao template -> retryable: true
     await createTestRecurringAssignment(template.id, org.id, { clientId: clientWithAssignment.id })
 
-    // competência logada = setembro/2026; com competenceMonthOffset=1, dueMonth esperado é
-    // outubro/2026 (setembro + 1 mês) — NUNCA agosto/2026 (setembro - 1 mês), que seria o bug
-    // original: retry gerando uma tarefa já vencida.
     await prisma.recurringGenerationLog.create({
       data: {
         templateId: template.id, clientId: clientWithAssignment.id,
-        competence: new Date(Date.UTC(2026, 8, 1)),
+        competence: new Date(Date.UTC(2026, 8, 1)), duePeriod: '2026-10',
         status: 'FAILED', errorMessage: 'Erro de teste',
       },
     })
@@ -852,7 +762,7 @@ describe('getFailedGenerations', () => {
     await prisma.recurringGenerationLog.create({
       data: {
         templateId: template.id, clientId: clientWithoutAssignment.id,
-        competence: new Date(Date.UTC(2026, 8, 1)),
+        competence: new Date(Date.UTC(2026, 8, 1)), duePeriod: '2026-10',
         status: 'FAILED', errorMessage: 'Erro de teste 2',
       },
     })
@@ -1004,17 +914,6 @@ describe('regenerateTask', () => {
     ])
   })
 
-  it('when generation fails after the deletion, task.regenerated is still there and no task.regenerated_linked', async () => {
-    const { org, client, dept, taskId } = await setup()
-    // The department stops serving the client: the new task can't be placed after the old one is gone
-    await prisma.clientAssignment.delete({ where: { clientId_departmentId: { clientId: client.id, departmentId: dept.id } } })
-
-    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 422 })
-
-    expect(await prisma.task.findUnique({ where: { id: taskId } })).toBeNull()
-    expect((await auditOf(taskId)).map((e) => e.action)).toEqual(['task.regenerated'])
-  })
-
   it('the task.regenerated copy is the task as it is under the lock, not as read before it', async () => {
     const { org, taskId } = await setup()
     const restore = afterFirstTaskFindFirst(() =>
@@ -1029,19 +928,16 @@ describe('regenerateTask', () => {
     expect(copy.snapshot).toMatchObject({ title: 'DAS (retificado)' })
   })
 
-  it('if recording task.regenerated_linked fails, the regeneration still answers success and the failure is logged', async () => {
+  it('if the trail cannot be written, nothing is regenerated: the old task stays', async () => {
     const { org, taskId } = await setup()
     const realRecord = auditService.recordAudit
     vi.spyOn(auditService, 'recordAudit').mockImplementation((tx, actor, event) =>
       event.action === 'task.regenerated_linked' ? Promise.reject(new Error('chain busy')) : realRecord(tx, actor, event))
-    const logError = vi.spyOn(logger, 'error')
 
-    const result = await regenerateTask(taskId, org.id, await actorFor(org.id))
+    await expect(regenerateTask(taskId, org.id, await actorFor(org.id))).rejects.toMatchObject({ statusCode: 422 })
 
-    expect(await prisma.task.findUnique({ where: { id: result.taskId } })).not.toBeNull()
-    expect((await auditOf(taskId)).map((e) => e.action)).toEqual(['task.regenerated'])
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId, newTaskId: result.taskId }), 'audit link of regenerated task not recorded')
+    expect(await prisma.task.findUnique({ where: { id: taskId } })).not.toBeNull()
+    expect(await auditOf(taskId)).toEqual([])
     vi.restoreAllMocks()
   })
 

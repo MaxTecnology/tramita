@@ -3,7 +3,7 @@ import { UFS } from '@/lib/uf'
 import { safeCellText } from '@/modules/client-imports/cell-escape'
 import { hasDataValidations, listValidation } from '@/modules/client-imports/template'
 import {
-  COLUMNS_BY_SHEET, COMPETENCE_OFFSETS, DATA_SHEETS, DC, DOCUMENT_KINDS, GENERATION_OFFSETS, LC, MONTHS, OC, PERIODICITIES,
+  COLUMNS_BY_SHEET, COMPETENCE_OFFSETS, DATA_SHEETS, DC, DOCUMENT_KINDS, EXTRA_LEADS, LC, MONTHS, OC, PERIODICITIES,
   PRIORITIES, QUARTER_GROUPS, RC, ROLLS, SHEETS, SHEET_ROW_LIMITS, TEMPLATE_VERSION, YES_NO, type SheetName,
 } from './catalog-columns'
 
@@ -20,6 +20,7 @@ const INSTRUCTIONS: [string, string, string][] = [
   ['Recorrentes', '', 'Uma tarefa recorrente por linha. Ficam ativas e sem clientes: vincule os clientes depois, na tela da tarefa.'],
   ['', RC.dueDay, '1 a 31. Semanal: Segunda, Terça, Quarta, Quinta, Sexta, Sábado ou Domingo (ou 1 a 7).'],
   ['', 'Nos meses', 'Trimestral: escolha o grupo de meses. Anual: escolha o mês. Mensal e semanal: deixe em branco.'],
+  ['', RC.extraLead, 'As tarefas são criadas no mês anterior ao vencimento, no dia de geração do escritório. Escolha de 1 a 6 meses só para as que precisam nascer antes disso.'],
   ['', 'Colunas com valor entre parênteses', 'Em branco = o valor entre parênteses, o mesmo da tela de cadastro.'],
   ['OS', '', 'Um modelo de OS por linha. Marque Sim em "Pode abrir avulsa" ou em "Usada em processos".'],
   ['Vencimento local', '', 'Opcional. Dia de vencimento diferente por estado (coluna UF) ou por cidade (coluna Cidade, como "Campinas/SP"). Use só estados ou só cidades para a mesma tarefa.'],
@@ -56,7 +57,7 @@ export async function buildCatalogTemplate(
     months: writeList(lists, 5, 'Nos meses', [...QUARTER_GROUPS, ...MONTHS]),
     rolls: writeList(lists, 6, 'Fim de semana', Object.keys(ROLLS)),
     competence: writeList(lists, 7, 'Refere-se a', Object.keys(COMPETENCE_OFFSETS)),
-    generation: writeList(lists, 8, 'Do', Object.keys(GENERATION_OFFSETS)),
+    extraLead: writeList(lists, 8, 'Antecedência', Object.keys(EXTRA_LEADS)),
     priorities: writeList(lists, 9, 'Prioridade', Object.keys(PRIORITIES)),
     ufs: writeList(lists, 10, 'UF', [...UFS]),
     kinds: writeList(lists, 11, 'Tipo', Object.keys(DOCUMENT_KINDS)),
@@ -69,7 +70,7 @@ export async function buildCatalogTemplate(
       [RC.months, ranges.months, 'Escolha os meses da lista.'],
       [RC.dueRoll, ranges.rolls, 'Escolha Manter, Antecipar ou Adiar.'],
       [RC.competence, ranges.competence, 'Escolha da lista.'],
-      [RC.generationOffset, ranges.generation, 'Escolha da lista.'],
+      [RC.extraLead, ranges.extraLead, 'Escolha Não ou de 1 mês a 6 meses.'],
       [RC.targetRoll, ranges.rolls, 'Escolha Manter, Antecipar ou Adiar.'],
       [RC.priority, ranges.priorities, 'Escolha a prioridade da lista.'],
       [RC.visibleToClient, ranges.yesNo, 'Use Sim ou Não.'],

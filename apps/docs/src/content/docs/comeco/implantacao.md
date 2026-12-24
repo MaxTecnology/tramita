@@ -21,7 +21,7 @@ Em **Configurações › Feriados**, cadastre os feriados locais do escritório.
 [Mais sobre avisos](/configuracoes/notificacoes/).
 
 ## 5. O trabalho que se repete
-Em **Configurações › Tarefas recorrentes**, cadastre cada obrigação (DAS, folha, ICMS, DCTFWeb...) com periodicidade, dia de vencimento — e as exceções por estado ou cidade —, departamento, documentos que o cliente deve enviar e documentos que o escritório entrega. [Mais sobre tarefas recorrentes](/configuracoes/tarefas-recorrentes/).
+Em **Configurações › Tarefas recorrentes**, cadastre cada obrigação (DAS, folha, ICMS, DCTFWeb...) com periodicidade, dia de vencimento — e as exceções por estado ou cidade —, departamento, documentos que o cliente deve enviar e documentos que o escritório entrega. No topo da tela, confira o **dia de geração** do escritório. [Mais sobre tarefas recorrentes](/configuracoes/tarefas-recorrentes/).
 
 ## 6. Serviços avulsos e processos
 - **Modelos de OS**: serviços pontuais (certidão, alteração de endereço...), com prazo interno.
@@ -40,7 +40,7 @@ Muitos clientes de uma vez? Use **Clientes › Importar planilha**: baixe o mode
 [Mais sobre clientes](/escritorio/clientes/).
 
 ## 8. Vincular as obrigações aos clientes
-Em cada tarefa recorrente, **Vínculos e geração** liga os clientes que têm aquela obrigação. A partir daí as tarefas nascem sozinhas a cada período. [Como vincular](/configuracoes/tarefas-recorrentes/#vínculos-e-geração).
+Em cada tarefa recorrente, **Vínculos e geração** liga de uma vez os clientes que têm aquela obrigação e gera os primeiros meses. Para um cliente só, use a aba **Tarefas recorrentes** do cadastro dele. A partir daí as tarefas nascem sozinhas a cada período. [Como vincular](/configuracoes/tarefas-recorrentes/#vínculos-e-geração).
 
 ## 9. Robô de documentos (opcional)
 Em **Configurações › Modelos de documento**, ensine o robô a reconhecer as guias que vocês emitem. Ele passa a conferir CNPJ, competência, valor e vencimento de cada PDF antes de chegar ao cliente. [Mais sobre o robô](/escritorio/leitura-de-documentos/).

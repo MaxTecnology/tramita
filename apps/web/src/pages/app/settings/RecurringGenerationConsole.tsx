@@ -1,34 +1,25 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
 import { AlertTriangle } from 'lucide-react'
-import { toast } from 'sonner'
-import { MonthYearPicker } from '@/components/shared/MonthYearPicker'
-import type { RecurringTaskTemplate, BulkGenerationSummary, FailedGeneration } from '@/types'
+import type { RecurringTaskTemplate, FailedGeneration } from '@/types'
 import { useRetryFailedGeneration } from '@/hooks/useRetryFailedGeneration'
+import { useSkipOccurrences } from '@/hooks/useRecurringBatches'
+import { periodLabel } from '@/lib/recurring'
+import { BatchDialog } from '@/components/recurring/BatchDialog'
+import { MissingOccurrences } from '@/components/recurring/MissingOccurrences'
+import { RecentBatches } from '@/components/recurring/RecentBatches'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
 
 const PERIODICITY_LABEL: Record<RecurringTaskTemplate['periodicity'], string> = {
   WEEKLY: 'Semanal', MONTHLY: 'Mensal', QUARTERLY: 'Trimestral', ANNUAL: 'Anual',
 }
 
-function currentMonthValue(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-function monthValueToISO(monthValue: string): string {
-  return new Date(`${monthValue}-01T00:00:00.000Z`).toISOString()
-}
-
 export default function RecurringGenerationConsole() {
-  const qc = useQueryClient()
-  const [dueMonth, setDueMonth] = useState(currentMonthValue())
-  const [lastRun, setLastRun] = useState<BulkGenerationSummary[] | null>(null)
+  const [open, setOpen] = useState(false)
 
   const { data: templates = [] } = useQuery<RecurringTaskTemplate[]>({
     queryKey: ['recurring-templates'],
@@ -47,34 +38,15 @@ export default function RecurringGenerationConsole() {
     return acc
   }, {})
 
-  const runAllMutation = useMutation({
-    mutationFn: () => api.post<BulkGenerationSummary[]>('/recurring-templates/bulk-generate', { dueMonth: monthValueToISO(dueMonth) }).then((r) => r.data),
-    onSuccess: (summaries) => {
-      setLastRun(summaries)
-      const totalGenerated = summaries.reduce((acc, s) => acc + s.result.generated, 0)
-      const totalFailed = summaries.reduce((acc, s) => acc + s.result.failed.length, 0)
-      const message = `${totalGenerated} tarefas geradas em ${summaries.length} templates, ${totalFailed} falharam`
-      if (totalFailed > 0) {
-        toast.error(message)
-      } else {
-        toast.success(message)
-      }
-      qc.invalidateQueries({ queryKey: ['recurring-failed-generations'] })
-    },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message ?? 'Erro ao gerar em lote')
-    },
-  })
-
   const retryMutation = useRetryFailedGeneration()
+  const skip = useSkipOccurrences()
 
   return (
     <div className="p-4 md:p-6 max-w-3xl space-y-4">
       <PageHeader
         back={SETTINGS_BACK}
         title="Geração manual"
-        description="Use quando precisar gerar um mês fora do horário automático: recuperar uma geração que falhou ou adiantar o mês inteiro. Gera as tarefas de todas as recorrências ativas de uma vez."
+        description="Gere um mês fora do horário automático, para todas as recorrências ativas de uma vez: um mês passado que faltou ou um mês à frente."
       />
 
       {Object.keys(failuresByTemplate).length > 0 && (
@@ -89,7 +61,15 @@ export default function RecurringGenerationConsole() {
               <ul className="mt-1 space-y-1 pl-2">
                 {items.map((f, i) => (
                   <li key={i} className="flex items-center justify-between text-danger-text">
-                    <span>{f.clientName} — competência {new Date(f.competence).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })} — {f.errorMessage}</span>
+                    <span>{f.clientName}, vencimento {periodLabel(f.duePeriod)}: {f.errorMessage}</span>
+                    <button
+                      type="button"
+                      onClick={() => skip.mutate({ templateId, items: [{ clientId: f.clientId, duePeriod: f.duePeriod }] })}
+                      disabled={skip.isPending}
+                      className="underline hover:no-underline flex-shrink-0 ml-2"
+                    >
+                      Dispensar
+                    </button>
                     {f.retryable ? (
                       <button
                         type="button"
@@ -101,7 +81,7 @@ export default function RecurringGenerationConsole() {
                       </button>
                     ) : (
                       <span className="flex-shrink-0 ml-2 text-right italic">
-                        Cliente não vinculado — vincule de novo pra poder gerar
+                        Cliente não vinculado: vincule de novo para gerar
                       </span>
                     )}
                   </li>
@@ -112,41 +92,25 @@ export default function RecurringGenerationConsole() {
         </Card>
       )}
 
+      <MissingOccurrences canAct />
+
       <Card className="px-4 py-3 space-y-3">
-        <div className="space-y-1.5">
-          <Label className="block">Mês de vencimento</Label>
-          <MonthYearPicker value={dueMonth} onChange={setDueMonth} />
-        </div>
-
-        <div className="space-y-1">
+        <p className="text-sm font-medium text-foreground">
+          {activeTemplates.length === 1 ? '1 recorrência ativa' : `${activeTemplates.length} recorrências ativas`}
+        </p>
+        <ul className="max-h-64 space-y-1 overflow-y-auto">
           {activeTemplates.map((t) => (
-            <div key={t.id} className="text-sm bg-neutral-bg rounded px-2 py-1.5">
-              {t.title} — {PERIODICITY_LABEL[t.periodicity]} · {t.department.name}
-            </div>
+            <li key={t.id} className="text-sm bg-neutral-bg rounded px-2 py-1.5">
+              {t.title}, {PERIODICITY_LABEL[t.periodicity].toLowerCase()}, {t.department.name}
+            </li>
           ))}
-          {activeTemplates.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma tarefa recorrente ativa.</p>}
-        </div>
-
-        <Button type="button" onClick={() => runAllMutation.mutate()} disabled={activeTemplates.length === 0 || runAllMutation.isPending}>
-          {runAllMutation.isPending ? 'Gerando...' : 'Gerar todos'}
-        </Button>
+          {activeTemplates.length === 0 && <li className="text-xs text-muted-foreground">Nenhuma tarefa recorrente ativa.</li>}
+        </ul>
+        <Button type="button" onClick={() => setOpen(true)} disabled={activeTemplates.length === 0}>Escolher meses e gerar</Button>
       </Card>
 
-      {lastRun && (
-        <Card className="px-4 py-3 space-y-2">
-          <Label className="text-sm font-medium text-foreground">Resultado da última execução</Label>
-          {lastRun.map((s) => (
-            <div key={s.templateId} className="text-xs bg-neutral-bg rounded px-2 py-1.5">
-              <span className="font-medium">{s.templateTitle}</span> — {s.result.generated} geradas, {s.result.alreadyExists} já existiam, {s.result.failed.length} falharam
-              {s.result.failed.length > 0 && (
-                <ul className="mt-1 space-y-0.5 text-danger-text">
-                  {s.result.failed.map((f, i) => <li key={i}>• {f.clientName}: {f.errorMessage}</li>)}
-                </ul>
-              )}
-            </div>
-          ))}
-        </Card>
-      )}
+      <RecentBatches />
+      {open && <BatchDialog title="Gerar todas as recorrências" target={{}} templates={activeTemplates} onClose={() => setOpen(false)} />}
     </div>
   )
 }

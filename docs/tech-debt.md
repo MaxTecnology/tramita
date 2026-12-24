@@ -87,8 +87,7 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   - ele é gravado logo depois da ação, não na mesma transação: se a api morrer entre os dois, ou o banco falhar
     só nesse instante (log `notification not saved`), o aviso se perde. Fechar isso mexe em ~25 pontos;
   - fila antiga (`notification-queue`) e seu worker removidos em 2026-12-24; as linhas `PENDING` que ela deixou
-    viram "Sem confirmação do provedor" por migration. Falta tirar `dropLegacyNotificationQueue`
-    (`src/lib/queue.ts`), que apaga a fila do Redis na subida do worker, depois que rodar em produção;
+    viram "Sem confirmação do provedor" por migration, e a limpeza da fila no Redis rodou em produção em 2026-12-24;
   - a repetição é evitada por endereço: se alguém corrigir o telefone de uma pessoa entre duas tentativas do mesmo
     aviso, o número novo conta como outra pessoa.
 
@@ -839,6 +838,20 @@ uploads dizem tamanho e tipos, Scalar virou dependência de desenvolvimento.
 - **Lista de rotas públicas manual** (`PUBLIC` em `plugins/openapi.ts`): rota pública nova esquecida
   aparece como `bearerAuth` na referência (o "quem pode" gerado continua certo, vem do probe).
 - **Rota com vários métodos** documentaria só o primeiro — nenhuma existe hoje; o teste de contagem pega.
+
+## Geração por vencimento — casos raros conhecidos (2026-12-24)
+
+- **Semanal → trimestral/anual → mensal:** nas duas trocas seguidas, o mês fora do ciclo do meio perde a marca de
+  "já gerado". Só duplica se alguém pedir esse mês à mão. Correção: ao sair do semanal, gravar também a chave do mês
+  (`leaveOutAnsweredMonths`).
+- **Mês protegido na troca de periodicidade aparece como "Dispensado"**, e "Gerar também" no lote cria por cima.
+- **Falha da periodicidade antiga** fica na lista até ser dispensada ("Gerar novamente" explica que a recorrência mudou).
+- **Alerta "Faltam tarefas":** grupo com mais de 1.000 clientes não gera pelo alerta (usar Geração manual).
+- **Aviso agrupado por e-mail:** se a primeira tentativa deu timeout e a lista mudou antes da segunda, a pessoa pode
+  receber os dois e-mails.
+- **`generateManually` e `POST /recurring-templates/bulk-generate`** não são mais usados pelas telas.
+- **`/failed-generations` e `/:id/assignments`** mostram ao gerente o escritório todo (já era assim); `/missing` filtra
+  pelos departamentos dele.
 
 ## Vencimento por localidade — decisões e possíveis evoluções (2026-11-17)
 

@@ -9,8 +9,6 @@ export interface RecurrenceDateRules {
   competenceMonthOffset: number
   targetOffsetDays: number
   targetBusinessDayRoll: BusinessDayRoll
-  generationMonthOffset: number
-  generationDayOfPeriod: number
 }
 
 import { isBusinessDay, type HolidaySet } from '@/lib/business-days'
@@ -108,81 +106,6 @@ export function computeTargetDate(dueDate: Date, rules: RecurrenceDateRules, hol
 }
 
 /**
- * Pro cron: decide, pro dia de hoje, quais meses de VENCIMENTO devem ser gerados.
- * Só serve pras periodicidades MONTHLY/QUARTERLY/ANNUAL — WEEKLY usa `computeCompetencesToGenerate`
- * (ver abaixo), porque pra ela "mês de vencimento" não é um conceito que faça sentido isolado
- * (uma semana pode atravessar dois meses).
- */
-export function computeDueMonthsToGenerate(today: Date, rules: RecurrenceDateRules): Date[] {
-  if (rules.periodicity === 'WEEKLY') {
-    throw new Error('WEEKLY usa computeCompetencesToGenerate, não computeDueMonthsToGenerate')
-  }
-
-  const year = today.getUTCFullYear()
-  const month = today.getUTCMonth()
-  const triggerDay = clampDayOfMonth(year, month, rules.generationDayOfPeriod)
-  if (today.getUTCDate() !== triggerDay) return []
-
-  const dueMonthStart = addMonthsUTC(startOfMonthUTC(today), rules.generationMonthOffset)
-
-  switch (rules.periodicity) {
-    case 'MONTHLY':
-      return [dueMonthStart]
-    case 'QUARTERLY':
-      // dueMonthAnchor 1-3 define o grupo (1="Jan,Abr,Jul,Out", 2="Fev,Mai,Ago,Nov",
-      // 3="Mar,Jun,Set,Dez") — meses do mesmo grupo têm o mesmo resto na divisão por 3.
-      return dueMonthStart.getUTCMonth() % 3 === (rules.dueMonthAnchor - 1) % 3 ? [dueMonthStart] : []
-    case 'ANNUAL':
-      return dueMonthStart.getUTCMonth() === rules.dueMonthAnchor - 1 ? [dueMonthStart] : []
-  }
-}
-
-/**
- * Pro cron: decide quais competências (semanas) gerar hoje — só serve pra WEEKLY.
- * MONTHLY/QUARTERLY/ANNUAL usam `computeDueMonthsToGenerate`.
- */
-export function computeCompetencesToGenerate(today: Date, rules: RecurrenceDateRules): Date[] {
-  if (rules.periodicity !== 'WEEKLY') {
-    throw new Error('computeCompetencesToGenerate só serve pra WEEKLY — use computeDueMonthsToGenerate pras demais periodicidades')
-  }
-
-  const year = today.getUTCFullYear()
-  const month = today.getUTCMonth()
-  const triggerDay = clampDayOfMonth(year, month, rules.generationDayOfPeriod)
-  if (today.getUTCDate() !== triggerDay) return []
-
-  const competenceMonthStart = addMonthsUTC(startOfMonthUTC(today), rules.generationMonthOffset)
-  const competenceMonthEnd = addMonthsUTC(competenceMonthStart, 1)
-  const competences: Date[] = []
-  let cursor = mondayOfWeek(competenceMonthStart)
-  if (cursor < competenceMonthStart) cursor = addDaysUTC(cursor, 7)
-  while (cursor < competenceMonthEnd) {
-    competences.push(cursor)
-    cursor = addDaysUTC(cursor, 7)
-  }
-  return competences
-}
-
-/**
- * Todas as segundas-feiras (= competências semanais) dentro do mês calendário que contém
- * `monthDate`. Diferente de computeCompetencesToGenerate (que deriva o mês a partir de "hoje"
- * + generationMonthOffset, pro cron), esta função recebe o mês já escolhido explicitamente —
- * usada pela geração em lote, onde o operador escolhe o mês na tela.
- */
-export function computeWeeklyCompetencesInMonth(monthDate: Date): Date[] {
-  const monthStart = startOfMonthUTC(monthDate)
-  const monthEnd = addMonthsUTC(monthStart, 1)
-  const competences: Date[] = []
-  let cursor = mondayOfWeek(monthStart)
-  if (cursor < monthStart) cursor = addDaysUTC(cursor, 7)
-  while (cursor < monthEnd) {
-    competences.push(cursor)
-    cursor = addDaysUTC(cursor, 7)
-  }
-  return competences
-}
-
-/**
  * Início do período de competência corrente (não o próximo) — usado só pela
  * geração manual, que não espera o gatilho `generationDayOfPeriod` bater; o
  * operador escolhe rodar na hora, pro período que está valendo hoje.
@@ -212,22 +135,11 @@ export function normalizeToPeriodStart(date: Date, periodicity: Periodicity): Da
   return computeCurrentPeriodStart(date, periodicity)
 }
 
-/**
- * Mês de vencimento do "próximo ciclo normal" do template, a partir de hoje — mesma conta
- * que o cron usaria se disparasse hoje, mas sem exigir que hoje seja o generationDayOfPeriod.
- * Usado por `generateManually` quando o operador não escolhe um mês explícito: "Gerar agora"
- * sem seletor deve fazer o que o cron faria no próximo disparo, não um "mês atual" cru.
- *
- * MONTHLY: todo mês é um vencimento válido, então hoje + generationMonthOffset já é a resposta.
- * QUARTERLY/ANNUAL: nem todo mês bate com dueMonthAnchor (a mesma validação de
- * computeDueMonthsToGenerate) — avança mês a mês a partir do candidato mínimo até achar um que o
- * cron de fato produziria, nunca retrocede. Sem isso, "Gerar agora" podia devolver um mês que o
- * cron jamais geraria sozinho, quebrando a paridade entre os dois caminhos.
- */
-export function computeNextDueMonth(today: Date, rules: RecurrenceDateRules): Date {
+/** Next due month of the template, `monthsAhead` from today or the first after it in the months it is due. */
+export function computeNextDueMonth(today: Date, rules: Pick<RecurrenceDateRules, 'periodicity' | 'dueMonthAnchor'>, monthsAhead = 1): Date {
   if (rules.periodicity === 'WEEKLY') return computeCurrentPeriodStart(today, rules.periodicity)
 
-  let candidate = addMonthsUTC(startOfMonthUTC(today), rules.generationMonthOffset)
+  let candidate = addMonthsUTC(startOfMonthUTC(today), monthsAhead)
   if (rules.periodicity === 'MONTHLY') return candidate
 
   const matchesAnchor = (d: Date): boolean =>

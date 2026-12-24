@@ -11,6 +11,9 @@ export type Db = Prisma.TransactionClient | typeof prisma
 
 const CLOSED_TASK_STATUSES = ['DONE', 'DISREGARDED'] as const
 
+export const countOpenTasks = (clientId: string) =>
+  prisma.task.count({ where: { status: { notIn: [...CLOSED_TASK_STATUSES] }, column: { board: { clientId } } } })
+
 // Row lock on the clients whose coverage a transaction checks and changes. Postgres runs in READ
 // COMMITTED: without it two admins editing at the same instant each pass their own check and
 // together break the rule. Locks in id order so two transactions never deadlock. Must be the first

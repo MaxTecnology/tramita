@@ -10,6 +10,8 @@ import Clients from './Clients'
 const API = 'http://localhost:3000'
 const confirmMock = vi.fn()
 vi.mock('@/components/ui/app-dialogs', () => ({ askConfirm: (o: unknown) => confirmMock(o) }))
+const { toastMock } = vi.hoisted(() => ({ toastMock: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { success: toastMock, error: vi.fn() } }))
 vi.mock('./clients/ClientForm', () => ({ ClientForm: ({ submitLabel }: { submitLabel: string }) => <button type="button">{submitLabel}</button> }))
 
 const client = (id: string, name: string, extra: object = {}) => ({
@@ -34,7 +36,7 @@ beforeEach(() => {
     }),
     http.get(`${API}/clients/:id/assignments`, () => HttpResponse.json([])),
     http.get(`${API}/clients/:id/users`, () => HttpResponse.json([])),
-    http.delete(`${API}/clients/:id`, ({ params }) => { calls.push(`delete ${params.id}`); return HttpResponse.json({}) }),
+    http.delete(`${API}/clients/:id`, ({ params }) => { calls.push(`delete ${params.id}`); return HttpResponse.json({ openTasks: 3 }) }),
     http.post(`${API}/clients/:id/reactivate`, ({ params }) => { calls.push(`reactivate ${params.id}`); return HttpResponse.json({}) }),
   )
 })
@@ -93,6 +95,7 @@ describe('Clientes', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Desativar' }))
     expect(confirmMock).toHaveBeenCalled()
     await waitFor(() => expect(calls).toEqual(['delete c1']))
+    expect(toastMock).toHaveBeenCalledWith('Cliente desativado', { description: '3 tarefas dele continuam abertas.' })
   })
 
   it('a deactivated client is marked and can be reactivated', async () => {

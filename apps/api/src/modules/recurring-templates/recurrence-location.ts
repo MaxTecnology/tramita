@@ -36,3 +36,10 @@ export function resolveDueRule(t: DueRuleTemplate, client: ClientLocation): Reso
   if (t.onlyListedLocations) return { ok: false, message: `Cliente ${client.name} fora dos locais desta recorrência` }
   return fallback
 }
+
+// The template's rules with the due day of this client. A client that cannot be placed keeps the default
+// day: which week falls in which month still has an answer, and the generation is who explains the failure.
+export function rulesForClient<T extends DueRuleTemplate>(t: T, client: ClientLocation): T {
+  const placed = resolveDueRule(t, client)
+  return placed.ok ? { ...t, dueDayOfPeriod: placed.dueDayOfPeriod } : t
+}

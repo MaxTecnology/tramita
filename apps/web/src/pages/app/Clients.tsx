@@ -15,6 +15,7 @@ import type { Client } from '@/types'
 import { toast } from 'sonner'
 import { ClientForm } from './clients/ClientForm'
 import { clientPayload, EMPTY_COMPANY, type ClientFormState, type CompanyForm } from './clients/clientFormStatus'
+import { useAuth } from '@/hooks/useAuth'
 import { askConfirm } from '@/components/ui/app-dialogs'
 
 const EMPTY_FORM: ClientFormState = { company: EMPTY_COMPANY, departments: [], clientUsers: [] }
@@ -48,6 +49,7 @@ function companyFromClient(client: Client): CompanyForm {
 
 export default function Clients() {
   const queryClient = useQueryClient()
+  const isAdmin = useAuth().user?.role === 'ORG_ADMIN'
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [showCreate, setShowCreate] = useState(false)
@@ -116,22 +118,22 @@ export default function Clients() {
   async function reactivate(client: Client) {
     if (!(await askConfirm({
       title: `Reativar o cliente "${client.name}"?`,
-      description: 'O portal dele reabre para os usuários de acesso, e as tarefas recorrentes voltam a ser geradas a partir das próximas competências. Os meses em que ficou desativado não são gerados.',
+      description: 'O portal dele reabre para os usuários de acesso, e as tarefas recorrentes voltam a ser geradas a partir deste mês. Os meses em que ficou desativado não são gerados.',
       confirmLabel: 'Reativar',
     }))) return
     reactivateMutation.mutate(client.id)
   }
 
   async function deactivate(client: Client) {
-    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: 'O cliente sai das listas e o portal dele é bloqueado. O histórico continua registrado, e dá para reativar depois.', confirmLabel: 'Desativar', danger: true }))) return
+    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: 'O cliente sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente nova é gerada para ele. O histórico continua registrado, e dá para reativar depois.', confirmLabel: 'Desativar', danger: true }))) return
     setDeletingId(client.id)
     deleteMutation.mutate(client.id)
   }
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/clients/${id}`),
-    onSuccess: () => {
-      toast.success('Cliente desativado')
+    mutationFn: (id: string) => api.delete<{ openTasks?: number }>(`/clients/${id}`).then((r) => r.data),
+    onSuccess: ({ openTasks = 0 }) => {
+      toast.success('Cliente desativado', openTasks > 0 ? { description: openTasks === 1 ? '1 tarefa dele continua aberta.' : `${openTasks} tarefas dele continuam abertas.` } : undefined)
       queryClient.invalidateQueries({ queryKey: ['clients'] })
       setDeletingId(null)
     },
@@ -315,6 +317,7 @@ export default function Clients() {
               isSaving={updateMutation.isPending}
               onSubmit={(state) => updateMutation.mutate({ id: editing.client.id, state })}
               onCancel={() => setEditing(null)}
+              recurring={isAdmin ? { clientId: editing.client.id, clientName: editing.client.name, isActive: editing.client.isActive } : undefined}
             />
           )}
         </DialogContent>

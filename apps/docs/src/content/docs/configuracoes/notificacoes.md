@@ -17,7 +17,7 @@ Desligar um canal aqui desliga para tudo. Cada [tarefa recorrente](/configuracoe
 ### Avisos
 Ligue ou desligue cada um:
 
-**Avisos de tarefas** (para o cliente): **Tarefa criada** (inclusive as recorrentes), **Tarefa movida** (mudou de etapa), **Tarefa concluída**, **Tarefa com impedimento**, **Comentário adicionado**, **Documento rejeitado**.
+**Avisos de tarefas** (para o cliente): **Tarefa criada** (as recorrentes geradas juntas vão em **uma mensagem só** por cliente, com a lista; o texto é o do aviso **Tarefas recorrentes criadas**, em Mensagens), **Tarefa movida** (mudou de etapa), **Tarefa concluída**, **Tarefa com impedimento**, **Comentário adicionado**, **Documento rejeitado**.
 
 **Avisos de solicitações**: **Solicitação criada** (para a equipe), **Solicitação aprovada**, **Solicitação rejeitada**, **Precisa de mais informação**, **Solicitação cancelada** (já aprovada, cancelada pelo escritório), **Comentário em solicitação**.
 

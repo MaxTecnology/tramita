@@ -8,8 +8,10 @@ import { createTestClient, createTestOrg, createTestPlan, createTestRecurringAss
 import { catalogOffice, catalogTemplate, catalogXlsx, fillCatalog, uploadCatalog } from '@/test/template-import-helpers'
 import { toArrayBuffer } from '@/modules/client-imports/read-sheet-core'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
-import { computeDueDateFromMonth, computeNextDueMonth } from '@/modules/recurring-templates/recurrence-dates'
-import { createTemplate, generateManually } from '@/modules/recurring-templates/recurring-templates.service'
+import { startOfTodayInBRT } from '@/lib/date-only'
+import { createTemplate } from '@/modules/recurring-templates/recurring-templates.service'
+import { runDailyCheck } from '@/modules/recurring-templates/daily-check'
+import { nextOccurrences } from './catalog-dates'
 import { obligationLabel } from './catalog-template'
 import { catalogPayloadSchema } from './template-imports.schema'
 import { createPreview, getCatalogTemplate, type TemplateImportView } from './template-imports.service'
@@ -44,17 +46,13 @@ describe('POST /template-imports (preview)', { timeout: 20_000 }, () => {
     })
     expect(body.preview.problems).toEqual([])
 
-    const now = new Date()
-    const holidays = await loadHolidaySet(org.id, [now.getUTCFullYear(), now.getUTCFullYear() + 1])
-    const rules = {
-      periodicity: 'MONTHLY' as const, dueDayOfPeriod: 15, dueBusinessDayRoll: 'NONE' as const, dueMonthAnchor: 1,
-      competenceMonthOffset: 1, targetOffsetDays: 0, targetBusinessDayRoll: 'NONE' as const, generationMonthOffset: 1, generationDayOfPeriod: 20,
-    }
-    expect(body.preview.next[2]).toEqual([expect.objectContaining({
-      place: null, noTask: false, dueDate: day(computeDueDateFromMonth(computeNextDueMonth(now, rules), rules, holidays)),
-    })])
-
     const stored = await prisma.templateImport.findUniqueOrThrow({ where: { id: body.id } })
+    const input = catalogPayloadSchema.parse(stored.payload).recurring[0]?.input
+    if (!input) throw new Error('nothing to create')
+    const year = new Date().getUTCFullYear()
+    const holidays = await loadHolidaySet(org.id, [year, year + 1])
+    expect(body.preview.next[2]).toEqual(nextOccurrences(input, startOfTodayInBRT(new Date()), 20, holidays, new Map()))
+
     expect(stored).toMatchObject({ organizationId: org.id, createdById: admin.id, fileName: 'tarefas.xlsx', recurringToCreate: 1, osToCreate: 1 })
     expect(stored.fileSha256).toMatch(/^[0-9a-f]{64}$/)
   })
@@ -211,6 +209,22 @@ describe('previews stored by an older version of the system', { timeout: 20_000 
     expect(body.preview.problems).toContainEqual({ sheet: null, rowNumber: null, column: null, message: STALE, level: 'error' })
   })
 
+  it('a payload stored before the office rule keeps its lead: 3 months before is 2 more than the rule', async () => {
+    const { auth } = await catalogOffice()
+    const created = view((await upload(auth, { recurring: [FOLHA] })).body)
+    const row = await prisma.templateImport.findUniqueOrThrow({ where: { id: created.id } })
+    const payload = catalogPayloadSchema.parse(row.payload)
+    const { extraLeadMonths: _new, ...old } = payload.recurring[0].input
+    await prisma.templateImport.update({
+      where: { id: created.id },
+      data: { payload: toJson({ os: [], recurring: [{ rowNumber: 2, name: 'Folha', input: { ...old, generationMonthOffset: 3, generationDayOfPeriod: 1 } }] }) },
+    })
+    expect(view((await get(auth, created.id)).body).canConfirm).toBe(true)
+    const res = await app.inject({ method: 'POST', url: `/template-imports/${created.id}/confirm`, headers: { authorization: auth } })
+    expect(res.statusCode, res.body).toBe(200)
+    expect(await prisma.recurringTaskTemplate.findFirstOrThrow({ where: { title: 'Folha' } })).toMatchObject({ extraLeadMonths: 2 })
+  })
+
   it('an imported one whose stored result the screen can no longer read opens without the list of what was created', async () => {
     const { auth } = await catalogOffice()
     const created = view((await upload(auth, { recurring: [FOLHA] })).body)
@@ -223,7 +237,7 @@ describe('previews stored by an older version of the system', { timeout: 20_000 
 })
 
 describe('preview = real generation', { timeout: 20_000 }, () => {
-  it('the SP due date of the preview is the due date manual generation gives a client in SP', async () => {
+  it('the SP due date of the preview is the due date the daily check gives a client in SP', async () => {
     const { org, admin } = await catalogOffice()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.UTC(2026, 11, 21, 12)))
@@ -245,9 +259,9 @@ describe('preview = real generation', { timeout: 20_000 }, () => {
     if (!input) throw new Error('nothing to create')
     const template = await createTemplate(org.id, input)
     const client = await createTestClient(org.id, { ibgeCityCode: 3550308 })
-    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
-    const { taskId } = await generateManually(template.id, assignment.id, org.id)
-    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+    await createTestRecurringAssignment(template.id, org.id, { clientId: client.id, startMonth: new Date('2027-01-01') })
+    await runDailyCheck()
+    const task = await prisma.task.findFirstOrThrow({ where: { recurringTemplateId: template.id }, orderBy: { dueDate: 'asc' } })
     expect(task.dueDate && day(task.dueDate)).toBe(sp.dueDate)
   })
 
@@ -262,7 +276,7 @@ describe('preview = real generation', { timeout: 20_000 }, () => {
     await wb.xlsx.load(toArrayBuffer(await getCatalogTemplate(org.id)))
     fillCatalog(wb, {
       recurring: [{
-        ...FOLHA, 'Dia do vencimento*': '5', 'Do (mês anterior ao vencimento)': 'mesmo mês do vencimento', 'Criar a tarefa no dia (20)': '1',
+        ...FOLHA, 'Dia do vencimento*': '5',
         'Meta interna em dias (0)': '-6', 'Se a meta cair no fim de semana (Manter)': 'Antecipar',
       }],
     })
@@ -277,9 +291,9 @@ describe('preview = real generation', { timeout: 20_000 }, () => {
     if (!input) throw new Error('nothing to create')
     const template = await createTemplate(org.id, input)
     const client = await createTestClient(org.id)
-    const assignment = await createTestRecurringAssignment(template.id, org.id, { clientId: client.id })
-    const { taskId } = await generateManually(template.id, assignment.id, org.id)
-    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+    await createTestRecurringAssignment(template.id, org.id, { clientId: client.id, startMonth: new Date('2027-01-01') })
+    await runDailyCheck()
+    const task = await prisma.task.findFirstOrThrow({ where: { recurringTemplateId: template.id }, orderBy: { dueDate: 'asc' } })
     expect(task.targetDate && day(task.targetDate)).toBe('2026-12-29')
   })
 })

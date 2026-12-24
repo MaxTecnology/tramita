@@ -12,6 +12,7 @@ import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startInviteRunsTicker, startInviteRunsWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
+import { startRecurringBatchesTicker, startRecurringBatchesWorker, stopRecurringBatches } from '@/modules/recurring-templates/batches.queue'
 import { startInviteRenewalWorker } from '@/modules/password-links/invite-renewal.queue'
 import { logger } from '@/lib/logger'
 import { cleanFinishedJobs } from '@/lib/queue-hygiene'
@@ -20,7 +21,6 @@ import { bothDone, closeWithin, onShutdownSignal } from '@/lib/shutdown'
 import { bullmqRedis, queueRedis, redis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { assertEnv } from '@/lib/env-check'
-import { dropLegacyNotificationQueue } from '@/lib/queue'
 import { documentReaderQueue } from '@/lib/document-reader-queue'
 
 const HEARTBEAT_INTERVAL_MS = 30_000
@@ -29,7 +29,6 @@ async function main() {
   assertEnv('worker')
   // Jobs kept before the retention existed (they never expire on their own)
   await cleanFinishedJobs([documentReaderQueue])
-  await dropLegacyNotificationQueue()
   const workers = [
     startNoticesWorker(),
     startNoticesTicker(),
@@ -41,6 +40,8 @@ async function main() {
     startInviteRunsWorker(),
     startInviteRenewalWorker(),
     startInviteRunsTicker(),
+    startRecurringBatchesWorker(),
+    startRecurringBatchesTicker(),
     await startDocumentReaderPurgeCronWorker(),
     await startInboxPurgeCronWorker(),
     await startPasswordLinksPurgeCronWorker(),
@@ -58,14 +59,15 @@ async function main() {
   onShutdownSignal(async () => {
     clearInterval(heartbeat)
     stopInviteRuns()
+    stopRecurringBatches()
     const jobs = await closeWithin(workers.map((w) => () => w.close()), 25_000)
     const connections = await closeWithin([() => queueRedis.quit(), () => bullmqRedis.quit(), () => redis.quit(), () => prisma.$disconnect()], 3_000)
     return bothDone(jobs, connections)
   })
 
   logger.info({
-    workers: ['notices', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'invite-renewal'],
-    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices'],
+    workers: ['notices', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices', 'recurring-batches'],
   }, 'worker started')
 }
 

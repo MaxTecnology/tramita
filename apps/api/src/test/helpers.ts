@@ -285,10 +285,14 @@ export async function ensureServed(organizationId: string, clientId: string, dep
   return serveClientDepartment(clientId, departmentId, responsible.id)
 }
 
-export async function createTestRecurringAssignment(templateId: string, organizationId: string, data: { clientId: string }) {
+// startMonth: tests that generate in a fixed past date start the control before it (the default is the current month)
+export async function createTestRecurringAssignment(templateId: string, organizationId: string, data: { clientId: string; startMonth?: Date }) {
   const template = await prisma.recurringTaskTemplate.findUniqueOrThrow({ where: { id: templateId } })
   await ensureServed(organizationId, data.clientId, template.departmentId)
-  return createAssignment(templateId, organizationId, data)
+  const assignment = await createAssignment(templateId, organizationId, { clientId: data.clientId })
+  return data.startMonth
+    ? prisma.recurringTaskAssignment.update({ where: { id: assignment.id }, data: { startMonth: data.startMonth } })
+    : assignment
 }
 
 // Garante que o cliente tenha um departamento atendido (com responsável) e um usuário do portal com

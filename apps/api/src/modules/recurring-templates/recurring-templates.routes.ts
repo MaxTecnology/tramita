@@ -4,6 +4,7 @@ import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
+import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import {
   createTemplateSchema,
   updateTemplateSchema,
@@ -12,6 +13,9 @@ import {
   bulkGenerateSchema,
   bulkGenerateAllSchema,
   bulkRegenerateSchema,
+  generationRuleSchema,
+  previewRuleSchema,
+  skipOccurrencesSchema,
 } from './recurring-templates.schema'
 import {
   listTemplates,
@@ -29,6 +33,10 @@ import {
   getFailedGenerations,
   regenerateBulkForTemplate,
 } from './recurring-templates.service'
+import { batchIdParamsSchema, batchSchema, clientParamsSchema } from './batches.schema'
+import { createBatch, getBatch, listBatches, listClientRecurrences, previewBatch } from './batches.service'
+import { enqueueOfficeSafely } from './batches.queue'
+import { getGenerationDay, getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 
 export async function recurringTemplatesRoutes(app: FastifyInstance) {
   app.addHook('preHandler', verifyJWT)
@@ -46,6 +54,18 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
     return reply.send(await getFailedGenerations(request.user.organizationId!))
+  })
+
+  app.get('/missing', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
+  }, async (request, reply) => {
+    return reply.send(await getMissingOccurrences(request.user.organizationId!, undefined, await getStaffScope(request)))
+  })
+
+  app.get('/generation-rule', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
+  }, async (request, reply) => {
+    return reply.send({ day: await getGenerationDay(request.user.organizationId!) })
   })
 
   app.get('/:id', {
@@ -78,6 +98,54 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
   // ORG_MANAGER/ORG_MEMBER, quebrando a leitura liberada pretendida. Ver mesmo padrão em
   // process-templates.routes.ts.
   const adminOnly = [requireRole('ORG_ADMIN')]
+
+  app.get('/by-client/:clientId', { preHandler: adminOnly }, async (request, reply) => {
+    const result = clientParamsSchema.safeParse(request.params)
+    if (!result.success) throw new AppError(404, 'Cliente não encontrado')
+    return reply.send(await listClientRecurrences(result.data.clientId, request.user.organizationId!))
+  })
+
+  app.get('/batches', { preHandler: adminOnly }, async (request, reply) => {
+    return reply.send(await listBatches(request.user.organizationId!))
+  })
+
+  app.get('/batches/:id', { preHandler: adminOnly }, async (request, reply) => {
+    const result = batchIdParamsSchema.safeParse(request.params)
+    if (!result.success) throw new AppError(404, 'Lote não encontrado')
+    return reply.send(await getBatch(result.data.id, request.user.organizationId!))
+  })
+
+  app.post('/batches/preview', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = batchSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await previewBatch(request.user.organizationId!, result.data))
+  })
+
+  app.post('/batches', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = batchSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    const batch = await createBatch(request.user.organizationId!, result.data, actorFrom(request))
+    await enqueueOfficeSafely(request.user.organizationId!)
+    return reply.status(202).send(batch)
+  })
+
+  app.put('/generation-rule', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = generationRuleSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await setGenerationDay(request.user.organizationId!, result.data.day, actorFrom(request)))
+  })
+
+  app.post('/generation-rule/preview', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = previewRuleSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await previewGenerationRule(request.user.organizationId!, result.data))
+  })
+
+  app.post('/occurrences/skip', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const result = skipOccurrencesSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await skipOccurrences(request.user.organizationId!, result.data, actorFrom(request)))
+  })
 
   app.post('/', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
     const result = createTemplateSchema.safeParse(request.body)
@@ -121,7 +189,7 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     const result = bulkGenerateSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(
-      await generateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds),
+      await generateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, result.data.duePeriod),
     )
   })
 

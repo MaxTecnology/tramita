@@ -7,6 +7,13 @@ sidebar:
 
 **Configurações › Tarefas recorrentes** (Admin) cadastra as obrigações do escritório — folha, DAS, ICMS, DCTFWeb — para o Tramita **gerar a tarefa sozinho para cada cliente vinculado**, no mês, trimestre ou ano. Cada tarefa recorrente é um modelo; as tarefas geradas aparecem em [Tarefas](/escritorio/tarefas/).
 
+## Quando as tarefas são geradas
+No topo da tela fica a regra do escritório: **Todo dia 20, gerar as tarefas que vencem no mês seguinte**. Vale para todas as recorrências. Escolha o dia, de 1 a 28. Antes de salvar, o Tramita diz se a mudança abre algum mês agora e quantas tarefas nascem por causa dela.
+
+A partir desse dia, o Tramita **confere toda manhã, às 6h**, e gera o que faltar, até o mês de vencimento terminar. Se uma geração falhar, ele tenta de novo no dia seguinte.
+
+O que conta é o **mês do vencimento**. Exemplo com o dia 20: em 20 de janeiro nascem as tarefas que vencem em fevereiro, mesmo as que se referem a janeiro.
+
 ## Identificação
 **Nome** (ex.: Folha de pagamento), **Departamento**, **Prioridade** e **Instruções para a equipe** (ex.: "conferir horas extras e faltas antes de fechar a folha"), que aparecem na descrição de cada tarefa gerada.
 
@@ -16,9 +23,11 @@ sidebar:
 - **Refere-se a (competência)** — **Mesmo mês**, **Mês anterior**, 2 ou 3 meses antes. Ex.: a folha de outubro vence em novembro → "Mês anterior".
 - **Meta interna** — dias em relação ao vencimento. Negativo = antes: **-2** = dois dias antes.
 - **Se o vencimento cair no fim de semana** e **Se a meta cair no fim de semana** — **Manter**, **Antecipar** (para o dia útil anterior) ou **Adiar** (para o próximo). Os [feriados](/configuracoes/feriados/) contam como dia não útil.
-- **Criar a tarefa no dia** — quando a tarefa aparece para a equipe. Se for depois do vencimento no mesmo mês, ela já nasce vencida — o formulário avisa.
+- **Gerar com mais antecedência** — de 1 a 6 meses a mais que a regra do escritório, só para o que precisa nascer antes (ex.: uma obrigação anual).
 
 **Próximas gerações** mostra, enquanto você preenche, as próximas datas: **Criada**, **Meta** e **Vence**.
+
+Trocar a **periodicidade** de uma recorrência em uso vale a partir do primeiro mês que ainda não foi aberto. O que já foi gerado fica como está. O Tramita diz o mês antes de salvar.
 
 ## Abrangência do vencimento
 Nem toda obrigação vence no mesmo dia para todo mundo:
@@ -44,16 +53,37 @@ O que o cliente envia e o que o escritório entrega em cada período:
 - **Template ativo** — desligado, para de gerar tarefas novas; as existentes continuam.
 
 ## Vínculos e geração
-Em cada tarefa recorrente, **Vincular novo cliente** escolhe para quem ela é gerada. A lista dos vinculados mostra a cidade e o estado de cada um e marca **Fora dos locais** quem não receberá a tarefa pela abrangência.
+Em cada tarefa recorrente, **Vínculos e geração** mostra os clientes que a recebem e a situação de cada um no **mês de vencimento** escolhido: **Gerado**, **Pendente**, **Falhou** ou **Dispensado**.
 
-A geração é **automática**, no dia configurado. O histórico mostra, por **mês de vencimento**, o que foi gerado e o que falhou (com o motivo). Dá para:
+### Vincular vários clientes de uma vez
+Em **Vincular clientes**, busque pelo nome, filtre por estado e cidade ou use **Selecionar todos**. Quem o departamento não atende, ou está fora dos locais da recorrência, aparece com o motivo e não pode ser marcado.
 
-- **Gerar selecionados** — os clientes que ficaram sem a tarefa daquele mês;
+**Vincular e gerar** abre a escolha dos meses:
+
+1. O mês atual e o próximo já vêm marcados. Trimestral e anual mostram os próximos vencimentos de verdade.
+2. A prévia mostra quantas tarefas serão criadas, quantas **já nascem vencidas** e quem não pode receber.
+3. Confirme. A geração roda sozinha: você pode sair da tela e voltar para ver o resultado.
+
+O primeiro mês marcado é onde começa o controle automático daquele cliente. Mês já aberto que ficar desmarcado é **dispensado**: o Tramita não gera sozinho, e você pode gerar depois. Sem nenhum mês marcado, o cliente só fica vinculado, e a geração começa no próximo mês a abrir.
+
+O mesmo dá para fazer pelo **cadastro do cliente**, na aba **Tarefas recorrentes**: marque várias recorrências e gere tudo de uma vez.
+
+### Gerar, dispensar e gerar de novo
+- **Gerar selecionados** — cria a tarefa dos clientes marcados que ainda não a têm. Repetir não duplica.
+- **Dispensar** — para uma falha ou um mês que não deve ser gerado. Sai da lista, e dá para gerar depois.
 - **Regenerar selecionados** — apaga e gera de novo quem já tem a tarefa, usando a configuração atual. Só funciona para tarefa sem movimentação (sem comentário, anexo ou mudança de coluna).
+
+Tarefa que foi **excluída** não volta sozinha. Para criar de novo, gere o mês e marque **Gerar também** as que foram dispensadas ou excluídas.
 
 Uma tarefa gerada também tem **Gerar de novo** na própria gaveta, com a mesma regra.
 
+### Tarefas faltando
+O **Dashboard** avisa o que não foi gerado:
+
+- **Não foram geradas** — a geração falhou. Aparece o motivo.
+- **Faltam tarefas** — meses já abertos em que a geração automática ainda não respondia pelo cliente. O Tramita não cria sozinho: escolha **Gerar** ou **Dispensar**.
+
 ### Geração manual
-**Configurações › Geração manual** gera um **mês de vencimento** inteiro, de todas as recorrências ativas de uma vez — para recuperar uma geração que falhou ou adiantar o mês. O item do menu mostra quantas gerações falharam. **Resultado da última execução** resume o que saiu.
+**Configurações › Geração manual** gera meses inteiros, de **todas as recorrências ativas** de uma vez, com a mesma prévia. Serve para um mês passado que faltou ou para adiantar um mês à frente, até 12 meses para cada lado. **Últimas gerações em lote** mostra o andamento e o resultado de cada uma.
 
 Excluir uma tarefa recorrente só é possível sem clientes vinculados; as tarefas já geradas continuam.

@@ -55,7 +55,7 @@ describe('buildCatalogTemplate', () => {
     const meta = wb.getWorksheet('Meta')
     expect(meta?.state).toBe('veryHidden')
     const rows = (meta?.getSheetValues() as ExcelJS.CellValue[][]).filter(Boolean).map((r) => r.slice(1))
-    expect(rows).toEqual([['organizationId', 'org-1'], ['version', '1']])
+    expect(rows).toEqual([['organizationId', 'org-1'], ['version', '2']])
   })
 
   it('each sheet has its headers', async () => {
@@ -91,7 +91,7 @@ describe('buildCatalogTemplate', () => {
 
   it('the generated template reads back through the upload reader (zip guard included)', async () => {
     const raw = await readCatalogWorkbook(await buildCatalogTemplate('org-1', ctx))
-    expect(raw.meta).toEqual({ organizationId: 'org-1', version: '1' })
+    expect(raw.meta).toEqual({ organizationId: 'org-1', version: '2' })
     expect(raw.sheets.Recorrentes).toEqual({ headers: Object.values(RC), rows: [] })
     expect(raw.sheets.Documentos?.headers).toEqual(Object.values(DC))
   })

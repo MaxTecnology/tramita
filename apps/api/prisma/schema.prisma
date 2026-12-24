@@ -43,6 +43,10 @@ model Organization {
   billingMode         BillingMode         @default(ASAAS)
   // MANUAL only: next payment of the agreement (date-only, UTC midnight)
   manualNextDueDate   DateTime?
+  // Recurring tasks: on this day (1-28) the tasks due in the following month are created
+  recurringGenerationDay Int              @default(20)
+  // When the last notice of new recurring tasks leaves: the next client waits a few seconds after it
+  lastRecurringNoticeAt DateTime?
   isActive            Boolean             @default(true)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
@@ -69,6 +73,7 @@ model Organization {
   clientImports          ClientImport[]
   portalInviteRuns       PortalInviteRun[]
   templateImports        TemplateImport[]
+  recurringBatches       RecurringBatch[]
 
   @@map("organizations")
 }
@@ -155,6 +160,7 @@ model User {
   portalInviteRuns             PortalInviteRun[]
   createdTemplateImports       TemplateImport[]          @relation("TemplateImportCreatedBy")
   confirmedTemplateImports     TemplateImport[]          @relation("TemplateImportConfirmedBy")
+  recurringBatches             RecurringBatch[]
 
   @@map("users")
 }
@@ -220,6 +226,7 @@ model Client {
   attachments              Attachment[]
   clientAssignments        ClientAssignment[]
   recurringTaskAssignments RecurringTaskAssignment[]
+  recurringBatchItems      RecurringBatchItem[]
   clientUserAccesses       ClientUserAccess[]
   importRows               ClientImportRow[]
 
@@ -649,8 +656,12 @@ model RecurringTaskTemplate {
   targetOffsetDays      Int             @default(0)
   targetBusinessDayRoll BusinessDayRoll @default(NONE)
 
+  // Months generated ahead of the office rule (Organization.recurringGenerationDay)
+  extraLeadMonths Int @default(0)
+
+  // No longer read: the office rule decides when to generate. Kept until a later delivery drops them
   generationMonthOffset Int @default(1)
-  generationDayOfPeriod Int
+  generationDayOfPeriod Int @default(20)
 
   autoCompleteOnAllActivitiesDone Boolean @default(false)
 
@@ -676,6 +687,7 @@ model RecurringTaskTemplate {
   assignments        RecurringTaskAssignment[]
   tasks              Task[]
   generationLogs     RecurringGenerationLog[]
+  batchItems         RecurringBatchItem[]
 
   @@map("recurring_task_templates")
 }
@@ -742,6 +754,8 @@ model RecurringTaskAssignment {
   templateId String
   clientId   String
   isActive   Boolean  @default(true)
+  // First due month the system answers for (1st day, midnight UTC): nothing before it is created on its own
+  startMonth DateTime @default(dbgenerated("date_trunc('month'::text, (now() AT TIME ZONE 'America/Sao_Paulo'::text))"))
   createdAt  DateTime @default(now())
 
   template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
@@ -756,20 +770,81 @@ model RecurringGenerationLog {
   templateId   String
   clientId     String
   competence   DateTime
+  // The occurrence: due month before the weekend roll ("2027-02") or ISO week ("2027-W05"). Text, because
+  // a month and a week can start on the same date. Null: second task of a period, made before this existed
+  duePeriod    String?
   status       GenerationStatus
   taskId       String?
   errorMessage String?
+  // The client still has to be told about the task (written with it; cleared when the notice is saved)
+  noticeDueAt  DateTime?
+  // The admins were told about this failure; cleared when it is solved
+  failureNotifiedAt DateTime?
   createdAt    DateTime         @default(now())
 
   template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
-  @@unique([templateId, clientId, competence])
+  @@unique([templateId, clientId, duePeriod])
+  @@index([noticeDueAt])
   @@map("recurring_generation_logs")
+}
+
+enum RecurringBatchStatus {
+  RUNNING
+  DONE
+}
+
+enum RecurringBatchItemStatus {
+  PENDING
+  CREATED
+  EXISTS
+  FAILED
+}
+
+// Tasks a person asked to create together. The worker does it in slices; what is left is here, not in the queue
+model RecurringBatch {
+  id             String               @id @default(cuid())
+  organizationId String
+  createdById    String?
+  status         RecurringBatchStatus @default(RUNNING)
+  // Also creates what had been skipped, or whose task was deleted
+  includeSkipped Boolean              @default(false)
+  createdAt      DateTime             @default(now())
+  finishedAt     DateTime?
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?                @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items        RecurringBatchItem[]
+
+  @@index([organizationId, createdAt])
+  @@index([status])
+  @@map("recurring_batches")
+}
+
+model RecurringBatchItem {
+  id           String                   @id @default(cuid())
+  batchId      String
+  templateId   String
+  clientId     String
+  duePeriod    String
+  status       RecurringBatchItemStatus @default(PENDING)
+  taskId       String?
+  errorMessage String?
+
+  batch    RecurringBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  client   Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, templateId, clientId, duePeriod])
+  @@index([batchId, status, clientId])
+  @@index([clientId, status])
+  @@map("recurring_batch_items")
 }
 
 enum GenerationStatus {
   SUCCESS
   FAILED
+  SKIPPED // a person chose not to have it, or deleted its task: never created again on its own
 }
 
 model TaskDocumentRequirement {
@@ -1093,6 +1168,7 @@ model MessageTemplate {
 
 enum NotificationEvent {
   TASK_CREATED
+  RECURRING_TASKS_CREATED // one notice for all the recurring tasks a client got together
   TASK_MOVED
   TASK_COMPLETED
   TASK_COMMENT_ADDED
@@ -1138,12 +1214,26 @@ model NotificationLog {
   sendingSince   DateTime?
   subject        String?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization          @relation(fields: [organizationId], references: [id])
+  tasks        NotificationLogTask[]
 
   @@unique([noticeId, channel, recipient])
   @@index([organizationId, createdAt])
   @@index([taskId])
   @@map("notification_logs")
+}
+
+// Message about several tasks: which ones it told about (NotificationLog.taskId is empty then). Like
+// taskId there, no FK to the task: the history outlives it
+model NotificationLogTask {
+  logId  String
+  taskId String
+
+  log NotificationLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@id([logId, taskId])
+  @@index([taskId])
+  @@map("notification_log_tasks")
 }
 
 // A notice (WhatsApp/e-mail) not finished yet: written before Redis hears about it, deleted at the end.

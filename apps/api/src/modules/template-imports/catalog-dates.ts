@@ -1,14 +1,11 @@
 import type { HolidaySet } from '@/lib/business-days'
 import type { NewTemplate } from '@/modules/recurring-templates/recurring-templates.service'
 import { resolveDueRule, type ClientLocation } from '@/modules/recurring-templates/recurrence-location'
-import {
-  computeCompetenceFromDueMonth, computeDueDate, computeDueDateFromMonth, computeNextDueMonth, computeTargetDate,
-  type RecurrenceDateRules,
-} from '@/modules/recurring-templates/recurrence-dates'
+import { addMonths, monthStart, occurrencesInMonth } from '@/modules/recurring-templates/occurrences'
+import { computeDueDate, computeDueDateFromMonth, computeTargetDate, type RecurrenceDateRules } from '@/modules/recurring-templates/recurrence-dates'
 
-// What the preview shows for each task of the spreadsheet: the cycle "Gerar agora" would create today
-// (computeNextDueMonth, the same call as generateManually), per place. Only the date functions of the
-// real generation are used here.
+// What the preview shows for each task of the spreadsheet: its next due date and the day it would be created, by
+// the office rule, for a client linked today. Same occurrences and date functions as the real generation.
 
 export type NextOccurrence =
   | { place: string | null; noTask: false; dueDate: string; competence: string; createdOn: string; target: string | null; bornLate: boolean }
@@ -18,34 +15,35 @@ const OTHER_PLACES = 'demais locais'
 const day = (d: Date) => d.toISOString().slice(0, 10)
 const month = (d: Date) => d.toISOString().slice(0, 7)
 
-// Generation day of the month that is `offset` months before `reference`'s month (clamped to its length)
-function generationDate(reference: Date, offset: number, generationDay: number): Date {
-  const y = reference.getUTCFullYear()
-  const m = reference.getUTCMonth() - offset
-  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(y, m, Math.min(generationDay, last)))
-}
+type Rules = RecurrenceDateRules & { extraLeadMonths: number }
 
-function occurrence(rules: RecurrenceDateRules, today: Date, holidays: HolidaySet, place: string | null): NextOccurrence {
-  const period = computeNextDueMonth(today, rules)
+function occurrence(rules: Rules, today: Date, officeDay: number, holidays: HolidaySet, place: string | null): NextOccurrence[] {
   const weekly = rules.periodicity === 'WEEKLY'
-  const due = weekly ? computeDueDate(period, rules, holidays) : computeDueDateFromMonth(period, rules, holidays)
-  const competence = weekly ? day(period) : month(computeCompetenceFromDueMonth(period, rules))
-  const createdOn = generationDate(period, rules.generationMonthOffset, rules.generationDayOfPeriod)
-  // The target generation stores, shown only when it is not the due date itself
-  const target = day(computeTargetDate(due, rules, holidays))
-  return {
-    place, noTask: false, dueDate: day(due), competence, createdOn: day(createdOn),
-    target: target === day(due) ? null : target,
-    bornLate: createdOn > due,
+  // An annual one that has just passed is 12 months ahead
+  for (let ahead = 0; ahead <= 12; ahead++) {
+    for (const { periodStart, dueMonth, competence } of occurrencesInMonth(addMonths(monthStart(today), ahead), rules)) {
+      const due = weekly ? computeDueDate(periodStart, rules, holidays) : computeDueDateFromMonth(periodStart, rules, holidays)
+      if (due < today) continue
+      const opens = addMonths(dueMonth, -1 - rules.extraLeadMonths)
+      const opensOn = new Date(Date.UTC(opens.getUTCFullYear(), opens.getUTCMonth(), officeDay))
+      // The target generation stores, shown only when it is not the due date itself
+      const target = day(computeTargetDate(due, rules, holidays))
+      return [{
+        place, noTask: false, dueDate: day(due), competence: weekly ? day(competence) : month(competence),
+        createdOn: day(opensOn < today ? today : opensOn), // a month already open: created now
+        target: target === day(due) ? null : target,
+        bornLate: false,
+      }]
+    }
   }
+  return []
 }
 
-export function nextOccurrences(input: NewTemplate, today: Date, holidays: HolidaySet, placeNames: Map<number, string>): NextOccurrence[] {
+export function nextOccurrences(input: NewTemplate, today: Date, officeDay: number, holidays: HolidaySet, placeNames: Map<number, string>): NextOccurrence[] {
   const scope = input.dueScope ?? 'FEDERAL'
   const rules = input.dueRules ?? []
-  const base: RecurrenceDateRules = input
-  if (scope === 'FEDERAL') return [occurrence(base, today, holidays, null)]
+  const base: Rules = { ...input, extraLeadMonths: input.extraLeadMonths ?? 0 }
+  if (scope === 'FEDERAL') return occurrence(base, today, officeDay, holidays, null)
 
   const template = {
     dueScope: scope, onlyListedLocations: input.onlyListedLocations ?? false,
@@ -59,9 +57,10 @@ export function nextOccurrences(input: NewTemplate, today: Date, holidays: Holid
     const placed = resolveDueRule(template, client)
     const place = rule.uf ?? placeNames.get(rule.ibgeCityCode ?? 0) ?? String(rule.ibgeCityCode)
     if (placed.ok) {
-      out.push(occurrence({ ...base, dueDayOfPeriod: placed.dueDayOfPeriod, dueBusinessDayRoll: placed.dueBusinessDayRoll }, today, holidays, place))
+      out.push(...occurrence({ ...base, dueDayOfPeriod: placed.dueDayOfPeriod, dueBusinessDayRoll: placed.dueBusinessDayRoll }, today, officeDay, holidays, place))
     }
   }
-  out.push(template.onlyListedLocations ? { place: OTHER_PLACES, noTask: true } : occurrence(base, today, holidays, OTHER_PLACES))
+  if (template.onlyListedLocations) out.push({ place: OTHER_PLACES, noTask: true })
+  else out.push(...occurrence(base, today, officeDay, holidays, OTHER_PLACES))
   return out
 }

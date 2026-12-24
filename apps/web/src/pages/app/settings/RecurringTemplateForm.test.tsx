@@ -3,11 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
 import RecurringTemplateForm from './RecurringTemplateForm'
 
 const API = 'http://localhost:3000'
+const confirmMock = vi.fn()
+vi.mock('@/components/ui/app-dialogs', () => ({ askConfirm: (o: unknown) => confirmMock(o) }))
 
 function renderForm() {
   let saved: Record<string, unknown> | null = null
@@ -94,4 +96,45 @@ it('previews the target with last year\'s holidays too (a target before a Januar
   renderForm()
   const year = new Date().getFullYear()
   await waitFor(() => expect(asked).toContainEqual({ from: String(year - 1), to: String(year + 3) }))
+})
+
+it('creation follows the office day; only the extra lead is chosen here', async () => {
+  const { saved } = renderForm()
+  server.use(http.get(`${API}/recurring-templates/generation-rule`, () => HttpResponse.json({ day: 12 })))
+  expect(await screen.findByText(/A tarefa é criada no dia 12 do mês anterior ao vencimento\./)).toBeInTheDocument()
+  expect(screen.queryByLabelText('Criar a tarefa no dia')).not.toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Gerar com mais antecedência'), '2')
+  expect(screen.getByText(/A tarefa é criada no dia 12, 3 meses antes do vencimento\./)).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Título'), 'DEFIS')
+  await userEvent.selectOptions(screen.getByLabelText('Departamento'), 'dp')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar template' }))
+  await waitFor(() => expect(saved()).toMatchObject({ extraLeadMonths: 2 }))
+  expect(saved()).not.toHaveProperty('generationDayOfPeriod')
+})
+
+it('changing the periodicity of a saved one says from which month it counts, before saving', async () => {
+  let patched: Record<string, unknown> | null = null
+  confirmMock.mockResolvedValueOnce(false).mockResolvedValue(true)
+  server.use(
+    http.get(`${API}/departments`, () => HttpResponse.json([{ id: 'dp', name: 'Pessoal' }])),
+    http.get(`${API}/recurring-templates/t1`, () => HttpResponse.json({
+      id: 't1', title: 'IRPJ', description: null, departmentId: 'dp', department: { id: 'dp', name: 'Pessoal' }, periodicity: 'MONTHLY', priority: 'MEDIUM',
+      dueDayOfPeriod: 10, dueBusinessDayRoll: 'NONE', dueMonthAnchor: 1, competenceMonthOffset: 1, targetOffsetDays: 0, targetBusinessDayRoll: 'NONE', extraLeadMonths: 0,
+      autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false, visibleToClient: true, isActive: true,
+      documentRequests: [], documentDeliveries: [], dueScope: 'FEDERAL', onlyListedLocations: false, dueRules: [],
+    })),
+    http.post(`${API}/recurring-templates/generation-rule/preview`, () => HttpResponse.json({ months: [], tasks: 0, firstUnopenedMonth: '2027-03' })),
+    http.patch(`${API}/recurring-templates/t1`, async ({ request }) => { patched = (await request.json()) as Record<string, unknown>; return HttpResponse.json({}) }),
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/t1']}><Routes><Route path="/:id" element={<RecurringTemplateForm />} /><Route path="*" element={<p>lista</p>} /></Routes></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByRole('radio', { name: 'Trimestral' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar template' }))
+  await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('a partir de março de 2027') })))
+  expect(patched).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar template' }))
+  await waitFor(() => expect(patched).toMatchObject({ periodicity: 'QUARTERLY' }))
 })

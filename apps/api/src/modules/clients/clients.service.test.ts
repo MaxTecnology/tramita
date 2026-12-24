@@ -339,6 +339,16 @@ describe('deleteClient', () => {
     expect(saved.isActive).toBe(false)
   })
 
+  it('says how many tasks stay open: done and disregarded ones do not count', async () => {
+    const { org, admin } = await setupOrg()
+    const client = await createTestClient(org.id)
+    const column = await createTestColumn((await createTestBoard(org.id, client.id)).id)
+    const tasks = [await createTestTask(column.id, admin.id), await createTestTask(column.id, admin.id), await createTestTask(column.id, admin.id)]
+    await prisma.task.update({ where: { id: tasks[0].id }, data: { status: 'DONE' } })
+    await prisma.task.update({ where: { id: tasks[1].id }, data: { status: 'DISREGARDED' } })
+    expect(await deleteClient(client.id, org.id)).toMatchObject({ isActive: false, openTasks: 1 })
+  })
+
   it('throws 404 when client belongs to a different organization', async () => {
     const plan = await createTestPlan()
     const orgA = await createTestOrg(plan.id)

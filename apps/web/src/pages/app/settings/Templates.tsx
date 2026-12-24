@@ -4,7 +4,7 @@ import { TemplateEditor } from '@/components/TemplateEditor'
 import { askConfirm } from '@/components/ui/app-dialogs'
 
 const EVENTS = [
-  'TASK_CREATED', 'TASK_MOVED', 'TASK_COMPLETED', 'TASK_COMMENT_ADDED', 'TASK_BLOCKED',
+  'TASK_CREATED', 'RECURRING_TASKS_CREATED', 'TASK_MOVED', 'TASK_COMPLETED', 'TASK_COMMENT_ADDED', 'TASK_BLOCKED',
   'DOCUMENT_REJECTED', 'REQUEST_CREATED', 'REQUEST_APPROVED', 'REQUEST_REJECTED',
   'REQUEST_NEEDS_INFO', 'REQUEST_COMMENT_ADDED', 'REQUEST_CANCELLED', 'PROTOCOL_CREATED',
   'RECURRING_GENERATION_FAILED', 'SLA_DIGEST', 'TASK_ASSUMED', 'APPROVAL_REQUESTED', 'APPROVAL_CHANGES_REQUESTED',
@@ -14,6 +14,7 @@ const CHANNEL_LABEL: Record<(typeof CHANNELS)[number], string> = { WHATSAPP: 'Wh
 
 const EVENT_LABEL: Record<string, string> = {
   TASK_CREATED: 'Tarefa criada',
+  RECURRING_TASKS_CREATED: 'Tarefas recorrentes criadas',
   TASK_MOVED: 'Tarefa movida',
   TASK_COMPLETED: 'Tarefa concluída',
   TASK_COMMENT_ADDED: 'Comentário adicionado',

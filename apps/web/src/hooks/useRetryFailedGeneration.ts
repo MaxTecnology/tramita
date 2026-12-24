@@ -14,6 +14,8 @@ export function useRetryFailedGeneration() {
       const assignmentIds = assignments.filter((a) => a.clientId === failure.clientId).map((a) => a.id)
       return api.post<BulkGenerationResult>(`/recurring-templates/${failure.templateId}/assignments/bulk-generate`, {
         dueMonth: failure.dueMonth,
+        // Only what failed: of a weekly one, the week, not the whole month
+        duePeriod: failure.duePeriod,
         assignmentIds,
       }).then((r) => r.data)
     },

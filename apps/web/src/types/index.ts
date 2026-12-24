@@ -277,8 +277,8 @@ export interface RecurringTaskTemplate {
   competenceMonthOffset: number
   targetOffsetDays: number
   targetBusinessDayRoll: 'NONE' | 'FORWARD' | 'BACKWARD'
-  generationMonthOffset: number
-  generationDayOfPeriod: number
+  // Months created earlier than the office rule (0 = by the rule)
+  extraLeadMonths: number
   autoCompleteOnAllActivitiesDone: boolean
   notifyViaWhatsapp: boolean
   notifyViaEmail: boolean
@@ -311,7 +311,12 @@ export interface RecurringGenerationLog {
   templateId: string
   clientId: string
   competence: string
-  status: 'SUCCESS' | 'FAILED'
+  // Due month ('2027-02') or week ('2027-W05'); null in a leftover failure
+  duePeriod: string | null
+  // Month that period is due in ('2027-02'); null when the recurrence, as it is now, has no such period
+  dueMonth: string | null
+  // SKIPPED: left out on purpose, or its task was deleted
+  status: 'SUCCESS' | 'FAILED' | 'SKIPPED'
   taskId: string | null
   errorMessage: string | null
   createdAt: string
@@ -335,10 +340,63 @@ export interface FailedGeneration {
   clientId: string
   clientName: string
   competence: string
+  duePeriod: string
   dueMonth: string
   retryable: boolean
   errorMessage: string
   createdAt: string
+}
+
+// Open months that stayed out of the automatic control: a person creates or skips them
+export interface MissingOccurrence {
+  templateId: string
+  templateTitle: string
+  clientId: string
+  clientName: string
+  duePeriod: string
+  dueMonth: string
+}
+
+// A recurrence as one client sees it (GET /recurring-templates/by-client/:id)
+export interface ClientRecurrence {
+  id: string
+  title: string
+  periodicity: RecurringTaskTemplate['periodicity']
+  dueMonthAnchor: number
+  department: { id: string; name: string }
+  linked: boolean
+  startMonth: string | null
+  served: boolean
+  inPlace: boolean
+}
+
+// Linking and creating many at once (API: /recurring-templates/batches)
+export interface BatchPreview {
+  toLink: number
+  toCreate: number
+  bornLate: number
+  exists: number
+  skipped: number
+  blocked: number
+  problems: { templateId: string; templateTitle: string; clientId: string; clientName: string; reason: string }[]
+  bornLateItems: { templateTitle: string; clientName: string; dueDate: string }[]
+}
+
+export interface RecurringBatch {
+  id: string
+  status: 'RUNNING' | 'DONE'
+  createdAt: string
+  finishedAt: string | null
+  createdBy: string | null
+  total: number
+  created: number
+  exists: number
+  failed: number
+  pending: number
+}
+
+export interface RecurringBatchDetail extends RecurringBatch {
+  failures: { templateTitle: string; clientName: string; duePeriod: string; errorMessage: string }[]
 }
 
 export interface BulkRegenerationResult {

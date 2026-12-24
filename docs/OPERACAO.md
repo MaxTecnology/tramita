@@ -310,7 +310,6 @@ Desde 2026-12-19, os jobs saem sozinhos do Redis: concluídos depois de 1 dia, f
   | `notice not processed` | falha interna ao processar um aviso; tenta de novo até completar 24 h |
   | `notice taken over by another worker` | um worker travou por mais de 5 min e outro assumiu o aviso; nada se perde |
   | `notice dropped` | aviso descartado: conteúdo ilegível ou mais de 24 h com falha interna |
-  | `old notification queue kept: it still has jobs` | sobrou aviso na fila antiga, que ninguém mais lê: conferir o conteúdo antes de apagar `bull:notification-queue:*` |
   | `queue job failed` | job que esgotou as tentativas |
   | `queue worker error` | o worker perdeu o Redis |
   | `worker heartbeat not recorded` | o worker não conseguiu gravar o batimento |

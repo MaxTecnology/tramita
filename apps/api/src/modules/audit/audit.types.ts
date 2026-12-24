@@ -7,6 +7,10 @@ export type AuditAction =
   | 'task.disregarded'
   | 'task.reconsidered'
   | 'template_import.confirmed'
+  | 'recurring.rule_changed'
+  | 'recurring.occurrence_skipped'
+  | 'recurring.batch_started'
+  | 'recurring.batch_finished'
   | 'portal_invites.started'
   | 'portal_invites.extended'
   | 'portal_invites.cancelled'
@@ -15,7 +19,7 @@ export interface AuditEvent {
   // null: events without an office (Master, system) — they go to the '_system' chain.
   organizationId: string | null
   action: AuditAction
-  entityType: 'task' | 'template_import' | 'portal_invite_run'
+  entityType: 'task' | 'template_import' | 'portal_invite_run' | 'organization' | 'recurring_template' | 'recurring_batch'
   entityId: string
   clientId: string | null
   // Ready-to-show pt-BR sentence.

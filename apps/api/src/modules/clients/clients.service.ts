@@ -10,7 +10,8 @@ import { findMunicipality, findMunicipalityByName } from '@/modules/municipaliti
 import { hashPassword } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import type { ClientBody } from './clients.schema'
-import { assertCanUnserveDepartments, assertClientSlot, assertPayloadCoverage, lockClients, lockUsersForShare } from './client-coverage'
+import { assertCanUnserveDepartments, assertClientSlot, assertPayloadCoverage, countOpenTasks, lockClients, lockUsersForShare } from './client-coverage'
+import { resetStartMonth } from '@/modules/recurring-templates/start-month'
 import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 
 const SELECT = {
@@ -291,7 +292,9 @@ export async function deleteClient(id: string, organizationId: string) {
   const client = await prisma.client.findFirst({ where: { id, organizationId, isActive: true } })
   if (!client) throw new AppError(404, 'Cliente não encontrado')
 
-  return prisma.client.update({ where: { id }, data: { isActive: false }, select: SELECT })
+  const updated = await prisma.client.update({ where: { id }, data: { isActive: false }, select: SELECT })
+  // They stay as they are: whoever deactivates is told how many
+  return { ...updated, openTasks: await countOpenTasks(id) }
 }
 
 // Back to active (the office's plan limit is checked on the route, as for a new client). Its
@@ -315,6 +318,7 @@ export async function reactivateClient(id: string, organizationId: string) {
         const names = orphan.map((a) => a.department.name).join(', ')
         throw new AppError(409, `O responsável pelo departamento ${names} foi desativado. Troque o responsável no cadastro antes de reativar.`)
       }
+      await resetStartMonth(tx, { clientId: id })
       return tx.client.update({ where: { id }, data: { isActive: true }, select: SELECT })
     })
   } catch (err) {

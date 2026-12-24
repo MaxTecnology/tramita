@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **239**
+- Rotas: **249**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **5**
-- Sem teste de rota: **59**
+- Sem uso no web nem chamador externo conhecido: **6**
+- Sem teste de rota: **69**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -21,6 +21,7 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
+| POST | `/recurring-templates/bulk-generate` | Admin | não |
 
 ## Cliente fora de /portal
 
@@ -325,14 +326,24 @@
 | GET | `/recurring-templates/:id` | Admin, Gerente | web | sim |
 | PATCH | `/recurring-templates/:id` | Admin | web | sim |
 | GET | `/recurring-templates/:id/assignments` | Admin, Gerente | web | sim |
-| POST | `/recurring-templates/:id/assignments` | Admin | web | sim |
+| POST | `/recurring-templates/:id/assignments` | Admin | web (indireto) | sim |
 | DELETE | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web | **não** |
 | PATCH | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web (indireto) | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-generate` | Admin | web | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | web | **não** |
 | GET | `/recurring-templates/:id/generation-log` | Admin, Gerente | web | **não** |
-| POST | `/recurring-templates/bulk-generate` | Admin | web | **não** |
+| GET | `/recurring-templates/batches` | Admin | web | **não** |
+| POST | `/recurring-templates/batches` | Admin | web | **não** |
+| GET | `/recurring-templates/batches/:id` | Admin | web | **não** |
+| POST | `/recurring-templates/batches/preview` | Admin | web | **não** |
+| POST | `/recurring-templates/bulk-generate` | Admin | — | **não** |
+| GET | `/recurring-templates/by-client/:clientId` | Admin | web | **não** |
 | GET | `/recurring-templates/failed-generations` | Admin, Gerente | web | sim |
+| GET | `/recurring-templates/generation-rule` | Admin, Gerente | web | **não** |
+| PUT | `/recurring-templates/generation-rule` | Admin | web | **não** |
+| POST | `/recurring-templates/generation-rule/preview` | Admin | web | **não** |
+| GET | `/recurring-templates/missing` | Admin, Gerente | web | **não** |
+| POST | `/recurring-templates/occurrences/skip` | Admin | web | **não** |
 
 ### /request-comments
 

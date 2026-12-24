@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { AppError } from '@/errors/AppError'
 import { normalizeName } from '@/modules/municipalities/municipalities.service'
-import { DC, LC, OC, RC, COLUMNS_BY_SHEET, type SheetName } from './catalog-columns'
+import { DC, LC, OC, RC, LEGACY_RC, COLUMNS_BY_SHEET, type SheetName } from './catalog-columns'
 import { cityKeysOf, validateCatalog, robotLabelKey } from './validate-catalog'
 import type { CatalogContext, RawCatalog } from './template-imports.types'
 
 type Cells = Record<string, string>
 
-function raw(data: { recurring?: Cells[]; os?: Cells[]; local?: Cells[]; documents?: Cells[] }, meta = { organizationId: 'org', version: '1' }): RawCatalog {
+function raw(data: { recurring?: Cells[]; os?: Cells[]; local?: Cells[]; documents?: Cells[] }, meta = { organizationId: 'org', version: '2' }): RawCatalog {
   const sheet = (name: SheetName, rows: Cells[] = []) => ({
     headers: COLUMNS_BY_SHEET[name],
     rows: rows.map((cells, i) => ({ rowNumber: i + 2, cells, invalidColumns: [] })),
@@ -49,7 +49,7 @@ function refusal(fn: () => unknown): AppError {
 
 describe('validateCatalog — the workbook as a whole', () => {
   it('refuses a template of another office', () => {
-    const err = refusal(() => validateCatalog(raw({}, { organizationId: 'other', version: '1' }), ctx()))
+    const err = refusal(() => validateCatalog(raw({}, { organizationId: 'other', version: '2' }), ctx()))
     expect([err.statusCode, err.message]).toEqual([422, 'Esta planilha é de outro escritório. Baixe o modelo de novo.'])
   })
 
@@ -59,7 +59,7 @@ describe('validateCatalog — the workbook as a whole', () => {
     expect(refusal(() => validateCatalog(r, ctx())).message).toBe('Esta planilha é de outro escritório. Baixe o modelo de novo.')
   })
 
-  it('refuses an old template version', () => {
+  it('refuses a template version it does not know', () => {
     const err = refusal(() => validateCatalog(raw({}, { organizationId: 'org', version: '0' }), ctx()))
     expect(err.message).toBe('Modelo desatualizado. Baixe o modelo de novo.')
   })
@@ -100,7 +100,35 @@ describe('validateCatalog — renamed or unknown columns', () => {
   })
 })
 
+describe('validateCatalog — a spreadsheet of the first template', () => {
+  const v1 = (cells: Cells) => {
+    const r = raw({ recurring: [monthly(cells)] }, { organizationId: 'org', version: '1' })
+    const recurring = r.sheets.Recorrentes
+    if (!recurring) throw new Error('sheet')
+    recurring.headers = [...recurring.headers.filter((h) => h !== RC.extraLead), LEGACY_RC.generationDay, LEGACY_RC.generationOffset]
+    return validateCatalog(r, ctx())
+  }
+
+  it.each([
+    ['mesmo mês do vencimento', 0], ['mês anterior ao vencimento', 0], ['2 meses antes do vencimento', 1], ['3 meses antes do vencimento', 2],
+  ])('"%s" → extra lead %i, and the day is ignored with a warning', (offset, extraLeadMonths) => {
+    const v = v1({ [LEGACY_RC.generationOffset]: offset, [LEGACY_RC.generationDay]: '5' })
+    expect(v.payload.recurring[0]?.input).toMatchObject({ extraLeadMonths })
+    expect(v.problems).toEqual([expect.objectContaining({ sheet: 'Recorrentes', rowNumber: null, column: LEGACY_RC.generationDay, level: 'warning' })])
+  })
+
+  it('an unknown value there is still an error; weekly never read it', () => {
+    expect(v1({ [LEGACY_RC.generationOffset]: 'sei lá' }).problems).toContainEqual(expect.objectContaining({ rowNumber: 2, column: LEGACY_RC.generationOffset, level: 'error' }))
+    expect(v1({ [LEGACY_RC.generationOffset]: 'sei lá', [RC.periodicity]: 'Semanal', [RC.dueDay]: 'Quarta' }).rows[0]?.outcome).toBe('create')
+  })
+})
+
 describe('validateCatalog — Recorrentes', () => {
+  it('extra lead: Não, or 1 to 6 months', () => {
+    expect(validateCatalog(raw({ recurring: [monthly({ [RC.extraLead]: '2 meses' })] }), ctx()).payload.recurring[0]?.input).toMatchObject({ extraLeadMonths: 2 })
+    expect(validateCatalog(raw({ recurring: [monthly({ [RC.extraLead]: '7 meses' })] }), ctx()).problems[0]).toMatchObject({ column: RC.extraLead, message: 'Escolha Não ou de 1 mês a 6 meses.' })
+  })
+
   it('builds the same input the screen sends, with the screen defaults', () => {
     const v = validateCatalog(raw({ recurring: [monthly()] }), ctx())
     expect(v.problems).toEqual([])
@@ -110,7 +138,7 @@ describe('validateCatalog — Recorrentes', () => {
       input: {
         departmentId: 'dept-fiscal', title: 'Folha', description: undefined, periodicity: 'MONTHLY', priority: 'MEDIUM',
         dueDayOfPeriod: 10, dueBusinessDayRoll: 'NONE', dueMonthAnchor: 1, competenceMonthOffset: 1,
-        targetOffsetDays: 0, targetBusinessDayRoll: 'NONE', generationMonthOffset: 1, generationDayOfPeriod: 20,
+        targetOffsetDays: 0, targetBusinessDayRoll: 'NONE', extraLeadMonths: 0,
         autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: true, notifyViaEmail: false, visibleToClient: true,
         isActive: true, documentRequests: [], documentDeliveries: [], dueScope: 'FEDERAL', onlyListedLocations: false, dueRules: [],
       },
@@ -126,12 +154,12 @@ describe('validateCatalog — Recorrentes', () => {
     expect(bad.payload.recurring).toEqual([])
   })
 
-  it('weekly takes the weekday name and ignores the month and creation columns', () => {
+  it('weekly takes the weekday name and ignores the month column', () => {
     const v = validateCatalog(raw({ recurring: [monthly({
-      [RC.periodicity]: 'Semanal', [RC.dueDay]: 'Quarta', [RC.months]: 'Março', [RC.generationOffset]: 'qualquer coisa',
+      [RC.periodicity]: 'Semanal', [RC.dueDay]: 'Quarta', [RC.months]: 'Março',
     })] }), ctx())
     expect(v.problems).toEqual([])
-    expect(v.payload.recurring[0]?.input).toMatchObject({ periodicity: 'WEEKLY', dueDayOfPeriod: 3, dueMonthAnchor: 1, generationMonthOffset: 1 })
+    expect(v.payload.recurring[0]?.input).toMatchObject({ periodicity: 'WEEKLY', dueDayOfPeriod: 3, dueMonthAnchor: 1 })
     expect(validateCatalog(raw({ recurring: [monthly({ [RC.periodicity]: 'semanal', [RC.dueDay]: '9' })] }), ctx()).problems[0])
       .toMatchObject({ column: RC.dueDay, message: 'Use Segunda a Domingo (ou 1 a 7).' })
   })
