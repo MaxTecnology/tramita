@@ -10,6 +10,8 @@ import { assumeTask, assumeTasksBulk } from './task-assume.service'
 import { createTask, moveTask, updateTask, reconsiderTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
 import { getStaffScope } from '@/modules/staff-scope/staff-scope'
 import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
+import { applyTaskUpdateSchema, previewTaskUpdateSchema } from '@/modules/recurring-templates/task-updates.schema'
+import { previewTaskUpdate, updateOneTask } from '@/modules/recurring-templates/task-updates.service'
 
 export async function tasksRoutes(app: FastifyInstance) {
   app.addHook('preHandler', verifyJWT)
@@ -118,5 +120,20 @@ export async function tasksRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
     return reply.send(await regenerateTask(id, request.user.organizationId!, actorFrom(request)))
+  })
+
+  // Takes the recurring template, as it is now, to this task
+  app.post('/tasks/:id/model-update/preview', { preHandler: [requireRole('ORG_ADMIN')] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = previewTaskUpdateSchema.safeParse(request.body ?? {})
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await previewTaskUpdate(id, request.user.organizationId!, result.data.overwriteText))
+  })
+
+  app.post('/tasks/:id/model-update', { preHandler: [requireRole('ORG_ADMIN')] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = applyTaskUpdateSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await updateOneTask(id, request.user.organizationId!, result.data, actorFrom(request)))
   })
 }

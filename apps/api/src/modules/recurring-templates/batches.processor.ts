@@ -1,3 +1,4 @@
+import type { Prisma, RecurringBatchAction } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
@@ -7,12 +8,15 @@ import { AUDITED_TX } from '@/modules/tasks/tasks.service'
 import { generateOccurrence, UNEXPECTED_FAILURE } from './generate-occurrence'
 import { occurrenceOfPeriod } from './occurrences'
 import { rulesForClient } from './recurrence-location'
-import { noticeClient } from './recurring-notices'
+import { applyTaskUpdate } from './task-updates.apply'
+import { updateOptionsSchema } from './task-updates.schema'
+import { noticeAdjusted, noticeClient } from './recurring-notices'
 
 // Short on purpose: offices take turns, and a deploy does not wait for a whole batch
 export const BATCH_SLICE_MS = 50_000
 const STOPPED = 'A assinatura do escritório foi interrompida antes desta tarefa ser gerada.'
 const LEFT_OUT = 'Foi dispensada ou excluída depois do pedido, por isso não foi gerada.'
+const MOVED = 'Teve movimentação depois da prévia, por isso não foi apagada.'
 const CHANGED = 'A recorrência mudou e não vence mais nesse período.'
 
 // One batch at a time per office, the oldest first: who asks for many does not hold up the other offices.
@@ -32,7 +36,7 @@ export async function processBatchSlice(batchId: string, { budgetMs = BATCH_SLIC
   const startedAt = Date.now()
   const outOfTime = () => signal?.aborted || Date.now() - startedAt >= budgetMs
   for (;;) {
-    const batch = await prisma.recurringBatch.findUnique({ where: { id: batchId }, select: { status: true, organizationId: true, includeSkipped: true } })
+    const batch = await prisma.recurringBatch.findUnique({ where: { id: batchId }, select: { status: true, kind: true, options: true, organizationId: true, includeSkipped: true } })
     if (!batch || batch.status === 'DONE') return false
     const { organizationId } = batch
     const next = await prisma.recurringBatchItem.findFirst({ where: { batchId, status: 'PENDING' }, orderBy: { clientId: 'asc' }, select: { clientId: true } })
@@ -49,15 +53,35 @@ export async function processBatchSlice(batchId: string, { budgetMs = BATCH_SLIC
     const { clientId } = next
     const items = await prisma.recurringBatchItem.findMany({
       where: { batchId, clientId, status: 'PENDING' }, orderBy: [{ duePeriod: 'asc' }, { templateId: 'asc' }],
-      select: { id: true, templateId: true, duePeriod: true, template: { include: { dueRules: true } }, client: { select: { name: true, estado: true, ibgeCityCode: true } } },
+      select: { id: true, templateId: true, duePeriod: true, action: true, sourceTaskId: true, template: { include: { dueRules: true } }, client: { select: { name: true, estado: true, ibgeCityCode: true } } },
     })
     for (const item of items) {
       if (outOfTime()) return true
-      await createItem(organizationId, clientId, item, batch.includeSkipped)
+      if (batch.kind === 'UPDATE') await updateItem(organizationId, item, batch.options)
+      else await createItem(organizationId, clientId, item, batch.includeSkipped)
     }
     // All the tasks of the client exist: one notice. If it stops right here, noticeAbandoned sends it
     await noticeClient(organizationId, clientId)
+    if (batch.kind === 'UPDATE') await noticeAdjusted(organizationId, clientId)
   }
+}
+
+// CREATED and UPDATED are marked in the transaction of the task
+async function updateItem(organizationId: string, item: { id: string; action: RecurringBatchAction | null; sourceTaskId: string | null }, raw: Prisma.JsonValue): Promise<void> {
+  const answer = (data: { status: 'EXISTS' } | { status: 'MOVED' | 'FAILED'; errorMessage: string }) =>
+    prisma.recurringBatchItem.updateMany({ where: { id: item.id, status: 'PENDING' }, data })
+  const options = updateOptionsSchema.safeParse(raw)
+  if (!options.success || !item.action || !item.sourceTaskId) {
+    await answer({ status: 'FAILED', errorMessage: UNEXPECTED_FAILURE })
+    return
+  }
+  const { actor, reason, overwriteText, notifyClients, templateHash } = options.data
+  const outcome = await applyTaskUpdate({
+    organizationId, taskId: item.sourceTaskId, action: item.action, actor, reason, overwriteText, expectedTemplate: templateHash, batchItemId: item.id, notifyClient: notifyClients,
+  })
+  if (outcome.status === 'FAILED') await answer({ status: 'FAILED', errorMessage: outcome.errorMessage })
+  else if (outcome.status === 'MOVED') await answer({ status: 'MOVED', errorMessage: MOVED })
+  else if (outcome.status === 'EQUAL') await answer({ status: 'EXISTS' })
 }
 
 type Item = {
@@ -95,10 +119,13 @@ async function finish(batchId: string, organizationId: string): Promise<void> {
     const groups = await tx.recurringBatchItem.groupBy({ by: ['status'], where: { batchId }, _count: true })
     const count = (status: string) => groups.find((g) => g.status === status)?._count ?? 0
     const result = { created: count('CREATED'), exists: count('EXISTS'), failed: count('FAILED') }
+    const updating = (await tx.recurringBatch.findUniqueOrThrow({ where: { id: batchId }, select: { kind: true } })).kind === 'UPDATE'
     await recordAudit(tx, { type: 'system', id: 'system', name: 'Sistema (recorrência)', role: null, ip: null, userAgent: null }, {
       organizationId, action: 'recurring.batch_finished', entityType: 'recurring_batch', entityId: batchId, clientId: null,
-      summary: `Lote de tarefas recorrentes concluído: ${result.created} criada(s), ${result.exists} já existia(m), ${result.failed} com falha`,
-      snapshot: result,
+      summary: updating
+        ? `Atualização de tarefas geradas concluída: ${count('UPDATED')} ajustada(s), ${result.created} criada(s) no lugar, ${result.exists} já igual(is), ${count('MOVED')} com movimentação nova, ${result.failed} com falha`
+        : `Lote de tarefas recorrentes concluído: ${result.created} criada(s), ${result.exists} já existia(m), ${result.failed} com falha`,
+      snapshot: updating ? { ...result, updated: count('UPDATED'), moved: count('MOVED') } : result,
     })
   }, AUDITED_TX)
 }

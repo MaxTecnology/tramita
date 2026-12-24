@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { brtMidnightInstant, startOfTodayInBRT } from '@/lib/date-only'
@@ -9,7 +10,8 @@ import { AUDITED_TX } from '@/modules/tasks/tasks.service'
 // told (RecurringGenerationLog.noticeDueAt, written with them); here they become one pending notice, in one
 // transaction. Whoever stops in between loses nothing and repeats nothing.
 
-const EVENT = 'RECURRING_TASKS_CREATED'
+const EVENTS = ['RECURRING_TASKS_CREATED', 'RECURRING_TASKS_ADJUSTED'] as const
+type Event = (typeof EVENTS)[number]
 // Between clients of the same office: hundreds of WhatsApp messages at once get the number blocked
 const GAP_MS = 5_000
 // Older than this, whoever created the tasks stopped before telling the client
@@ -27,31 +29,39 @@ function freeSlot(from: number, taken: Date[]): Date {
 }
 
 // Called when all the tasks of the client in this run exist
-export async function noticeClient(organizationId: string, clientId: string, notBefore: Date = new Date()): Promise<boolean> {
+export const noticeClient = (organizationId: string, clientId: string, notBefore: Date = new Date()): Promise<boolean> =>
+  sendTogether('RECURRING_TASKS_CREATED', organizationId, clientId, notBefore, async (tx) => (await tx.recurringGenerationLog.updateManyAndReturn({
+    where: { clientId, noticeDueAt: { not: null }, template: { organizationId } }, data: { noticeDueAt: null }, select: { taskId: true },
+  })).map((d) => d.taskId))
+
+// The same for the tasks adjusted to a template that changed, when who asked chose to tell the clients
+export const noticeAdjusted = (organizationId: string, clientId: string, notBefore: Date = new Date()): Promise<boolean> =>
+  sendTogether('RECURRING_TASKS_ADJUSTED', organizationId, clientId, notBefore, async (tx) => (await tx.recurringBatchItem.updateManyAndReturn({
+    where: { clientId, noticeDueAt: { not: null }, batch: { organizationId } }, data: { noticeDueAt: null }, select: { taskId: true },
+  })).map((d) => d.taskId))
+
+async function sendTogether(
+  event: Event, organizationId: string, clientId: string, notBefore: Date, takeDue: (tx: Prisma.TransactionClient) => Promise<(string | null)[]>,
+): Promise<boolean> {
   const saved = await prisma.$transaction(async (tx) => {
     // One client at a time per office, so each takes its place after the previous one
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'recurring-notices:' + organizationId}::text))`
-    const due = await tx.recurringGenerationLog.updateManyAndReturn({
-      where: { clientId, noticeDueAt: { not: null }, template: { organizationId } },
-      data: { noticeDueAt: null },
-      select: { taskId: true },
-    })
-    const taskIds = due.flatMap((d) => (d.taskId ? [d.taskId] : []))
+    const taskIds = [...new Set((await takeDue(tx)).filter((id) => id !== null))]
     if (taskIds.length === 0) return null
     const from = Math.max(notBefore.getTime(), Date.now())
     const waiting = await tx.pendingNotice.findMany({
-      where: { organizationId, nextAttemptAt: { gt: new Date(from - GAP_MS) }, payload: { path: ['event'], equals: EVENT } }, select: { nextAttemptAt: true },
+      where: { organizationId, nextAttemptAt: { gt: new Date(from - GAP_MS) }, OR: EVENTS.map((e) => ({ payload: { path: ['event'], equals: e } })) }, select: { nextAttemptAt: true },
     })
     const { lastRecurringNoticeAt: last } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { lastRecurringNoticeAt: true } })
     const sendAt = freeSlot(from, [...waiting.map((w) => w.nextAttemptAt), ...(last ? [last] : [])])
     await tx.organization.update({ where: { id: organizationId }, data: { lastRecurringNoticeAt: sendAt } })
-    const id = await saveNotice(tx, { event: EVENT, organizationId, clientId, taskIds, metadata: {} }, sendAt)
+    const id = await saveNotice(tx, { event, organizationId, clientId, taskIds, metadata: {} }, sendAt)
     return { id, delay: sendAt.getTime() - Date.now() }
   }, AUDITED_TX)
   if (!saved) return false
   // With its own delay: left to the worker's search (every minute), the ones of that minute would go out together
   await queueNotice(saved.id, saved.delay).catch((err: unknown) => {
-    logger.warn({ noticeId: saved.id, event: EVENT, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
+    logger.warn({ noticeId: saved.id, event, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
   })
   return true
 }
@@ -62,17 +72,24 @@ export async function noticeAbandoned(now: Date = new Date()): Promise<number> {
     where: { noticeDueAt: { lt: new Date(now.getTime() - ABANDONED_MS) } },
     distinct: ['clientId'], select: { clientId: true, template: { select: { organizationId: true } } },
   })
+  const adjusted = await prisma.recurringBatchItem.findMany({
+    where: { noticeDueAt: { lt: new Date(now.getTime() - ABANDONED_MS) } },
+    distinct: ['clientId'], select: { clientId: true, batch: { select: { organizationId: true } } },
+  })
+  const due = [
+    ...rows.map((r) => ({ clientId: r.clientId, organizationId: r.template.organizationId, send: noticeClient })),
+    ...adjusted.map((r) => ({ clientId: r.clientId, organizationId: r.batch.organizationId, send: noticeAdjusted })),
+  ]
   const busy = new Set((await prisma.recurringBatchItem.findMany({
-    where: { clientId: { in: rows.map((r) => r.clientId) }, status: 'PENDING', batch: { status: 'RUNNING' } }, distinct: ['clientId'], select: { clientId: true },
+    where: { clientId: { in: due.map((r) => r.clientId) }, status: 'PENDING', batch: { status: 'RUNNING' } }, distinct: ['clientId'], select: { clientId: true },
   })).map((i) => i.clientId))
   let sent = 0
-  for (const { clientId, template } of rows) {
+  for (const { clientId, organizationId, send } of due) {
     if (busy.has(clientId)) continue
-    const { organizationId } = template
     // One client that errors does not hold up the others, of this office or of another
     try {
       if (await subscriptionStopped(organizationId)) continue
-      if (await noticeClient(organizationId, clientId, officeHoursStart(startOfTodayInBRT(now)))) sent++
+      if (await send(organizationId, clientId, officeHoursStart(startOfTodayInBRT(now)))) sent++
     } catch (err) {
       logger.error({ organizationId, clientId, error: err instanceof Error ? err.name : 'unknown' }, 'abandoned notice of recurring tasks not saved; next try in a minute')
     }

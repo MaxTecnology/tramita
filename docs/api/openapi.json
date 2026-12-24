@@ -3839,6 +3839,129 @@
         ]
       }
     },
+    "/tasks/{id}/model-update/preview": {
+      "post": {
+        "summary": "Prévia de atualizar uma tarefa pelo modelo",
+        "tags": [
+          "Tarefas"
+        ],
+        "description": "A mesma resposta da prévia por recorrência, só com esta tarefa. Nada é gravado.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "overwriteText": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/tasks/{id}/model-update": {
+      "post": {
+        "summary": "Atualizar uma tarefa pelo modelo",
+        "tags": [
+          "Tarefas"
+        ],
+        "description": "Feito na hora. Sem movimentação, a tarefa é gerada de novo. Com movimentação, `movedAction` decide: `ADJUST` muda a própria tarefa; `REPLACE` desconsidera (com `reason`) e gera outra no lugar, na mesma transação. `planHash` diferente do atual → 409. Responde `result` e o `taskId` que passa a valer.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "overwriteText": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "planHash": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "movedAction": {
+                    "type": "string",
+                    "enum": [
+                      "ADJUST",
+                      "REPLACE",
+                      "KEEP"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "notifyClients": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "planHash",
+                  "movedAction"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
     "/tasks/{taskId}/comments": {
       "get": {
         "summary": "Comentários da tarefa",
@@ -4212,6 +4335,7 @@
                     "enum": [
                       "TASK_CREATED",
                       "RECURRING_TASKS_CREATED",
+                      "RECURRING_TASKS_ADJUSTED",
                       "TASK_MOVED",
                       "TASK_COMPLETED",
                       "TASK_COMMENT_ADDED",
@@ -9712,6 +9836,196 @@
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/recurring-templates/{id}/task-updates/preview": {
+      "post": {
+        "summary": "Prévia de atualizar as tarefas já geradas",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "Nada é gravado. Compara as tarefas dos `months` (de vencimento) com o modelo como está agora e separa em grupos: `CLEAN` (sem movimentação, será gerada de novo), `MOVED` (com movimentação, nunca apagada; `movements` diz o quê), `BLOCKED` (não dá para atualizar; `reason`), `CLOSED` (concluída ou desconsiderada) e `EQUAL` (já igual). `changes` traz antes e depois. `overwriteText` vale só para tarefas de antes do registro do modelo (`withoutRecord`). Lista até 1.000 por grupo de decisão; as contagens são de todas. Mais de 10.000 → 422.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "months": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 25
+                  },
+                  "clientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[cC][^\\s-]{8,}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10000
+                  },
+                  "overwriteText": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "months"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
+    "/recurring-templates/{id}/task-updates": {
+      "post": {
+        "summary": "Atualizar as tarefas já geradas",
+        "tags": [
+          "Tarefas recorrentes"
+        ],
+        "description": "Responde 202 com `batchId`; roda em segundo plano, no mesmo andamento dos lotes. `movedAction` vale para as tarefas com movimentação (`ADJUST`, `REPLACE` com `reason`, `KEEP`) e `perTask` muda a escolha de cada uma. `planHash` é o da prévia: se algo mudou → 409. Tarefa que teve movimentação depois disso não é apagada e volta como `moved`. `notifyClients` avisa sobre as ajustadas, um aviso por cliente, com as chaves de aviso do escritório. Fica na trilha de auditoria.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "months": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 25
+                  },
+                  "clientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[cC][^\\s-]{8,}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10000
+                  },
+                  "overwriteText": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "planHash": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "movedAction": {
+                    "type": "string",
+                    "enum": [
+                      "ADJUST",
+                      "REPLACE",
+                      "KEEP"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "notifyClients": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "perTask": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "taskId": {
+                          "type": "string",
+                          "pattern": "^[cC][^\\s-]{8,}$"
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "ADJUST",
+                            "REPLACE",
+                            "KEEP"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "taskId",
+                        "action"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 10000,
+                    "default": []
+                  }
+                },
+                "required": [
+                  "months",
+                  "planHash",
+                  "movedAction"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
           }
         ],
         "responses": {

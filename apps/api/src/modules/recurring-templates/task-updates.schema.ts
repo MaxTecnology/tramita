@@ -17,7 +17,7 @@ const choices = {
   // Of the preview the person saw: anything different since then is refused
   planHash: z.string().length(64),
   movedAction: z.enum(MOVED_ACTIONS),
-  reason: z.string().trim().max(1000).optional(),
+  reason: z.string().trim().max(500, 'O motivo pode ter até 500 caracteres').optional(),
   notifyClients: z.boolean().default(false),
 }
 
@@ -28,6 +28,18 @@ export const startTaskUpdatesSchema = previewTaskUpdatesSchema.extend({
 
 export const previewTaskUpdateSchema = z.object({ overwriteText: z.boolean().default(false) })
 export const applyTaskUpdateSchema = previewTaskUpdateSchema.extend(choices)
+
+// What a batch keeps for the worker: the choices, and who made them, for the history and the audit trail
+export const updateOptionsSchema = z.object({
+  templateHash: z.string(),
+  reason: z.string().optional(),
+  overwriteText: z.boolean(),
+  notifyClients: z.boolean(),
+  actor: z.object({
+    id: z.string(), type: z.literal('user'), role: z.string().optional(), ip: z.string().nullable().optional(), userAgent: z.string().nullable().optional(),
+  }),
+})
+export type UpdateOptions = z.infer<typeof updateOptionsSchema>
 
 export type MovedAction = (typeof MOVED_ACTIONS)[number]
 export type PreviewTaskUpdatesBody = z.infer<typeof previewTaskUpdatesSchema>

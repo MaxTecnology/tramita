@@ -5,7 +5,7 @@ import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { retryOnDeadlock } from '@/lib/tx-retry'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
-import { AUDITED_TX, ensureRecurringSystemBoard, resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
+import { AUDITED_TX, disregardInTx, ensureRecurringSystemBoard, recordStatusAudit, resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-pristine'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import type { HolidaySet } from '@/lib/business-days'
@@ -25,8 +25,9 @@ export interface GenerateInput {
   occurrence: Occurrence
   // A person asked for it: also creates what was skipped (left out by choice, or its task deleted)
   allowSkipped: boolean
-  // Regenerate: this untouched task gives its place to the new one, in the same transaction
-  replace?: { taskId: string; actor: Actor }
+  // This task gives its place to the new one, in the same transaction. Without a reason it is deleted, and
+  // only if nothing happened to it; with one it is disregarded, keeping its history
+  replace?: { taskId: string; actor: Actor; disregardReason?: string }
   // Item of a batch: marked as created together with the task, so resuming the batch never loses count
   batchItemId?: string
 }
@@ -84,12 +85,13 @@ export async function generateOccurrence(input: GenerateInput): Promise<Generati
     const actorName = replace ? await resolveActorName(replace.actor.id, replace.actor.type) : null
 
     const taskId = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
-      const replaced = replace ? await removeReplaced(tx, replace.taskId) : null
+      const replaced = replace && replace.disregardReason === undefined ? await removeReplaced(tx, replace.taskId) : null
+      const disregarded = replace?.disregardReason !== undefined ? await disregardReplaced(tx, replace.taskId, replace.disregardReason, replace.actor, actorName ?? '') : null
       // Turning the client off or changing its departments waits for this transaction (and the reverse)
       await tx.$queryRaw`SELECT 1 FROM clients WHERE id = ${clientId} FOR SHARE`
       await assertTurnedOn(tx, template, clientId, client.name)
       const assigneeId = await responsibleOf(tx, template, clientId, client.name)
-      const id = await createTask(tx, template, { columnId: board.columns[0].id, assigneeId, competence: occurrence.competence, ...dates })
+      const id = await createTask(tx, template, { columnId: board.columns[0].id, assigneeId, competence: occurrence.competence, ...dates }, disregarded ? replace?.taskId : replaced?.replacesTaskId)
       await claim(tx, input, id, template.visibleToClient)
       if (input.batchItemId) await tx.recurringBatchItem.update({ where: { id: input.batchItemId }, data: { status: 'CREATED', taskId: id, errorMessage: null } })
       if (replace && replaced) {
@@ -102,6 +104,14 @@ export async function generateOccurrence(input: GenerateInput): Promise<Generati
         await recordAudit(tx, actor, {
           ...event, action: 'task.regenerated_linked', summary: `Nova tarefa "${replaced.title}" gerada no lugar da anterior`,
           changes: { taskId: [replace.taskId, id] },
+        })
+      }
+      if (replace && disregarded) {
+        const { title, from, reason } = disregarded
+        await recordStatusAudit(tx, replace.actor, actorName ?? '', { organizationId, task: { id: replace.taskId, title }, clientId, from, to: 'DISREGARDED', reason })
+        await recordAudit(tx, toAuditActor(replace.actor, actorName ?? ''), {
+          organizationId, entityType: 'task', entityId: replace.taskId, clientId, action: 'task.replaced',
+          summary: `Nova tarefa "${template.title}" gerada no lugar da desconsiderada`, changes: { taskId: [replace.taskId, id] },
         })
       }
       return id
@@ -166,20 +176,27 @@ async function removeReplaced(tx: Prisma.TransactionClient, taskId: string) {
   await lockTaskForPristineCheck(tx, taskId)
   const task = await tx.task.findUnique({
     where: { id: taskId },
-    select: { title: true, dueDate: true, assigneeId: true, competence: true, column: { select: { boardId: true, title: true } } },
+    select: { title: true, dueDate: true, assigneeId: true, competence: true, replacesTaskId: true, column: { select: { boardId: true, title: true } } },
   })
   if (!task) throw new AppError(404, 'Tarefa não encontrada')
   if (!(await isTaskPristine(tx, taskId))) throw new AppError(409, HAD_MOVEMENT)
   await tx.task.delete({ where: { id: taskId } })
   return {
     title: task.title, boardId: task.column.boardId, columnTitle: task.column.title, dueDate: task.dueDate?.toISOString() ?? null,
-    assigneeId: task.assigneeId, competence: task.competence?.toISOString() ?? null,
+    assigneeId: task.assigneeId, competence: task.competence?.toISOString() ?? null, replacesTaskId: task.replacesTaskId,
   }
+}
+
+async function disregardReplaced(tx: Prisma.TransactionClient, taskId: string, reason: string, actor: Actor, actorName: string) {
+  await lockTaskForPristineCheck(tx, taskId)
+  if (!(await tx.task.findUnique({ where: { id: taskId }, select: { id: true } }))) throw new AppError(404, 'Tarefa não encontrada')
+  return disregardInTx(tx, taskId, reason, actor, actorName)
 }
 
 async function createTask(
   tx: Prisma.TransactionClient, template: Template,
   at: { columnId: string; assigneeId: string; competence: Date; dueDate: Date; targetDate: Date },
+  replacesTaskId: string | null = null,
 ): Promise<string> {
   const blocked = template.documentRequests.length > 0
   const system = { actorType: 'system', actorId: 'system', actorName: 'Sistema (recorrência)' }
@@ -194,6 +211,7 @@ async function createTask(
       recurringTemplateId: template.id,
       visibleToClient: template.visibleToClient,
       modelSnapshot: snapshotOf(template),
+      replacesTaskId,
       position: await tx.task.count({ where: { columnId: at.columnId } }),
       tags: [],
       documentRequirements: { create: template.documentRequests.map((d, i) => ({ name: d.name, position: i })) },

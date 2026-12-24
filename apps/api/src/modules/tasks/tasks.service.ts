@@ -76,8 +76,28 @@ function readLockedTask(tx: Prisma.TransactionClient, id: string) {
   })
 }
 
+// A disregarded recurring task that gave its place to another does not come back while that one exists: the
+// client would have two of the same month
+async function assertNotReplaced(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  const other = await tx.task.findUnique({ where: { replacesTaskId: id }, select: { title: true } })
+  if (other) throw new AppError(409, `Essa tarefa foi substituída por outra ("${other.title}"). Continue pela nova.`)
+}
+
+// Disregards inside the transaction of what takes its place; the task is already locked. The audit
+// (recordStatusAudit) is left to the caller: it goes last
+export async function disregardInTx(tx: Prisma.TransactionClient, taskId: string, rawReason: string | undefined, actor: Actor, actorName: string) {
+  const reason = assertDisregardReason(rawReason)
+  const before = await readLockedTask(tx, taskId)
+  if (CLOSED_STATUSES.includes(before.status)) throw new AppError(409, 'Essa tarefa já foi concluída ou desconsiderada')
+  await tx.task.update({ where: { id: taskId }, data: { status: 'DISREGARDED', completedAt: resolveCompletedAt(before.status, 'DISREGARDED', new Date()) } })
+  await tx.taskHistory.create({
+    data: { taskId, action: 'status_changed', fromValue: before.status, toValue: 'DISREGARDED', reason, actorType: actor.type, actorId: actor.id, actorName },
+  })
+  return { title: before.title, from: before.status, reason }
+}
+
 // Disregard/reconsider go to the audit trail. Last statement of the transaction.
-async function recordStatusAudit(
+export async function recordStatusAudit(
   tx: Prisma.TransactionClient,
   actor: Actor,
   actorName: string,
@@ -237,7 +257,10 @@ export async function moveTask(
     const nextStatus = toColumn.statusEffect !== 'NONE' ? toColumn.statusEffect : before.status
     const statusChanges = nextStatus !== before.status
     // A disregarded card only leaves its column through the admin; leaving DISREGARDED is reconsidering
-    if (before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    if (before.status === 'DISREGARDED') {
+      assertCanTouchDisregarded(actor)
+      if (statusChanges) await assertNotReplaced(tx, taskId)
+    }
     const reason = statusReason(before.status, statusChanges ? nextStatus : before.status, data.reason)
     // An OS waiting for another one stays where it was born until released
     await assertReleased(taskId, tx)
@@ -514,7 +537,10 @@ export async function updateTask(
     await lockTask(tx, id)
     const before = await readLockedTask(tx, id)
     const statusChanges = data.status !== undefined && data.status !== before.status
-    if (statusChanges && before.status === 'DISREGARDED') assertCanTouchDisregarded(actor)
+    if (statusChanges && before.status === 'DISREGARDED') {
+      assertCanTouchDisregarded(actor)
+      await assertNotReplaced(tx, id)
+    }
     const reason = statusReason(before.status, statusChanges ? data.status! : before.status, data.reason)
     if (statusChanges) await assertReleased(id, tx)
     if (finishing(before.status) && !plannedFinish) throw new AppError(409, CHANGED_MEANWHILE)
@@ -640,6 +666,7 @@ export async function reconsiderTask(id: string, organizationId: string, rawReas
     const before = await readLockedTask(tx, id)
     assertCanTouchDisregarded(actor)
     if (before.status !== 'DISREGARDED') throw new AppError(422, NOT_DISREGARDED)
+    await assertNotReplaced(tx, id)
     const reason = assertReconsiderReason(rawReason)
     await assertReleased(id, tx)
 
@@ -711,14 +738,17 @@ export async function deleteTask(id: string, organizationId: string, actor: Acto
     const task = await tx.task.findUniqueOrThrow({
       where: { id },
       select: {
-        title: true, dueDate: true, assigneeId: true, competence: true, recurringTemplateId: true,
+        title: true, dueDate: true, assigneeId: true, competence: true, recurringTemplateId: true, replacesTaskId: true,
         column: { select: { title: true, board: { select: { id: true, type: true, clientId: true } } } },
       },
     })
     // OS of a process that waited only for this one are released after the commit
     const dependents = await tx.taskDependency.findMany({ where: { dependsOnTaskId: id }, select: { taskId: true } })
     // The occurrence of a recurring task stays, as skipped: it only comes back if a person asks for it
-    await tx.recurringGenerationLog.updateMany({ where: { taskId: id }, data: { status: 'SKIPPED', taskId: null, noticeDueAt: null } })
+    // One that had taken the place of another gives it back: the disregarded one answers for the occurrence again
+    await tx.recurringGenerationLog.updateMany({
+      where: { taskId: id }, data: task.replacesTaskId ? { taskId: task.replacesTaskId, noticeDueAt: null } : { status: 'SKIPPED', taskId: null, noticeDueAt: null },
+    })
     await tx.task.delete({ where: { id } })
     const board = task.column.board
     await recordAudit(tx, toAuditActor(actor, actorName), {
@@ -750,14 +780,16 @@ export async function deleteTask(id: string, organizationId: string, actor: Acto
 // deleting needs write access to the task.
 export async function getTaskActions(id: string, organizationId: string, actor: Actor, scope: StaffScope | null) {
   const task = await verifyTaskBelongsToOrg(id, organizationId)
-  const canReconsider = actor.role === 'ORG_ADMIN' && task.status === 'DISREGARDED'
+  const tied = { select: { id: true, title: true } }
+  const { replaces, replacedBy } = await prisma.task.findUniqueOrThrow({ where: { id }, select: { replaces: tied, replacedBy: tied } })
+  const canReconsider = actor.role === 'ORG_ADMIN' && task.status === 'DISREGARDED' && !replacedBy
   let canDelete = actor.role === 'ORG_ADMIN' || actor.role === 'ORG_MANAGER'
   if (canDelete && scope) {
     canDelete = await assertStaffSees(scope, organizationId, { taskIds: [id] }, 'write').then(() => true, () => false)
   }
   // A read: no transaction, no lock (deleting checks again, locked)
   if (canDelete) canDelete = await isTaskPristine(prisma, id)
-  return { canDelete, canReconsider }
+  return { canDelete, canReconsider, replaces, replacedBy }
 }
 
 // Lista tarefas de forma flat, atravessando todos os boards da org (inclusive o board de

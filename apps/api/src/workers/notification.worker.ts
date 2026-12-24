@@ -39,8 +39,8 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
   if (!config) return false
 
   // Several tasks, each following its own switches
-  if (event === 'RECURRING_TASKS_CREATED') {
-    return clientId && data.taskIds ? deliverRecurringNotice(config, { organizationId, clientId, taskIds: data.taskIds, notice }) : false
+  if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED') {
+    return clientId && data.taskIds ? deliverRecurringNotice(config, { event, organizationId, clientId, taskIds: data.taskIds, notice }) : false
   }
 
   // forceChannels (Column.notifyClient via Template de OS) bypassa o toggle global do evento —

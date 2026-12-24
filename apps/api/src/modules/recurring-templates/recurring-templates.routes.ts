@@ -35,6 +35,8 @@ import {
 import { batchIdParamsSchema, batchSchema, clientParamsSchema } from './batches.schema'
 import { createBatch, getBatch, listBatches, listClientRecurrences, previewBatch } from './batches.service'
 import { enqueueOfficeSafely } from './batches.queue'
+import { previewTaskUpdatesSchema, startTaskUpdatesSchema } from './task-updates.schema'
+import { previewTaskUpdates, startTaskUpdates } from './task-updates.service'
 import { getGenerationDay, getMissingOccurrences, previewGenerationRule, setGenerationDay, skipOccurrences } from './generation-rule'
 
 export async function recurringTemplatesRoutes(app: FastifyInstance) {
@@ -125,6 +127,23 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     const result = batchSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     const batch = await createBatch(request.user.organizationId!, result.data, actorFrom(request))
+    await enqueueOfficeSafely(request.user.organizationId!)
+    return reply.status(202).send(batch)
+  })
+
+  // Takes the template, as it is now, to the tasks already created: preview, then a batch
+  app.post('/:id/task-updates/preview', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = previewTaskUpdatesSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send(await previewTaskUpdates(id, request.user.organizationId!, result.data))
+  })
+
+  app.post('/:id/task-updates', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = startTaskUpdatesSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    const batch = await startTaskUpdates(id, request.user.organizationId!, result.data, actorFrom(request))
     await enqueueOfficeSafely(request.user.organizationId!)
     return reply.status(202).send(batch)
   })

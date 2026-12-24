@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **248**
+- Rotas: **252**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **5**
-- Sem teste de rota: **68**
+- Sem uso no web nem chamador externo conhecido: **9**
+- Sem teste de rota: **72**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -21,6 +21,10 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
+| POST | `/recurring-templates/:id/task-updates` | Admin | não |
+| POST | `/recurring-templates/:id/task-updates/preview` | Admin | não |
+| POST | `/tasks/:id/model-update` | Admin | não |
+| POST | `/tasks/:id/model-update/preview` | Admin | não |
 
 ## Cliente fora de /portal
 
@@ -331,6 +335,8 @@
 | POST | `/recurring-templates/:id/assignments/bulk-generate` | Admin | web | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | web | **não** |
 | GET | `/recurring-templates/:id/generation-log` | Admin, Gerente | web | **não** |
+| POST | `/recurring-templates/:id/task-updates` | Admin | — | **não** |
+| POST | `/recurring-templates/:id/task-updates/preview` | Admin | — | **não** |
 | GET | `/recurring-templates/batches` | Admin | web | **não** |
 | POST | `/recurring-templates/batches` | Admin | web | **não** |
 | GET | `/recurring-templates/batches/:id` | Admin | web | **não** |
@@ -402,6 +408,8 @@
 | PATCH | `/tasks/:id/documents/requests/:reqId` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/documents/requests/:reqId/upload` | Admin, Gerente, Membro | web (indireto) | **não** |
 | GET | `/tasks/:id/history` | Admin, Gerente, Membro | web (indireto) | **não** |
+| POST | `/tasks/:id/model-update` | Admin | — | **não** |
+| POST | `/tasks/:id/model-update/preview` | Admin | — | **não** |
 | PATCH | `/tasks/:id/move` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/regenerate` | Admin | web | **não** |

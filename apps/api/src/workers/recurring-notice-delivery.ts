@@ -4,14 +4,14 @@ import { getTemplate, renderTemplate, type TemplateVars } from '@/lib/template'
 import type { MessageChannel, NotificationConfig } from '@prisma/client'
 import { deliver, type NoticeAttempt } from './notice-delivery'
 
-// One message for the recurring tasks a client got together. Read when it goes out, not when the tasks were
+// One message for the recurring tasks a client got (or had adjusted) together. Read when it goes out, not when the tasks were
 // created: what was deleted, disregarded, finished or hidden meanwhile is not in it.
 
 const dueDate = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/')
 
 export async function deliverRecurringNotice(
   config: NotificationConfig,
-  { organizationId, clientId, taskIds, notice }: { organizationId: string; clientId: string; taskIds: string[]; notice: NoticeAttempt },
+  { event, organizationId, clientId, taskIds, notice }: { event: 'RECURRING_TASKS_CREATED' | 'RECURRING_TASKS_ADJUSTED'; organizationId: string; clientId: string; taskIds: string[]; notice: NoticeAttempt },
 ): Promise<boolean> {
   const client = await prisma.client.findFirst({
     where: { id: clientId, organizationId, isActive: true }, select: { name: true, organization: { select: { name: true } } },
@@ -59,7 +59,7 @@ export async function deliverRecurringNotice(
       departmentsByAddress.set(address, departments)
     }
 
-    const template = await getTemplate(organizationId, 'RECURRING_TASKS_CREATED', channel)
+    const template = await getTemplate(organizationId, event, channel)
     for (const [recipient, departments] of departmentsByAddress) {
       const mine = told.filter((t) => departments.has(t.departmentId))
       if (mine.length === 0) continue
@@ -76,7 +76,7 @@ export async function deliverRecurringNotice(
         }).join('\n'),
       }
       const failed = await deliver({
-        organizationId, clientId, event: 'RECURRING_TASKS_CREATED', taskIds: mine.map((t) => t.id), channel, recipient,
+        organizationId, clientId, event, taskIds: mine.map((t) => t.id), channel, recipient,
         subject: renderTemplate(template.subject ?? '', vars), message: renderTemplate(template.body, vars),
         portalUrl: vars.portalUrl, buttonLabel: 'Acessar portal', config, notice,
       })

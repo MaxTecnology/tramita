@@ -9,20 +9,19 @@ import { lockClients } from '@/modules/clients/client-coverage'
 import { resolveActorName, type Actor } from '@/modules/tasks/tasks.service'
 import { departmentNotServedFailureMessage, dueDateOf } from './generate-occurrence'
 import { resolveDueRule, rulesForClient } from './recurrence-location'
-import { addMonths, monthKey, monthStart, occurrencesInMonth, openMonths, parseMonth, type Occurrence } from './occurrences'
+import { addMonths, assertMonthsInReach, monthKey, occurrencesInMonth, openMonths, parseMonth, type Occurrence } from './occurrences'
 import { knownOccurrences, settleOldFailures } from './known-occurrences'
 import type { BatchInput } from './batches.schema'
 
 // Linking and creating together, for many clients or many recurrences. Planned and saved here; the worker
 // creates the tasks (batches.queue.ts).
 
-const MONTHS_AROUND = 12
 const MAX_ITEMS = 10_000
 const MAX_OPEN_BATCHES = 10
 const TOO_MANY = `São mais de ${MAX_ITEMS.toLocaleString('pt-BR')} vínculos e tarefas de uma vez. Escolha menos clientes, recorrências ou meses.`
 const LISTED = 200
 // A batch at the limits writes thousands of rows
-const BATCH_TX = { timeout: 30_000 } as const
+export const BATCH_TX = { timeout: 30_000 } as const
 
 type Db = Prisma.TransactionClient
 const TEMPLATE = { include: { dueRules: true, department: { select: { name: true } } } } satisfies Prisma.RecurringTaskTemplateDefaultArgs
@@ -54,12 +53,8 @@ interface Plan {
 }
 
 function assertMonths(months: string[], today: Date): Date[] {
-  const current = monthStart(today)
-  const dates = [...new Set(months)].sort().map(parseMonth)
-  if (dates.some((m) => m < addMonths(current, -MONTHS_AROUND) || m > addMonths(current, MONTHS_AROUND))) {
-    throw new AppError(400, 'Escolha meses de até 12 meses atrás a 12 meses à frente')
-  }
-  return dates
+  assertMonthsInReach(months, today)
+  return [...new Set(months)].sort().map(parseMonth)
 }
 
 function blockedReason(template: Template, client: PlannedClient): string | null {
@@ -148,13 +143,18 @@ export async function previewBatch(organizationId: string, input: BatchInput, to
   return (await planBatch(prisma, organizationId, input, today, await batchHolidays(organizationId, today))).preview
 }
 
+// Held until the transaction ends: two requests at once do not both take the last place
+export async function assertRoomForBatch(tx: Db, organizationId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'recurring-batches:' + organizationId}::text))`
+  if ((await tx.recurringBatch.count({ where: { organizationId, status: 'RUNNING' } })) >= MAX_OPEN_BATCHES) {
+    throw new AppError(409, `O escritório já tem ${MAX_OPEN_BATCHES} pedidos em andamento. Espere um terminar para fazer outro.`)
+  }
+}
+
 export async function createBatch(organizationId: string, input: BatchInput, actor: Actor, today: Date = startOfTodayInBRT(new Date())): Promise<{ batchId: string }> {
   const [holidays, actorName] = [await batchHolidays(organizationId, today), await resolveActorName(actor.id, actor.type)]
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'recurring-batches:' + organizationId}::text))`
-    if ((await tx.recurringBatch.count({ where: { organizationId, status: 'RUNNING' } })) >= MAX_OPEN_BATCHES) {
-      throw new AppError(409, `O escritório já tem ${MAX_OPEN_BATCHES} gerações em andamento. Espere uma terminar para pedir outra.`)
-    }
+    await assertRoomForBatch(tx, organizationId)
     if (input.link) {
       // Templates first, then clients: the order of createAssignment. Only of this office
       await tx.$queryRaw`SELECT id FROM "recurring_task_templates" WHERE id = ANY(${input.templateIds}) AND "organizationId" = ${organizationId} ORDER BY id FOR SHARE`
@@ -230,6 +230,7 @@ export async function listClientRecurrences(clientId: string, organizationId: st
 
 export interface BatchView {
   id: string
+  kind: 'GENERATE' | 'UPDATE'
   status: 'RUNNING' | 'DONE'
   createdAt: string
   finishedAt: string | null
@@ -238,20 +239,23 @@ export interface BatchView {
   created: number
   exists: number
   failed: number
+  // UPDATE: adjusted in place, and left alone because something happened to it after the preview
+  updated: number
+  moved: number
   pending: number
 }
 
-const VIEW = { id: true, status: true, createdAt: true, finishedAt: true, createdBy: { select: { name: true } } } satisfies Prisma.RecurringBatchSelect
+const VIEW = { id: true, kind: true, status: true, createdAt: true, finishedAt: true, createdBy: { select: { name: true } } } satisfies Prisma.RecurringBatchSelect
 type BatchRow = Prisma.RecurringBatchGetPayload<{ select: typeof VIEW }>
 
 async function withCounts(batches: BatchRow[]): Promise<BatchView[]> {
   const groups = await prisma.recurringBatchItem.groupBy({ by: ['batchId', 'status'], where: { batchId: { in: batches.map((b) => b.id) } }, _count: true })
   return batches.map((b) => {
     const count = (status: RecurringBatchItemStatus) => groups.find((g) => g.batchId === b.id && g.status === status)?._count ?? 0
-    const [created, exists, failed, pending] = [count('CREATED'), count('EXISTS'), count('FAILED'), count('PENDING')]
+    const [created, exists, failed, updated, moved, pending] = [count('CREATED'), count('EXISTS'), count('FAILED'), count('UPDATED'), count('MOVED'), count('PENDING')]
     return {
-      id: b.id, status: b.status, createdAt: b.createdAt.toISOString(), finishedAt: b.finishedAt?.toISOString() ?? null, createdBy: b.createdBy?.name ?? null,
-      total: created + exists + failed + pending, created, exists, failed, pending,
+      id: b.id, kind: b.kind, status: b.status, createdAt: b.createdAt.toISOString(), finishedAt: b.finishedAt?.toISOString() ?? null, createdBy: b.createdBy?.name ?? null,
+      total: created + exists + failed + updated + moved + pending, created, exists, failed, updated, moved, pending,
     }
   })
 }
@@ -264,7 +268,7 @@ export async function getBatch(id: string, organizationId: string) {
   const batch = await prisma.recurringBatch.findFirst({ where: { id, organizationId }, select: VIEW })
   if (!batch) throw new AppError(404, 'Lote não encontrado')
   const failures = await prisma.recurringBatchItem.findMany({
-    where: { batchId: id, status: 'FAILED' }, orderBy: [{ clientId: 'asc' }, { duePeriod: 'asc' }], take: LISTED,
+    where: { batchId: id, status: { in: ['FAILED', 'MOVED'] } }, orderBy: [{ clientId: 'asc' }, { duePeriod: 'asc' }], take: LISTED,
     select: { duePeriod: true, errorMessage: true, template: { select: { title: true } }, client: { select: { name: true } } },
   })
   const [view] = await withCounts([batch])

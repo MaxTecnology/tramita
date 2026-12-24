@@ -147,9 +147,9 @@ describe('deleting a task', () => {
 describe('GET /tasks/:id/actions', () => {
   it('canDelete for admin and manager on a pristine task, never for a member', async () => {
     const c = await setup()
-    expect(await actions(c, c.auth.admin)).toEqual({ status: 200, body: { canDelete: true, canReconsider: false } })
-    expect(await actions(c, c.auth.manager)).toEqual({ status: 200, body: { canDelete: true, canReconsider: false } })
-    expect(await actions(c, c.auth.member)).toEqual({ status: 200, body: { canDelete: false, canReconsider: false } })
+    expect(await actions(c, c.auth.admin)).toEqual({ status: 200, body: { canDelete: true, canReconsider: false, replaces: null, replacedBy: null } })
+    expect(await actions(c, c.auth.manager)).toEqual({ status: 200, body: { canDelete: true, canReconsider: false, replaces: null, replacedBy: null } })
+    expect(await actions(c, c.auth.member)).toEqual({ status: 200, body: { canDelete: false, canReconsider: false, replaces: null, replacedBy: null } })
   })
 
   it('canDelete is false once the task has history', async () => {
