@@ -29,6 +29,8 @@ export interface Delivery {
   clientId?: string
   event: string
   taskId?: string
+  // Message about several tasks: recorded on each one
+  taskIds?: string[]
   requestId?: string
   channel: MessageChannel
   recipient: string
@@ -116,6 +118,7 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
       organizationId: d.organizationId, clientId: d.clientId, event: d.event as NotificationEvent, channel: d.channel,
       taskId: d.taskId, requestId: d.requestId, recipient: d.recipient, message: d.message, noticeId: notice.id,
       ...(d.channel === 'EMAIL' && { subject: d.subject }),
+      ...(d.taskIds && { tasks: { create: d.taskIds.map((taskId) => ({ taskId })) } }),
       ...(notice.expired ? { status: 'FAILED', error: EXPIRED } : { status: 'PENDING', sendingSince: new Date() }),
     },
   })

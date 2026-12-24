@@ -29,6 +29,7 @@ const payloadSchema: z.ZodType<NotificationJob> = z.object({
   clientId: z.string().optional(),
   userId: z.string().optional(),
   taskId: z.string().optional(),
+  taskIds: z.array(z.string()).optional(),
   requestId: z.string().optional(),
   metadata: z.record(z.string().optional()),
   channels,

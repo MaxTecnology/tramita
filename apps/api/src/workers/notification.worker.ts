@@ -8,6 +8,7 @@ import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { deliver, type NoticeAttempt } from './notice-delivery'
+import { deliverRecurringNotice } from './recurring-notice-delivery'
 
 const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
@@ -36,6 +37,11 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
 
   const config = await prisma.notificationConfig.findUnique({ where: { organizationId } })
   if (!config) return false
+
+  // Several tasks, each following its own switches
+  if (event === 'RECURRING_TASKS_CREATED') {
+    return clientId && data.taskIds ? deliverRecurringNotice(config, { organizationId, clientId, taskIds: data.taskIds, notice }) : false
+  }
 
   // forceChannels (Column.notifyClient via Template de OS) bypassa o toggle global do evento —
   // é uma escolha explícita por coluna, não o aviso genérico de qualquer movimentação. Outras

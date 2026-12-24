@@ -9,6 +9,10 @@ export const DEFAULT_TEMPLATES: TemplateMap = {
     WHATSAPP: { body: 'Olá, {{clientName}}! Um novo processo *{{taskTitle}}* foi aberto para você.\n\nAcompanhe: {{portalUrl}}' },
     EMAIL: { subject: 'Novo processo — {{taskTitle}}', body: 'Olá, {{clientName}}!\n\nUm novo processo foi aberto: *{{taskTitle}}*.\n\nAcompanhe em: {{portalUrl}}' },
   },
+  RECURRING_TASKS_CREATED: {
+    WHATSAPP: { body: 'Olá, {{clientName}}! Estas são as suas próximas tarefas com {{orgName}}:\n\n{{taskListText}}\n\nAcompanhe e envie os documentos: {{portalUrl}}' },
+    EMAIL: { subject: 'Suas próximas tarefas com {{orgName}}', body: 'Olá, {{clientName}}!\n\nEstas são as suas próximas tarefas com {{orgName}}:\n\n{{taskListText}}\n\nAcompanhe e envie os documentos em: {{portalUrl}}' },
+  },
   TASK_MOVED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! Seu processo *{{taskTitle}}* avançou de *{{fromColumn}}* para *{{toColumn}}*.\n\nAcompanhe: {{portalUrl}}' },
     EMAIL: { subject: 'Atualização — {{taskTitle}}', body: 'Olá, {{clientName}}!\n\nSeu processo *{{taskTitle}}* avançou de *{{fromColumn}}* para *{{toColumn}}*.\n\nAcompanhe em: {{portalUrl}}' },

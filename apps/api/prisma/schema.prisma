@@ -71,6 +71,7 @@ model Organization {
   clientImports          ClientImport[]
   portalInviteRuns       PortalInviteRun[]
   templateImports        TemplateImport[]
+  recurringBatches       RecurringBatch[]
 
   @@map("organizations")
 }
@@ -157,6 +158,7 @@ model User {
   portalInviteRuns             PortalInviteRun[]
   createdTemplateImports       TemplateImport[]          @relation("TemplateImportCreatedBy")
   confirmedTemplateImports     TemplateImport[]          @relation("TemplateImportConfirmedBy")
+  recurringBatches             RecurringBatch[]
 
   @@map("users")
 }
@@ -222,6 +224,7 @@ model Client {
   attachments              Attachment[]
   clientAssignments        ClientAssignment[]
   recurringTaskAssignments RecurringTaskAssignment[]
+  recurringBatchItems      RecurringBatchItem[]
   clientUserAccesses       ClientUserAccess[]
   importRows               ClientImportRow[]
 
@@ -682,6 +685,7 @@ model RecurringTaskTemplate {
   assignments        RecurringTaskAssignment[]
   tasks              Task[]
   generationLogs     RecurringGenerationLog[]
+  batchItems         RecurringBatchItem[]
 
   @@map("recurring_task_templates")
 }
@@ -781,6 +785,56 @@ model RecurringGenerationLog {
   @@unique([templateId, clientId, duePeriod])
   @@index([noticeDueAt])
   @@map("recurring_generation_logs")
+}
+
+enum RecurringBatchStatus {
+  RUNNING
+  DONE
+}
+
+enum RecurringBatchItemStatus {
+  PENDING
+  CREATED
+  EXISTS
+  FAILED
+}
+
+// Tasks a person asked to create together. The worker does it in slices; what is left is here, not in the queue
+model RecurringBatch {
+  id             String               @id @default(cuid())
+  organizationId String
+  createdById    String?
+  status         RecurringBatchStatus @default(RUNNING)
+  createdAt      DateTime             @default(now())
+  finishedAt     DateTime?
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?                @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items        RecurringBatchItem[]
+
+  @@index([organizationId, createdAt])
+  @@index([status])
+  @@map("recurring_batches")
+}
+
+model RecurringBatchItem {
+  id           String                   @id @default(cuid())
+  batchId      String
+  templateId   String
+  clientId     String
+  duePeriod    String
+  status       RecurringBatchItemStatus @default(PENDING)
+  taskId       String?
+  errorMessage String?
+
+  batch    RecurringBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  template RecurringTaskTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  client   Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, templateId, clientId, duePeriod])
+  @@index([batchId, status, clientId])
+  @@index([clientId, status])
+  @@map("recurring_batch_items")
 }
 
 enum GenerationStatus {
@@ -1110,6 +1164,7 @@ model MessageTemplate {
 
 enum NotificationEvent {
   TASK_CREATED
+  RECURRING_TASKS_CREATED // one notice for all the recurring tasks a client got together
   TASK_MOVED
   TASK_COMPLETED
   TASK_COMMENT_ADDED
@@ -1155,12 +1210,26 @@ model NotificationLog {
   sendingSince   DateTime?
   subject        String?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization          @relation(fields: [organizationId], references: [id])
+  tasks        NotificationLogTask[]
 
   @@unique([noticeId, channel, recipient])
   @@index([organizationId, createdAt])
   @@index([taskId])
   @@map("notification_logs")
+}
+
+// Message about several tasks: which ones it told about (NotificationLog.taskId is empty then). Like
+// taskId there, no FK to the task: the history outlives it
+model NotificationLogTask {
+  logId  String
+  taskId String
+
+  log NotificationLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@id([logId, taskId])
+  @@index([taskId])
+  @@map("notification_log_tasks")
 }
 
 // A notice (WhatsApp/e-mail) not finished yet: written before Redis hears about it, deleted at the end.

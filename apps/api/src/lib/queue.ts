@@ -11,6 +11,8 @@ export interface NotificationJob {
   clientId?: string
   userId?: string
   taskId?: string
+  // One message about several tasks (RECURRING_TASKS_CREATED); what each person sees is decided when sending
+  taskIds?: string[]
   requestId?: string
   metadata: Record<string, string | undefined>
   channels?: MessageChannel[]  // quando presente, restringe os canais além do que a organização já habilita (interseção, nunca força um canal que a org desligou)
@@ -32,18 +34,25 @@ export async function queueNotice(noticeId: string): Promise<void> {
 
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')
 
+// The notice itself, for who writes it together with what triggered it; queueNotice goes after the commit.
+// sendAfter: the worker's search finds it when the time comes
+export async function saveNotice(db: Prisma.TransactionClient, job: NotificationJob, sendAfter?: Date): Promise<string> {
+  // Through JSON: absent fields are left out, as the queue did
+  const payload = JSON.parse(JSON.stringify(job)) as Prisma.InputJsonObject
+  const now = new Date()
+  const { id } = await db.pendingNotice.create({
+    data: { organizationId: job.organizationId, payload, createdAt: now, nextAttemptAt: sendAfter && sendAfter > now ? sendAfter : now },
+    select: { id: true },
+  })
+  return id
+}
+
 // Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
 // an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {
   let noticeId: string
   try {
-    // Through JSON: absent fields are left out, as the queue did
-    const payload = JSON.parse(JSON.stringify(job)) as Prisma.InputJsonObject
-    const now = new Date()
-    noticeId = (await prisma.pendingNotice.create({
-      data: { organizationId: job.organizationId, payload, createdAt: now, nextAttemptAt: now },
-      select: { id: true },
-    })).id
+    noticeId = await saveNotice(prisma, job)
   } catch (err) {
     logger.error({ event: job.event, organizationId: job.organizationId, taskId: job.taskId, error: errorName(err) }, 'notification not saved')
     return
