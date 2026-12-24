@@ -11,6 +11,7 @@ import { hashPassword } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
 import type { ClientBody } from './clients.schema'
 import { assertCanUnserveDepartments, assertClientSlot, assertPayloadCoverage, lockClients, lockUsersForShare } from './client-coverage'
+import { resetStartMonth } from '@/modules/recurring-templates/start-month'
 import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 
 const SELECT = {
@@ -315,6 +316,7 @@ export async function reactivateClient(id: string, organizationId: string) {
         const names = orphan.map((a) => a.department.name).join(', ')
         throw new AppError(409, `O responsável pelo departamento ${names} foi desativado. Troque o responsável no cadastro antes de reativar.`)
       }
+      await resetStartMonth(tx, { clientId: id })
       return tx.client.update({ where: { id }, data: { isActive: true }, select: SELECT })
     })
   } catch (err) {

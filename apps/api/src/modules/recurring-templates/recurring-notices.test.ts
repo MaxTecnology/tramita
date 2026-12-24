@@ -10,7 +10,7 @@ import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, createTestClientUser, grantClientAccess,
 } from '@/test/helpers'
-import { createTemplate, regenerateTask, type NewTemplate } from './recurring-templates.service'
+import { createTemplate, generateBulkForAllTemplates, regenerateTask, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 import { noticeAbandoned, noticeClient } from './recurring-notices'
@@ -148,9 +148,8 @@ describe('which tasks and channels', () => {
   it('regenerated before the notice: the client hears about the new task only', async () => {
     const o = await office()
     const old = await o.task('DAS')
-    await regenerateTask(old, o.org.id, o.actor)
     await o.only([{ phone: '5511', departments: [o.fiscal.id] }])
-    await noticeClient(o.org.id, o.client.id)
+    await regenerateTask(old, o.org.id, o.actor)
     await o.send()
     expect(whats()).toHaveLength(1)
     expect(whats()[0].body.match(/DAS/g)).toHaveLength(1)
@@ -226,6 +225,21 @@ describe('proof and repetition', () => {
   })
 })
 
+describe('who generates asks for the notice', () => {
+  it('regenerate, and the whole office by month: one notice per client', async () => {
+    const o = await office()
+    const id = await o.task('DAS')
+    await o.task('DCTF')
+    await regenerateTask(id, o.org.id, o.actor)
+    expect(await o.notices()).toHaveLength(1)
+    await prisma.pendingNotice.deleteMany()
+    await generateBulkForAllTemplates(o.org.id, '2027-04-01T00:00:00.000Z')
+    const [notice, ...others] = await o.notices()
+    expect(others).toEqual([])
+    expect((notice.payload as { taskIds: string[] }).taskIds).toHaveLength(2)
+  })
+})
+
 describe('when it goes out', () => {
   it('not before the time asked, 5 seconds between clients of the same office', async () => {
     const o = await office()
@@ -235,7 +249,9 @@ describe('when it goes out', () => {
     const at = new Date(Date.now() + 2 * 3_600_000)
     for (const id of [o.client.id, ...others.map((c) => c.id)]) await noticeClient(o.org.id, id, at)
     expect((await o.notices()).map((n) => n.nextAttemptAt.getTime() - at.getTime())).toEqual([0, 5_000, 10_000])
-    expect(noticeQueue.add).not.toHaveBeenCalled()
+    // Each job carries its own wait: the search by the minute would send them together
+    const waits = vi.mocked(noticeQueue.add).mock.calls.map(([, , opts]) => Math.round((opts?.delay ?? 0) / 5_000) * 5_000)
+    expect(waits.map((w) => w - waits[0])).toEqual([0, 5_000, 10_000])
   })
 
   it('asked by a person: right away', async () => {
@@ -243,5 +259,6 @@ describe('when it goes out', () => {
     await o.task('DAS')
     await noticeClient(o.org.id, o.client.id)
     expect(noticeQueue.add).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(noticeQueue.add).mock.calls[0][2]?.delay ?? 0).toBeLessThan(1_000)
   })
 })

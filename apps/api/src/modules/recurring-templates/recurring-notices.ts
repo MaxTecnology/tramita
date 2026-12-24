@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { brtMidnightInstant, startOfTodayInBRT } from '@/lib/date-only'
 import { queueNotice, saveNotice } from '@/lib/queue'
 import { AUDITED_TX } from '@/modules/tasks/tasks.service'
 
@@ -12,6 +13,9 @@ const EVENT = 'RECURRING_TASKS_CREATED'
 const GAP_MS = 5_000
 // Older than this, whoever created the tasks stopped before telling the client
 const ABANDONED_MS = 10 * 60_000
+
+// Nobody is told at dawn about what was created on its own: 8 a.m. in Brasília, on the day given by its label
+export const officeHoursStart = (today: Date): Date => new Date(brtMidnightInstant(new Date(today.getTime() + 12 * 3_600_000)).getTime() + 8 * 3_600_000)
 
 // Called when all the tasks of the client in this run exist
 export async function noticeClient(organizationId: string, clientId: string, notBefore: Date = new Date()): Promise<boolean> {
@@ -30,15 +34,13 @@ export async function noticeClient(organizationId: string, clientId: string, not
     })
     const sendAt = new Date(Math.max(notBefore.getTime(), Date.now(), last ? last.nextAttemptAt.getTime() + GAP_MS : 0))
     const id = await saveNotice(tx, { event: EVENT, organizationId, clientId, taskIds, metadata: {} }, sendAt)
-    return { id, now: sendAt.getTime() <= Date.now() }
+    return { id, delay: sendAt.getTime() - Date.now() }
   }, AUDITED_TX)
   if (!saved) return false
-  // The ones for later are found by the worker's search, every minute
-  if (saved.now) {
-    await queueNotice(saved.id).catch((err: unknown) => {
-      logger.warn({ noticeId: saved.id, event: EVENT, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
-    })
-  }
+  // With its own delay: left to the worker's search (every minute), the ones of that minute would go out together
+  await queueNotice(saved.id, saved.delay).catch((err: unknown) => {
+    logger.warn({ noticeId: saved.id, event: EVENT, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
+  })
   return true
 }
 
@@ -53,7 +55,7 @@ export async function noticeAbandoned(now: Date = new Date()): Promise<number> {
   })).map((i) => i.clientId))
   let sent = 0
   for (const { clientId, template } of rows) {
-    if (!busy.has(clientId) && await noticeClient(template.organizationId, clientId)) sent++
+    if (!busy.has(clientId) && await noticeClient(template.organizationId, clientId, officeHoursStart(startOfTodayInBRT(now)))) sent++
   }
   return sent
 }

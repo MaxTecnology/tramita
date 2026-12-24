@@ -1,6 +1,9 @@
 import { rulesForClient } from './recurrence-location'
 import { generateOccurrence, UNEXPECTED_FAILURE, type GenerationOutcome } from './generate-occurrence'
-import { occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting } from './occurrences'
+import { addMonths, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths } from './occurrences'
+import { noticeClient } from './recurring-notices'
+import { moveStartMonth, resetStartMonth } from './start-month'
+import { startOfTodayInBRT } from '@/lib/date-only'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
@@ -207,6 +210,15 @@ export async function updateTemplate(id: string, organizationId: string, data: U
     await assertDueRulesValid(dueScope, onlyListedLocations, rules, periodicity, tx)
     const templateData = { ...rest, onlyListedLocations }
 
+    const today = startOfTodayInBRT(new Date())
+    if (data.isActive === true && !current.isActive) await resetStartMonth(tx, { templateId: id }, today)
+    // The months already open were generated under the old periodicity: the new one starts after them
+    if (periodicity !== current.periodicity) {
+      const { recurringGenerationDay } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { recurringGenerationDay: true } })
+      const open = openMonths(today, recurringGenerationDay, current.extraLeadMonths)
+      await moveStartMonth(tx, { templateId: id }, addMonths(open[open.length - 1], 1))
+    }
+
     if (documentRequests) {
       await tx.recurringTaskTemplateDocument.deleteMany({ where: { requestTemplateId: id } })
       await tx.recurringTaskTemplateDocument.createMany({
@@ -308,6 +320,7 @@ export async function updateAssignment(
       const template = await tx.recurringTaskTemplate.findUniqueOrThrow({ where: { id: templateId }, select: { departmentId: true } })
       await lockClients(tx, [assignment.clientId])
       await assertDepartmentServesClient(tx, assignment.clientId, template.departmentId)
+      await resetStartMonth(tx, { id: assignmentId })
     }
     return tx.recurringTaskAssignment.update({ where: { id: assignmentId }, data })
   })
@@ -384,6 +397,28 @@ export async function generateBulkForTemplate(
   dueMonthRaw: string,
   assignmentIds: string[],
 ): Promise<BulkGenerationResult> {
+  const created = new Set<string>()
+  const result = await generateMonth(templateId, organizationId, dueMonthRaw, assignmentIds, created)
+  await noticeClients(organizationId, created)
+  return result
+}
+
+// The tasks exist: a notice that could not be saved now is found by the worker, never an error for the person
+async function noticeClients(organizationId: string, clientIds: Iterable<string>): Promise<void> {
+  for (const clientId of clientIds) {
+    await noticeClient(organizationId, clientId).catch((err: unknown) => {
+      logger.warn({ organizationId, clientId, error: err instanceof Error ? err.name : 'unknown' }, 'notice of the new recurring tasks not saved now; the worker will find it')
+    })
+  }
+}
+
+async function generateMonth(
+  templateId: string,
+  organizationId: string,
+  dueMonthRaw: string,
+  assignmentIds: string[],
+  created: Set<string>,
+): Promise<BulkGenerationResult> {
   const template = await getTemplateById(templateId, organizationId)
   const month = new Date(dueMonthRaw)
 
@@ -409,8 +444,10 @@ export async function generateBulkForTemplate(
       // One client that throws (e.g. the database blinked) does not stop the others nor lose their result
       try {
         const outcome = await generateOccurrence({ organizationId, templateId, clientId: assignment.clientId, occurrence, allowSkipped: false })
-        if (outcome.status === 'SUCCESS') result.generated++
-        else if (outcome.status === 'FAILED') result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
+        if (outcome.status === 'SUCCESS') {
+          result.generated++
+          created.add(assignment.clientId)
+        } else if (outcome.status === 'FAILED') result.failed.push({ clientName: assignment.client.name, errorMessage: outcome.errorMessage })
         else result.alreadyExists++
       } catch (err) {
         logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, templateId, clientId: assignment.clientId }, 'bulk generation item failed')
@@ -438,13 +475,15 @@ export async function generateBulkForAllTemplates(
   })
 
   const summaries: BulkGenerationSummary[] = []
+  const created = new Set<string>()
   for (const template of templates) {
     const assignmentIds = template.assignments.map((a) => a.id)
     const result = assignmentIds.length > 0
-      ? await generateBulkForTemplate(template.id, organizationId, dueMonthRaw, assignmentIds)
+      ? await generateMonth(template.id, organizationId, dueMonthRaw, assignmentIds, created)
       : { generated: 0, alreadyExists: 0, failed: [] }
     summaries.push({ templateId: template.id, templateTitle: template.title, result })
   }
+  await noticeClients(organizationId, created)
   return summaries
 }
 
@@ -513,6 +552,12 @@ export async function getFailedGenerations(organizationId: string): Promise<Fail
 //
 // Lives here and not in tasks.service.ts, which this module already imports.
 export async function regenerateTask(taskId: string, organizationId: string, actor: Actor) {
+  const { taskId: newTaskId, clientId } = await replaceTask(taskId, organizationId, actor)
+  await noticeClients(organizationId, [clientId])
+  return { taskId: newTaskId }
+}
+
+async function replaceTask(taskId: string, organizationId: string, actor: Actor): Promise<{ taskId: string; clientId: string }> {
   const task = await prisma.task.findFirst({
     where: { id: taskId },
     select: { recurringTemplateId: true, competence: true, column: { select: { board: { select: { organizationId: true, clientId: true } } } } },
@@ -534,7 +579,7 @@ export async function regenerateTask(taskId: string, organizationId: string, act
   if (!occurrence) throw new AppError(409, 'A periodicidade ou os meses da recorrência mudaram: ela não vence mais no período desta tarefa')
 
   const outcome = await generateOccurrence({ organizationId, templateId: template.id, clientId, occurrence, allowSkipped: true, replace: { taskId, actor } })
-  if (outcome.status === 'SUCCESS') return { taskId: outcome.taskId }
+  if (outcome.status === 'SUCCESS') return { taskId: outcome.taskId, clientId }
   if (outcome.status === 'FAILED') throw new AppError(422, `Falha ao regenerar: ${outcome.errorMessage}`)
   throw new AppError(409, 'Já existe outra tarefa gerada para esse vencimento — confira a lista de tarefas')
 }
@@ -562,6 +607,7 @@ export async function regenerateBulkForTemplate(
   const foundIds = new Set(assignments.map((a) => a.id))
 
   const result: BulkRegenerationResult = { regenerated: 0, failed: [] }
+  const renewed = new Set<string>()
 
   for (const requestedId of assignmentIds) {
     if (!foundIds.has(requestedId)) {
@@ -580,8 +626,9 @@ export async function regenerateBulkForTemplate(
     for (const { taskId } of logs) {
       if (!taskId) continue
       try {
-        await regenerateTask(taskId, organizationId, actor)
+        await replaceTask(taskId, organizationId, actor)
         result.regenerated++
+        renewed.add(assignment.client.id)
       } catch (err) {
         if (!(err instanceof AppError)) logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, taskId }, 'bulk regeneration item failed')
         result.failed.push({ clientName: assignment.client.name, errorMessage: err instanceof AppError ? err.message : UNEXPECTED_FAILURE })
@@ -589,5 +636,6 @@ export async function regenerateBulkForTemplate(
     }
   }
 
+  await noticeClients(organizationId, renewed)
   return result
 }

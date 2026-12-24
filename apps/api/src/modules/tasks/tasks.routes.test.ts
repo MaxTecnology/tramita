@@ -15,7 +15,7 @@ import {
   createTestRecurringAssignment,
 } from '@/test/helpers'
 import { createTemplate, createAssignment } from '@/modules/recurring-templates/recurring-templates.service'
-import { runRecurringTasksGeneration } from '@/workers/recurring-tasks.cron'
+import { runDailyCheck } from '@/modules/recurring-templates/daily-check'
 
 describe('PATCH /tasks/:id/move', () => {
   it('moves task to a normal column — 200 with columnId updated', async () => {
@@ -152,11 +152,11 @@ describe('GET /tasks', () => {
       autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: true, notifyViaEmail: false,
       visibleToClient: true, isActive: true, documentRequests: [], documentDeliveries: [],
     })
-    await createTestRecurringAssignment(template.id, org.id, { clientId: clientA.id })
-    await createTestRecurringAssignment(template.id, org.id, { clientId: clientB.id })
+    await createTestRecurringAssignment(template.id, org.id, { clientId: clientA.id, startMonth: new Date('2026-02-01') })
+    await createTestRecurringAssignment(template.id, org.id, { clientId: clientB.id, startMonth: new Date('2026-02-01') })
 
     const today = new Date(Date.UTC(2026, 0, 20))
-    await runRecurringTasksGeneration(today)
+    await runDailyCheck(today)
     vi.restoreAllMocks()
 
     const generatedTasks = await prisma.task.findMany({ where: { recurringTemplateId: template.id } })

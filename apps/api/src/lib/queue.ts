@@ -28,8 +28,8 @@ export const NOTICE_QUEUE = 'notice-queue'
 export const noticeQueue = new Queue<{ noticeId: string }>(NOTICE_QUEUE, { connection: queueRedis })
 
 // One job per notice at a time (same id: BullMQ ignores the second). Attempts are counted in the database.
-export async function queueNotice(noticeId: string): Promise<void> {
-  await noticeQueue.add('notice', { noticeId }, { jobId: `notice-${noticeId}`, removeOnComplete: true, removeOnFail: true })
+export async function queueNotice(noticeId: string, delay = 0): Promise<void> {
+  await noticeQueue.add('notice', { noticeId }, { jobId: `notice-${noticeId}`, removeOnComplete: true, removeOnFail: true, ...(delay > 0 && { delay }) })
 }
 
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')
