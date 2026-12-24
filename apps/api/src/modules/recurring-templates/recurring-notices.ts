@@ -38,11 +38,12 @@ export async function noticeClient(organizationId: string, clientId: string, not
     })
     const taskIds = due.flatMap((d) => (d.taskId ? [d.taskId] : []))
     if (taskIds.length === 0) return null
+    const from = Math.max(notBefore.getTime(), Date.now())
     const waiting = await tx.pendingNotice.findMany({
-      where: { organizationId, payload: { path: ['event'], equals: EVENT } }, select: { nextAttemptAt: true },
+      where: { organizationId, nextAttemptAt: { gt: new Date(from - GAP_MS) }, payload: { path: ['event'], equals: EVENT } }, select: { nextAttemptAt: true },
     })
     const { lastRecurringNoticeAt: last } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { lastRecurringNoticeAt: true } })
-    const sendAt = freeSlot(Math.max(notBefore.getTime(), Date.now()), [...waiting.map((w) => w.nextAttemptAt), ...(last ? [last] : [])])
+    const sendAt = freeSlot(from, [...waiting.map((w) => w.nextAttemptAt), ...(last ? [last] : [])])
     await tx.organization.update({ where: { id: organizationId }, data: { lastRecurringNoticeAt: sendAt } })
     const id = await saveNotice(tx, { event: EVENT, organizationId, clientId, taskIds, metadata: {} }, sendAt)
     return { id, delay: sendAt.getTime() - Date.now() }

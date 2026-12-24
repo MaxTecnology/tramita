@@ -154,6 +154,26 @@ describe('periodicity changed', () => {
     expect(await prisma.task.count()).toBe(before)
   })
 
+  it('nor doubled in a month created ahead, when it opens', async () => {
+    const o = await office()
+    const t = await o.linked(monthKey(thisMonth))
+    await runDailyCheck(today)
+    const link = await prisma.recurringTaskAssignment.findFirstOrThrow({ where: { templateId: t.id } })
+    const ahead = addMonths(thisMonth, 4)
+    await o.call(o.admin, 'POST', `/${t.id}/assignments/bulk-generate`, { dueMonth: ahead.toISOString(), assignmentIds: [link.id] })
+    await o.call(o.admin, 'PATCH', `/${t.id}`, { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })
+    const before = await prisma.task.count()
+    await runDailyCheck(ahead)
+    expect(await prisma.task.count()).toBe(before)
+  })
+
+  it('an open month that had no answer yet is offered, not hidden', async () => {
+    const o = await office()
+    const t = await o.linked(monthKey(thisMonth)) // linked, and the daily check has not run
+    await o.call(o.admin, 'PATCH', `/${t.id}`, { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })
+    expect((await getMissingOccurrences(o.org.id, today)).map((m) => m.dueMonth.slice(0, 7))).toContain(monthKey(thisMonth))
+  })
+
   it('nor the ones created by hand before the control of the link started', async () => {
     const o = await office()
     const t = await o.linked(monthKey(addMonths(thisMonth, 3)))
@@ -182,6 +202,15 @@ describe('what a manager sees of the missing', () => {
 })
 
 describe('one failed week', () => {
+  it('comes with the month it is due for that client (state rule)', async () => {
+    const o = await office()
+    await prisma.client.update({ where: { id: o.client.id }, data: { estado: 'SP' } })
+    // Monday by default, Friday in SP: the week of 29/03/2027 is due on 02/04 there
+    const t = await o.linked('2027-01', { periodicity: 'WEEKLY', dueDayOfPeriod: 1, dueScope: 'STATE', dueRules: [{ uf: 'SP', dueDayOfPeriod: 5, dueBusinessDayRoll: 'NONE' }] })
+    await prisma.recurringGenerationLog.create({ data: { templateId: t.id, clientId: o.client.id, duePeriod: '2027-W13', competence: day('2027-03-29'), status: 'FAILED', errorMessage: 'x' } })
+    expect((await getFailedGenerations(o.org.id))[0].dueMonth.slice(0, 7)).toBe('2027-04')
+  })
+
   it('is tried again alone, not the whole month', async () => {
     const o = await office()
     const t = await o.linked('2027-01', { periodicity: 'WEEKLY', dueDayOfPeriod: 5 })

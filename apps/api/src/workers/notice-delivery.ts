@@ -121,7 +121,8 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
       data: { sendingSince: new Date() },
     })
     if (taken.count === 0) throw new NoticeTakenOverError()
-    // Refused before (not lost halfway): a task hidden or deleted since then must not be in the text
+    // Failed before: a task hidden or deleted since then must not be in the text. After a timeout the first
+    // e-mail may have arrived, and this corrected one goes too: better than repeating what must not be shown
     if (d.taskIds && !previous.sendingSince && previous.message !== d.message) return refreshed(d, d.taskIds, previous.id)
     return previous
   }
