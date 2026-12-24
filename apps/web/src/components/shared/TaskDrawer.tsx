@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { X, Pencil, Paperclip, MessageSquare, Clock, Trash2, FileCheck, Stamp, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -24,6 +25,7 @@ import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSe
 import { askConfirm, askText } from '@/components/ui/app-dialogs'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 import { askReconsiderReason, withStatusReason } from './task-proof/taskReason'
+import { TaskUpdateDialog } from '@/components/recurring/TaskUpdateDialog'
 import { LockedBadge, lockedForRole } from './task-proof/LockedBadge'
 
 function isValidAmount(value: string): boolean {
@@ -52,6 +54,8 @@ const ACTION_LABELS: Record<string, string> = {
   attachment_deleted: 'removeu o anexo',
   status_changed: 'alterou status para',
   priority_changed: 'alterou prioridade para',
+  details_changed: 'editou',
+  adjusted_to_model: 'ajustou ao modelo da recorrência:',
   assigned_to: 'alterou responsável para',
   department_changed: 'alterou departamento para',
   approval_requested: 'pediu aprovação do cliente:',
@@ -224,20 +228,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao salvar tarefa')),
   })
 
-  const regenerateMutation = useMutation({
-    mutationFn: () => api.post<{ taskId: string }>(`/tasks/${task.id}/regenerate`).then((r) => r.data),
-    onSuccess: () => {
-      toast.success('Tarefa regenerada com a configuração atual do template')
-      queryClient.invalidateQueries({ queryKey: ['board'] })
-      queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      queryClient.invalidateQueries({ queryKey: ['recurring-failed-generations'] })
-      onClose()
-    },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message ?? 'Erro ao regenerar tarefa')
-    },
-  })
+  const [updating, setUpdating] = useState(false)
 
   // What this person may do with the task (delete only without history; reconsider only the admin)
   const { data: actions } = useQuery<TaskActions>({
@@ -739,6 +730,17 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
               )}
             </ul>
 
+            {actions?.replacedBy && (
+              <p className="rounded-md bg-neutral-bg px-3 py-2 text-sm text-foreground">
+                Substituída por outra tarefa. <Link to={`/app/tasks?task=${actions.replacedBy.id}`} className="text-accent hover:underline">Abrir a nova</Link>
+              </p>
+            )}
+            {actions?.replaces && (
+              <p className="rounded-md bg-neutral-bg px-3 py-2 text-sm text-foreground">
+                Gerada no lugar de uma tarefa desconsiderada. <Link to={`/app/tasks?task=${actions.replaces.id}`} className="text-accent hover:underline">Abrir a anterior</Link>
+              </p>
+            )}
+
             {(canEdit || (isRecurring && role === 'ORG_ADMIN') || actions?.canDelete || actions?.canReconsider) && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {canEdit && (
@@ -747,21 +749,14 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                     Cliente pode ver
                   </label>
                 )}
-                {isRecurring && role === 'ORG_ADMIN' && (
+                {isRecurring && role === 'ORG_ADMIN' && task.status !== 'DONE' && task.status !== 'DISREGARDED' && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={regenerateMutation.isPending}
-                    onClick={async () => {
-                      if (await askConfirm({
-                        title: 'Gerar a tarefa de novo?',
-                        description: 'Isso apaga essa tarefa e gera uma nova pra mesma competência, usando a configuração atual da tarefa recorrente. Só funciona se a tarefa ainda não teve nenhuma movimentação (sem comentário, anexo ou mudança de coluna).',
-                        confirmLabel: 'Gerar de novo',
-                      })) regenerateMutation.mutate()
-                    }}
+                    onClick={() => setUpdating(true)}
                   >
-                    {regenerateMutation.isPending ? 'Gerando de novo...' : 'Gerar de novo'}
+                    Atualizar pelo modelo
                   </Button>
                 )}
                 {actions?.canReconsider && (
@@ -1275,6 +1270,14 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
           </div>
         </div>
+        {updating && (
+          <TaskUpdateDialog
+            title="Atualizar pelo modelo"
+            target={{ taskId: task.id }}
+            // The task may be another one now: the list behind shows which
+            onClose={(started) => { setUpdating(false); if (started) onClose() }}
+          />
+        )}
       </aside>
       </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

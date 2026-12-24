@@ -12,6 +12,7 @@ const ALLOWED: Record<string, string> = {
   'src/modules/requests/requests.service.ts': 'only puts a task into DISREGARDED, with a reason, history and audit',
   'src/modules/os/os.service.ts': 'creates the OS with its initial status',
   'src/modules/recurring-templates/generate-occurrence.ts': 'creates the recurring task with its initial status',
+  'src/modules/recurring-templates/task-updates.apply.ts': 'only between OPEN/STARTED… and BLOCKED, by the documents the template added or dropped; closed tasks are refused',
   'src/modules/os/os-deadline.service.ts': 'does not write Task.status (targetDate, releasedAt, delayReasonPending)',
   'src/modules/users/responsibility-transfer.service.ts': 'does not write Task.status (assigneeId)',
   'src/modules/tasks/task-assume.service.ts': 'does not write Task.status (assigneeId; status only filters)',

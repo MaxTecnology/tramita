@@ -168,6 +168,9 @@ export interface TaskHistory {
 export interface TaskActions {
   canDelete: boolean
   canReconsider: boolean
+  // Recurring: the disregarded task this one took the place of, or the one that took its place
+  replaces: { id: string; title: string } | null
+  replacedBy: { id: string; title: string } | null
 }
 
 export interface RequestAttachment {
@@ -384,6 +387,8 @@ export interface BatchPreview {
 
 export interface RecurringBatch {
   id: string
+  // UPDATE: takes a change of the recurrence to tasks already created
+  kind: 'GENERATE' | 'UPDATE'
   status: 'RUNNING' | 'DONE'
   createdAt: string
   finishedAt: string | null
@@ -392,6 +397,8 @@ export interface RecurringBatch {
   created: number
   exists: number
   failed: number
+  updated: number
+  moved: number
   pending: number
 }
 
@@ -399,9 +406,31 @@ export interface RecurringBatchDetail extends RecurringBatch {
   failures: { templateTitle: string; clientName: string; duePeriod: string; errorMessage: string }[]
 }
 
-export interface BulkRegenerationResult {
-  regenerated: number
-  failed: { clientName: string; errorMessage: string }[]
+export type TaskUpdateGroup = 'CLEAN' | 'MOVED' | 'CLOSED' | 'EQUAL' | 'BLOCKED'
+export type TaskUpdateChoice = 'ADJUST' | 'REPLACE' | 'KEEP'
+
+export interface TaskUpdateRow {
+  taskId: string
+  title: string
+  clientName: string
+  duePeriod: string | null
+  group: TaskUpdateGroup
+  movements: string[]
+  changes: { field: string; before: string | null; after: string | null }[]
+  notes: string[]
+  reason?: string
+  replaceProblem?: string
+}
+
+export interface TaskUpdatePreview {
+  planHash: string
+  counts: Record<TaskUpdateGroup, number>
+  withoutRecord: number
+  // Of the ones with history, how many have something to adjust
+  adjustable: number
+  // Who a notice of the change can reach, by the switches of the office and of the recurrence
+  noticeReach: 'ALL' | 'WITH_DOCUMENTS' | 'NONE'
+  rows: TaskUpdateRow[]
 }
 
 export interface TaskDocumentRequirement {

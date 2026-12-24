@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { mensagemDeErro } from '@/lib/utils'
-import type { RecurringBatch, RecurringBatchDetail } from '@/types'
+import type { RecurringBatch, RecurringBatchDetail, TaskUpdateChoice, TaskUpdatePreview } from '@/types'
 
 const WATCH_MS = 2_000
 // The most the API takes in one request
@@ -60,6 +61,52 @@ export function useStartBatch(onStarted: (batchId: string) => void) {
     mutationFn: (request: BatchRequest) => api.post<{ batchId: string }>('/recurring-templates/batches', request).then((r) => r.data),
     onSuccess: ({ batchId }) => { refresh(); onStarted(batchId) },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível gerar em lote')),
+  })
+}
+
+// One task alone, or the ones of a recurrence in some due months (no clients: all of them)
+export type TaskUpdateTarget = { taskId: string } | { templateId: string; clientIds?: string[] }
+export interface TaskUpdateAnswer {
+  planHash: string
+  movedAction: TaskUpdateChoice
+  perTask: { taskId: string; action: TaskUpdateChoice }[]
+  reason?: string
+  overwriteText: boolean
+  notifyClients: boolean
+}
+
+const updateUrl = (t: TaskUpdateTarget) => ('taskId' in t ? `/tasks/${t.taskId}/model-update` : `/recurring-templates/${t.templateId}/task-updates`)
+const updateScope = (t: TaskUpdateTarget, months: string[]) => ('taskId' in t ? {} : { months, ...(t.clientIds && { clientIds: t.clientIds }) })
+
+export function useTaskUpdatePreview(target: TaskUpdateTarget, months: string[], overwriteText: boolean, enabled: boolean) {
+  return useQuery<TaskUpdatePreview>({
+    queryKey: ['task-update-preview', target, months, overwriteText],
+    queryFn: () => api.post(`${updateUrl(target)}/preview`, { ...updateScope(target, months), overwriteText }).then((r) => r.data),
+    enabled,
+    placeholderData: keepPreviousData,
+    // Every conversation or document changes it: never from an old answer, and never by itself under who is choosing
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+}
+
+// Several: the id of the batch. One: null, it is already done
+export function useStartTaskUpdate(target: TaskUpdateTarget, months: string[], on: { started: (batchId: string | null) => void; changed: () => void }) {
+  const refresh = useRefreshRecurring()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ perTask, ...answer }: TaskUpdateAnswer) =>
+      api.post<{ batchId?: string }>(updateUrl(target), { ...updateScope(target, months), ...answer, ...(!('taskId' in target) && { perTask }) }).then((r) => r.data),
+    onSuccess: ({ batchId }) => {
+      refresh()
+      for (const key of ['board', 'tasks', 'task-history', 'task-actions', 'task-documents']) void qc.invalidateQueries({ queryKey: [key] })
+      on.started(batchId ?? null)
+    },
+    onError: (err) => {
+      toast.error(mensagemDeErro(err, 'Não foi possível atualizar'))
+      if (isAxiosError(err) && err.response?.status === 409) on.changed()
+    },
   })
 }
 

@@ -68,14 +68,30 @@ O primeiro mês marcado é onde começa o controle automático daquele cliente. 
 
 O mesmo dá para fazer pelo **cadastro do cliente**, na aba **Tarefas recorrentes**: marque várias recorrências e gere tudo de uma vez.
 
-### Gerar, dispensar e gerar de novo
+### Gerar e dispensar
 - **Gerar selecionados** — cria a tarefa dos clientes marcados que ainda não a têm. Repetir não duplica.
 - **Dispensar** — para uma falha ou um mês que não deve ser gerado. Sai da lista, e dá para gerar depois.
-- **Regenerar selecionados** — apaga e gera de novo quem já tem a tarefa, usando a configuração atual. Só funciona para tarefa sem movimentação (sem comentário, anexo ou mudança de coluna).
 
 Tarefa que foi **excluída** não volta sozinha. Para criar de novo, gere o mês e marque **Gerar também** as que foram dispensadas ou excluídas.
 
-Uma tarefa gerada também tem **Gerar de novo** na própria gaveta, com a mesma regra.
+### Atualizar tarefas já geradas
+Mudou o vencimento, os documentos ou o texto da recorrência? As próximas tarefas já nascem certas. Para levar a mudança às que **já foram geradas**, use **Atualizar tarefas geradas** (só o Admin). Sem nenhum cliente marcado, vale para todos.
+
+1. Escolha os meses de vencimento. A prévia compara cada tarefa com a recorrência e mostra o que muda.
+2. **Sem movimentação** (ninguém comentou, enviou documento, moveu ou editou): a tarefa é apagada e gerada de novo.
+3. **Com movimentação**: nunca é apagada. Escolha para todas, ou para cada uma:
+   - **Ajustar a própria tarefa** (recomendado): muda datas, textos e documentos pedidos, e mantém a conversa e os arquivos. O que alguém editou à mão fica como está.
+   - **Desconsiderar e gerar outra**: a antiga fica guardada com o histórico e o motivo, e uma nova entra no lugar. Documento já enviado fica na tarefa antiga e será pedido de novo.
+   - **Deixar como está**.
+4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só. Ele segue o aviso **Tarefa criada**: desligado, só recebe quem tem documento pendente, e a tela avisa. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
+
+Tarefa gerada de novo ou no lugar de outra é uma tarefa nova: o cliente recebe o aviso normal de tarefa criada, se estiver ligado.
+
+Em tarefas antigas, de antes deste recurso, o Tramita não sabe se alguém editou o texto. Se título, instruções, prioridade ou visibilidade estiverem diferentes da recorrência, a tarefa aparece como **possível edição à mão** e não é apagada. Para usar o texto da recorrência, marque **Atualizar também título, instruções e prioridade**.
+
+Tarefas concluídas ou desconsideradas não mudam. Se alguém mexer numa tarefa depois da prévia, ela não é apagada: aparece no resultado como **ficou como estava**.
+
+Para uma tarefa só, abra a tarefa e use **Atualizar pelo modelo**.
 
 ### Tarefas faltando
 O **Dashboard** avisa o que não foi gerado:

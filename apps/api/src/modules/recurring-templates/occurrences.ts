@@ -1,3 +1,5 @@
+import { AppError } from '@/errors/AppError'
+import { startOfTodayInBRT } from '@/lib/date-only'
 import type { Periodicity } from './recurrence-dates'
 
 // Which tasks a recurring template owes, by due month. Everything that generates (daily check, by hand,
@@ -29,6 +31,14 @@ const addDays = (d: Date, n: number): Date => new Date(Date.UTC(d.getUTCFullYear
 
 export const monthKey = (month: Date): string => month.toISOString().slice(0, 7)
 export const parseMonth = (key: string): Date => new Date(`${key}-01T00:00:00.000Z`)
+
+const MONTHS_AROUND = 12
+export function assertMonthsInReach(months: string[], today: Date = startOfTodayInBRT(new Date())): void {
+  const current = monthStart(today)
+  if (months.map(parseMonth).some((m) => m < addMonths(current, -MONTHS_AROUND) || m > addMonths(current, MONTHS_AROUND))) {
+    throw new AppError(400, 'Escolha meses de até 12 meses atrás a 12 meses à frente')
+  }
+}
 
 // Monday of the week the date is in (1 = Monday … 7 = Sunday)
 const mondayOf = (d: Date): Date => addDays(d, 1 - (d.getUTCDay() || 7))

@@ -50,10 +50,7 @@ test('cliente novo: vincula três recorrências e gera dois meses de uma vez', a
   await batch.getByRole('button', { name: 'Vincular e gerar 6 tarefas' }).click()
   await expect(batch.getByText('Gerando: 0 de 6')).toBeVisible()
 
-  execFileSync('pnpm', ['exec', 'tsx', '--tsconfig', 'tsconfig.json', 'scripts/e2e/run-recurring-batches.ts'], {
-    cwd: API_DIR,
-    env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL_TEST, REDIS_URL: process.env.REDIS_URL_E2E ?? 'redis://localhost:6390/1' },
-  })
+  runBatches()
   await expect(batch.getByText('6 tarefas criadas')).toBeVisible()
   await batch.getByRole('button', { name: 'Fechar' }).click()
   await expect(form.getByText(/^Vinculada desde/).first()).toBeVisible()
@@ -63,7 +60,48 @@ test('cliente novo: vincula três recorrências e gera dois meses de uma vez', a
   for (const title of titles) expect(tasks.split(`"title":"${title}"`).length - 1, title).toBeGreaterThanOrEqual(2)
   await page.goto('/app/settings/recurring-generation')
   await expect(page.getByRole('region', { name: 'Últimas gerações em lote' }).getByText('6 tarefas criadas').first()).toBeVisible()
+
+  // The due day was wrong: the recurrence changes, and the tasks already created follow it
+  const templates = (await (await request.get(`${API}/recurring-templates`, { headers })).json()) as { id: string; title: string }[]
+  const [das, folha] = titles.map((t) => templates.find((x) => x.title === t)!.id)
+  for (const id of [das, folha]) expect((await request.patch(`${API}/recurring-templates/${id}`, { headers, data: { dueDayOfPeriod: 25 } })).ok()).toBeTruthy()
+  type Listed = { id: string; title: string; dueDate: string }
+  const list = async () => {
+    const body = (await (await request.get(`${API}/tasks?clientId=${clientId}&scope=all`, { headers })).json()) as Listed[] | { items: Listed[] }
+    return (Array.isArray(body) ? body : body.items).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  }
+  const talked = (await list()).filter((t) => t.title === titles[0]).at(-1)!
+  expect((await request.post(`${API}/tasks/${talked.id}/comments`, { headers, data: { content: 'Combinado com o cliente' } })).ok()).toBeTruthy()
+
+  await page.goto(`/app/settings/recurring-templates/${das}/manage`)
+  await page.getByRole('button', { name: 'Atualizar tarefas geradas' }).click()
+  const update = page.getByRole('dialog', { name: `Atualizar tarefas de ${titles[0]}` })
+  await expect(update.getByText('Com movimentação: nunca são apagadas')).toBeVisible()
+  await expect(update.getByText(/^Vencimento: 28.* → 25/)).toBeVisible()
+  await update.getByRole('button', { name: 'Atualizar 1 tarefa' }).click()
+  await expect(update.getByText('Atualizando: 0 de 1')).toBeVisible()
+  runBatches()
+  await expect(update.getByText('1 tarefa ajustada')).toBeVisible()
+  expect((await list()).find((t) => t.id === talked.id)!.dueDate).toContain('-25T')
+
+  // One alone, from its own screen: nothing happened to it, so it is created again
+  const alone = (await list()).filter((t) => t.title === titles[1]).at(-1)!
+  await page.goto(`/app/tasks?task=${alone.id}`)
+  await page.getByRole('button', { name: 'Atualizar pelo modelo' }).click()
+  await page.getByRole('dialog', { name: 'Atualizar pelo modelo' }).getByRole('button', { name: 'Atualizar tarefa' }).click()
+  await expect(page.getByText('Tarefa atualizada pelo modelo')).toBeVisible()
+  const renewed = (await list()).filter((t) => t.title === titles[1])
+  expect(renewed.map((t) => t.id)).not.toContain(alone.id)
+  expect(renewed.at(-1)!.dueDate).toContain('-25T')
 })
+
+// The worker's part, once: the e2e has no worker running
+function runBatches() {
+  execFileSync('pnpm', ['exec', 'tsx', '--tsconfig', 'tsconfig.json', 'scripts/e2e/run-recurring-batches.ts'], {
+    cwd: API_DIR,
+    env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL_TEST, REDIS_URL: process.env.REDIS_URL_E2E ?? 'redis://localhost:6390/1' },
+  })
+}
 
 // A valid CPF out of the run number, so the test can run again on the same database
 function cpf(seed: string): string {

@@ -16,13 +16,13 @@ import { BatchDialog } from '@/components/recurring/BatchDialog'
 import { ClientPicker } from '@/components/recurring/ClientPicker'
 import { MissingOccurrences } from '@/components/recurring/MissingOccurrences'
 import { RecentBatches } from '@/components/recurring/RecentBatches'
+import { TaskUpdateDialog } from '@/components/recurring/TaskUpdateDialog'
 import type {
   RecurringTaskTemplate,
   RecurringTaskAssignment,
   RecurringGenerationLog,
   Client,
   BulkGenerationResult,
-  BulkRegenerationResult,
   FailedGeneration,
 } from '@/types'
 
@@ -80,7 +80,7 @@ export default function RecurringTemplateManage() {
   const [dueMonth, setDueMonth] = useState(currentMonth())
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [toLink, setToLink] = useState<Set<string>>(new Set())
-  const [dialog, setDialog] = useState<'link' | 'generate' | null>(null)
+  const [dialog, setDialog] = useState<'link' | 'generate' | 'update' | null>(null)
 
   const { data: template, isLoading: loadingTemplate } = useQuery<RecurringTaskTemplate>({
     queryKey: ['recurring-template', id],
@@ -141,26 +141,6 @@ export default function RecurringTemplateManage() {
         next.delete(assignmentId)
         return next
       })
-    },
-  })
-
-  const bulkRegenerateMutation = useMutation({
-    mutationFn: () =>
-      api.post<BulkRegenerationResult>(`/recurring-templates/${id}/assignments/bulk-regenerate`, {
-        dueMonth: monthValueToISO(dueMonth),
-        assignmentIds: [...selected],
-      }).then((r) => r.data),
-    onSuccess: (result) => {
-      const message = `${result.regenerated} regeneradas, ${result.failed.length} falharam`
-      if (result.failed.length > 0) toast.error(message)
-      else toast.success(message)
-      qc.invalidateQueries({ queryKey: ['recurring-generation-log', id] })
-      qc.invalidateQueries({ queryKey: ['recurring-failed-generations'] })
-      setSelected(new Set())
-    },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message ?? 'Erro ao regenerar em lote')
     },
   })
 
@@ -284,11 +264,11 @@ export default function RecurringTemplateManage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => bulkRegenerateMutation.mutate()}
-              disabled={selected.size === 0 || bulkRegenerateMutation.isPending}
-              title="Apaga e gera de novo os selecionados que já têm tarefa nessa competência — só funciona pra quem não teve movimentação"
+              onClick={() => setDialog('update')}
+              disabled={assignments.length === 0}
+              title="Leva a configuração atual da recorrência às tarefas que já foram geradas"
             >
-              {bulkRegenerateMutation.isPending ? 'Regenerando...' : `Regenerar selecionados (${selected.size})`}
+              {selected.size > 0 ? `Atualizar tarefas geradas (${selected.size})` : 'Atualizar tarefas geradas'}
             </Button>
             <Button
               type="button"
@@ -376,6 +356,14 @@ export default function RecurringTemplateManage() {
           target={{ templateIds: [template.id], clientIds: [...toLink], link: true }}
           templates={[template]}
           onClose={(started) => { setDialog(null); if (started) setToLink(new Set()) }}
+        />
+      )}
+      {dialog === 'update' && (
+        <TaskUpdateDialog
+          title={`Atualizar tarefas de ${template.title}`}
+          target={{ templateId: template.id, ...(selected.size > 0 && { clientIds: allAssignments.filter((a) => selected.has(a.id)).map((a) => a.clientId) }) }}
+          month={dueMonth}
+          onClose={(started) => { setDialog(null); if (started) setSelected(new Set()) }}
         />
       )}
       {dialog === 'generate' && (

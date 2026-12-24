@@ -437,7 +437,18 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → Checagem, cópia e exclusão numa transação só, com a tarefa travada (`SELECT … FOR UPDATE`). A exclusão grava `task.deleted` na trilha de auditoria com a cópia da tarefa. Trilha ocupada por mais de 5 s → 503 `'Muitas alterações ao mesmo tempo neste escritório. Tente de novo.'`
 → Uma coluna com tarefas não pode ser apagada (FK `RESTRICT`).
 
-### POST `/tasks/:id/regenerate` _(ORG_ADMIN)_ — e `POST /recurring-templates/:id/assignments/bulk-regenerate`
+### Atualizar tarefas geradas pelo modelo _(ORG_ADMIN)_
+`POST /recurring-templates/:id/task-updates/preview` e `POST /recurring-templates/:id/task-updates` (várias); `POST /tasks/:id/model-update/preview` e `POST /tasks/:id/model-update` (uma)
+→ A prévia compara cada tarefa gerada com o modelo de agora e separa: `CLEAN` (sem movimentação: apagada e gerada de novo), `MOVED` (com movimentação: **nunca apagada**), `BLOCKED` (com o motivo), `CLOSED` (concluída ou desconsiderada) e `EQUAL`. Movimentação é a regra única `isTaskPristine`, conferida de novo com a tarefa travada: o que mudou depois da prévia volta como `moved`, intacto.
+→ `MOVED` segue `movedAction` (ou `perTask`): `ADJUST` muda vencimento, meta, competência e o que veio do modelo e ninguém editou (`Task.modelSnapshot`), inclui documentos novos e só retira documento que o modelo pediu e ninguém tocou; não conclui a tarefa, não troca departamento nem responsável. `REPLACE` desconsidera com `reason` (5 a 500) e gera outra na mesma transação, ligadas por `Task.replacesTaskId`. `KEEP` deixa.
+→ Tarefa de antes do `modelSnapshot`: título, instruções e prioridade só mudam com `overwriteText: true`; nenhum documento é retirado. Sem movimentação, mas com texto ou visibilidade diferente do modelo, conta como `MOVED` ("possível edição à mão"): antes a edição não deixava registro.
+→ Limites do modelo: título e nome de documento 200 caracteres, instruções 10.000, 50 documentos por lista. A prévia mostra até 30 mudanças por tarefa e corta textos em 200 caracteres. Por escritório: 60 prévias e 20 pedidos por minuto.
+→ `planHash` da prévia diferente do atual → 409. Várias rodam em lote no worker (`GET /recurring-templates/batches/:id`, `kind: 'UPDATE'`, com `updated` e `moved`).
+→ Cliente só é avisado do ajuste com `notifyClients: true` (`RECURRING_TASKS_ADJUSTED`, um aviso por cliente, com as mesmas chaves do aviso de tarefas criadas; `noticeReach` da prévia diz a quem ele chega: `ALL`, `WITH_DOCUMENTS` ou `NONE`). A tarefa nova usa o aviso normal.
+→ Tarefa substituída não pode ser reconsiderada enquanto a nova existir (409); excluída a nova, a antiga volta a responder pelo vencimento. `GET /tasks/:id/actions` traz `replaces` e `replacedBy`.
+→ Editar título, instruções, competência ou visibilidade de tarefa recorrente grava `details_changed` no histórico e conta como movimentação.
+
+### POST `/tasks/:id/regenerate` _(ORG_ADMIN)_ — e `POST /recurring-templates/:id/assignments/bulk-regenerate` (saem na próxima entrega; a tela usa a atualização pelo modelo)
 → Refaz uma tarefa recorrente com a configuração atual do modelo. Mesma regra de excluir: só tarefa sem histórico; senão 409 `'Essa tarefa já teve movimentação — não pode ser regenerada automaticamente'`. Aviso já enviado ao cliente também impede (a tarefa só pode ser desconsiderada).
 → Excluir a antiga, criar a nova e gravar `task.regenerated` (com a cópia) acontecem na mesma transação: se a nova não puder nascer, a antiga fica. `task.regenerated_linked` liga a antiga à nova (`changes.taskId: [antiga, nova]`).
 
