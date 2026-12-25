@@ -44,10 +44,11 @@ export async function deliverRecurringNotice(
   let again = false
   for (const channel of channels) {
     // Asking for documents follows the office switches only; "task created" also follows the ones of the
-    // template (the same as when each was a message of its own)
+    // template (the same as when each was a message of its own). Of adjusted tasks, a person asked for the
+    // notice in that very update: the switch "task created" does not hold it, the channels do
     const told = tasks.filter((t) =>
       (config.taskBlocked && t.documentRequirements.length > 0)
-      || (config.taskCreated && (channel === 'WHATSAPP' ? t.recurringTemplate?.notifyViaWhatsapp : t.recurringTemplate?.notifyViaEmail)))
+      || ((config.taskCreated || event === 'RECURRING_TASKS_ADJUSTED') && (channel === 'WHATSAPP' ? t.recurringTemplate?.notifyViaWhatsapp : t.recurringTemplate?.notifyViaEmail)))
 
     // Two people with the same phone get one message, with what either of them may see
     const departmentsByAddress = new Map<string, Set<string>>()

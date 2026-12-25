@@ -59,6 +59,37 @@ async function office(config: Config = {}) {
 }
 const whats = () => vi.mocked(maximizebot.sendWhatsApp).mock.calls.map(([, m]) => ({ to: m.number, body: m.body }))
 
+describe('notice of adjusted tasks: someone asked for it', () => {
+  const adjusted = async (o: Awaited<ReturnType<typeof office>>, taskIds: string[]) => {
+    await o.only([{ phone: '5511', departments: [o.fiscal.id] }])
+    await prisma.pendingNotice.create({ data: { organizationId: o.org.id, payload: { event: 'RECURRING_TASKS_ADJUSTED', organizationId: o.org.id, clientId: o.client.id, taskIds, metadata: {} }, nextAttemptAt: new Date() } })
+    await o.send()
+  }
+
+  it('goes out on WhatsApp with "task created" and "task blocked" off, with every task', async () => {
+    const o = await office({ taskCreated: false, taskBlocked: false })
+    await adjusted(o, [await o.task('DAS'), await o.task('Folha', { documentRequests: [{ name: 'Ponto' }] })])
+    expect(whats()).toHaveLength(1)
+    expect(whats()[0].body).toContain('- DAS — vence 10/02/2027\n- Folha — vence 10/02/2027')
+  })
+
+  it('still not on a channel off in the office or in the template', async () => {
+    const o = await office({ taskCreated: false, taskBlocked: false, emailEnabled: true })
+    await adjusted(o, [await o.task('DAS', { notifyViaWhatsapp: false })])
+    expect(whats()).toEqual([])
+    expect(mailer.sendEmail).not.toHaveBeenCalled()
+  })
+
+  it('the one of new tasks keeps following "task created"', async () => {
+    const o = await office({ taskCreated: false })
+    await o.task('DAS')
+    await o.only([{ phone: '5511', departments: [o.fiscal.id] }])
+    await noticeClient(o.org.id, o.client.id)
+    await o.send()
+    expect(whats()).toEqual([])
+  })
+})
+
 describe('one notice per client', () => {
   it('three tasks → one message per person, with the tasks, due dates and documents', async () => {
     const o = await office()
