@@ -73,7 +73,21 @@ describe('notice of adjusted tasks: someone asked for it', () => {
     expect(whats()[0].body).toContain('- DAS — vence 10/02/2027\n- Folha — vence 10/02/2027')
   })
 
-  it('still not on a channel off in the office or in the template', async () => {
+  it('goes out by e-mail too', async () => {
+    const o = await office({ taskCreated: false, taskBlocked: false, whatsappEnabled: false, emailEnabled: true })
+    await adjusted(o, [await o.task('DAS', { notifyViaEmail: true })])
+    expect(whats()).toEqual([])
+    expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('not on a channel off in the office, even on in the template', async () => {
+    const o = await office({ taskCreated: false, taskBlocked: false, whatsappEnabled: false })
+    await adjusted(o, [await o.task('DAS', { notifyViaEmail: true })])
+    expect(whats()).toEqual([])
+    expect(mailer.sendEmail).not.toHaveBeenCalled()
+  })
+
+  it('not on a channel off in the template, even on in the office', async () => {
     const o = await office({ taskCreated: false, taskBlocked: false, emailEnabled: true })
     await adjusted(o, [await o.task('DAS', { notifyViaWhatsapp: false })])
     expect(whats()).toEqual([])

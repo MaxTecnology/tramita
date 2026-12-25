@@ -33,8 +33,8 @@ const CHOICES: { value: TaskUpdateChoice; label: string; help: string }[] = [
 
 const NOTICE_HELP: Record<TaskUpdatePreview['noticeReach'], string> = {
   ALL: 'Uma mensagem por cliente, com a lista das tarefas e os prazos.',
-  WITH_DOCUMENTS: 'Só recebe quem tem documento pendente na tarefa: o aviso ao cliente está desligado nesta recorrência.',
-  NONE: 'Ninguém receberia: o WhatsApp e o e-mail estão desligados em Notificações ou nesta recorrência.',
+  WITH_DOCUMENTS: 'Só recebe quem tem documento pendente na tarefa: para avisar todos, o mesmo canal (WhatsApp ou e-mail) precisa estar ligado em Notificações e nesta recorrência.',
+  NONE: 'Ninguém receberia: o mesmo canal (WhatsApp ou e-mail) precisa estar ligado em Notificações e nesta recorrência.',
 }
 
 // Takes the recurrence, as it is now, to tasks already created: what each one has, what would change, the choice,
