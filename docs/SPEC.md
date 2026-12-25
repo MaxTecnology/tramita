@@ -444,7 +444,7 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 → Tarefa de antes do `modelSnapshot`: título, instruções e prioridade só mudam com `overwriteText: true`; nenhum documento é retirado. Sem movimentação, mas com texto ou visibilidade diferente do modelo, conta como `MOVED` ("possível edição à mão"): antes a edição não deixava registro.
 → Limites do modelo: título e nome de documento 200 caracteres, instruções 10.000, 50 documentos por lista. A prévia mostra até 30 mudanças por tarefa e corta textos em 200 caracteres. Por escritório: 60 prévias e 20 pedidos por minuto.
 → `planHash` da prévia diferente do atual → 409. Várias rodam em lote no worker (`GET /recurring-templates/batches/:id`, `kind: 'UPDATE'`, com `updated` e `moved`).
-→ Cliente só é avisado do ajuste com `notifyClients: true` (`RECURRING_TASKS_ADJUSTED`, um aviso por cliente, com as mesmas chaves do aviso de tarefas criadas; `noticeReach` da prévia diz a quem ele chega: `ALL`, `WITH_DOCUMENTS` ou `NONE`). A tarefa nova usa o aviso normal.
+→ Cliente só é avisado do ajuste com `notifyClients: true` (`RECURRING_TASKS_ADJUSTED`, um aviso por cliente, pelos canais ligados no escritório e na recorrência; por ser um pedido explícito, não depende da chave `taskCreated`; `noticeReach` da prévia diz a quem ele chega: `ALL`, `WITH_DOCUMENTS` ou `NONE`). A tarefa nova usa o aviso normal.
 → Tarefa substituída não pode ser reconsiderada enquanto a nova existir (409); excluída a nova, a antiga volta a responder pelo vencimento. `GET /tasks/:id/actions` traz `replaces` e `replacedBy`.
 → Editar título, instruções, competência ou visibilidade de tarefa recorrente grava `details_changed` no histórico e conta como movimentação.
 

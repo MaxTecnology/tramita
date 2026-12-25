@@ -83,7 +83,7 @@ Mudou o vencimento, os documentos ou o texto da recorrência? As próximas taref
    - **Ajustar a própria tarefa** (recomendado): muda datas, textos e documentos pedidos, e mantém a conversa e os arquivos. O que alguém editou à mão fica como está.
    - **Desconsiderar e gerar outra**: a antiga fica guardada com o histórico e o motivo, e uma nova entra no lugar. Documento já enviado fica na tarefa antiga e será pedido de novo.
    - **Deixar como está**.
-4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só. Ele segue o aviso **Tarefa criada**: desligado, só recebe quem tem documento pendente, e a tela avisa. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
+4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só. Vai pelo WhatsApp e pelo e-mail que estiverem ligados em Notificações e na recorrência, mesmo com o aviso **Tarefa criada** desligado. Se ninguém puder receber, a tela avisa. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
 
 Tarefa gerada de novo ou no lugar de outra é uma tarefa nova: o cliente recebe o aviso normal de tarefa criada, se estiver ligado.
 

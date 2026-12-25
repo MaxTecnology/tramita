@@ -7289,7 +7289,7 @@ no additional properties
 - **Path:** `/recurring-templates/{id}/task-updates`
 - **Tags:** Tarefas recorrentes
 
-Responde 202 com `batchId`; roda em segundo plano, no mesmo andamento dos lotes. `movedAction` vale para as tarefas com movimentação (`ADJUST`, `REPLACE` com `reason`, `KEEP`) e `perTask` muda a escolha de cada uma. `planHash` é o da prévia: se algo mudou → 409. Tarefa que teve movimentação depois disso não é apagada e volta como `moved`. `notifyClients` avisa sobre as ajustadas, um aviso por cliente, com as chaves de aviso do escritório. Fica na trilha de auditoria.
+Responde 202 com `batchId`; roda em segundo plano, no mesmo andamento dos lotes. `movedAction` vale para as tarefas com movimentação (`ADJUST`, `REPLACE` com `reason`, `KEEP`) e `perTask` muda a escolha de cada uma. `planHash` é o da prévia: se algo mudou → 409. Tarefa que teve movimentação depois disso não é apagada e volta como `moved`. `notifyClients` avisa sobre as ajustadas, um aviso por cliente, pelos canais ligados no escritório e na recorrência, mesmo com o aviso de tarefa criada desligado. Fica na trilha de auditoria.
 
 **Quem pode:** Admin
 

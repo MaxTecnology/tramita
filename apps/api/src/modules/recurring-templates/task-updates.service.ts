@@ -22,8 +22,8 @@ const CHANGES = 30
 const CHANGED = 'Algo mudou depois da prévia. Confira de novo antes de confirmar.'
 
 export type TaskUpdateView = Omit<TaskUpdateRow, 'occurrence' | 'patch'>
-// Who the notice of adjusted tasks can reach with the switches of the office and of the template: it follows the
-// ones of a new task, and "asking for documents" alone only covers tasks with something pending
+// Who the notice of adjusted tasks can reach: asked for by a person, it only needs a channel on in the office
+// and in the template. Without it, "asking for documents" still covers the tasks with something pending
 export type NoticeReach = 'ALL' | 'WITH_DOCUMENTS' | 'NONE'
 export interface TaskUpdatePreview {
   planHash: string
@@ -38,12 +38,12 @@ export interface TaskUpdatePreview {
 
 async function noticeReach(organizationId: string, templateId: string): Promise<NoticeReach> {
   const [config, template] = await Promise.all([
-    prisma.notificationConfig.findUnique({ where: { organizationId }, select: { whatsappEnabled: true, maximizebotToken: true, emailEnabled: true, taskCreated: true, taskBlocked: true } }),
+    prisma.notificationConfig.findUnique({ where: { organizationId }, select: { whatsappEnabled: true, maximizebotToken: true, emailEnabled: true, taskBlocked: true } }),
     prisma.recurringTaskTemplate.findFirst({ where: { id: templateId, organizationId }, select: { notifyViaWhatsapp: true, notifyViaEmail: true } }),
   ])
   const whatsapp = !!config?.whatsappEnabled && !!config.maximizebotToken
   const email = !!config?.emailEnabled
-  if (config?.taskCreated && ((whatsapp && template?.notifyViaWhatsapp) || (email && template?.notifyViaEmail))) return 'ALL'
+  if ((whatsapp && template?.notifyViaWhatsapp) || (email && template?.notifyViaEmail)) return 'ALL'
   return config?.taskBlocked && (whatsapp || email) ? 'WITH_DOCUMENTS' : 'NONE'
 }
 

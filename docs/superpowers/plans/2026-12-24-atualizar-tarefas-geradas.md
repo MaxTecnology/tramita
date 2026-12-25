@@ -86,7 +86,7 @@
 ## Decisões tomadas na revisão
 
 - Tarefa de antes do registro do modelo, sem movimentação mas com texto ou visibilidade diferente: não é apagada ("possível edição à mão"). Antes desta entrega a edição não deixava rastro.
-- O aviso de ajuste segue as mesmas chaves do aviso de criação; a prévia diz a quem ele chega (`noticeReach`).
+- O aviso de ajuste segue os canais do escritório e da recorrência, mas não a chave "Tarefa criada": é um pedido explícito (decisão do Max depois do primeiro deploy, que seguia a chave). A prévia diz a quem ele chega (`noticeReach`).
 - Terceira migration, `20261225090200_task_id_indexes`: cinco tabelas eram lidas por tarefa sem índice.
 - Limites do modelo recorrente: 50 documentos por lista, nome e título com 200 caracteres, instruções com 10.000.
 - No deploy: usar "Atualizar tarefas geradas" só depois que o worker novo estiver no ar. O antigo encerraria o lote sem atualizar nada.
