@@ -43,6 +43,24 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
   ```
   Se a api ou o worker passarem de ~70 % do limite, aumentar em `deploy.resources.limits.memory`.
 
+### Mudança de `app.tramita` para `tramita` (uma vez)
+
+A ordem importa: o serviço `site` saiu do compose, e o domínio `tramita.` apontava para ele.
+
+1. **Antes do merge**, no Dokploy, sem fazer deploy ainda:
+   - domínio `tramita.autohubs.com.br`: trocar o serviço de `site` para `web` (porta 80);
+   - variável `APP_URL`: `https://tramita.autohubs.com.br` (ela vence o padrão do código; vale para `api` e `worker`);
+   - manter `app.tramita.autohubs.com.br` no `web`.
+2. Merge e push na `main` (deploy automático).
+3. Conferir: `https://tramita.autohubs.com.br/login` abre, o login entra e o link de um "Esqueci minha senha" vem com
+   `tramita.`.
+4. **Só então** fazer `app.tramita` redirecionar no Traefik para `tramita.`, mantendo caminho e parâmetros. Conferir com
+   `curl -sI 'https://app.tramita.autohubs.com.br/senha?token=teste'`: o `location` precisa terminar em
+   `/senha?token=teste`.
+5. Apontar o monitor externo (§3) para o endereço novo.
+
+O domínio `app.tramita` e o DNS dele ficam para sempre: links já enviados usam esse endereço.
+
 ## 2. Variáveis de ambiente (painel do Dokploy)
 
 - A api não sobe sem `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY`. O worker não sobe sem
