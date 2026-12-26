@@ -5,7 +5,7 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
 
 ## 1. Deploy
 
-- O deploy é feito pelo Dokploy a partir do repositório. O `docker-compose.prod.yml` define `api`, `worker`, `web`, `site` e `docs`.
+- O deploy é feito pelo Dokploy a partir do repositório. O `docker-compose.prod.yml` define `api`, `worker`, `web` e `docs`.
   Postgres e Redis são serviços do próprio Dokploy, fora deste compose.
 - **Migrations rodam sozinhas** quando o container da `api` sobe (`apps/api/entrypoint.sh`). O `worker` não
   migra (`RUN_MIGRATIONS=false`). Conferir no log da api: `Aplicando migrations...` seguido de
@@ -66,7 +66,7 @@ do worker fica *unhealthy* se o batimento passar de 2 min.
 Better Stack ou UptimeRobot:
 1. Monitor HTTP em `https://api.tramita.autohubs.com.br/health/ready`, a cada 1 min, alerta se não for 200
    por 2 checagens seguidas.
-2. Monitor HTTP em `https://app.tramita.autohubs.com.br`, a cada 1 min.
+2. Monitor HTTP em `https://tramita.autohubs.com.br`, a cada 1 min.
 3. Alerta por WhatsApp/e-mail para o responsável.
 
 Quem descobre o problema tem que ser o monitor, não o cliente.

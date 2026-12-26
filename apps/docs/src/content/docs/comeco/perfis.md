@@ -3,7 +3,7 @@ title: Perfis e o que cada um vê
 description: Admin, Gerente, Colaborador e o cliente no portal — o que cada perfil acessa e pode fazer.
 ---
 
-Todo mundo entra pelo mesmo endereço, [app.tramita.autohubs.com.br](https://app.tramita.autohubs.com.br/login). O Tramita reconhece o perfil e leva cada pessoa para a área dela.
+Todo mundo entra pelo mesmo endereço, [tramita.autohubs.com.br](https://tramita.autohubs.com.br/login). O Tramita reconhece o perfil e leva cada pessoa para a área dela.
 
 ## No escritório
 
