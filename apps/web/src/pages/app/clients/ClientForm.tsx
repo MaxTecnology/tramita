@@ -23,6 +23,7 @@ import {
   type CompanyForm,
   type CoverageRow,
 } from './clientFormStatus'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 type Tab = 'empresa' | 'departamentos' | 'acesso' | 'recorrentes'
 
@@ -50,15 +51,17 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel,
   })
   const [tab, setTab] = useState<Tab>('empresa')
 
-  const { data: departments = [] } = useQuery<Department[]>({
+  const departmentsQuery = useQuery<Department[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
   // Responsible of a department must belong to it (admins are exempt)
-  const { data: teamMembers = [] } = useQuery<TeamMember[]>({
+  const teamMembersQuery = useQuery<TeamMember[]>({
     queryKey: ['user-options'],
     queryFn: () => api.get('/users/options').then((r) => r.data),
   })
+  const { data: teamMembers = [] } = teamMembersQuery
 
   const departmentNames = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments])
   const status = computeClientFormStatus(form, departmentNames)
@@ -102,6 +105,7 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel,
 
   return (
     <div className="space-y-4">
+      <LoadNotice queries={[['a equipe', teamMembersQuery]]} />
       <div className="flex overflow-x-auto border-b border-border">
         {tabs.map((t) => (
           <button
@@ -121,7 +125,8 @@ export function ClientForm({ initial, submitLabel, isSaving, onSubmit, onCancel,
 
       {tab === 'empresa' && <CompanyTab company={form.company} onChange={setCompany} previousPlace={previousPlace} />}
 
-      {tab === 'departamentos' && (
+      {tab === 'departamentos' && departmentsQuery.isLoadingError && <LoadError what="os departamentos" query={departmentsQuery} />}
+      {tab === 'departamentos' && departmentsQuery.data && (
         <DepartmentsTab
           departments={departments}
           teamMembers={teamMembers}
@@ -217,7 +222,8 @@ function LocationFields({ company, onChange, previousPlace, lookupMissedCity }: 
   lookupMissedCity: boolean
 }) {
   const uf = isUf(company.estado) ? company.estado : ''
-  const { data: cities = [], isLoading } = useMunicipalities(uf)
+  const citiesQuery = useMunicipalities(uf)
+  const { data: cities = [], isLoading } = citiesQuery
   return (
     <>
       <div className="space-y-1">
@@ -251,6 +257,7 @@ function LocationFields({ company, onChange, previousPlace, lookupMissedCity }: 
           <p className="text-xs text-amber-600 dark:text-amber-400">{lookupMissedCity ? 'Escolha a cidade' : 'Informe a cidade do cliente'}</p>
         )}
       </div>
+      <LoadNotice className="sm:col-span-2" queries={[['as cidades', citiesQuery]]} />
       {previousPlace && (
         <p className="sm:col-span-2 text-xs text-muted-foreground">Cadastro anterior: {previousPlace}</p>
       )}
@@ -430,11 +437,12 @@ function PortalAccessTab({
   const allServedIds = served.map((d) => d.id)
 
   const debouncedSearch = useDebouncedValue(search.trim(), 300)
-  const { data: results = [] } = useQuery<ClientUserSearchResult[]>({
+  const resultsQuery = useQuery<ClientUserSearchResult[]>({
     queryKey: ['client-user-search', debouncedSearch],
     queryFn: () => api.get('/clients/search-users', { params: { q: debouncedSearch } }).then((r) => r.data),
     enabled: debouncedSearch.length >= 2,
   })
+  const { data: results = [] } = resultsQuery
 
   if (served.length === 0) {
     return <p className="text-sm text-muted-foreground py-6 text-center">Marque antes os departamentos que atendem o cliente.</p>
@@ -479,6 +487,7 @@ function PortalAccessTab({
         {mode === 'search' ? (
           <div className="space-y-1.5">
             <Input placeholder="Buscar por nome ou e-mail..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <LoadNotice queries={[['o resultado da busca', resultsQuery]]} />
             {results.length > 0 && (
               <ul className="border border-border rounded-md divide-y divide-border">
                 {results.map((u) => (

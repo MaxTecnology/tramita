@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { NotificationList } from './NotificationList'
 import { notificationsApi, UNREAD_KEY, LIST_KEY, type InAppNotification } from './notifications'
 import { inboxSoundOn, setInboxSound, browserNoticePermission, askBrowserNoticePermission } from '@/lib/inbox-alert'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Props {
   base: '/app' | '/portal'
@@ -24,17 +25,19 @@ export function NotificationBell({ base, onOpen, align = 'left', className }: Pr
 
   // Real time comes from the bell stream (useInboxStream in the layouts); focus and a slow poll
   // are only the fallback for a dropped connection
+  // load-error: a counter on the bell; opening it says what failed
   const { data: unread } = useQuery({
     queryKey: UNREAD_KEY,
     queryFn: notificationsApi.unreadCount,
     refetchOnWindowFocus: true,
     refetchInterval: 5 * 60_000,
   })
-  const { data: latest } = useQuery({
+  const latestQuery = useQuery({
     queryKey: [...LIST_KEY, 'latest'],
     queryFn: () => notificationsApi.list({ limit: 10 }),
     enabled: open,
   })
+  const { data: latest } = latestQuery
   const readAll = useMutation({
     mutationFn: notificationsApi.readAll,
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: UNREAD_KEY }), qc.invalidateQueries({ queryKey: LIST_KEY })]),
@@ -115,7 +118,9 @@ export function NotificationBell({ base, onOpen, align = 'left', className }: Pr
             )}
           </div>
           <div className="max-h-[60vh] overflow-y-auto">
-            {latest ? (
+            {latestQuery.isLoadingError ? (
+              <LoadError what="as notificações" query={latestQuery} className="py-6" />
+            ) : latest ? (
               <NotificationList items={latest.items} onOpen={(n) => { setOpen(false); onOpen?.(n) }} />
             ) : (
               <p className="px-4 py-8 text-center text-sm text-muted-foreground">Carregando…</p>

@@ -11,6 +11,7 @@ import { ArrowLeft } from 'lucide-react'
 import { cnpjValido } from '@/lib/documento'
 import { TramitaLogo } from '@/components/brand/TramitaLogo'
 import { formatPrice } from '@/lib/money'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Plan { id: string; name: string; maxClients: number; priceMonthly: number }
 type Step = 'plan' | 'form'
@@ -27,17 +28,19 @@ export default function Register() {
 
 
   // Closed by default: AutoHubs creates the office and hands over the access (PUBLIC_SIGNUP_ENABLED)
-  const { data: signup, isPending: signupPending } = useQuery<{ enabled: boolean }>({
+  const signupQuery = useQuery<{ enabled: boolean }>({
     queryKey: ['public', 'signup-status'],
     queryFn: () => api.get('/organizations/signup-status').then((r) => r.data as { enabled: boolean }),
   })
+  const { data: signup, isPending: signupPending } = signupQuery
   const signupOpen = signup?.enabled === true
 
-  const { data: plans = [], isLoading } = useQuery<Plan[]>({
+  const plansQuery = useQuery<Plan[]>({
     queryKey: ['public', 'plans'],
     queryFn: () => api.get('/organizations/plans').then((r) => r.data as Plan[]),
     enabled: signupOpen,
   })
+  const { data: plans = [], isLoading } = plansQuery
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -67,6 +70,8 @@ export default function Register() {
   }
 
   if (signupPending) return <div className="min-h-screen bg-background p-8 text-muted-foreground">Carregando...</div>
+
+  if (signupQuery.isLoadingError) return <div className="min-h-screen bg-background p-8"><LoadError what="o cadastro" query={signupQuery} /></div>
 
   if (!signupOpen) {
     return (
@@ -101,6 +106,8 @@ export default function Register() {
 
           {isLoading ? (
             <p className="text-muted-foreground">Carregando planos...</p>
+          ) : plansQuery.isLoadingError ? (
+            <LoadError what="os planos" query={plansQuery} />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-3xl">
               {plans.map((plan) => (

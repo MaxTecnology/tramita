@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Card } from '@/components/ui/card'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface StageTimes {
   columns: { columnId: string; title: string; totalBusinessDays: number; avgBusinessDays: number }[]
@@ -12,10 +13,12 @@ const days = (n: number) => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`
 // Time per stage of a process: business days the OS spent in each column, and per OS how much was
 // office work versus waiting for the client
 export function StageTimesPanel({ boardId }: { boardId: string }) {
-  const { data, isLoading } = useQuery<StageTimes>({
+  const dataQuery = useQuery<StageTimes>({
     queryKey: ['stage-times', boardId],
     queryFn: () => api.get(`/boards/${boardId}/stage-times`).then((r) => r.data),
   })
+  const { data, isLoading } = dataQuery
+  if (dataQuery.isLoadingError) return <LoadError what="os tempos por etapa" query={dataQuery} className="py-6" />
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Carregando...</p>
   return (
     <div className="grid gap-3 md:grid-cols-2">
@@ -50,10 +53,12 @@ interface OSDashboard {
 
 // Dashboard cards: why things are late, what is still to be explained, office × client time per model
 export function OSIndicators({ from, to }: { from: string; to: string }) {
-  const { data } = useQuery<OSDashboard>({
+  const dataLoadQuery = useQuery<OSDashboard>({
     queryKey: ['dashboard-os', from, to],
     queryFn: () => api.get('/dashboard/os', { params: { from, to } }).then((r) => r.data),
   })
+  const { data } = dataLoadQuery
+  if (dataLoadQuery.isLoadingError) return <LoadNotice queries={[['os indicadores de OS', dataLoadQuery]]} />
   if (!data) return null
   return (
     <div className="grid gap-3 lg:grid-cols-3">

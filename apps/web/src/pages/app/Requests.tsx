@@ -20,6 +20,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { SearchField } from '@/components/ui/search-field'
 import { formatDateOnlyUTC, formatCompetence } from '@/lib/dates'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 const STATUS_LABEL: Record<ClientRequest['status'], string> = {
   PENDING: 'Pendente',
@@ -69,7 +70,7 @@ export default function Requests() {
   const me = useMyScope()
   const [scopeFilter, setScopeFilter] = useScopeFilter('requests', me)
 
-  const { data: requests = [], isLoading, isPlaceholderData } = useQuery<ClientRequest[]>({
+  const requestsQuery = useQuery<ClientRequest[]>({
     queryKey: ['requests', statusFilter, scopeFilter],
     queryFn: () => api.get('/requests', {
       params: { ...scopeParams(scopeFilter), ...(statusFilter ? { status: statusFilter } : {}) },
@@ -77,6 +78,7 @@ export default function Requests() {
     // Another filter keeps the cards until the new ones arrive (shown as loading, out of reach)
     placeholderData: keepPreviousData,
   })
+  const { data: requests = [], isLoading, isPlaceholderData } = requestsQuery
 
   const filtered = useMemo(() => {
     return requests.filter((r) => {
@@ -107,20 +109,22 @@ export default function Requests() {
     document.getElementById(`request-${expandedId}`)?.scrollIntoView?.({ block: 'center' })
   }, [expandedId, requests])
 
-  const { data: clientBoards = [] } = useQuery<Board[]>({
+  const clientBoardsQuery = useQuery<Board[]>({
     queryKey: ['boards', 'by-client', approving?.client?.id],
     queryFn: () => api.get('/boards', { params: { clientId: approving?.client?.id } }).then((r) => r.data),
     enabled: !!approving && mode === 'EXISTING_BOARD',
   })
+  const { data: clientBoards = [] } = clientBoardsQuery
 
   const selectedBoard = clientBoards.find((b) => b.id === boardId)
 
   // Standalone OS models: a request for an OS opens as it; a free one can be turned into one
-  const { data: standaloneModels = [] } = useQuery<{ id: string; name: string }[]>({
+  const standaloneModelsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['os-models', 'standalone'],
     queryFn: () => api.get('/os-models', { params: { usage: 'standalone' } }).then((r) => r.data),
     enabled: !!approving,
   })
+  const { data: standaloneModels = [] } = standaloneModelsQuery
 
   function openApproval(req: ClientRequest) {
     setApproving(req)
@@ -238,6 +242,8 @@ export default function Requests() {
       <div aria-busy={isPlaceholderData} inert={isPlaceholderData} className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
       {isLoading ? (
         <p role="status" className="py-12 text-center text-sm text-muted-foreground">Carregando solicitações...</p>
+      ) : requestsQuery.isLoadingError ? (
+        <LoadError what="as solicitações" query={requestsQuery} />
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
           <Inbox size={48} className="mb-3 opacity-40" />
@@ -344,6 +350,7 @@ export default function Requests() {
       <Dialog open={!!approving} onOpenChange={(open) => { if (!open) setApproving(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Aprovar solicitação</DialogTitle></DialogHeader>
+          <LoadNotice queries={[['os processos do cliente', clientBoardsQuery], ['os modelos de OS', standaloneModelsQuery]]} />
           <div className="space-y-4 mt-2">
             <div className="flex rounded-md border border-border overflow-hidden w-fit">
               <button

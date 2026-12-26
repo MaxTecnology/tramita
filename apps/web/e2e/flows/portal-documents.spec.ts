@@ -3,7 +3,6 @@ import { test, expect } from '../fixtures'
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://app.maximizebot.com.br/**', (route) => route.fulfill({ status: 200, body: '{}' }))
-  await page.route('https://*.backblazeb2.com/**', (route) => route.fulfill({ status: 200, body: '{}' }))
 })
 
 // The seed sends "Guia DAS E2E" (R$ 1.234,56) to the client and asks for "Extrato bancário E2E" in

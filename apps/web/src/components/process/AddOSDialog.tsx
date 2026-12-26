@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Board, OSModel } from '@/types'
+import { LoadNotice } from '@/components/ui/load-error'
 
 const selectCls = 'flex h-9 w-full rounded-md border border-border bg-surface px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const FINISHED = ['DONE', 'DISREGARDED']
@@ -24,9 +25,10 @@ export function AddOSDialog({ open, board, onClose }: { open: boolean; board: Pi
   const [competence, setCompetence] = useState('')
   const [dependsOn, setDependsOn] = useState<string[]>([])
 
-  const { data: models = [] } = useQuery<ModelOption[]>({
+  const modelsQuery = useQuery<ModelOption[]>({
     queryKey: ['os-models', 'all'], queryFn: () => api.get('/os-models').then((r) => r.data), enabled: open,
   })
+  const { data: models = [] } = modelsQuery
   const usable = models.filter((m) => m.usableInProcess && m.isActive)
   const model = usable.find((m) => m.id === osModelId)
   const openOS = columns.flatMap((c) => c.tasks).filter((t) => t.osModelId && !FINISHED.includes(t.status))
@@ -58,6 +60,7 @@ export function AddOSDialog({ open, board, onClose }: { open: boolean; board: Pi
     <Dialog open={open} onOpenChange={(v) => { if (!v) close() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Adicionar OS ao processo</DialogTitle></DialogHeader>
+        <LoadNotice queries={[['os modelos de OS', modelsQuery]]} />
         <form className="space-y-4 mt-2" onSubmit={(e) => { e.preventDefault(); if (canAdd) add.mutate() }}>
           <div className="space-y-1.5">
             <Label htmlFor="add-os-model">Modelo de OS</Label>

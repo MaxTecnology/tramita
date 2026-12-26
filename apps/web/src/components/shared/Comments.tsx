@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Comment, DrawerRole } from '@/types'
 import { toast } from 'sonner'
+import { LoadError } from '@/components/ui/load-error'
 
 type EntityType = 'task' | 'request'
 
@@ -34,10 +35,11 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
   const [internal, setInternal] = useState(false)
   const queryKey = [entityType === 'task' ? 'comments' : 'request-comments', entityId]
 
-  const { data: comments = [] } = useQuery<Comment[]>({
+  const commentsQuery = useQuery<Comment[]>({
     queryKey,
     queryFn: () => api.get(basePath(entityType, entityId)).then((r) => r.data),
   })
+  const { data: comments = [] } = commentsQuery
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -80,6 +82,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
   return (
     <div className="flex flex-col gap-3">
       <div className="space-y-2">
+        {commentsQuery.isLoadingError && <LoadError what="a conversa" query={commentsQuery} className="py-4" />}
         {comments.map((c) => {
           const isClient = c.authorType === 'CLIENT'
           const author = isClient ? c.client : c.user

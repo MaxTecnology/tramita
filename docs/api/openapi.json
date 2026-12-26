@@ -1261,7 +1261,8 @@
                     "items": {
                       "type": "string",
                       "pattern": "^[cC][^\\s-]{8,}$"
-                    }
+                    },
+                    "maxItems": 200
                   },
                   "seesDepartmentWork": {
                     "type": "boolean"
@@ -1372,7 +1373,8 @@
                       "type": "string",
                       "pattern": "^[cC][^\\s-]{8,}$"
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "seesDepartmentWork": {
                     "type": "boolean"
@@ -1566,7 +1568,8 @@
                       "type": "string",
                       "pattern": "^[cC][^\\s-]{8,}$"
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 5000
                   },
                   "departmentId": {
                     "type": "string",
@@ -1803,7 +1806,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "clientUsers": {
                     "type": "array",
@@ -1822,7 +1826,8 @@
                                 "type": "string",
                                 "pattern": "^[cC][^\\s-]{8,}$"
                               },
-                              "minItems": 1
+                              "minItems": 1,
+                              "maxItems": 200
                             }
                           },
                           "required": [
@@ -1854,7 +1859,8 @@
                                 "type": "string",
                                 "pattern": "^[cC][^\\s-]{8,}$"
                               },
-                              "minItems": 1
+                              "minItems": 1,
+                              "maxItems": 200
                             }
                           },
                           "required": [
@@ -1866,7 +1872,8 @@
                         }
                       ]
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   }
                 },
                 "required": [
@@ -2118,7 +2125,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "clientUsers": {
                     "type": "array",
@@ -2137,7 +2145,8 @@
                                 "type": "string",
                                 "pattern": "^[cC][^\\s-]{8,}$"
                               },
-                              "minItems": 1
+                              "minItems": 1,
+                              "maxItems": 200
                             }
                           },
                           "required": [
@@ -2169,7 +2178,8 @@
                                 "type": "string",
                                 "pattern": "^[cC][^\\s-]{8,}$"
                               },
-                              "minItems": 1
+                              "minItems": 1,
+                              "maxItems": 200
                             }
                           },
                           "required": [
@@ -2181,7 +2191,8 @@
                         }
                       ]
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   }
                 },
                 "required": [
@@ -3099,6 +3110,7 @@
                     "items": {
                       "type": "string"
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "departmentId": {
@@ -3575,7 +3587,8 @@
                     "type": "array",
                     "items": {
                       "type": "string"
-                    }
+                    },
+                    "maxItems": 50
                   },
                   "departmentId": {
                     "type": "string",
@@ -7800,6 +7813,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "documentDeliveries": {
@@ -7832,6 +7846,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   }
                 },
@@ -7985,6 +8000,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   },
                   "documentDeliveries": {
@@ -8017,6 +8033,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "maxItems": 50,
                     "default": []
                   }
                 },
@@ -10274,7 +10291,8 @@
                       "type": "string",
                       "pattern": "^[cC][^\\s-]{8,}$"
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 5000
                   }
                 },
                 "required": [
@@ -10384,7 +10402,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 5000
                   }
                 },
                 "required": [
@@ -10717,7 +10736,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 5000
                   }
                 },
                 "additionalProperties": false
@@ -10929,6 +10949,7 @@
                             ],
                             "additionalProperties": false
                           },
+                          "maxItems": 50,
                           "default": []
                         }
                       },
@@ -10937,7 +10958,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 50
                   },
                   "items": {
                     "type": "array",
@@ -10958,6 +10980,7 @@
                             "type": "integer",
                             "minimum": 0
                           },
+                          "maxItems": 100,
                           "default": []
                         }
                       },
@@ -11119,6 +11142,7 @@
                             ],
                             "additionalProperties": false
                           },
+                          "maxItems": 50,
                           "default": []
                         }
                       },
@@ -11127,7 +11151,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 50
                   },
                   "items": {
                     "type": "array",
@@ -11148,6 +11173,7 @@
                             "type": "integer",
                             "minimum": 0
                           },
+                          "maxItems": 100,
                           "default": []
                         }
                       },
@@ -12489,7 +12515,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "zonas": {
                     "type": "array",
@@ -12550,7 +12577,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   }
                 },
                 "required": [
@@ -12639,7 +12667,8 @@
                               "h"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "maxItems": 50000
                         },
                         "largura": {
                           "type": "number"
@@ -12654,7 +12683,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 500
                   },
                   "ancoras": {
                     "type": "array",
@@ -12688,7 +12718,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "excluirModeloId": {
                     "type": "string",
@@ -12773,7 +12804,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   },
                   "zonas": {
                     "type": "array",
@@ -12834,7 +12866,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 200
                   }
                 },
                 "required": [

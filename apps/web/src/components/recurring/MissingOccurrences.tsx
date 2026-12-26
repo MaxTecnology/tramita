@@ -7,6 +7,7 @@ import { askConfirm } from '@/components/ui/app-dialogs'
 import { Button } from '@/components/ui/button'
 import type { MissingOccurrence } from '@/types'
 import { BatchDialog } from './BatchDialog'
+import { LoadNotice } from '@/components/ui/load-error'
 
 interface Group { key: string; templateId: string; title: string; month: string; items: MissingOccurrence[]; clients: string[] }
 
@@ -28,11 +29,12 @@ const who = (clients: string[]) => (clients.length <= 3 ? clients.join(', ') : `
 
 // Open months the automatic control does not answer for: one line per recurrence and month, to create or to skip
 export function MissingOccurrences({ enabled = true, canAct, templateId }: { enabled?: boolean; canAct: boolean; templateId?: string }) {
-  const { data = [] } = useQuery<MissingOccurrence[]>({
+  const dataQuery = useQuery<MissingOccurrence[]>({
     queryKey: ['recurring-missing'],
     queryFn: () => api.get('/recurring-templates/missing').then((r) => r.data),
     enabled,
   })
+  const { data = [] } = dataQuery
   const missing = useMemo(() => (templateId ? data.filter((m) => m.templateId === templateId) : data), [data, templateId])
   const groups = useMemo(() => groupByTemplateAndMonth(missing), [missing])
   const [showAll, setShowAll] = useState(false)
@@ -51,6 +53,7 @@ export function MissingOccurrences({ enabled = true, canAct, templateId }: { ena
 
   return (
     <>
+      <LoadNotice queries={[['as tarefas recorrentes que faltam', dataQuery]]} />
       {groups.length > 0 && (
         <section aria-label="Tarefas recorrentes faltando" className="space-y-3 rounded-lg border border-warning-text/30 bg-warning-bg p-4">
           <div>

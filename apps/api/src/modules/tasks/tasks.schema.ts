@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 
 export const createTaskSchema = z.object({
   title: z.string().min(1),
@@ -6,7 +7,7 @@ export const createTaskSchema = z.object({
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
   assigneeId: z.string().cuid().optional(),
   dueDate: z.string().datetime().optional(),
-  tags: z.array(z.string()).default([]),
+  tags: listOf(z.string(), LIST_LIMITS.tags, 'etiquetas').default([]),
   departmentId: z.string().cuid(),
 })
 
@@ -32,7 +33,7 @@ export const updateTaskSchema = z.object({
   status: z.enum(['OPEN', 'STARTED', 'DONE', 'DISREGARDED', 'BLOCKED']).optional(),
   assigneeId: z.string().cuid().nullable().optional(),
   dueDate: z.string().datetime().nullable().optional(),
-  tags: z.array(z.string()).optional(),
+  tags: listOf(z.string(), LIST_LIMITS.tags, 'etiquetas').optional(),
   departmentId: z.string().cuid().optional(),
   visibleToClient: z.boolean().optional(),
   targetDate: z.string().datetime().nullable().optional(),

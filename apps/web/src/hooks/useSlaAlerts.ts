@@ -54,6 +54,7 @@ export function useSlaAlerts(): { permissionNeeded: boolean; requestPermission: 
     return () => clearInterval(interval)
   }, [])
 
+  // load-error: background reminders, asked again every tick
   const { data: tasks = [] } = useQuery<SlaTask[]>({
     queryKey: ['sla-alert-tasks', user?.id],
     queryFn: () => api.get('/tasks', { params: buildSlaTasksParams(user!.id) }).then((r) => r.data.items ?? r.data),
@@ -62,6 +63,7 @@ export function useSlaAlerts(): { permissionNeeded: boolean; requestPermission: 
     refetchIntervalInBackground: true,
   })
 
+  // load-error: background reminders, asked again every tick
   const { data: preference } = useQuery<SlaPreference>({
     queryKey: ['sla-preference'],
     queryFn: () => api.get('/sla/preferences').then((r) => r.data),

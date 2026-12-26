@@ -14,6 +14,7 @@ import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
 import type { ClientImportSummary, ClientImportView, InviteRunAnswer } from '@/types'
 import { isRunOpen, runAnswerText } from '@/pages/app/settings/inviteRunText'
 import { importProgress, importStatusLabel, isImportRunning } from './clientImportStatus'
+import { LoadError } from '@/components/ui/load-error'
 
 const POLL_MS = 2000
 const XLSX_ACCEPT = '.xlsx'
@@ -30,17 +31,19 @@ export default function ClientImport() {
 
   const open = (id: string | null) => setParams(id ? { id } : {}, { replace: true })
 
-  const { data: history = [], isLoading: historyLoading } = useQuery({
+  const historyQuery = useQuery({
     queryKey: ['client-imports'],
     queryFn: () => api.get<ClientImportSummary[]>('/clients/import').then((r) => r.data),
   })
+  const { data: history = [], isLoading: historyLoading } = historyQuery
 
-  const { data: current } = useQuery({
+  const currentQuery = useQuery({
     queryKey: ['client-import', importId],
     queryFn: () => api.get<ClientImportView>(`/clients/import/${importId}`).then((r) => r.data),
     enabled: !!importId,
     refetchInterval: (query) => (query.state.data && isImportRunning(query.state.data.status) ? POLL_MS : false),
   })
+  const { data: current } = currentQuery
 
   // The history row of the import on screen follows its status (polling only refreshes the detail)
   const currentStatus = current?.status
@@ -140,6 +143,7 @@ export default function ClientImport() {
         </section>
       </div>
 
+      {currentQuery.isLoadingError && <LoadError what="a importação" query={currentQuery} />}
       {current && (
         <ImportDetail
           view={current}
@@ -155,6 +159,8 @@ export default function ClientImport() {
         <ListTable<ClientImportSummary>
           label="Importações anteriores"
           loading={historyLoading}
+          query={historyQuery}
+          what="as importações"
           interactive
           rows={history}
           rowKey={(i) => i.id}

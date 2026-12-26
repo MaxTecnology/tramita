@@ -97,19 +97,22 @@ export async function reactivateUser(id: string, organizationId: string) {
 }
 
 export async function updateUser(id: string, organizationId: string, data: UpdateUserBody) {
-  const user = await prisma.user.findFirst({ where: { id, organizationId, isActive: true } })
-  if (!user) throw new AppError(404, 'Usuário não encontrado')
-  const emailChanged = data.email !== undefined && data.email !== user.email
-  const invitePending = emailChanged && user.passwordSetAt === null
+  if (!(await prisma.user.count({ where: { id, organizationId, isActive: true } }))) throw new AppError(404, 'Usuário não encontrado')
   const { departmentIds, ...fields } = data
-  const endsSessions = (fields.role !== undefined && fields.role !== user.role) || emailChanged
-  if (endsSessions) await refuseCurrentAccess(id)
 
-  const updated = present(await prisma.$transaction(async (tx) => {
-    if (departmentIds) {
-      const next = await assertDepartmentsOfOrg(tx, organizationId, departmentIds)
-      // Same exclusive lock as deactivation: nobody makes them responsible in a department being removed
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR UPDATE`
+  const { updated, endsSessions, invitePending } = await prisma.$transaction(async (tx) => {
+    const next = departmentIds && await assertDepartmentsOfOrg(tx, organizationId, departmentIds)
+    // Nobody makes them responsible (lockUsersForShare) in a department being removed, and nobody deactivates them.
+    // What changes is measured under the lock: another edit at the same time was already saved, or waits.
+    // NO KEY: records that only point to the person, such as an invite being written, go on (until a new e-mail
+    // is saved: a unique column raises the lock)
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR NO KEY UPDATE`
+    const user = await tx.user.findFirst({ where: { id, organizationId, isActive: true } })
+    if (!user) throw new AppError(404, 'Usuário não encontrado')
+    const emailChanged = data.email !== undefined && data.email !== user.email
+    const endsSessions = (fields.role !== undefined && fields.role !== user.role) || emailChanged
+
+    if (next) {
       const removed = await tx.userDepartment.findMany({
         where: { userId: id, departmentId: { notIn: next } },
         select: { departmentId: true, department: { select: { name: true } } },
@@ -125,8 +128,10 @@ export async function updateUser(id: string, organizationId: string, data: Updat
     }
     // A link sent to the old address must not set the password of the account now at the new one
     if (emailChanged) await closeOpenLinks({ userId: id }, tx)
-    return tx.user.update({ where: { id }, data: { ...fields, ...(endsSessions && sessionsEndNow) }, select: SELECT })
-  }).catch(rethrowEmailTaken))
+    if (endsSessions) await refuseCurrentAccess(id)
+    const saved = await tx.user.update({ where: { id }, data: { ...fields, ...(endsSessions && sessionsEndNow) }, select: SELECT })
+    return { updated: present(saved), endsSessions, invitePending: emailChanged && user.passwordSetAt === null }
+  }).catch(rethrowEmailTaken)
   // A new role or e-mail takes effect now: the sessions issued before end
   if (endsSessions) await revokeSessions(id)
   // The invite still waiting goes again, to the new address

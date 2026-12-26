@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
+import { LoadError } from '@/components/ui/load-error'
 
 interface HolidayList {
   national: { date: string; name: string }[]
@@ -25,10 +26,11 @@ export default function Holidays() {
   const [date, setDate] = useState('')
   const [name, setName] = useState('')
 
-  const { data, isLoading } = useQuery<HolidayList>({
+  const dataQuery = useQuery<HolidayList>({
     queryKey: ['holidays', year],
     queryFn: () => api.get('/holidays', { params: { year } }).then((r) => r.data),
   })
+  const { data, isLoading } = dataQuery
   const refresh = () => { qc.invalidateQueries({ queryKey: ['holidays'] }); qc.invalidateQueries({ queryKey: ['holiday-days'] }) }
 
   const addMutation = useMutation({
@@ -83,6 +85,8 @@ export default function Holidays() {
 
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
+      ) : dataQuery.isLoadingError ? (
+        <LoadError what="os feriados" query={dataQuery} />
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center py-12 text-muted-foreground"><CalendarOff size={40} className="mb-2 opacity-40" /><p className="text-sm">Nenhum feriado</p></div>
       ) : (

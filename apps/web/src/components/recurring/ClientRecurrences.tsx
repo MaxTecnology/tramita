@@ -5,6 +5,7 @@ import { periodLabel } from '@/lib/recurring'
 import { Button } from '@/components/ui/button'
 import type { ClientRecurrence } from '@/types'
 import { BatchDialog } from './BatchDialog'
+import { LoadError } from '@/components/ui/load-error'
 
 const PERIODICITY: Record<ClientRecurrence['periodicity'], string> = { WEEKLY: 'Semanal', MONTHLY: 'Mensal', QUARTERLY: 'Trimestral', ANNUAL: 'Anual' }
 
@@ -15,13 +16,15 @@ function blocked(t: ClientRecurrence): string | null {
 
 // Tab of the client: what is generated for it, and linking several recurrences at once
 export function ClientRecurrences({ clientId, clientName, isActive }: { clientId: string; clientName: string; isActive: boolean }) {
-  const { data, isLoading } = useQuery<ClientRecurrence[]>({
+  const dataQuery = useQuery<ClientRecurrence[]>({
     queryKey: ['recurring-by-client', clientId],
     queryFn: () => api.get(`/recurring-templates/by-client/${clientId}`).then((r) => r.data),
   })
+  const { data, isLoading } = dataQuery
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState(false)
 
+  if (dataQuery.isLoadingError) return <LoadError what="as tarefas recorrentes" query={dataQuery} className="py-6" />
   if (isLoading || !data) return <p className="py-6 text-center text-sm text-muted-foreground">Carregando...</p>
   if (data.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma tarefa recorrente ativa. Cadastre em Configurações › Tarefas recorrentes.</p>
 

@@ -1,5 +1,6 @@
 import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 
 const accessSchema = z.object({
   clientId: z.string().cuid(),
@@ -14,7 +15,7 @@ export const createClientUserSchema = z.object({
   password: newPasswordSchema.optional(),
   phone: z.string().optional(),
   isActive: z.boolean().default(true),
-  accesses: z.array(accessSchema).min(1, 'Selecione pelo menos um cliente e departamento'),
+  accesses: listOf(accessSchema, LIST_LIMITS.accesses, 'acessos').min(1, 'Selecione pelo menos um cliente e departamento'),
 })
 
 export const updateClientUserSchema = z.object({
@@ -23,7 +24,7 @@ export const updateClientUserSchema = z.object({
   password: newPasswordSchema.optional(),
   phone: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
-  accesses: z.array(accessSchema).min(1, 'Selecione pelo menos um cliente e departamento').optional(),
+  accesses: listOf(accessSchema, LIST_LIMITS.accesses, 'acessos').min(1, 'Selecione pelo menos um cliente e departamento').optional(),
 })
 
 export type CreateClientUserBody = z.infer<typeof createClientUserSchema>

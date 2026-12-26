@@ -9,6 +9,7 @@ import { formatDateOnlyUTC, isPastDateOnlyUTC, formatCompetence } from '@/lib/da
 import { Input } from '@/components/ui/input'
 import { usePortalClient } from './Layout'
 import { documentState, STATE_UI, type ReceivedDocument } from './receivedDocuments'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 const selectCls = 'h-9 rounded-md border border-border bg-surface px-2 text-sm text-foreground'
 
@@ -20,12 +21,13 @@ export default function ReceivedDocuments() {
   const [competence, setCompetence] = useState('')
   const [departmentId, setDepartmentId] = useState('')
 
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['portal-departments', clientId],
     queryFn: () => api.get('/portal/departments', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
-  const { data: docs = [], isLoading } = useQuery<ReceivedDocument[]>({
+  const { data: departments = [] } = departmentsQuery
+  const docsQuery = useQuery<ReceivedDocument[]>({
     queryKey: ['portal-protocols', clientId, situacao, search, competence, departmentId],
     queryFn: () => api.get('/portal/protocols', {
       params: {
@@ -38,6 +40,7 @@ export default function ReceivedDocuments() {
     }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: docs = [], isLoading } = docsQuery
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -67,8 +70,12 @@ export default function ReceivedDocuments() {
         </select>
       </div>
 
+      <LoadNotice queries={[['os departamentos', departmentsQuery]]} />
+
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
+      ) : docsQuery.isLoadingError ? (
+        <LoadError what="os documentos" query={docsQuery} />
       ) : docs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
           <Inbox size={40} className="mb-3 opacity-40" />

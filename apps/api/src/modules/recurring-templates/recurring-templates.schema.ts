@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 import { ufSchema } from '@/lib/uf'
 
 export const documentRequestItemSchema = z.object({
@@ -99,7 +100,7 @@ export const bulkGenerateSchema = z.object({
   // Only this period (one failed week, not the whole month); dueMonth then counts only if the period is from
   // before a change of periodicity
   duePeriod: duePeriodSchema.optional(),
-  assignmentIds: z.array(z.string().cuid()).min(1, 'Selecione ao menos um cliente'),
+  assignmentIds: listOf(z.string().cuid(), LIST_LIMITS.clients, 'clientes').min(1, 'Selecione ao menos um cliente'),
 })
 
 export type BulkGenerateBody = z.infer<typeof bulkGenerateSchema>

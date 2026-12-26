@@ -22,6 +22,11 @@ Precisa de 8 caracteres ou mais, com letra, número e caractere especial ([regra
 **"Muitas tentativas de login."**
 Depois de várias senhas erradas seguidas, a conta espera alguns minutos. Se não lembra a senha, use **Esqueci minha senha** em vez de tentar de novo.
 
+## Tela que não carrega
+
+**Apareceu "Não foi possível carregar…".**
+O Tramita não conseguiu buscar os dados, por queda da internet ou uma falha momentânea. Não quer dizer que a lista está vazia nem que algo foi apagado. Clique em **Tentar de novo**. Se o aviso continuar, confira a sua conexão e fale com o suporte.
+
 ## Portal do cliente
 
 **O cliente não vê uma tarefa ou documento.**

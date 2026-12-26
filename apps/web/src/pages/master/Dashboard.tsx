@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { LoadError } from '@/components/ui/load-error'
 import { Card, CardContent } from '@/components/ui/card'
 import { TrendingUp, Building2, TrendingDown } from 'lucide-react'
 
@@ -12,13 +13,14 @@ interface Revenue {
 }
 
 export default function MasterDashboard() {
-  const { data, isLoading, error } = useQuery<Revenue>({
+  const revenueQuery = useQuery<Revenue>({
     queryKey: ['master', 'revenue'],
     queryFn: () => api.get('/master/revenue').then((r) => r.data as Revenue),
   })
 
-  if (isLoading) return <div className="p-8 text-muted-foreground">Carregando...</div>
-  if (error) return <div className="p-8 text-danger-text">Erro ao carregar dados.</div>
+  const { data } = revenueQuery
+  if (revenueQuery.isLoadingError) return <LoadError what="a receita" query={revenueQuery} />
+  if (!data) return <div className="p-8 text-muted-foreground">Carregando...</div>
 
   return (
     <div className="p-8">
@@ -26,20 +28,20 @@ export default function MasterDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
           label="MRR"
-          value={brl(data?.mrr ?? 0)}
-          hint={`Asaas ${brl(data?.mrrAsaas ?? 0)} · acerto direto ${brl(data?.mrrManual ?? 0)}`}
+          value={brl(data.mrr)}
+          hint={`Asaas ${brl(data.mrrAsaas)} · acerto direto ${brl(data.mrrManual)}`}
           icon={<TrendingUp size={20} />}
           iconColor="#1E3A5F"
         />
         <StatCard
           label="Orgs Ativas"
-          value={String(data?.totalOrgsAtivas ?? 0)}
+          value={String(data.totalOrgsAtivas)}
           icon={<Building2 size={20} />}
           iconColor="#378ADD"
         />
         <StatCard
           label="Churn"
-          value={String(data?.churn ?? 0)}
+          value={String(data.churn)}
           icon={<TrendingDown size={20} />}
           iconColor="#dc2626"
         />

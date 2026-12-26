@@ -1,3 +1,4 @@
+import { LoadError, type LoadableQuery } from '@/components/ui/load-error'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -55,11 +56,13 @@ const sectionTitle = 'text-sm font-semibold text-foreground'
 // Create and edit share this panel: data, profile and the departments that define what the person sees.
 // The form starts from `initial` when mounted: the page gives it a new `key` for each opening, so a
 // reload of the list behind it never wipes what is being typed.
-export function UserFormPanel({ open, mode, initial, departments, saving, onClose, onSubmit }: {
+export function UserFormPanel({ open, mode, initial, departments, departmentsQuery, saving, onClose, onSubmit }: {
   open: boolean
   mode: 'create' | 'edit'
   initial: UserFormValues
-  departments: { id: string; name: string }[]
+  // Undefined until they load: only a list that arrived empty asks for a department to be registered
+  departments: { id: string; name: string }[] | undefined
+  departmentsQuery: LoadableQuery
   saving: boolean
   onClose: () => void
   onSubmit: (values: UserFormValues) => void
@@ -144,7 +147,11 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
             <h3 className={sectionTitle}>Departamentos</h3>
             <p className="text-xs text-muted-foreground">Define os clientes e o trabalho que a pessoa enxerga.</p>
           </div>
-          {departments.length === 0 ? (
+          {departmentsQuery.isLoadingError ? (
+            <LoadError what="os departamentos" query={departmentsQuery} className="py-6" />
+          ) : !departments ? (
+            <p className="text-sm text-muted-foreground">Carregando...</p>
+          ) : departments.length === 0 ? (
             <p className="text-sm text-muted-foreground">Cadastre um departamento em Configurações antes de cadastrar a equipe.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -165,7 +172,7 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
               })}
             </div>
           )}
-          {form.departmentIds.length === 0 && departments.length > 0 && (
+          {form.departmentIds.length === 0 && !!departments?.length && (
             <p className="text-xs text-muted-foreground">Escolha pelo menos um departamento.</p>
           )}
           {form.role === 'ORG_MEMBER' && (

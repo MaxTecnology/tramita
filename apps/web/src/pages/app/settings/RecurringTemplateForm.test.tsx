@@ -16,6 +16,7 @@ function renderForm() {
   server.use(
     http.get(`${API}/departments`, () => HttpResponse.json([{ id: 'dp', name: 'Pessoal' }])),
     http.get(`${API}/document-reader/obrigacoes`, () => HttpResponse.json([])),
+    http.get(`${API}/recurring-templates/generation-rule`, () => HttpResponse.json({ day: 20 })),
     http.post(`${API}/recurring-templates`, async ({ request }) => { saved = (await request.json()) as Record<string, unknown>; return HttpResponse.json({ id: 't1' }) }),
   )
   render(
@@ -36,7 +37,7 @@ it('organizes the form in sections and explains the calendar in a sentence', asy
   for (const title of ['Identificação', 'Calendário', 'Documentos', 'Comportamento']) {
     expect(await screen.findByRole('heading', { name: new RegExp(title) })).toBeInTheDocument()
   }
-  expect(screen.getByText(/Todo mês, vence no dia 10, referente ao mês anterior\./)).toBeInTheDocument()
+  expect(await screen.findByText(/Todo mês, vence no dia 10, referente ao mês anterior\./)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('radio', { name: 'Trimestral' }))
   expect(screen.getByText(/A cada trimestre/)).toBeInTheDocument()
   expect(screen.getByText('Próximas gerações')).toBeInTheDocument()

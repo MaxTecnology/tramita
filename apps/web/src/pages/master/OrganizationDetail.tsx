@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BillingBadge, type BillingMode } from '@/components/master/BillingBadge'
 import { mensagemDeErro } from '@/lib/utils'
+import { LoadError } from '@/components/ui/load-error'
 
 interface OrgUser {
   id: string
@@ -40,10 +41,11 @@ export default function MasterOrganizationDetail() {
   const { id } = useParams<{ id: string }>()
   const [resetPassword, setResetPassword] = useState<string | null>(null)
 
-  const { data: org, isLoading } = useQuery<OrgDetail>({
+  const orgQuery = useQuery<OrgDetail>({
     queryKey: ['master', 'organizations', id],
     queryFn: () => api.get(`/master/organizations/${id}`).then((r) => r.data as OrgDetail),
   })
+  const { data: org, isLoading } = orgQuery
 
   const resetMutation = useMutation({
     mutationFn: (userId: string) =>
@@ -53,6 +55,7 @@ export default function MasterOrganizationDetail() {
     onError: () => toast.error('Erro ao redefinir senha'),
   })
 
+  if (orgQuery.isLoadingError) return <LoadError what="o escritório" query={orgQuery} />
   if (isLoading || !org) return <div className="p-8 text-muted-foreground">Carregando...</div>
 
   return (

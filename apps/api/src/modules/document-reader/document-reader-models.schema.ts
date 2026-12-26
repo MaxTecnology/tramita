@@ -1,5 +1,6 @@
 // apps/api/src/modules/document-reader/document-reader-models.schema.ts
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 
 export const createObligationTypeSchema = z.object({
   code: z.string().trim().min(1, 'Código obrigatório'),
@@ -37,8 +38,8 @@ const zonaSchema = z.object({
 export const criarModeloSchema = z.object({
   nome: z.string().trim().min(1, 'Nome obrigatório'),
   obligationTypeId: z.string().cuid(),
-  ancoras: z.array(ancoraSchema).min(1, 'Marque pelo menos 1 âncora'),
-  zonas: z.array(zonaSchema).min(1, 'Marque pelo menos 1 campo'),
+  ancoras: listOf(ancoraSchema, LIST_LIMITS.modelFields, 'âncoras').min(1, 'Marque pelo menos 1 âncora'),
+  zonas: listOf(zonaSchema, LIST_LIMITS.modelFields, 'campos').min(1, 'Marque pelo menos 1 campo'),
 })
 export type CriarModeloBody = z.infer<typeof criarModeloSchema>
 
@@ -58,14 +59,14 @@ const itemSchema = z.object({
 })
 const paginaSchema = z.object({
   numero: z.number().int().min(1),
-  itens: z.array(itemSchema),
+  itens: listOf(itemSchema, LIST_LIMITS.pdfItems, 'trechos de texto'),
   largura: z.number().optional(),
   altura: z.number().optional(),
 })
 
 export const verificarColisaoSchema = z.object({
-  paginas: z.array(paginaSchema).min(1),
-  ancoras: z.array(ancoraSchema).min(1),
+  paginas: listOf(paginaSchema, LIST_LIMITS.pdfPages, 'páginas').min(1),
+  ancoras: listOf(ancoraSchema, LIST_LIMITS.modelFields, 'âncoras').min(1),
   excluirModeloId: z.string().cuid().optional(),
 })
 export type VerificarColisaoBody = z.infer<typeof verificarColisaoSchema>

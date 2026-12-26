@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AlertTriangle, Clock, CheckCircle2, Check } from 'lucide-react'
 import { formatPrice } from '@/lib/money'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Plan { id: string; name: string; maxClients: number; priceMonthly: number }
 interface HistoryItem { id: string; event: string; amount: number | null; createdAt: string }
@@ -62,17 +63,19 @@ export default function OrgSubscription() {
     }
   }, [isAuthenticated, user, navigate])
 
-  const { data, isLoading } = useQuery<SubscriptionData>({
+  const dataQuery = useQuery<SubscriptionData>({
     queryKey: ['org', 'subscription'],
     queryFn: () => api.get('/org/subscription').then((r) => r.data as SubscriptionData),
     enabled: isAuthenticated && user?.role === 'ORG_ADMIN',
   })
+  const { data, isLoading } = dataQuery
 
-  const { data: plans = [] } = useQuery<Plan[]>({
+  const plansQuery = useQuery<Plan[]>({
     queryKey: ['public', 'plans'],
     queryFn: () => api.get('/organizations/plans').then((r) => r.data as Plan[]),
     enabled: showChangePlan,
   })
+  const { data: plans = [] } = plansQuery
 
   const changePlanMutation = useMutation({
     mutationFn: (planId: string) => api.post('/org/subscription/change-plan', { planId }),
@@ -86,6 +89,7 @@ export default function OrgSubscription() {
 
   if (!isAuthenticated || user?.role !== 'ORG_ADMIN') return null
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>
+  if (dataQuery.isLoadingError) return <LoadError what="a assinatura" query={dataQuery} />
   if (!data) return null
 
   const usagePercent = Math.min(Math.round((data.clientsCount / data.plan.maxClients) * 100), 100)
@@ -165,6 +169,7 @@ export default function OrgSubscription() {
       {showChangePlan && (
         <div className="bg-surface rounded-xl border border-border shadow-sm p-5 mb-4">
           <p className="text-xs font-medium text-muted-foreground mb-4">Selecione o novo plano</p>
+          {plansQuery.isLoadingError && <LoadError what="os planos" query={plansQuery} />}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {plans.map((plan) => {
               const isCurrent = plan.id === data.plan.id

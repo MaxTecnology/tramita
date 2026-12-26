@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { MarkPaidDialog } from '@/components/portal/MarkPaidDialog'
 import { documentState, STATE_UI, type ReceivedDocument } from './receivedDocuments'
 import { askConfirm } from '@/components/ui/app-dialogs'
+import { LoadError, isNotFound } from '@/components/ui/load-error'
 
 interface DocumentDetail extends ReceivedDocument {
   content: string | null
@@ -39,11 +40,12 @@ export default function ReceivedDocumentDetail() {
   const [showHistory, setShowHistory] = useState(false)
 
   // Opening the detail registers "Visualizado" (protocol semantics)
-  const { data: doc, isLoading, isError } = useQuery<DocumentDetail>({
+  const docQuery = useQuery<DocumentDetail>({
     queryKey: ['portal-protocol', id],
     queryFn: () => api.get(`/portal/protocols/${id}`).then((r) => r.data),
     enabled: !!id,
   })
+  const { data: doc, isLoading } = docQuery
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['portal-protocol', id] })
@@ -62,7 +64,8 @@ export default function ReceivedDocumentDetail() {
   })
 
   if (isLoading) return <div className="p-6 text-sm text-muted-foreground">Carregando...</div>
-  if (isError || !doc) {
+  if (docQuery.isLoadingError && !isNotFound(docQuery.error)) return <LoadError what="o documento" query={docQuery} />
+  if (!doc) {
     return (
       <div className="p-6 space-y-2">
         <p className="text-sm text-muted-foreground">Documento não encontrado.</p>

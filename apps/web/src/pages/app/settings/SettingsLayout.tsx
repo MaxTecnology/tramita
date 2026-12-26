@@ -14,6 +14,7 @@ export default function SettingsLayout() {
   const { pathname } = useLocation()
   const groups = settingsGroupsFor(role)
 
+  // load-error: a counter on the menu; the page it points to says what failed
   const { data: failures = [] } = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),

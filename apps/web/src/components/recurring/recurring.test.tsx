@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -196,7 +196,7 @@ describe('OfficeRuleCard', () => {
   it('changing the day says which months open and how many tasks are born, before saving', async () => {
     wrap(<OfficeRuleCard />)
     expect(screen.queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByLabelText('Todo dia'), '5')
+    await userEvent.selectOptions(await screen.findByLabelText('Todo dia'), '5')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(saved).toEqual([{ day: 5 }]))
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -204,10 +204,17 @@ describe('OfficeRuleCard', () => {
     }))
   })
 
+  it('until the rule arrives, no day is shown: 20 would read as the saved one', async () => {
+    server.use(http.get(`${API}/generation-rule`, async () => { await delay('infinite'); return new HttpResponse() }))
+    wrap(<OfficeRuleCard />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByLabelText('Todo dia')).toBeNull()
+  })
+
   it('giving up saves nothing', async () => {
     confirmMock.mockResolvedValue(false)
     wrap(<OfficeRuleCard />)
-    await userEvent.selectOptions(screen.getByLabelText('Todo dia'), '5')
+    await userEvent.selectOptions(await screen.findByLabelText('Todo dia'), '5')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(confirmMock).toHaveBeenCalled())
     expect(saved).toEqual([])

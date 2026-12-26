@@ -6,11 +6,12 @@ import { mensagemDeErro } from '@/lib/utils'
 import { previewRule, ruleChangeText, useGenerationDay } from '@/hooks/useGenerationRule'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/ui/load-error'
 
 // The one rule of the office. Changing the day may open months at once: said before saving.
 export function OfficeRuleCard() {
   const qc = useQueryClient()
-  const saved = useGenerationDay()
+  const { day: saved, query: ruleQuery } = useGenerationDay()
   const [chosen, setChosen] = useState<number | null>(null)
   const day = chosen ?? saved
 
@@ -35,6 +36,10 @@ export function OfficeRuleCard() {
     },
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível mudar o dia')),
   })
+
+  // Never a default day in place of the office's own: it would read as the saved rule
+  if (ruleQuery.isLoadingError) return <LoadError what="a regra de geração" query={ruleQuery} className="mb-4 rounded-lg border border-border bg-surface py-6" />
+  if (ruleQuery.isPending) return <p className="mb-4 rounded-lg border border-border bg-surface py-6 text-center text-sm text-muted-foreground">Carregando...</p>
 
   return (
     <section aria-label="Regra de geração" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3">

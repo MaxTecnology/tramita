@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://app.maximizebot.com.br/**', (route) => route.fulfill({ status: 200, body: '{}' }))
-  await page.route('https://*.backblazeb2.com/**', (route) => route.fulfill({ status: 200, body: '{}' }))
 })
 
 // Seed: "Folha E2E" (current month) has an unread office message and "Prévia da folha E2E" waiting

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 import { documentRequestItemSchema, documentDeliveryItemSchema } from '@/modules/recurring-templates/recurring-templates.schema'
 
 export const createOSModelSchema = z.object({
@@ -13,8 +14,8 @@ export const createOSModelSchema = z.object({
   usableStandalone: z.boolean().default(true),
   usableInProcess: z.boolean().default(false),
   isActive: z.boolean().default(true),
-  documentRequests: z.array(documentRequestItemSchema).default([]),
-  documentDeliveries: z.array(documentDeliveryItemSchema).default([]),
+  documentRequests: listOf(documentRequestItemSchema, LIST_LIMITS.documents, 'documentos').default([]),
+  documentDeliveries: listOf(documentDeliveryItemSchema, LIST_LIMITS.documents, 'documentos').default([]),
 })
 
 export const updateOSModelSchema = createOSModelSchema.partial()

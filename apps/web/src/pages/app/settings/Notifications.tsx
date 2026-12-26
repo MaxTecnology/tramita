@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { FileSearch, Search, Send, Upload, Volume2, Trash2 } from 'lucide-react'
 import { WhatsAppTestRow } from '@/components/settings/WhatsAppTestRow'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Config {
   whatsappEnabled?: boolean
@@ -150,15 +151,17 @@ export default function Notifications() {
   const [logSearch, setLogSearch] = useState('')
   const [logStatus, setLogStatus] = useState<'' | 'SENT' | 'FAILED' | 'PENDING'>('')
 
-  const { data: config } = useQuery<Config>({
+  const configQuery = useQuery<Config>({
     queryKey: ['notifications-config'],
     queryFn: () => api.get('/notifications/config').then((r) => r.data),
   })
+  const { data: config } = configQuery
 
-  const { data: logs = [] } = useQuery<NotificationLog[]>({
+  const logsQuery = useQuery<NotificationLog[]>({
     queryKey: ['notifications-logs'],
     queryFn: () => api.get('/notifications/logs').then((r) => r.data),
   })
+  const { data: logs = [] } = logsQuery
 
   useEffect(() => {
     if (config) setForm(config)
@@ -258,7 +261,10 @@ export default function Notifications() {
       </div>
 
       {/* Aba: Configurações */}
-      {tab === 'config' && (
+      {/* Without the saved choices every switch would show off, as if nothing were sent */}
+      {tab === 'config' && configQuery.isLoadingError && <LoadError what="as configurações" query={configQuery} />}
+      {tab === 'config' && configQuery.isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
+      {tab === 'config' && config && (
         <div className="space-y-4">
           <Section title="Avisos de tarefas">
             <SwitchRow
@@ -587,7 +593,11 @@ export default function Notifications() {
 
           {/* Lista */}
           <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-            {filteredLogs.length === 0 ? (
+            {logsQuery.isLoadingError ? (
+              <LoadError what="o histórico de envios" query={logsQuery} />
+            ) : logsQuery.isLoading ? (
+              <p className="py-16 text-center text-sm text-muted-foreground">Carregando...</p>
+            ) : filteredLogs.length === 0 ? (
               <div className="text-center py-16">
                 <FileSearch size={36} className="mx-auto mb-3 text-muted-foreground opacity-50" />
                 <p className="text-sm font-medium text-muted-foreground">Nenhum registro encontrado</p>

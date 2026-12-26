@@ -16,10 +16,11 @@ export default function ProcessTemplates() {
   const qc = useQueryClient()
   const navigate = useNavigate()
 
-  const { data: templates = [], isLoading } = useQuery<ProcessTemplate[]>({
+  const templatesQuery = useQuery<ProcessTemplate[]>({
     queryKey: ['process-templates'],
     queryFn: () => api.get('/process-templates').then((r) => r.data),
   })
+  const { data: templates = [], isLoading } = templatesQuery
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/process-templates/${id}`),
@@ -43,6 +44,8 @@ export default function ProcessTemplates() {
       <ListTable<ProcessTemplate>
         label="Modelos de processo"
         loading={isLoading}
+        query={templatesQuery}
+        what="os modelos de processo"
         rows={templates}
         rowKey={(t) => t.id}
         muted={(t) => !t.isActive}

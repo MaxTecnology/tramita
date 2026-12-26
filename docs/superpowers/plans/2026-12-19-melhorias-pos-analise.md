@@ -25,16 +25,17 @@
       **Depende do Max**: backup do Postgres e persistência do Redis ficam no painel do Dokploy.
 - [x] 1.11 Retenção de `notification_logs`: **decisão do Max — fica para sempre** (prova de pendências de anos
       anteriores). Sem limpeza; índice por período já criado.
-- [ ] 1.12 Excluir tarefa não pode apagar a prova de quem fez o quê (hoje o histórico vai junto em cascata).
-      **Depende do Max**: exclusão lógica ou auditoria com cópia antes de apagar.
+- [x] 1.12 Excluir tarefa não pode apagar a prova de quem fez o quê (hoje o histórico vai junto em cascata).
+      Entregue em `feat/prova-auditoria`: só tarefa sem histórico pode ser excluída, e a exclusão fica na trilha.
 
 ## Fase 2 — Prazo e dinheiro
 
-- [ ] 2.1 Recorrentes recuperam dias perdidos (janela de N dias, idempotente pelo log de geração); falha de
+- [x] 2.1 Recorrentes recuperam dias perdidos (janela de N dias, idempotente pelo log de geração); falha de
       cálculo logada; última execução visível no `/health/ready`.
-- [ ] 2.2 Avisos: falha transitória de envio tenta de novo; nova tentativa não reenvia a quem já recebeu.
+- [x] 2.2 Avisos: falha transitória de envio tenta de novo; nova tentativa não reenvia a quem já recebeu.
 - [ ] 2.3 Prévia de vencimento calculada pela API (mesma regra, feriados do escritório), não por cópia no front.
-- [ ] 2.4 Erro da API não aparece como lista vazia: estado padrão carregando/erro/vazio com "tentar de novo".
+- [x] 2.4 Erro da API não aparece como lista vazia: estado padrão carregando/erro/vazio com "tentar de novo".
+      Entregue em `fix/erros-de-carregamento` (plano `2026-12-26-erros-de-carregamento-e-debitos.md`).
 - [ ] 2.5 Efeitos de mover tarefa (liberar OS dependentes, concluir processo) sem ficar pela metade.
 
 ## Fase 3 — Deploy e operação
@@ -46,9 +47,10 @@
 ## Fase 4 — Escala e evolução
 
 - [ ] 4.1 Paginação: processos, guias, solicitações, clientes (+ seletor de cliente com busca).
-- [ ] 4.2 Divisão do bundle por rota (`lazy`) no escritório e no Master.
+- [x] 4.2 Divisão do bundle por rota (`lazy`) no escritório e no Master.
 - [ ] 4.3 Teste automático de isolamento entre escritórios sobre todas as rotas (probe do `audit:routes`).
-- [ ] 4.4 Tela Tarefas em tempo real; recarregar dados ao reconectar o stream.
+- [ ] 4.4 Tela Tarefas em tempo real; recarregar dados ao reconectar o stream. (2026-12-26: a recarga ao
+      reconectar foi entregue; a lista de Tarefas só ouve o quadro da tarefa aberta.)
 - [ ] 4.5 Permissões da tarefa vindas da API; dividir o `TaskDrawer` (equipe × cliente).
 - [ ] 4.6 Suíte da API em paralelo (um banco por processo de teste).
 - [ ] 4.7 Ciclo de dependência entre módulos (regra no CI) e tipos de resposta no OpenAPI — incremental.

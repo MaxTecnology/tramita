@@ -25,6 +25,7 @@ import type {
   BulkGenerationResult,
   FailedGeneration,
 } from '@/types'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 function monthValueToISO(monthValue: string): string {
   return new Date(`${monthValue}-01T00:00:00.000Z`).toISOString()
@@ -82,10 +83,11 @@ export default function RecurringTemplateManage() {
   const [toLink, setToLink] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<'link' | 'generate' | 'update' | null>(null)
 
-  const { data: template, isLoading: loadingTemplate } = useQuery<RecurringTaskTemplate>({
+  const templateQuery = useQuery<RecurringTaskTemplate>({
     queryKey: ['recurring-template', id],
     queryFn: () => api.get(`/recurring-templates/${id}`).then((r) => r.data),
   })
+  const { data: template, isLoading: loadingTemplate } = templateQuery
 
   // Default do seletor = próximo ciclo normal do template (o que o cron geraria), não o mês
   // atual cru — só na primeira carga, nunca reseta a escolha do operador em refetches seguintes.
@@ -97,35 +99,40 @@ export default function RecurringTemplateManage() {
     }
   }, [template])
 
-  const { data: assignments = [] } = useQuery<RecurringTaskAssignment[]>({
+  const assignmentsQuery = useQuery<RecurringTaskAssignment[]>({
     queryKey: ['recurring-assignments', id, search],
     queryFn: () => api.get(`/recurring-templates/${id}/assignments`, { params: search ? { q: search } : {} }).then((r) => r.data),
     enabled: !!id,
   })
+  const { data: assignments = [] } = assignmentsQuery
 
   // Lista completa (sem filtro de busca) usada pelo retryMutation pra resolver assignmentIds
   // da falha clicada no banner — independe do que está digitado na busca da lista de checkboxes.
-  const { data: allAssignments = [] } = useQuery<RecurringTaskAssignment[]>({
+  const allAssignmentsQuery = useQuery<RecurringTaskAssignment[]>({
     queryKey: ['recurring-assignments-all', id],
     queryFn: () => api.get(`/recurring-templates/${id}/assignments`).then((r) => r.data),
     enabled: !!id,
   })
+  const { data: allAssignments = [] } = allAssignmentsQuery
 
-  const { data: logs = [] } = useQuery<RecurringGenerationLog[]>({
+  const logsQuery = useQuery<RecurringGenerationLog[]>({
     queryKey: ['recurring-generation-log', id],
     queryFn: () => api.get(`/recurring-templates/${id}/generation-log`).then((r) => r.data),
     enabled: !!id,
   })
+  const { data: logs = [] } = logsQuery
 
-  const { data: clients = [] } = useQuery<Client[]>({
+  const clientsQuery = useQuery<Client[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
   })
+  const { data: clients = [] } = clientsQuery
 
-  const { data: allFailures = [] } = useQuery<FailedGeneration[]>({
+  const allFailuresQuery = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),
   })
+  const { data: allFailures = [] } = allFailuresQuery
   const templateFailures = allFailures.filter((f) => f.templateId === id)
 
   const skip = useSkipOccurrences()
@@ -188,8 +195,9 @@ export default function RecurringTemplateManage() {
   }
 
   const linkedIds = new Set(allAssignments.map((a) => a.clientId))
-  const unlinked = clients.filter((c) => !linkedIds.has(c.id))
+  const unlinked = !allAssignmentsQuery.data ? [] : clients.filter((c) => !linkedIds.has(c.id))
 
+  if (templateQuery.isLoadingError) return <LoadError what="a tarefa recorrente" query={templateQuery} />
   if (loadingTemplate || !template) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
@@ -200,6 +208,8 @@ export default function RecurringTemplateManage() {
         </Link>
         <h1 className="text-lg md:text-xl font-bold text-foreground">{template.title}: vínculos e geração</h1>
       </div>
+
+      <LoadNotice queries={[['as falhas de geração', allFailuresQuery]]} />
 
       {templateFailures.length > 0 && (
         <Card className="border-danger-text bg-danger-bg px-4 py-3 space-y-2">
@@ -223,8 +233,8 @@ export default function RecurringTemplateManage() {
                   <button
                     type="button"
                     onClick={() => retryMutation.mutate(f)}
-                    disabled={retryMutation.isPending}
-                    className="underline hover:no-underline flex-shrink-0 ml-2"
+                    disabled={retryMutation.isPending || !allAssignmentsQuery.data}
+                    className="underline hover:no-underline flex-shrink-0 ml-2 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
                   >
                     Gerar novamente
                   </button>
@@ -265,7 +275,7 @@ export default function RecurringTemplateManage() {
               size="sm"
               variant="outline"
               onClick={() => setDialog('update')}
-              disabled={assignments.length === 0}
+              disabled={assignments.length === 0 || (selected.size > 0 && !allAssignmentsQuery.data)}
               title="Leva a configuração atual da recorrência às tarefas que já foram geradas"
             >
               {selected.size > 0 ? `Atualizar tarefas geradas (${selected.size})` : 'Atualizar tarefas geradas'}
@@ -282,7 +292,11 @@ export default function RecurringTemplateManage() {
         </div>
 
         <div className="space-y-1.5 max-h-80 overflow-y-auto">
-          {assignments.length === 0 ? (
+          {assignmentsQuery.isLoadingError ? (
+            <LoadError what="os clientes vinculados" query={assignmentsQuery} className="py-6" />
+          ) : assignmentsQuery.isPending ? (
+            <p className="text-xs text-muted-foreground">Carregando...</p>
+          ) : assignments.length === 0 ? (
             <p className="text-xs text-muted-foreground">Nenhum cliente encontrado.</p>
           ) : (
             assignments.map((a) => {
@@ -319,14 +333,18 @@ export default function RecurringTemplateManage() {
 
       <Card className="px-4 py-3 space-y-3">
         <h2 className="text-sm font-medium text-foreground">Vincular clientes</h2>
-        <ClientPicker
-          clients={unlinked}
-          selected={toLink}
-          onChange={setToLink}
-          blockedReason={(c) => !(c.servedDepartmentIds ?? []).includes(template.departmentId)
-            ? `Não é atendido pelo departamento ${template.department.name}`
-            : isInListedPlaces(template, c) ? null : 'Fora dos locais da recorrência'}
-        />
+        {/* Without both lists, someone already linked would be offered again */}
+        <LoadNotice queries={[['os clientes', clientsQuery], ['os vínculos', allAssignmentsQuery]]} />
+        {clientsQuery.data && allAssignmentsQuery.data && (
+          <ClientPicker
+            clients={unlinked}
+            selected={toLink}
+            onChange={setToLink}
+            blockedReason={(c) => !(c.servedDepartmentIds ?? []).includes(template.departmentId)
+              ? `Não é atendido pelo departamento ${template.department.name}`
+              : isInListedPlaces(template, c) ? null : 'Fora dos locais da recorrência'}
+          />
+        )}
         <Button type="button" size="sm" onClick={() => setDialog('link')} disabled={toLink.size === 0 || !template.isActive}>
           Vincular e gerar ({toLink.size})
         </Button>
@@ -337,7 +355,11 @@ export default function RecurringTemplateManage() {
         <Label className="text-sm font-medium text-foreground flex items-center gap-1.5">
           <History size={12} /> Log de geração
         </Label>
-        {logs.length === 0 ? (
+        {logsQuery.isLoadingError ? (
+          <LoadError what="o log de geração" query={logsQuery} className="py-6" />
+        ) : logsQuery.isPending ? (
+          <p className="text-xs text-muted-foreground">Carregando...</p>
+        ) : logs.length === 0 ? (
           <p className="text-xs text-muted-foreground">Nenhuma geração registrada ainda.</p>
         ) : (
           <div className="space-y-1 max-h-40 overflow-y-auto">

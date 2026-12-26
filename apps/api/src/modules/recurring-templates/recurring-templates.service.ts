@@ -153,7 +153,7 @@ export async function insertTemplate(tx: Prisma.TransactionClient, organizationI
 }
 
 export async function updateTemplate(id: string, organizationId: string, data: UpdateTemplateBody) {
-  const existing = await getTemplateById(id, organizationId)
+  await getTemplateById(id, organizationId)
 
   if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
   if (data.documentDeliveries) await assertDeliveryObligations(data.documentDeliveries, organizationId)

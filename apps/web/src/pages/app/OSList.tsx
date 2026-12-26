@@ -16,6 +16,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { ListTable, ROW_OPENER } from '@/components/ui/list-table'
 import type { DeadlineInfo, DeadlineState } from '@/types'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { LoadNotice } from '@/components/ui/load-error'
 
 interface OSItem {
   id: string
@@ -56,19 +57,22 @@ export default function OSList() {
   const [creating, setCreating] = useState(false)
 
   const params = { ...(clientId ? { clientId } : {}), ...(osModelId ? { osModelId } : {}), ...(situation ? { situation } : {}), ...(search.trim() ? { search: search.trim() } : {}) }
-  const { data: items = [], isLoading } = useQuery<OSItem[]>({
+  const itemsQuery = useQuery<OSItem[]>({
     queryKey: ['os', params],
     queryFn: () => api.get('/os', { params }).then((r) => r.data),
     placeholderData: (prev) => prev,
   })
-  const { data: models = [] } = useQuery<OSModelOption[]>({
+  const { data: items = [], isLoading } = itemsQuery
+  const modelsQuery = useQuery<OSModelOption[]>({
     queryKey: ['os-models', 'all'],
     queryFn: () => api.get('/os-models').then((r) => r.data),
   })
-  const { data: clients = [] } = useQuery<{ id: string; name: string; codigo: string | null }[]>({
+  const { data: models = [] } = modelsQuery
+  const clientsQuery = useQuery<{ id: string; name: string; codigo: string | null }[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
   })
+  const { data: clients = [] } = clientsQuery
 
   const hasFilter = !!(search || clientId || osModelId || situation)
 
@@ -99,9 +103,13 @@ export default function OSList() {
 
       <ChoiceGroup label="Situação" variant="chips" className="mb-4" value={situation} onChange={setSituation} options={SITUATIONS} />
 
+      <LoadNotice className="mb-3" queries={[['os modelos de OS', modelsQuery], ['os clientes', clientsQuery]]} />
+
       <ListTable<OSItem>
         label="Ordens de serviço"
         loading={isLoading}
+        query={itemsQuery}
+        what="as ordens de serviço"
         rows={items}
         rowKey={(o) => o.id}
         interactive

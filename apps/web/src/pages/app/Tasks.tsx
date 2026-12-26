@@ -31,6 +31,7 @@ import { DeadlineChip, OSTag } from '@/components/shared/DeadlineChip'
 import { PageHeader } from '@/components/ui/page-header'
 import { SearchField } from '@/components/ui/search-field'
 import { ListTable, ROW_OPENER } from '@/components/ui/list-table'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 // GET /tasks retorna uma listagem flat de tarefas cruzando todos os boards da org (inclusive o
 // board de sistema onde moram as recorrentes). O select do backend cobre todos os campos de Task,
@@ -434,26 +435,30 @@ export default function Tasks() {
     [view, calendarMonth],
   )
 
-  const { data: clients = [] } = useQuery<ClientOption[]>({
+  const clientsQuery = useQuery<ClientOption[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
   })
+  const { data: clients = [] } = clientsQuery
 
   // /users/options (id+name) is open to the whole team; /users is admin-only.
-  const { data: users = [] } = useQuery<{ id: string; name: string; departmentIds?: string[] }[]>({
+  const usersQuery = useQuery<{ id: string; name: string; departmentIds?: string[] }[]>({
     queryKey: ['user-options'],
     queryFn: () => api.get('/users/options').then((r) => r.data),
   })
+  const { data: users = [] } = usersQuery
 
-  const { data: departments = [] } = useQuery<Department[]>({
+  const departmentsQuery = useQuery<Department[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
 
-  const { data: recurringTemplates = [] } = useQuery<RecurringTaskTemplate[]>({
+  const recurringTemplatesQuery = useQuery<RecurringTaskTemplate[]>({
     queryKey: ['recurring-templates'],
     queryFn: () => api.get('/recurring-templates').then((r) => r.data),
   })
+  const { data: recurringTemplates = [] } = recurringTemplatesQuery
 
   // Em modo Calendário, a janela efetiva de data vem de calendarRange (grade do mês), nunca do
   // estado dateFrom/dateTo — que permanece sob controle exclusivo dos inputs manuais de Lista/
@@ -475,14 +480,7 @@ export default function Tasks() {
     dateFrom: effectiveDateFrom, dateTo: effectiveDateTo, dateField, scopeFilter,
   }
 
-  const {
-    data: tasksPages,
-    isLoading,
-    isPlaceholderData,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery<{ items: TaskListItem[]; nextCursor: string | null }>({
+  const tasksPagesQuery = useInfiniteQuery<{ items: TaskListItem[]; nextCursor: string | null }>({
     queryKey: ['tasks', filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => {
@@ -503,6 +501,14 @@ export default function Tasks() {
     // Changing a filter keeps the current rows until the new ones arrive (no blank list in between)
     placeholderData: keepPreviousData,
   })
+  const {
+    data: tasksPages,
+    isLoading,
+    isPlaceholderData,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = tasksPagesQuery
 
   const tasks = useMemo(() => tasksPages?.pages.flatMap((p) => p.items) ?? [], [tasksPages])
   type TasksData = InfiniteData<{ items: TaskListItem[]; nextCursor: string | null }>
@@ -530,11 +536,12 @@ export default function Tasks() {
 
   // A task opened from a notification may be outside the current filters: fetched on its own
   const selectedInList = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) ?? null : null
-  const { data: linkedTask = null } = useQuery<TaskListItem | null>({
+  const linkedTaskQuery = useQuery<TaskListItem | null>({
     queryKey: ['tasks', 'linked', selectedTaskId],
     queryFn: () => api.get('/tasks', { params: { taskId: selectedTaskId } }).then((r) => r.data.items[0] ?? null),
     enabled: !!selectedTaskId && !selectedInList && !isLoading,
   })
+  const { data: linkedTask = null } = linkedTaskQuery
   const selectedTask = selectedInList ?? linkedTask
   // The open task's board in real time: what the client sends shows up in the panel without reload
   useBoardStream(selectedTask?.column.board.id)
@@ -773,6 +780,11 @@ export default function Tasks() {
         )}
       </div>
 
+      <LoadNotice
+        className="mx-4 mb-3 flex-shrink-0 md:mx-6"
+        queries={[['os clientes', clientsQuery], ['a equipe', usersQuery], ['os departamentos', departmentsQuery], ['as tarefas recorrentes', recurringTemplatesQuery], ['a tarefa aberta', linkedTaskQuery]]}
+      />
+
       {/* While another filter loads, the rows on screen are the old ones: shown as loading and
           out of reach (no opening, dragging or "Carregar mais" on what is about to go) */}
       <div
@@ -781,7 +793,9 @@ export default function Tasks() {
         inert={isPlaceholderData}
         className={cn('px-4 pb-6 transition-opacity md:px-6 lg:min-h-0 lg:flex-1 lg:overflow-auto', isPlaceholderData && 'opacity-60')}
       >
-        {view === 'calendar' ? (
+        {tasksPagesQuery.isLoadingError ? (
+          <LoadError what="as tarefas" query={tasksPagesQuery} />
+        ) : view === 'calendar' ? (
           isLoading ? <p className="text-sm text-muted-foreground">Carregando tarefas...</p> : (
             <CalendarView
               tasks={tasks}

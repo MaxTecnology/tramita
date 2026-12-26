@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { Lock, Mail } from 'lucide-react'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { changePassword } from '@/lib/change-password'
+import { LoadNotice } from '@/components/ui/load-error'
 
 interface Profile {
   id: string; name: string; email: string; phone: string | null
@@ -28,10 +29,11 @@ export default function PortalProfile() {
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [pwError, setPwError] = useState('')
 
-  const { data: profile } = useQuery<Profile>({
+  const profileQuery = useQuery<Profile>({
     queryKey: ['my-profile'],
     queryFn: () => api.get('/auth/me').then((r) => r.data),
   })
+  const { data: profile } = profileQuery
 
   useEffect(() => {
     if (profile) setForm({ name: profile.name, phone: profile.phone ?? '' })
@@ -88,6 +90,8 @@ export default function PortalProfile() {
         <ThemeToggle className="max-w-xs" />
       </div>
 
+      <LoadNotice queries={[['seus dados', profileQuery]]} />
+
       {/* Dados pessoais */}
       <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
         <div className="px-5 py-3 border-b border-border bg-neutral-bg">
@@ -129,7 +133,7 @@ export default function PortalProfile() {
           <div className="flex justify-end pt-1">
             <Button
               onClick={() => profileMutation.mutate()}
-              disabled={profileMutation.isPending || !form.name}
+              disabled={!profile || profileMutation.isPending || !form.name}
               className="bg-accent hover:bg-accent-hover text-accent-foreground"
             >
               {profileMutation.isPending ? 'Salvando...' : 'Salvar alterações'}

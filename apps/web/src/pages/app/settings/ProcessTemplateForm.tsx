@@ -9,6 +9,7 @@ import { ArrowLeft, Trash2, Plus, GripVertical, ListChecks } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ProcessTemplate, OSModel, Department } from '@/types'
 import { Toggle, fieldCls } from './formBlocks'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 type StatusEffect = ProcessTemplate['columns'][number]['statusEffect']
 
@@ -159,17 +160,20 @@ export default function ProcessTemplateForm() {
   const qc = useQueryClient()
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
 
-  const { data: template, isLoading } = useQuery<ProcessTemplate>({
+  const templateQuery = useQuery<ProcessTemplate>({
     queryKey: ['process-template', id],
     queryFn: () => api.get(`/process-templates/${id}`).then((r) => r.data),
     enabled: isEditing,
   })
+  const { data: template, isLoading } = templateQuery
 
-  const { data: departments = [] } = useQuery<Department[]>({ queryKey: ['departments'], queryFn: () => api.get('/departments').then((r) => r.data) })
-  const { data: processModels = [] } = useQuery<OSModel[]>({
+  const departmentsQuery = useQuery<Department[]>({ queryKey: ['departments'], queryFn: () => api.get('/departments').then((r) => r.data) })
+  const { data: departments = [] } = departmentsQuery
+  const processModelsQuery = useQuery<OSModel[]>({
     queryKey: ['os-models', 'process'],
     queryFn: () => api.get('/os-models', { params: { usage: 'process' } }).then((r) => r.data),
   })
+  const { data: processModels = [] } = processModelsQuery
 
   useEffect(() => {
     if (!template) return
@@ -250,6 +254,7 @@ export default function ProcessTemplateForm() {
   const canSave = form.name.trim().length > 0 && form.columns.length > 0 && form.columns.every((c) => c.title.trim().length > 0)
     && form.items.every((it) => !!it.osModelId) && !cycle && !needsDepartment
 
+  if (templateQuery.isLoadingError) return <LoadError what="o modelo de processo" query={templateQuery} />
   if (isEditing && isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
@@ -262,6 +267,8 @@ export default function ProcessTemplateForm() {
           {isEditing ? 'Editar modelo de processo' : 'Novo modelo de processo'}
         </h1>
       </div>
+
+      <LoadNotice className="mb-4" queries={[['os departamentos', departmentsQuery], ['os modelos de OS', processModelsQuery]]} />
 
       <form
         onSubmit={(e) => { e.preventDefault(); if (canSave) saveMutation.mutate() }}

@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { Protocol, ProtocolSummary } from '@/types'
 import { formatDateOnlyUTC } from '@/lib/dates'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface Metrics {
   kpis: {
@@ -277,19 +278,21 @@ function ProductivityTab() {
     [preset, customFrom, customTo],
   )
 
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
     enabled: isManagerOrAdmin,
   })
+  const { data: departments = [] } = departmentsQuery
 
-  const { data: teamMembers = [] } = useQuery<{ id: string; name: string }[]>({
+  const teamMembersQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['dashboard-team-members'],
     queryFn: () => api.get('/dashboard/team-members').then((r) => r.data),
     enabled: isManagerOrAdmin,
   })
+  const { data: teamMembers = [] } = teamMembersQuery
 
-  const { data: metrics, isLoading } = useQuery<ProductivityMetrics>({
+  const metricsQuery = useQuery<ProductivityMetrics>({
     queryKey: ['productivity-metrics', from.toISOString(), to.toISOString(), departmentId, userId, boardType],
     queryFn: () => api.get('/dashboard/productivity', {
       params: {
@@ -300,6 +303,7 @@ function ProductivityTab() {
       },
     }).then((r) => r.data),
   })
+  const { data: metrics, isLoading } = metricsQuery
 
   const PRESET_LABEL: Record<Preset, string> = {
     '7d': '7 dias', '30d': '30 dias', '90d': '90 dias', month: 'Mês atual', custom: 'Personalizado',
@@ -401,7 +405,11 @@ function ProductivityTab() {
         )}
       </div>
 
-      {isLoading || !metrics ? (
+      <LoadNotice queries={[['os departamentos', departmentsQuery], ['a equipe', teamMembersQuery]]} />
+
+      {metricsQuery.isLoadingError ? (
+        <LoadError what="a produtividade" query={metricsQuery} />
+      ) : isLoading || !metrics ? (
         <p className="text-muted-foreground">Carregando produtividade...</p>
       ) : (
         <ProductivityTable metrics={metrics} viewBy={isManagerOrAdmin ? viewBy : 'person'} />
@@ -423,15 +431,17 @@ const PROTOCOL_STATUS_LABEL: Record<Protocol['status'], string> = {
 function ProtocolsTab() {
   const [statusFilter, setStatusFilter] = useState<Protocol['status'] | ''>('')
 
-  const { data: summary } = useQuery<ProtocolSummary>({
+  const summaryQuery = useQuery<ProtocolSummary>({
     queryKey: ['protocols-summary'],
     queryFn: () => api.get('/protocols/summary').then((r) => r.data),
   })
+  const { data: summary } = summaryQuery
 
-  const { data: protocols = [] } = useQuery<Protocol[]>({
+  const protocolsQuery = useQuery<Protocol[]>({
     queryKey: ['protocols', statusFilter],
     queryFn: () => api.get('/protocols', { params: { status: statusFilter || undefined } }).then((r) => r.data),
   })
+  const { data: protocols = [] } = protocolsQuery
 
   const sorted = useMemo(() => {
     return [...protocols].sort((a, b) => {
@@ -443,6 +453,7 @@ function ProtocolsTab() {
 
   return (
     <div className="space-y-4">
+      <LoadNotice queries={[['os totais de protocolos', summaryQuery]]} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {(['SENT', 'VIEWED', 'DOWNLOADED', 'EXPIRED'] as const).map((status) => (
           <button
@@ -454,14 +465,18 @@ function ProtocolsTab() {
               statusFilter === status ? 'border-accent bg-accent/5' : 'border-border bg-surface',
             )}
           >
-            <p className="text-2xl font-bold text-foreground">{summary?.[status] ?? 0}</p>
+            <p className="text-2xl font-bold text-foreground">{summary ? summary[status] ?? 0 : '—'}</p>
             <p className="text-xs text-muted-foreground mt-1">{PROTOCOL_STATUS_LABEL[status]}</p>
           </button>
         ))}
       </div>
 
       <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-        {sorted.length === 0 ? (
+        {protocolsQuery.isLoadingError ? (
+          <LoadError what="os protocolos" query={protocolsQuery} />
+        ) : protocolsQuery.isLoading ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">Carregando...</p>
+        ) : sorted.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-12">Nenhum protocolo encontrado.</p>
         ) : (
           sorted.map((p) => (
@@ -497,11 +512,12 @@ function ProtocolsTab() {
 
 export default function DashboardMetrics() {
   const [tab, setTab] = useState<'overview' | 'productivity' | 'protocols'>('overview')
-  const { data, isLoading } = useQuery<Metrics>({
+  const dataQuery = useQuery<Metrics>({
     queryKey: ['dashboard-metrics'],
     queryFn: () => api.get('/dashboard/metrics').then((r) => r.data),
     refetchInterval: 60_000,
   })
+  const { data, isLoading } = dataQuery
 
   return (
     <div className="p-4 md:p-6 space-y-4 md:space-y-6">
@@ -529,7 +545,9 @@ export default function DashboardMetrics() {
       </div>
 
       {tab === 'overview' && (
-        isLoading || !data ? (
+        dataQuery.isLoadingError ? (
+          <LoadError what="as métricas" query={dataQuery} />
+        ) : isLoading || !data ? (
           <div className="p-8 text-muted-foreground">Carregando métricas...</div>
         ) : (
           <OverviewContent data={data} />

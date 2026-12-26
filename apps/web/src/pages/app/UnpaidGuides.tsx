@@ -10,6 +10,7 @@ import { ScopeFilter, useScopeFilter, scopeParams } from '@/components/shared/Sc
 import { useMyScope } from '@/hooks/useMyScope'
 import { PageHeader } from '@/components/ui/page-header'
 import { ListTable, ROW_OPENER } from '@/components/ui/list-table'
+import { LoadNotice } from '@/components/ui/load-error'
 
 export interface UnpaidGuide {
   id: string
@@ -44,7 +45,7 @@ export default function UnpaidGuides() {
   const me = useMyScope()
   const [scopeFilter, setScopeFilter] = useScopeFilter('guides', me)
 
-  const { data: guides = [], isLoading } = useQuery<UnpaidGuide[]>({
+  const guidesQuery = useQuery<UnpaidGuide[]>({
     queryKey: ['unpaid-guides', clientId, departmentId, dueMonth, situation, scopeFilter],
     queryFn: () => api.get('/protocols/unpaid', {
       params: {
@@ -56,15 +57,18 @@ export default function UnpaidGuides() {
       },
     }).then((r) => r.data),
   })
-  const { data: clients = [] } = useQuery<{ id: string; name: string; codigo: string | null }[]>({
+  const { data: guides = [], isLoading } = guidesQuery
+  const clientsQuery = useQuery<{ id: string; name: string; codigo: string | null }[]>({
     // Deactivated ones too: their old guides may still be unpaid
     queryKey: ['clients', { includeInactive: true }],
     queryFn: () => api.get('/clients', { params: { includeInactive: true } }).then((r) => r.data),
   })
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const { data: clients = [] } = clientsQuery
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
 
   return (
     <div className="p-4 md:p-6">
@@ -96,9 +100,13 @@ export default function UnpaidGuides() {
         {dueMonth && <button type="button" onClick={() => setDueMonth('')} className="h-9 px-2 text-sm text-muted-foreground hover:text-foreground">Limpar mês</button>}
       </div>
 
+      <LoadNotice className="mb-3" queries={[['os clientes', clientsQuery], ['os departamentos', departmentsQuery]]} />
+
       <ListTable<UnpaidGuide>
         label="Guias"
         loading={isLoading}
+        query={guidesQuery}
+        what="as guias"
         rows={guides}
         rowKey={(g) => g.id}
         interactive

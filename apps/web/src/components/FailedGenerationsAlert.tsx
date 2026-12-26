@@ -10,6 +10,7 @@ import { MissingOccurrences } from '@/components/recurring/MissingOccurrences'
 import { useRetryFailedGeneration } from '@/hooks/useRetryFailedGeneration'
 import type { FailedGeneration } from '@/types'
 import { periodLabel } from '@/lib/recurring'
+import { LoadNotice } from '@/components/ui/load-error'
 
 const VIEWER_ROLES = ['ORG_ADMIN', 'ORG_MANAGER']
 
@@ -26,12 +27,13 @@ export function FailedGenerationsAlert() {
   const retry = useRetryFailedGeneration()
   const skip = useSkipOccurrences()
 
-  const { data: allFailures = [] } = useQuery<FailedGeneration[]>({
+  const allFailuresQuery = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),
     enabled: canView,
     refetchInterval: 60_000,
   })
+  const { data: allFailures = [] } = allFailuresQuery
 
   // Falha sem como reprocessar (vínculo removido, cliente desativado) não fica presa no topo do
   // Dashboard — o console de geração em Configurações continua mostrando todas.
@@ -43,6 +45,7 @@ export function FailedGenerationsAlert() {
 
   return (
     <>
+      <LoadNotice queries={[['as falhas de tarefas recorrentes', allFailuresQuery]]} />
       {/* Only the title is announced as an alert; expanding the list must not re-announce it */}
       {failures.length > 0 && (
         <section aria-label="Tarefas recorrentes não geradas" className="rounded-lg border border-danger-text/30 bg-danger-bg p-4 space-y-3">

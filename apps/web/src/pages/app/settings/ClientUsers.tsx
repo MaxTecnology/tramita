@@ -16,6 +16,7 @@ import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDial
 import { InviteAudienceDialog } from './InviteAudienceDialog'
 import { InviteRunPanel } from './InviteRunPanel'
 import { contacts, isRunOpen } from './inviteRunText'
+import { LoadNotice } from '@/components/ui/load-error'
 
 // The accesses of a contact grouped by company: "ACME — Fiscal, Pessoal"
 function byCompany(u: ClientUser): { id: string; name: string; departments: string[] }[] {
@@ -48,15 +49,17 @@ export default function ClientUsers() {
   const [invite, setInvite] = useState<InviteResult | null>(null)
   const [choosing, setChoosing] = useState(false)
 
-  const { data: clientUsers = [], isLoading } = useQuery<ClientUser[]>({
+  const clientUsersQuery = useQuery<ClientUser[]>({
     queryKey: ['client-users'],
     queryFn: () => api.get('/client-users').then((r) => r.data),
   })
-  const { data: run } = useQuery({
+  const { data: clientUsers = [], isLoading } = clientUsersQuery
+  const runQuery = useQuery({
     queryKey: ['invite-run'],
     queryFn: () => api.get<{ run: InviteRunView | null }>('/client-users/invites/runs/current').then((r) => r.data.run),
     refetchInterval: (query) => (isRunOpen(query.state.data) ? RUN_POLL_MS : false),
   })
+  const { data: run } = runQuery
   // The tags of the list follow the batch
   const progress = run && `${run.id} ${run.status} ${run.pending}`
   const seen = useRef(progress)
@@ -99,6 +102,7 @@ export default function ClientUsers() {
         description="Quem, de cada cliente, entra no portal para acompanhar os processos, enviar documentos e ver guias. O acesso é por empresa e departamento."
         actions={<Button onClick={() => navigate('/app/settings/client-users/new')} className="gap-1.5"><Plus size={16} aria-hidden /> Novo acesso</Button>}
       />
+      <LoadNotice className="mb-3" queries={[['o andamento dos convites', runQuery]]} />
       {run && <InviteRunPanel run={run} />}
       {waiting.length > 0 && (
         <div role="status" aria-label="Contatos sem convite" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-text">
@@ -112,6 +116,8 @@ export default function ClientUsers() {
       <ListTable<ClientUser>
         label="Acessos ao portal"
         loading={isLoading}
+        query={clientUsersQuery}
+        what="os acessos"
         rows={shown}
         rowKey={(u) => u.id}
         muted={(u) => !u.isActive}

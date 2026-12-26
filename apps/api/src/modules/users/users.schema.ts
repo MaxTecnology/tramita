@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 
 // Sizes a person's data never needs to pass; the e-mail is kept trimmed and in lower case, so the
 // same address typed differently is one person (and signs in either way)
@@ -15,7 +16,7 @@ export const createUserSchema = z.object({
   role: z.enum(['ORG_MANAGER', 'ORG_MEMBER']),
   phone: phone.optional(),
   // Required for managers and members (checked with a pt-BR message below the schema)
-  departmentIds: z.array(z.string().cuid()).optional(),
+  departmentIds: listOf(z.string().cuid(), LIST_LIMITS.departments, 'departamentos').optional(),
   seesDepartmentWork: z.boolean().optional(),
 })
 
@@ -24,7 +25,7 @@ export const updateUserSchema = z.object({
   email: email.optional(),
   role: z.enum(['ORG_MANAGER', 'ORG_MEMBER']).optional(),
   phone: phone.nullable().optional(),
-  departmentIds: z.array(z.string().cuid()).min(1, 'Selecione pelo menos um departamento').optional(),
+  departmentIds: listOf(z.string().cuid(), LIST_LIMITS.departments, 'departamentos').min(1, 'Selecione pelo menos um departamento').optional(),
   seesDepartmentWork: z.boolean().optional(),
 })
 

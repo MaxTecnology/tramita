@@ -21,10 +21,11 @@ export default function Departments() {
   const [editing, setEditing] = useState<Department | null>(null)
   const [name, setName] = useState('')
 
-  const { data: departments = [], isLoading } = useQuery<Row[]>({
+  const departmentsQuery = useQuery<Row[]>({
     queryKey: ['departments', 'with-counts'],
     queryFn: () => api.get('/departments', { params: { withCounts: true } }).then((r) => r.data),
   })
+  const { data: departments = [], isLoading } = departmentsQuery
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -90,6 +91,8 @@ export default function Departments() {
       <ListTable<Row>
         label="Departamentos"
         loading={isLoading}
+        query={departmentsQuery}
+        what="os departamentos"
         rows={departments}
         rowKey={(d) => d.id}
         columns={[

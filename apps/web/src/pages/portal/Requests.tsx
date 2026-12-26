@@ -17,6 +17,7 @@ import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { RequestAttachments, uploadRequestAttachment } from '@/components/requests/RequestAttachments'
 import { UPLOAD_ACCEPT } from '@/lib/upload'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 const STATUS_LABEL: Record<ClientRequest['status'], string> = {
   PENDING: 'Em análise',
@@ -44,11 +45,12 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
   const [expandedId, setExpandedId] = useState<string | null>(null)
   useLinkedItem('request', setExpandedId)
 
-  const { data: requests = [], isLoading } = useQuery<ClientRequest[]>({
+  const requestsQuery = useQuery<ClientRequest[]>({
     queryKey: ['portal-requests', clientId],
     queryFn: () => api.get('/portal/requests', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: requests = [], isLoading } = requestsQuery
 
   // Scroll once to the request opened from a notification, after the list has it
   const scrolledTo = useRef<string | null>(null)
@@ -59,11 +61,12 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
   }, [expandedId, requests])
 
   // Só os departamentos a que este usuário tem acesso na empresa selecionada.
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['portal-departments', clientId],
     queryFn: () => api.get('/portal/departments', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: departments = [] } = departmentsQuery
 
   // Troca de empresa com o formulário aberto não pode carregar o departamento da empresa anterior.
   useEffect(() => {
@@ -74,11 +77,12 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
   }, [departments])
 
   // "Solicitar serviço": standalone OS and processes the office lets the client ask for
-  const { data: services = [] } = useQuery<PortalService[]>({
+  const servicesQuery = useQuery<PortalService[]>({
     queryKey: ['portal-services', clientId],
     queryFn: () => api.get('/portal/services', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: services = [] } = servicesQuery
   const service = services.find((s) => `${s.kind}:${s.id}` === form.service) ?? null
 
   const createMutation = useMutation({
@@ -128,7 +132,9 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
         </Button>
       </div>
 
-      {requests.length === 0 ? (
+      {requestsQuery.isLoadingError ? (
+        <LoadError what="as solicitações" query={requestsQuery} />
+      ) : requests.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
           <Inbox size={48} className="mb-3 opacity-40" />
           <p className="text-sm font-medium">Nenhuma solicitação ainda</p>
@@ -203,6 +209,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Nova solicitação</DialogTitle></DialogHeader>
+          <LoadNotice queries={[['os departamentos', departmentsQuery], ['os serviços', servicesQuery]]} />
           <form
             onSubmit={(e) => { e.preventDefault(); if (form.title.trim()) createMutation.mutate() }}
             className="space-y-4 mt-2"

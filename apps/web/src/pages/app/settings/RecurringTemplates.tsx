@@ -13,6 +13,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { OfficeRuleCard } from '@/components/recurring/OfficeRuleCard'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import type { FailedGeneration, RecurringTaskTemplate } from '@/types'
+import { LoadNotice } from '@/components/ui/load-error'
 
 type Row = RecurringTaskTemplate & { assignmentsCount?: number }
 
@@ -39,14 +40,16 @@ export default function RecurringTemplates() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
 
-  const { data: templates = [], isLoading } = useQuery<Row[]>({
+  const templatesQuery = useQuery<Row[]>({
     queryKey: ['recurring-templates'],
     queryFn: () => api.get('/recurring-templates').then((r) => r.data),
   })
-  const { data: failures = [] } = useQuery<FailedGeneration[]>({
+  const { data: templates = [], isLoading } = templatesQuery
+  const failuresQuery = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),
   })
+  const { data: failures = [] } = failuresQuery
   const failuresByTemplate = useMemo(() => {
     const map = new Map<string, number>()
     for (const f of failures) map.set(f.templateId, (map.get(f.templateId) ?? 0) + 1)
@@ -90,12 +93,15 @@ export default function RecurringTemplates() {
         )}
       />
       <OfficeRuleCard />
+      <LoadNotice className="mb-3" queries={[['as falhas de geração', failuresQuery]]} />
       {templates.length > 0 && (
         <SearchField className="mb-3 max-w-sm" label="Buscar tarefas recorrentes" value={search} onChange={setSearch} placeholder="Buscar pelo nome" />
       )}
       <ListTable<Row>
         label="Tarefas recorrentes"
         loading={isLoading}
+        query={templatesQuery}
+        what="as tarefas recorrentes"
         rows={shown}
         rowKey={(t) => t.id}
         muted={(t) => !t.isActive}

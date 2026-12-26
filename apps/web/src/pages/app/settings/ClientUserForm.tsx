@@ -15,6 +15,7 @@ import { cn, mensagemDeErro } from '@/lib/utils'
 import { inviteChannelsLabel } from '@/components/InviteSentDialog'
 import { useServedDepartments } from '@/hooks/useServedDepartments'
 import { useLinkValidity } from '@/lib/link-validity'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface AccessRow { clientId: string; departmentId: string }
 
@@ -55,23 +56,26 @@ export default function ClientUserForm() {
   const [draftClientId, setDraftClientId] = useState('')
   const [draftDepartmentId, setDraftDepartmentId] = useState('')
 
-  const { data: clientUser, isLoading } = useQuery<ClientUser>({
+  const clientUserQuery = useQuery<ClientUser>({
     queryKey: ['client-user', id],
     queryFn: () => api.get(`/client-users/${id}`).then((r) => r.data),
     enabled: isEditing,
   })
+  const { data: clientUser, isLoading } = clientUserQuery
 
-  const { data: clients = [] } = useQuery<Client[]>({
+  const clientsQuery = useQuery<Client[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
   })
+  const { data: clients = [] } = clientsQuery
 
-  const { data: departments = [] } = useQuery<Department[]>({
+  const departmentsQuery = useQuery<Department[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
   // Acesso só a departamento que atende o cliente escolhido (a API recusa os demais).
-  const { departments: servedDepartments } = useServedDepartments(draftClientId || undefined)
+  const { departments: servedDepartments, query: servedQuery } = useServedDepartments(draftClientId || undefined)
 
   useEffect(() => {
     if (!clientUser) return
@@ -127,6 +131,7 @@ export default function ClientUserForm() {
   function clientName(id: string) { return clients.find((c) => c.id === id)?.name ?? id }
   function departmentName(id: string) { return departments.find((d) => d.id === id)?.name ?? id }
 
+  if (clientUserQuery.isLoadingError) return <LoadError what="o acesso" query={clientUserQuery} />
   if (isEditing && isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
@@ -137,6 +142,8 @@ export default function ClientUserForm() {
         </Link>
         <h1 className="text-lg md:text-xl font-bold text-foreground">{isEditing ? 'Editar usuário' : 'Novo usuário'}</h1>
       </div>
+
+      <LoadNotice className="mb-4" queries={[['os clientes', clientsQuery], ['os departamentos', departmentsQuery], ['os departamentos do cliente', servedQuery]]} />
 
       <form onSubmit={(e) => { e.preventDefault(); saveMutation.mutate() }} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

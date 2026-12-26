@@ -11,6 +11,7 @@ class FakeEventSource {
   static last: FakeEventSource | null = null
   listeners: Record<string, (e: { data: string }) => void> = {}
   onerror: (() => void) | null = null
+  onopen: (() => void) | null = null
   constructor(public url: string) { FakeEventSource.last = this }
   addEventListener(name: string, fn: (e: { data: string }) => void) { this.listeners[name] = fn }
   close() {}
@@ -45,4 +46,26 @@ it('an event without a task (the portal gets only event names) refreshes every o
   FakeEventSource.last!.listeners['task:created']({ data: '{}' })
   const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey))
   expect(keys).toEqual(expect.arrayContaining(['["portal-board","b1"]', '["task-documents"]', '["task-history"]', '["comments"]', '["attachments"]']))
+})
+
+it('back after a drop, reloads what may have changed meanwhile (not on the first connection)', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    renderHook(() => useBoardStream('b1'), { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> })
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull())
+    const first = FakeEventSource.last!
+    first.onopen?.()
+    expect(invalidate).not.toHaveBeenCalled()
+    first.onerror?.()
+    await vi.advanceTimersByTimeAsync(1_100)
+    await waitFor(() => expect(FakeEventSource.last).not.toBe(first))
+    expect(invalidate).not.toHaveBeenCalled()
+    FakeEventSource.last!.onopen?.()
+    const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey))
+    expect(keys).toEqual(expect.arrayContaining(['["board","b1"]', '["tasks"]', '["comments"]']))
+  } finally {
+    vi.useRealTimers()
+  }
 })

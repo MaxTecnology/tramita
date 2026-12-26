@@ -12,6 +12,7 @@ const DEFAULT_SLA_CONFIG: SlaConfigValue = { slaTargetWarningDays: 3, slaDueCrit
 const SlaConfigContext = createContext<SlaConfigValue>(DEFAULT_SLA_CONFIG)
 
 export function SlaConfigProvider({ children }: { children: React.ReactNode }) {
+  // load-error: the default warning windows apply until it loads
   const { data } = useQuery<SlaConfigValue>({
     queryKey: ['sla-config'],
     queryFn: () => api.get('/sla/config').then((r) => r.data),
