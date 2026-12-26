@@ -10,6 +10,7 @@ import { ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { mensagemDeErro } from '@/lib/utils'
 import type { DocumentoExtraido, DocumentoExtraidoItem, ObligationType } from '@/types'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface Ancora { texto: string; pagina: number; x: number; y: number }
 // Mesmo union do backend (zonaSchema.tipo em document-reader-models.schema.ts).
@@ -64,18 +65,20 @@ export default function DocumentModelForm() {
   const [novoCampoTipo, setNovoCampoTipo] = useState<TipoCampo>('texto')
   const [mostrarNovoCampo, setMostrarNovoCampo] = useState(false)
 
-  const { data: obrigacoes = [], refetch: refetchObrigacoes } = useQuery<ObligationType[]>({
+  const obrigacoesQuery = useQuery<ObligationType[]>({
     queryKey: ['document-reader-obrigacoes'],
     queryFn: () => api.get('/document-reader/obrigacoes').then((r) => r.data),
   })
+  const { data: obrigacoes = [], refetch: refetchObrigacoes } = obrigacoesQuery
 
   // Busca a lista inteira e filtra pelo id no cliente, em vez de um GET /modelos/:id dedicado —
   // list já é pequena (modelos de uma org); ver Nota 2 do plano (Task 8) pra justificativa.
-  const { data: modelos, isError: erroAoCarregarModelo } = useQuery<{ id: string; nome: string; obligationType: { id: string } }[]>({
+  const modelosQuery = useQuery<{ id: string; nome: string; obligationType: { id: string } }[]>({
     queryKey: ['document-models'],
     queryFn: () => api.get('/document-reader/modelos').then((r) => r.data),
     enabled: isEditing,
   })
+  const { data: modelos } = modelosQuery
 
   useEffect(() => {
     if (!modelos) return
@@ -83,10 +86,6 @@ export default function DocumentModelForm() {
     if (modelo) { setNome(modelo.nome); setObligationTypeId(modelo.obligationType.id) }
     else toast.error('Modelo não encontrado')
   }, [modelos, id])
-
-  useEffect(() => {
-    if (erroAoCarregarModelo) toast.error('Erro ao carregar modelo')
-  }, [erroAoCarregarModelo])
 
   const analisarMutation = useMutation({
     mutationFn: (file: File) => {
@@ -211,6 +210,8 @@ export default function DocumentModelForm() {
   const temPeriodo = zonas.some((z) => (z.campo === 'competencia' && z.tipo === 'competencia') || (z.campo === 'pa' && z.tipo === 'periodo_apuracao'))
   const podeSalvar = nome.trim() && obligationTypeId && ancoras.length > 0 && temCnpj && temPeriodo
 
+  if (modelosQuery.isLoadingError) return <LoadError what="o modelo" query={modelosQuery} />
+
   return (
     <div className="p-4 md:p-6 max-w-6xl">
       <Link to="/app/settings/document-models" className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1 mb-2">
@@ -219,6 +220,8 @@ export default function DocumentModelForm() {
       <h1 className="text-lg md:text-xl font-bold text-foreground mb-4">
         {isEditing ? 'Editar modelo' : 'Novo modelo'}
       </h1>
+
+      <LoadNotice className="mb-4" queries={[['os tipos de documento', obrigacoesQuery]]} />
 
       {!extraido ? (
         <div className="space-y-2">

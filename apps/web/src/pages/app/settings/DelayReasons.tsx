@@ -10,12 +10,14 @@ import { Input } from '@/components/ui/input'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import type { DelayReason } from '@/types'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
+import { LoadError } from '@/components/ui/load-error'
 
 // Reasons the office picks when an OS or process finishes after its internal deadline
 export default function DelayReasons() {
   const qc = useQueryClient()
   const [name, setName] = useState('')
-  const { data: reasons = [], isLoading } = useQuery<DelayReason[]>({ queryKey: ['delay-reasons'], queryFn: () => api.get('/delay-reasons').then((r) => r.data) })
+  const reasonsQuery = useQuery<DelayReason[]>({ queryKey: ['delay-reasons'], queryFn: () => api.get('/delay-reasons').then((r) => r.data) })
+  const { data: reasons = [], isLoading } = reasonsQuery
   const refresh = () => qc.invalidateQueries({ queryKey: ['delay-reasons'] })
 
   const add = useMutation({
@@ -49,7 +51,7 @@ export default function DelayReasons() {
         </form>
       </Card>
 
-      {isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
+      {isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : reasonsQuery.isLoadingError ? <LoadError what="os motivos de atraso" query={reasonsQuery} /> : (
         <Card className="divide-y divide-border">
           {reasons.map((r) => (
             <div key={r.id} className={cn('flex items-center gap-3 px-4 py-2.5', !r.isActive && 'opacity-60')}>

@@ -11,6 +11,7 @@ import { AnotherMonth } from './AnotherMonth'
 import { Details, Line } from './BatchDialog'
 import { BatchProgress } from './BatchProgress'
 import { Changes, CleanRows, MovedRows, rowName } from './TaskUpdateRows'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Props {
   title: string
@@ -59,7 +60,8 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
     },
     changed: () => void refetch(),
   })
-  const { data: batch } = useRecurringBatch(batchId)
+  const batchQuery = useRecurringBatch(batchId)
+  const { data: batch } = batchQuery
 
   const preview = canPreview && !error ? data : undefined
   const moved = preview?.rows.filter((r) => r.group === 'MOVED') ?? []
@@ -89,7 +91,7 @@ export function TaskUpdateDialog({ title, target, month, onClose }: Props) {
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
         {batchId ? (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto">{batch ? <BatchProgress batch={batch} /> : <p className="text-sm text-muted-foreground">Iniciando...</p>}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{batch ? <BatchProgress batch={batch} /> : batchQuery.isLoadingError ? <LoadError what="o andamento" query={batchQuery} /> : <p className="text-sm text-muted-foreground">Iniciando...</p>}</div>
             <div className="mt-4 flex justify-end border-t border-border pt-4"><Button onClick={() => onClose(true)}>Fechar</Button></div>
           </>
         ) : (

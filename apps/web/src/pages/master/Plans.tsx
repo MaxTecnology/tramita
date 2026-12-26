@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatPrice } from '@/lib/money'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Plan {
   id: string
@@ -28,10 +29,11 @@ export default function MasterPlans() {
   const [editId, setEditId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
 
-  const { data: plans = [], isLoading } = useQuery<Plan[]>({
+  const plansQuery = useQuery<Plan[]>({
     queryKey: ['master', 'plans'],
     queryFn: () => api.get('/master/plans').then((r) => r.data as Plan[]),
   })
+  const { data: plans = [], isLoading } = plansQuery
 
   const createMutation = useMutation({
     mutationFn: (data: { name: string; maxClients: number; priceMonthly: number }) =>
@@ -83,6 +85,7 @@ export default function MasterPlans() {
     })
   }
 
+  if (plansQuery.isLoadingError) return <LoadError what="os planos" query={plansQuery} />
   if (isLoading) return <div className="p-8 text-muted-foreground">Carregando planos...</div>
 
   return (

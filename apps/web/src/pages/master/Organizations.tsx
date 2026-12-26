@@ -14,6 +14,7 @@ import { formatPrice } from '@/lib/money'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
 import type { InviteDelivery } from '@/types'
 import { useLinkValidity } from '@/lib/link-validity'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface Org {
   id: string
@@ -80,11 +81,12 @@ export default function MasterOrganizations() {
   const [createdPassword, setCreatedPassword] = useState<string | null>(null)
   const [invite, setInvite] = useState<InviteResult | null>(null)
 
-  const { data: plans = [] } = useQuery<Plan[]>({
+  const plansQuery = useQuery<Plan[]>({
     queryKey: ['organizations', 'plans'],
     queryFn: () => api.get('/organizations/plans').then((r) => r.data as Plan[]),
     enabled: showCreate,
   })
+  const { data: plans = [] } = plansQuery
 
   const createOrgMutation = useMutation({
     mutationFn: () =>
@@ -119,10 +121,11 @@ export default function MasterOrganizations() {
     setCreatedPassword(null)
   }
 
-  const { data: orgs = [], isLoading } = useQuery<Org[]>({
+  const orgsQuery = useQuery<Org[]>({
     queryKey: ['master', 'organizations'],
     queryFn: () => api.get('/master/organizations').then((r) => r.data as Org[]),
   })
+  const { data: orgs = [], isLoading } = orgsQuery
 
   const patchMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Record<string, string> }) =>
@@ -134,6 +137,7 @@ export default function MasterOrganizations() {
     onError: () => toast.error('Erro ao atualizar escritório'),
   })
 
+  if (orgsQuery.isLoadingError) return <LoadError what="os escritórios" query={orgsQuery} />
   if (isLoading) return <div className="p-8 text-muted-foreground">Carregando escritórios...</div>
 
   return (
@@ -259,6 +263,7 @@ export default function MasterOrganizations() {
               <DialogHeader>
                 <DialogTitle>Criar organização</DialogTitle>
               </DialogHeader>
+              <LoadNotice queries={[['os planos', plansQuery]]} />
               <div className="space-y-3 mt-2">
                 <div className="space-y-1">
                   <Label htmlFor="o-name">Nome do escritório *</Label>

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useMunicipalities } from '@/hooks/useMunicipalities'
 import { UFS } from '@/lib/uf'
+import { LoadNotice } from '@/components/ui/load-error'
 
 export type DueScope = 'FEDERAL' | 'STATE' | 'CITY'
 export type Roll = 'NONE' | 'FORWARD' | 'BACKWARD'
@@ -40,7 +41,8 @@ export function DueRulesEditor({ scope, weekly, rules, onChange }: {
   const [city, setCity] = useState<number | null>(null)
   const [day, setDay] = useState(weekly ? 5 : 10)
   const [roll, setRoll] = useState<Roll>('NONE')
-  const { data: cities = [] } = useMunicipalities(scope === 'CITY' ? uf : null)
+  const citiesQuery = useMunicipalities(scope === 'CITY' ? uf : null)
+  const { data: cities = [] } = citiesQuery
 
   const usedUfs = new Set(rules.map((r) => r.uf))
   const usedCities = new Set(rules.map((r) => r.ibgeCityCode))
@@ -86,6 +88,7 @@ export function DueRulesEditor({ scope, weekly, rules, onChange }: {
       {hasInvalid && (
         <p className="text-xs text-danger-text">Remova ou refaça as exceções marcadas: na periodicidade semanal o dia vai de segunda a domingo.</p>
       )}
+      <LoadNotice queries={[['as cidades', citiesQuery]]} />
       <div className={cn('grid gap-2 items-end', scope === 'CITY' ? 'sm:grid-cols-[repeat(4,minmax(0,1fr))_auto]' : 'sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]')}>
         <label className="space-y-1 text-xs text-muted-foreground">
           <span>Estado</span>

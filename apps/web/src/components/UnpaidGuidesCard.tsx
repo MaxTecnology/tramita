@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Receipt } from 'lucide-react'
 import { api } from '@/lib/api'
 import { formatBRL } from '@/lib/money'
+import { LoadNotice } from '@/components/ui/load-error'
 
 interface UnpaidGuidesSummary {
   unpaidCount: number
@@ -13,10 +14,12 @@ interface UnpaidGuidesSummary {
 
 // Dashboard indicator: guides sent to clients and not marked as paid yet (overdue highlighted).
 export function UnpaidGuidesCard() {
-  const { data } = useQuery<UnpaidGuidesSummary>({
+  const dataQuery = useQuery<UnpaidGuidesSummary>({
     queryKey: ['unpaid-guides-summary'],
     queryFn: () => api.get('/protocols/unpaid/summary').then((r) => r.data),
   })
+  const { data } = dataQuery
+  if (dataQuery.isLoadingError) return <LoadNotice queries={[['as guias não pagas', dataQuery]]} />
   if (!data || data.unpaidCount === 0) return null
 
   return (

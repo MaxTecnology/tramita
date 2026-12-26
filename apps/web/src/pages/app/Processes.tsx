@@ -13,6 +13,7 @@ import { NewProcessDialog } from '@/components/process/NewProcessDialog'
 import { PageHeader } from '@/components/ui/page-header'
 import { SearchField } from '@/components/ui/search-field'
 import { ListTable, ROW_OPENER } from '@/components/ui/list-table'
+import { LoadError } from '@/components/ui/load-error'
 
 const MANAGER_ROLES = ['ORG_ADMIN', 'ORG_MANAGER']
 
@@ -158,10 +159,11 @@ export default function Processes() {
   const [showOnlyOverdue, setShowOnlyOverdue] = useState(false)
   const [newProcessOpen, setNewProcessOpen] = useState(false)
 
-  const { data: boards = [], isLoading } = useQuery<Board[]>({
+  const boardsQuery = useQuery<Board[]>({
     queryKey: ['boards'],
     queryFn: () => api.get('/boards').then((r) => r.data),
   })
+  const { data: boards = [], isLoading } = boardsQuery
 
   // Re-read every minute: a tab left open from one day to the next reclassifies late / due soon
   const [now, setNow] = useState(() => new Date())
@@ -317,6 +319,8 @@ export default function Processes() {
 
       {isLoading ? (
         <ListTable<Board> label="Processos" loading rows={[]} rowKey={(b) => b.id} empty={null} columns={[{ header: 'Processo', width: '1fr', cell: () => null }]} />
+      ) : boardsQuery.isLoadingError ? (
+        <LoadError what="os processos" query={boardsQuery} />
       ) : (
         <div className="space-y-5">
           {groups.length === 0 ? (

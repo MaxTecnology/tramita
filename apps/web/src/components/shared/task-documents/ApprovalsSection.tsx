@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { FilePicker } from '@/components/ui/file-picker'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { APPROVAL_BADGE, CLOSE_REASON_LABEL, decisionText, type Approval, type CloseReason } from '@/components/shared/approvals'
+import { LoadError } from '@/components/ui/load-error'
 
 const field = 'w-full rounded-md border border-border bg-surface text-foreground text-sm px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -22,7 +23,8 @@ export function useTaskApprovals(taskId: string, enabled = true) {
 // Office side of the client's approval (task drawer, Documents tab)
 export function ApprovalsSection({ taskId, canEdit, visibleToClient }: { taskId: string; canEdit: boolean; visibleToClient: boolean }) {
   const qc = useQueryClient()
-  const { data: approvals = [] } = useTaskApprovals(taskId)
+  const approvalsQuery = useTaskApprovals(taskId)
+  const { data: approvals = [] } = approvalsQuery
   const [asking, setAsking] = useState(false)
   const hasPending = approvals.some((a) => a.status === 'PENDING')
   const refresh = () => Promise.all([
@@ -35,11 +37,12 @@ export function ApprovalsSection({ taskId, canEdit, visibleToClient }: { taskId:
     <div>
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Aprovação do cliente</p>
-        {canEdit && visibleToClient && !hasPending && !asking && (
+        {canEdit && visibleToClient && approvalsQuery.data && !hasPending && !asking && (
           <Button size="sm" variant="outline" onClick={() => setAsking(true)}>Pedir aprovação do cliente</Button>
         )}
       </div>
-      {!visibleToClient && approvals.length === 0 && (
+      {approvalsQuery.isLoadingError && <LoadError what="os pedidos de aprovação" query={approvalsQuery} className="py-6" />}
+      {!visibleToClient && approvalsQuery.data?.length === 0 && (
         <p className="text-sm text-muted-foreground">Pedido de aprovação disponível só em tarefa visível ao cliente.</p>
       )}
       {asking && <RequestForm taskId={taskId} onDone={() => { setAsking(false); void refresh() }} onCancel={() => setAsking(false)} />}

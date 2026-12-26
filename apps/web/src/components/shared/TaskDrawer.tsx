@@ -27,6 +27,7 @@ import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 import { askReconsiderReason, withStatusReason } from './task-proof/taskReason'
 import { TaskUpdateDialog } from '@/components/recurring/TaskUpdateDialog'
 import { LockedBadge, lockedForRole } from './task-proof/LockedBadge'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 function isValidAmount(value: string): boolean {
   try { toApiAmount(value); return true } catch { return false }
@@ -163,11 +164,12 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
   const isStaff = isOrgRole(role)
   // Same list the Tasks screen uses (id, name, departments): who can receive the task and names in the history
-  const { data: userOptions = [] } = useQuery<{ id: string; name: string; departmentIds?: string[] }[]>({
+  const userOptionsQuery = useQuery<{ id: string; name: string; departmentIds?: string[] }[]>({
     queryKey: ['user-options'],
     queryFn: () => api.get('/users/options').then((r) => r.data),
     enabled: isStaff,
   })
+  const { data: userOptions = [] } = userOptionsQuery
   const userName = (id: string) => userOptions.find((u) => u.id === id)?.name ?? 'outro colaborador'
   // The task goes to someone of its department (the API refuses anyone else for a member)
   // The task may go to anyone of the team: its department first, then the others (it stays in its
@@ -175,7 +177,8 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
   const inTaskDepartment = (u: { id: string; departmentIds?: string[] }) => u.id === task.assigneeId || (!!task.departmentId && !!u.departmentIds?.includes(task.departmentId))
   const sameDepartmentChoices = userOptions.filter(inTaskDepartment)
   const otherDepartmentChoices = userOptions.filter((u) => !inTaskDepartment(u))
-  const { data: approvals = [] } = useTaskApprovals(task.id, isStaff)
+  const approvalsQuery = useTaskApprovals(task.id, isStaff)
+  const { data: approvals = [] } = approvalsQuery
   const awaitingApproval = approvals.some((a) => a.status === 'PENDING')
   // Office staff sees everything in the drawer; changing it needs the task to be theirs (or their
   // portfolio / manager scope). A colleague's task seen through the department must be assumed first.
@@ -191,7 +194,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     && (me.role !== 'ORG_MEMBER' || me.seesDepartmentWork)
   const [assumeError, setAssumeError] = useState<string | null>(null)
 
-  const { departments } = useServedDepartments(isStaff ? clientId : undefined)
+  const { departments, query: servedQuery } = useServedDepartments(isStaff ? clientId : undefined)
 
   // OS waiting for another one: no status change until it is released (the manager may release early)
   const waitingDependency = !!task.osModelId && !task.releasedAt && isOpen
@@ -231,11 +234,12 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
   const [updating, setUpdating] = useState(false)
 
   // What this person may do with the task (delete only without history; reconsider only the admin)
-  const { data: actions } = useQuery<TaskActions>({
+  const actionsQuery = useQuery<TaskActions>({
     queryKey: ['task-actions', task.id, task.status],
     queryFn: () => api.get(`/tasks/${task.id}/actions`).then((r) => r.data),
     enabled: isStaff,
   })
+  const { data: actions } = actionsQuery
   const afterProofAction = () => {
     queryClient.invalidateQueries({ queryKey: ['board'] })
     queryClient.invalidateQueries({ queryKey: ['tasks'] })
@@ -253,17 +257,19 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     onError: (err) => toast.error(mensagemDeErro(err, 'Não foi possível excluir a tarefa')),
   })
 
-  const { data: attachments = [] } = useQuery<Attachment[]>({
+  const attachmentsQuery = useQuery<Attachment[]>({
     queryKey: ['attachments', task.id],
     queryFn: () => api.get(`/tasks/${task.id}/attachments`).then((r) => r.data),
     enabled: tab === 'attachments' || tab === 'protocols',
   })
+  const { data: attachments = [] } = attachmentsQuery
 
-  const { data: protocols = [] } = useQuery<Protocol[]>({
+  const protocolsQuery = useQuery<Protocol[]>({
     queryKey: ['protocols', task.id],
     queryFn: () => api.get(`/tasks/${task.id}/protocols`).then((r) => r.data),
     enabled: tab === 'protocols',
   })
+  const { data: protocols = [] } = protocolsQuery
 
   const [creatingProtocol, setCreatingProtocol] = useState(false)
   const [protocolMode, setProtocolMode] = useState<'attachment' | 'text'>('attachment')
@@ -315,23 +321,26 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
   const [sourceRequestOpen, setSourceRequestOpen] = useState(false)
 
-  const { data: sourceRequestComments = [] } = useQuery<Comment[]>({
+  const sourceRequestCommentsQuery = useQuery<Comment[]>({
     queryKey: ['request-comments', task.sourceRequestId],
     queryFn: () => api.get(`/requests/${task.sourceRequestId}/comments`).then((r) => r.data),
     enabled: tab === 'comments' && !!task.sourceRequestId && isOrgRole(role),
   })
+  const { data: sourceRequestComments = [] } = sourceRequestCommentsQuery
 
-  const { data: history = [] } = useQuery<TaskHistory[]>({
+  const historyQuery = useQuery<TaskHistory[]>({
     queryKey: ['task-history', task.id],
     queryFn: () => api.get(historyEndpoint(task.id, role)).then((r) => r.data),
     enabled: tab === 'history',
   })
+  const { data: history = [] } = historyQuery
 
-  const { data: documents } = useQuery<{ requirements: TaskDocumentRequirement[]; deliverables: TaskDeliverable[] }>({
+  const documentsQuery = useQuery<{ requirements: TaskDocumentRequirement[]; deliverables: TaskDeliverable[] }>({
     queryKey: ['task-documents', task.id],
     queryFn: () => api.get(documentsEndpoint(task.id, role)).then((r) => r.data),
     enabled: tab === 'documents',
   })
+  const { data: documents } = documentsQuery
 
   const addRequirementMutation = useMutation({
     mutationFn: (name: string) => api.post(`/tasks/${task.id}/documents/requests`, { name }),
@@ -852,6 +861,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
           <div role="tabpanel" id="task-tabpanel" aria-labelledby={`task-tab-${tab}`} className="p-5">
 
+          <LoadNotice
+            className="mb-4"
+            queries={[['a equipe', userOptionsQuery], ['os departamentos do cliente', servedQuery], ['a situação da aprovação', approvalsQuery], ['as ações da tarefa', actionsQuery]]}
+          />
+
           {tab === 'comments' && (
             <div className="space-y-5">
               <section aria-labelledby="task-comments-title">
@@ -878,6 +892,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                       </span>
                     )}
                   </button>
+                  <LoadNotice className="mx-3 mb-2" queries={sourceRequestOpen ? [] : [['a conversa da solicitação', sourceRequestCommentsQuery]]} />
                   {sourceRequestOpen && (
                     <div id="source-request-conversation" className="border-t border-border px-3 pb-3 pt-2">
                       <p className="mb-2 text-xs text-muted-foreground">O que o cliente escreveu ao pedir este serviço. Responder aqui fala na solicitação, não na tarefa.</p>
@@ -889,6 +904,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
             </div>
           )}
 
+          {tab === 'documents' && documentsQuery.isLoadingError && <LoadError what="os documentos" query={documentsQuery} />}
           {tab === 'documents' && documents && (
             <div className="space-y-5">
               <div>
@@ -1059,7 +1075,8 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
           {tab === 'attachments' && (
             <div className="space-y-2">
-              {attachments.length === 0 && (
+              {attachmentsQuery.isLoadingError && <LoadError what="os anexos" query={attachmentsQuery} className="py-6" />}
+              {attachmentsQuery.data?.length === 0 && (
                 <p className="text-sm text-muted-foreground">Nenhum anexo ainda.</p>
               )}
               {attachments.map((a) => {
@@ -1147,7 +1164,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                 Criar protocolo
               </Button>
 
-              {protocols.length === 0 ? (
+              <LoadNotice queries={[['os anexos', attachmentsQuery]]} />
+
+              {protocolsQuery.isLoadingError ? (
+                <LoadError what="os protocolos" query={protocolsQuery} className="py-6" />
+              ) : protocols.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum protocolo criado pra esta tarefa.</p>
               ) : (
                 <div className="space-y-2">
@@ -1248,7 +1269,8 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
           {tab === 'history' && (
             <div className="relative pl-4">
-              {history.length === 0 && (
+              {historyQuery.isLoadingError && <LoadError what="o histórico" query={historyQuery} className="py-6" />}
+              {historyQuery.data?.length === 0 && (
                 <p className="text-sm text-muted-foreground">Sem histórico ainda.</p>
               )}
               <div className="absolute left-1.5 top-0 bottom-0 w-px bg-border" />

@@ -6,6 +6,7 @@ import { NotificationList } from './NotificationList'
 import {
   notificationsApi, TYPE_LABEL, STAFF_TYPES, CLIENT_TYPES, UNREAD_KEY, LIST_KEY, type InAppNotification, type InAppType,
 } from './notifications'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 type Status = 'all' | 'unread' | 'read'
 const STATUS_TABS: { value: Status; label: string }[] = [
@@ -25,11 +26,12 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
   const [to, setTo] = useState('')
   const [q, setQ] = useState('')
 
-  const { data: clients = [] } = useQuery<{ id: string; name: string }[]>({
+  const clientsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
     enabled: side === 'staff',
   })
+  const { data: clients = [] } = clientsQuery
 
   const filters = { status, type: type || undefined, clientId: clientId || undefined, from: from || undefined, to: to || undefined, q: q.trim() || undefined }
   const list = useInfiniteQuery({
@@ -105,11 +107,13 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
         </label>
       </div>
 
+      <LoadNotice queries={[['os clientes', clientsQuery]]} />
+
       <div className="rounded-lg border border-border bg-surface overflow-hidden">
         {list.isLoading ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">Carregando…</p>
-        ) : list.isError ? (
-          <p className="px-4 py-8 text-center text-sm text-danger-text">Não foi possível carregar as notificações.</p>
+        ) : list.isLoadingError ? (
+          <LoadError what="as notificações" query={list} />
         ) : (
           <NotificationList items={items} onOpen={onOpen} detailed />
         )}

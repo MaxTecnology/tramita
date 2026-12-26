@@ -11,6 +11,7 @@ export default function SettingsHub() {
   const role = user?.role ?? ''
   const groups = settingsGroupsFor(role)
 
+  // load-error: a counter on the menu; the page it points to says what failed
   const { data: failures = [] } = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { PRIORITY_LABEL } from '@/components/shared/TaskDrawer'
 import type { OSModel, Department, ObligationType } from '@/types'
 import { Section, Field, Segmented, Toggle, DocumentList, fieldCls, type DocumentListItem } from './formBlocks'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 type Priority = OSModel['priority']
 
@@ -45,16 +46,19 @@ export default function OSModelForm() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }))
 
-  const { data: model, isLoading } = useQuery<OSModel>({
+  const modelQuery = useQuery<OSModel>({
     queryKey: ['os-model', id],
     queryFn: () => api.get(`/os-models/${id}`).then((r) => r.data),
     enabled: isEditing,
   })
-  const { data: departments = [] } = useQuery<Department[]>({ queryKey: ['departments'], queryFn: () => api.get('/departments').then((r) => r.data) })
-  const { data: obligations = [] } = useQuery<ObligationType[]>({
+  const { data: model, isLoading } = modelQuery
+  const departmentsQuery = useQuery<Department[]>({ queryKey: ['departments'], queryFn: () => api.get('/departments').then((r) => r.data) })
+  const { data: departments = [] } = departmentsQuery
+  const obligationsQuery = useQuery<ObligationType[]>({
     queryKey: ['document-reader-obrigacoes'],
     queryFn: () => api.get('/document-reader/obrigacoes').then((r) => r.data),
   })
+  const { data: obligations = [] } = obligationsQuery
 
   useEffect(() => {
     if (!model) return
@@ -96,6 +100,7 @@ export default function OSModelForm() {
     onError: (err: unknown) => toast.error(mensagemDeErro(err, 'Erro ao salvar modelo de OS')),
   })
 
+  if (modelQuery.isLoadingError) return <LoadError what="o modelo de OS" query={modelQuery} />
   if (isEditing && isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
@@ -107,6 +112,8 @@ export default function OSModelForm() {
           <p className="text-sm text-muted-foreground">Uma OS é uma tarefa só, como a recorrente, mas aberta quando alguém pede.</p>
         </div>
       </div>
+
+      <LoadNotice queries={[['os departamentos', departmentsQuery], ['os tipos de documento', obligationsQuery]]} />
 
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (canSave) saveMutation.mutate() }}>
         <Section step={1} icon={<Tag size={14} />} title="Identificação">

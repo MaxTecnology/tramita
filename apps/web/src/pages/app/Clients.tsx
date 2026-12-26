@@ -60,12 +60,13 @@ export default function Clients() {
   const [typeFilter, setTypeFilter] = useState<'all' | 'PF' | 'PJ'>('all')
   const [includeInactive, setIncludeInactive] = useState(false)
 
-  const { data: clients = [], isLoading } = useQuery<Client[]>({
+  const clientsQuery = useQuery<Client[]>({
     queryKey: ['clients', { includeInactive }],
     queryFn: () =>
       api.get('/clients', { params: includeInactive ? { includeInactive: true } : {} })
         .then((r) => r.data),
   })
+  const { data: clients = [], isLoading } = clientsQuery
 
   // Name, code, or CPF/CNPJ typed with or without punctuation
   const filtered = useMemo(() => {
@@ -232,6 +233,8 @@ export default function Clients() {
       <ListTable<Client>
         label="Clientes"
         loading={isLoading}
+        query={clientsQuery}
+        what="os clientes"
         rows={filtered}
         rowKey={(c) => c.id}
         interactive

@@ -38,6 +38,7 @@ export default function AppLayout() {
   const role = user?.role ?? ''
   const isOrgRole = ORG_ROLES.includes(role)
 
+  // load-error: a counter on the menu; the page it points to says what failed
   const { data: pendingCount } = useQuery<{ count: number }>({
     queryKey: ['requests-pending-count'],
     queryFn: () => api.get('/requests/pending-count').then((r) => r.data),
@@ -45,6 +46,7 @@ export default function AppLayout() {
     refetchOnWindowFocus: true,
   })
 
+  // load-error: a counter on the menu; the page it points to says what failed
   const { data: failedGenerations } = useQuery<{ length: number }>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),
@@ -54,6 +56,7 @@ export default function AppLayout() {
   const failedGenerationsCount = failedGenerations?.length ?? 0
 
   // Documents the robot read and that wait for someone to confirm (Leitura de Documentos)
+  // load-error: a counter on the menu; the page it points to says what failed
   const { data: toReview } = useQuery<unknown[]>({
     queryKey: ['document-reader-fila', 'menu'],
     queryFn: () => api.get('/document-reader/fila').then((r) => r.data),

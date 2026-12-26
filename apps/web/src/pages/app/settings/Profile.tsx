@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Lock, Mail, Volume2 } from 'lucide-react'
 import { playSound } from '@/lib/sla-sound'
 import { changePassword } from '@/lib/change-password'
+import { LoadNotice } from '@/components/ui/load-error'
 
 interface Profile {
   id: string
@@ -54,10 +55,11 @@ export default function Profile() {
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [pwError, setPwError] = useState('')
 
-  const { data: profile } = useQuery<Profile>({
+  const profileQuery = useQuery<Profile>({
     queryKey: ['my-profile'],
     queryFn: () => api.get('/auth/me').then((r) => r.data),
   })
+  const { data: profile } = profileQuery
 
   useEffect(() => {
     if (profile) setForm({ name: profile.name, phone: profile.phone ?? '' })
@@ -101,15 +103,17 @@ export default function Profile() {
     pwMutation.mutate()
   }
 
-  const { data: slaPreference } = useQuery<SlaPreference>({
+  const slaPreferenceQuery = useQuery<SlaPreference>({
     queryKey: ['sla-preference'],
     queryFn: () => api.get('/sla/preferences').then((r) => r.data),
   })
+  const { data: slaPreference } = slaPreferenceQuery
 
-  const { data: customSound } = useQuery<{ url: string | null }>({
+  const customSoundQuery = useQuery<{ url: string | null }>({
     queryKey: ['sla-custom-sound-url'],
     queryFn: () => api.get('/sla/custom-sound-url').then((r) => r.data),
   })
+  const { data: customSound } = customSoundQuery
 
   // Mudança só de volume não mostra toast — o slider já dá feedback visual (%) a cada pixel do
   // drag, e um toast por pixel seria tão ruidoso quanto a enxurrada de requests que o commit só
@@ -138,6 +142,8 @@ export default function Profile() {
         <h1 className="text-lg md:text-xl font-bold text-foreground">Meu Perfil</h1>
         <p className="text-sm text-muted-foreground mt-1">Gerencie suas informações pessoais e senha.</p>
       </div>
+
+      <LoadNotice queries={[['seus dados', profileQuery], ['as preferências de som', slaPreferenceQuery], ['o som do escritório', customSoundQuery]]} />
 
       {/* Dados pessoais */}
       <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">

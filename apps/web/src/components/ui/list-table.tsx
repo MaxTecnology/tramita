@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { LoadError, type LoadableQuery } from './load-error'
 
 export interface ListColumn<T> {
   header: string
@@ -13,7 +14,7 @@ export interface ListColumn<T> {
 
 // The settings list: a table on wide screens; on phones each row is a card where every column
 // after the first shows its header as a label. The actions sit at the end of the row.
-export function ListTable<T>({ label, columns, rows, rowKey, actions, actionsWidth = '8rem', empty, loading, muted, interactive }: {
+export function ListTable<T>({ label, columns, rows, rowKey, actions, actionsWidth = '8rem', empty, loading, query, what = 'a lista', muted, interactive }: {
   label: string
   columns: ListColumn<T>[]
   rows: T[]
@@ -23,6 +24,9 @@ export function ListTable<T>({ label, columns, rows, rowKey, actions, actionsWid
   actionsWidth?: string
   empty: ReactNode
   loading?: boolean
+  // The request behind the rows: when it fails, says so (naming `what`) instead of showing `empty`
+  query?: LoadableQuery
+  what?: string
   // Rows shown dimmed (e.g. inactive)
   muted?: (row: T) => boolean
   // Rows open something: one cell holds a button stretched over the row (see ROW_OPENER)
@@ -45,6 +49,8 @@ export function ListTable<T>({ label, columns, rows, rowKey, actions, actionsWid
             </div>
           ))}
         </div>
+      ) : query?.isLoadingError ? (
+        <LoadError what={what} query={query} />
       ) : rows.length === 0 ? (
         <div className="px-4 py-12 text-center">{empty}</div>
       ) : (

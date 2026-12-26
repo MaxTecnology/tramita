@@ -40,7 +40,10 @@ it('gerente vê a falha e "Abrir cliente", mas não as ações que só o admin p
 
 it('falha sem como reprocessar (vínculo removido / cliente desativado) não aparece no alerta', async () => {
   localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'X', role: 'ORG_ADMIN', organizationId: 'o1', orgName: 'G2A' }))
-  server.use(http.get('http://localhost:3000/recurring-templates/failed-generations', () => HttpResponse.json([{ ...failure, retryable: false }])))
+  server.use(
+    http.get('http://localhost:3000/recurring-templates/failed-generations', () => HttpResponse.json([{ ...failure, retryable: false }])),
+    http.get('http://localhost:3000/recurring-templates/missing', () => HttpResponse.json([])),
+  )
   const { container } = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter><FailedGenerationsAlert /></MemoryRouter>

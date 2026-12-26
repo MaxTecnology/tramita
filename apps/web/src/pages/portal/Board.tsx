@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import type { Board, Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
+import { LoadError, isNotFound } from '@/components/ui/load-error'
 
 const PRIORITY_LABELS: Record<string, string> = {
   LOW: 'Baixa',
@@ -28,11 +29,12 @@ export default function PortalBoard() {
   const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null)
   const clearLinkedTask = useLinkedItem('task', setLinkedTaskId)
 
-  const { data: board, isLoading } = useQuery<Board>({
+  const boardQuery = useQuery<Board>({
     queryKey: ['portal-board', boardId],
     queryFn: () => api.get(`/boards/${boardId}`).then((r) => r.data),
     enabled: !!boardId,
   })
+  const { data: board, isLoading } = boardQuery
 
   useEffect(() => {
     if (!linkedTaskId || !board) return
@@ -42,6 +44,7 @@ export default function PortalBoard() {
   }, [linkedTaskId, board])
 
   if (isLoading) return <div className="p-8 text-muted-foreground">Carregando...</div>
+  if (boardQuery.isLoadingError && !isNotFound(boardQuery.error)) return <LoadError what="o processo" query={boardQuery} />
   if (!board) return <div className="p-8 text-muted-foreground">Processo não encontrado.</div>
 
   const tasks = board.columns.flatMap((c) => c.tasks).filter((t) => t.status !== 'DISREGARDED')

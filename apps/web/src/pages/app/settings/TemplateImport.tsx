@@ -13,6 +13,7 @@ import { FilePicker } from '@/components/ui/file-picker'
 import { ListTable, ROW_OPENER, StatusTag } from '@/components/ui/list-table'
 import type { TemplateImportRow, TemplateImportRowOutcome, TemplateImportSheet, TemplateImportSummary, TemplateImportView } from '@/types'
 import { IMPORT_SHEETS, confirmLabel, nextLine, problemLine, problemsBySheet, statusLabel } from './templateImportView'
+import { LoadError } from '@/components/ui/load-error'
 
 const XLSX_ACCEPT = '.xlsx'
 const LIST_KEY = ['template-imports']
@@ -53,16 +54,18 @@ export default function TemplateImport() {
 
   const open = (id: string | null) => setParams(id ? { id } : {}, { replace: true })
 
-  const { data: history = [], isLoading: historyLoading } = useQuery({
+  const historyQuery = useQuery({
     queryKey: LIST_KEY,
     queryFn: () => api.get<TemplateImportSummary[]>('/template-imports').then((r) => r.data),
   })
+  const { data: history = [], isLoading: historyLoading } = historyQuery
 
-  const { data: current } = useQuery({
+  const currentQuery = useQuery({
     queryKey: ['template-import', importId],
     queryFn: () => api.get<TemplateImportView>(`/template-imports/${importId}`).then((r) => r.data),
     enabled: !!importId,
   })
+  const { data: current } = currentQuery
 
   const show = (view: TemplateImportView) => {
     queryClient.setQueryData(['template-import', view.id], view)
@@ -155,6 +158,7 @@ export default function TemplateImport() {
         </section>
       </div>
 
+      {currentQuery.isLoadingError && <LoadError what="a importação" query={currentQuery} />}
       {current && <ImportDetail view={current} confirming={confirm.isPending} onConfirm={() => confirm.mutate(current.id)} />}
 
       <section aria-labelledby="history" className="mt-6">
@@ -162,6 +166,8 @@ export default function TemplateImport() {
         <ListTable<TemplateImportSummary>
           label="Importações anteriores"
           loading={historyLoading}
+          query={historyQuery}
+          what="as importações"
           interactive
           rows={history}
           rowKey={(i) => i.id}

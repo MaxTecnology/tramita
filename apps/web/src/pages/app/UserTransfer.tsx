@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { User } from '@/types'
 import { askConfirm } from '@/components/ui/app-dialogs'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface PortfolioEntry {
   clientId: string
@@ -36,22 +37,25 @@ export default function UserTransfer() {
   const [includeBoards, setIncludeBoards] = useState(true)
   const [includeTasks, setIncludeTasks] = useState(true)
 
-  const { data: users = [] } = useQuery<User[]>({
+  const usersQuery = useQuery<User[]>({
     queryKey: ['users'],
     queryFn: () => api.get('/users').then((r) => r.data),
   })
+  const { data: users = [] } = usersQuery
   const source = users.find((u) => u.id === id)
 
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
 
-  const { data: portfolio = [], isLoading } = useQuery<PortfolioEntry[]>({
+  const portfolioQuery = useQuery<PortfolioEntry[]>({
     queryKey: ['user-portfolio', id, departmentId],
     queryFn: () =>
       api.get(`/users/${id}/portfolio`, { params: departmentId ? { departmentId } : {} }).then((r) => r.data),
   })
+  const { data: portfolio = [], isLoading } = portfolioQuery
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -129,8 +133,13 @@ export default function UserTransfer() {
         </select>
       </div>
 
+      <LoadNotice queries={[['a equipe', usersQuery], ['os departamentos', departmentsQuery]]} />
+
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
+      ) : portfolioQuery.isLoadingError ? (
+        // Before the empty state, which offers to deactivate the person
+        <LoadError what="as responsabilidades" query={portfolioQuery} />
       ) : portfolio.length === 0 ? (
         <div className="rounded-lg border border-border bg-surface p-6 text-center space-y-3">
           <p className="text-sm text-muted-foreground">

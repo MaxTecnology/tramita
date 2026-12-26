@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Client, OSModel, ProcessTemplate } from '@/types'
+import { LoadNotice } from '@/components/ui/load-error'
 
 const selectCls = 'flex h-9 w-full rounded-md border border-border bg-surface px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const EMPTY = { templateId: '', title: '', clientId: '', competence: '', dueDate: '' }
@@ -19,20 +20,23 @@ export function NewProcessDialog({ open, onClose }: { open: boolean; onClose: ()
   const navigate = useNavigate()
   const [form, setForm] = useState(EMPTY)
 
-  const { data: clients = [] } = useQuery<Client[]>({ queryKey: ['clients'], queryFn: () => api.get('/clients').then((r) => r.data), enabled: open })
-  const { data: templates = [] } = useQuery<ProcessTemplate[]>({
+  const clientsQuery = useQuery<Client[]>({ queryKey: ['clients'], queryFn: () => api.get('/clients').then((r) => r.data), enabled: open })
+  const { data: clients = [] } = clientsQuery
+  const templatesQuery = useQuery<ProcessTemplate[]>({
     queryKey: ['process-templates'], queryFn: () => api.get('/process-templates').then((r) => r.data), enabled: open,
   })
-  const { data: osModels = [], isPending: modelsPending, isError: modelsError } = useQuery<Pick<OSModel, 'id' | 'requiresCompetence'>[]>({
+  const { data: templates = [] } = templatesQuery
+  const osModelsQuery = useQuery<Pick<OSModel, 'id' | 'requiresCompetence'>[]>({
     queryKey: ['os-models', 'all'], queryFn: () => api.get('/os-models').then((r) => r.data), enabled: open,
   })
+  const { data: osModels = [] } = osModelsQuery
 
   const active = useMemo(() => templates.filter((t) => t.isActive), [templates])
   const template = active.find((t) => t.id === form.templateId)
   // The OS of the model that are of a period need the month (the API answers 422 without it)
   const needsCompetence = !!template?.items.some((it) => osModels.find((m) => m.id === it.osModelId)?.requiresCompetence)
   // Until the OS models are known, a model with OS can't be sent: the month could be missing
-  const modelsUnknown = !!template && template.items.length > 0 && (modelsPending || modelsError)
+  const modelsUnknown = !!template && template.items.length > 0 && !osModelsQuery.data
 
   const close = () => { setForm(EMPTY); create.reset(); onClose() }
 
@@ -68,6 +72,7 @@ export function NewProcessDialog({ open, onClose }: { open: boolean; onClose: ()
     <Dialog open={open} onOpenChange={(v) => { if (!v) close() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Novo Processo</DialogTitle></DialogHeader>
+        <LoadNotice queries={[['os clientes', clientsQuery], ['os modelos de processo', templatesQuery], ['os modelos de OS', osModelsQuery]]} />
         <form className="space-y-4 mt-2" onSubmit={(e) => { e.preventDefault(); if (canCreate) create.mutate() }}>
           <div className="space-y-1.5">
             <Label htmlFor="proc-template">Modelo de processo</Label>
@@ -106,9 +111,6 @@ export function NewProcessDialog({ open, onClose }: { open: boolean; onClose: ()
               ? `O processo nasce com as ${template.columns.length} colunas e ${template.items.length} OS do modelo.`
               : '3 colunas padrão serão criadas automaticamente: Pendente → Em andamento → Concluído'}
           </p>
-          {template && template.items.length > 0 && modelsError && (
-            <p className="text-sm text-danger-text">Não foi possível carregar os modelos de OS. Feche e abra de novo.</p>
-          )}
           {create.isError && <p className="text-sm text-danger-text">{mensagemDeErro(create.error, 'Erro ao criar processo. Tente novamente.')}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={close}>Cancelar</Button>

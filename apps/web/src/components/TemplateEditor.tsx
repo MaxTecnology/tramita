@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { toast } from 'sonner'
+import { LoadError } from '@/components/ui/load-error'
 
 // Plain name of each field the office can put in a message; which ones a notice fills comes from the API
 const VAR_LABEL: Record<string, string> = {
@@ -50,11 +51,12 @@ export function TemplateEditor({ event, channel, onDirtyChange }: Props) {
   const cursor = useRef<{ start: number; end: number } | null>(null)
 
   const key = ['template', event, channel]
-  const { data } = useQuery({
+  const dataQuery = useQuery({
     queryKey: key,
     queryFn: () =>
       api.get<TemplateData>(`/notifications/templates/${event}/${channel}`).then((r) => r.data),
   })
+  const { data } = dataQuery
 
   // `loaded` is the saved text; `body` is the box. When a new saved text arrives (first load, after
   // saving, another person saved) the box follows it only if it held no edit — an edit is never
@@ -124,6 +126,8 @@ export function TemplateEditor({ event, channel, onDirtyChange }: Props) {
     })
     if (ok) resetMutation.mutate()
   }
+
+  if (dataQuery.isLoadingError) return <LoadError what="a mensagem" query={dataQuery} />
 
   return (
     <div className="space-y-5">

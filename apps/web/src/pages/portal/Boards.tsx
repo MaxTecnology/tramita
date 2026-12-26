@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 import { ClipboardList, ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Task {
   id: string
@@ -48,10 +49,11 @@ function getCurrentStage(board: BoardSummary): string {
 }
 
 export default function PortalBoards() {
-  const { data: boards = [], isLoading } = useQuery<BoardSummary[]>({
+  const boardsQuery = useQuery<BoardSummary[]>({
     queryKey: ['portal-boards'],
     queryFn: () => api.get('/boards').then((r) => r.data),
   })
+  const { data: boards = [], isLoading } = boardsQuery
 
   if (isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
@@ -59,7 +61,9 @@ export default function PortalBoards() {
     <div className="p-4 md:p-6 space-y-4">
       <h1 className="text-lg md:text-xl font-bold text-foreground">Meus Processos</h1>
 
-      {boards.length === 0 ? (
+      {boardsQuery.isLoadingError ? (
+        <LoadError what="os processos" query={boardsQuery} />
+      ) : boards.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
           <ClipboardList size={48} className="mb-3 opacity-40" />
           <p className="text-sm font-medium">Nenhum processo encontrado</p>

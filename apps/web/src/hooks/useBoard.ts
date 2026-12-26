@@ -64,6 +64,7 @@ export function useBoard(boardId: string) {
   return {
     board: query.data,
     isLoading: query.isLoading,
+    query,
     moveTask: moveMutation.mutate,
   }
 }

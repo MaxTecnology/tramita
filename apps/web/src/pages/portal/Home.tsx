@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { formatBRL } from '@/lib/money'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import { usePortalClient } from './Layout'
+import { LoadError } from '@/components/ui/load-error'
 
 interface PortalHome {
   unpaidGuides: { count: number; overdueCount: number }
@@ -19,12 +20,14 @@ interface PortalHome {
 
 export default function PortalHomePage() {
   const { clientId } = usePortalClient()
-  const { data, isLoading } = useQuery<PortalHome>({
+  const dataQuery = useQuery<PortalHome>({
     queryKey: ['portal-home', clientId],
     queryFn: () => api.get('/portal/home', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data, isLoading } = dataQuery
 
+  if (dataQuery.isLoadingError) return <LoadError what="o resumo" query={dataQuery} />
   if (isLoading || !data) return <div className="p-6 text-sm text-muted-foreground">Carregando...</div>
 
   const cards: { to: string; icon: typeof Receipt; label: string; value: number; hint: string | null; tone: string; hintTone?: string }[] = [

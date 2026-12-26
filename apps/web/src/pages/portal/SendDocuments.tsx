@@ -13,6 +13,7 @@ import { notificationsApi, UNREAD_KEY, LIST_KEY } from '@/components/shared/noti
 import { PortalApproval } from '@/components/portal/PortalApproval'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 import type { Approval } from '@/components/shared/approvals'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 interface MonthSummary { competence: string; pending: number; total: number }
 type RequestStatus = 'PENDING' | 'UPLOADED' | 'APPROVED' | 'REJECTED' | 'NOT_APPLICABLE'
@@ -60,11 +61,12 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   // Also when the link is clicked while already on this page (bell → another month)
   useEffect(() => { if (validLinked) setCompetence(validLinked) }, [validLinked])
 
-  const { data: months = [] } = useQuery<MonthSummary[]>({
+  const monthsQuery = useQuery<MonthSummary[]>({
     queryKey: ['portal-request-months', clientId],
     queryFn: () => api.get('/portal/document-requests/months', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: months = [] } = monthsQuery
 
   useEffect(() => {
     if (competence || months.length === 0) return
@@ -76,11 +78,12 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   const [conversationTaskId, setConversationTaskId] = useState<string | null>(null)
   const clearLinkedTask = useLinkedItem('task', setConversationTaskId)
 
-  const { data, isLoading } = useQuery<{ competence: string; tasks: TaskGroup[] }>({
+  const dataQuery = useQuery<{ competence: string; tasks: TaskGroup[] }>({
     queryKey: ['portal-requests-month', clientId, competence],
     queryFn: () => api.get('/portal/document-requests', { params: { clientId, competence } }).then((r) => r.data),
     enabled: !!clientId && !!competence,
   })
+  const { data, isLoading } = dataQuery
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['portal-requests-month', clientId] })
@@ -139,11 +142,12 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   const toggleConversation = (taskId: string) => {
     if (conversationTaskId === taskId) { setConversationTaskId(null); clearLinkedTask() } else setConversationTaskId(taskId)
   }
-  const { data: home } = useQuery<{ documentsToSendInProcesses: number }>({
+  const homeQuery = useQuery<{ documentsToSendInProcesses: number }>({
     queryKey: ['portal-home', clientId],
     queryFn: () => api.get('/portal/home', { params: { clientId } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: home } = homeQuery
   const inProcesses = home?.documentsToSendInProcesses ?? 0
 
   return (
@@ -176,13 +180,21 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
         </Link>
       )}
 
-      {months.length === 0 ? (
+      <LoadNotice queries={[['os documentos pedidos em processos', homeQuery]]} />
+
+      {monthsQuery.isLoadingError ? (
+        <LoadError what="os meses" query={monthsQuery} />
+      ) : monthsQuery.isLoading ? (
+        <p className="text-sm text-muted-foreground">Carregando...</p>
+      ) : months.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
           <Send size={40} className="mb-3 opacity-40" />
           <p className="text-sm font-medium">Nenhum documento pedido pelo escritório</p>
         </div>
       ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
+      ) : dataQuery.isLoadingError ? (
+        <LoadError what="os documentos do mês" query={dataQuery} />
       ) : (
         <>
           <p className="text-sm text-muted-foreground">Documentos e conversas do escritório referentes a {competence && monthLabel(competence)}.</p>

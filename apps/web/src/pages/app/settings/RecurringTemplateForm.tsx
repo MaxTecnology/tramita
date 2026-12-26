@@ -15,6 +15,7 @@ import { useGenerationDay, previewRule, ruleChangeText } from '@/hooks/useGenera
 import { useHolidayDays } from '@/lib/holidays'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { DueRulesEditor, type DueRuleDraft, type DueScope } from '@/components/recurring/DueRulesEditor'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 const PERIODICITY_LABEL: Record<RecurringTaskTemplate['periodicity'], string> = {
   MONTHLY: 'Mensal',
@@ -105,20 +106,23 @@ export default function RecurringTemplateForm() {
   const [checking, setChecking] = useState(false)
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }))
 
-  const { data: template, isLoading } = useQuery<RecurringTaskTemplate>({
+  const templateQuery = useQuery<RecurringTaskTemplate>({
     queryKey: ['recurring-template', id],
     queryFn: () => api.get(`/recurring-templates/${id}`).then((r) => r.data),
     enabled: isEditing,
   })
-  const { data: departments = [] } = useQuery<Department[]>({
+  const { data: template, isLoading } = templateQuery
+  const departmentsQuery = useQuery<Department[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
-  const officeDay = useGenerationDay()
-  const { data: obrigacoes = [] } = useQuery<ObligationType[]>({
+  const { data: departments = [] } = departmentsQuery
+  const { day: officeDay, query: ruleQuery } = useGenerationDay()
+  const obrigacoesQuery = useQuery<ObligationType[]>({
     queryKey: ['document-reader-obrigacoes'],
     queryFn: () => api.get('/document-reader/obrigacoes').then((r) => r.data),
   })
+  const { data: obrigacoes = [] } = obrigacoesQuery
 
   useEffect(() => {
     if (!template) return
@@ -205,13 +209,14 @@ export default function RecurringTemplateForm() {
   const isWeekly = form.periodicity === 'WEEKLY'
   const dayOptions = isWeekly ? [1, 2, 3, 4, 5, 6, 7] : Array.from({ length: 31 }, (_, i) => i + 1)
   // Last year too: a target before a January due date falls in December (5 years, the route's limit)
-  const holidayDays = useHolidayDays(new Date().getFullYear() - 1, new Date().getFullYear() + 3)
+  const { days: holidayDays, query: holidaysQuery } = useHolidayDays(new Date().getFullYear() - 1, new Date().getFullYear() + 3)
   const occurrences = nextOccurrences(form, officeDay, new Date(), 3, holidayDays)
   const sentence = describeRule(form, officeDay)
   const departmentName = departments.find((d) => d.id === form.departmentId)?.name
   const robotCount = form.documentDeliveries.filter((d) => d.obligationTypeId).length
   const canSave = !!form.title.trim() && !!form.departmentId && !saveMutation.isPending && !checking
 
+  if (templateQuery.isLoadingError) return <LoadError what="a tarefa recorrente" query={templateQuery} />
   if (isEditing && isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
@@ -225,6 +230,12 @@ export default function RecurringTemplateForm() {
           <p className="text-xs text-muted-foreground">Um modelo que gera a tarefa automaticamente para cada cliente vinculado.</p>
         </div>
       </div>
+
+      {/* The office rule and the holidays feed the dates of the preview */}
+      <LoadNotice
+        className="mb-4"
+        queries={[['os departamentos', departmentsQuery], ['os tipos de documento', obrigacoesQuery], ['a regra de geração', ruleQuery], ['os feriados', holidaysQuery]]}
+      />
 
       <form onSubmit={(e) => { e.preventDefault(); if (canSave) void save() }} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
         <div className="space-y-5 min-w-0">

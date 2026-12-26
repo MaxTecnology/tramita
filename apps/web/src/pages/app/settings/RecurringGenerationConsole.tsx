@@ -13,6 +13,7 @@ import { BatchDialog } from '@/components/recurring/BatchDialog'
 import { MissingOccurrences } from '@/components/recurring/MissingOccurrences'
 import { RecentBatches } from '@/components/recurring/RecentBatches'
 import { PageHeader, SETTINGS_BACK } from '@/components/ui/page-header'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 const PERIODICITY_LABEL: Record<RecurringTaskTemplate['periodicity'], string> = {
   WEEKLY: 'Semanal', MONTHLY: 'Mensal', QUARTERLY: 'Trimestral', ANNUAL: 'Anual',
@@ -21,16 +22,18 @@ const PERIODICITY_LABEL: Record<RecurringTaskTemplate['periodicity'], string> = 
 export default function RecurringGenerationConsole() {
   const [open, setOpen] = useState(false)
 
-  const { data: templates = [] } = useQuery<RecurringTaskTemplate[]>({
+  const templatesQuery = useQuery<RecurringTaskTemplate[]>({
     queryKey: ['recurring-templates'],
     queryFn: () => api.get('/recurring-templates').then((r) => r.data),
   })
+  const { data: templates = [] } = templatesQuery
   const activeTemplates = templates.filter((t) => t.isActive)
 
-  const { data: failures = [] } = useQuery<FailedGeneration[]>({
+  const failuresQuery = useQuery<FailedGeneration[]>({
     queryKey: ['recurring-failed-generations'],
     queryFn: () => api.get('/recurring-templates/failed-generations').then((r) => r.data),
   })
+  const { data: failures = [] } = failuresQuery
 
   const failuresByTemplate = failures.reduce<Record<string, { title: string; items: FailedGeneration[] }>>((acc, f) => {
     if (!acc[f.templateId]) acc[f.templateId] = { title: f.templateTitle, items: [] }
@@ -48,6 +51,8 @@ export default function RecurringGenerationConsole() {
         title="Geração manual"
         description="Gere um mês fora do horário automático, para todas as recorrências ativas de uma vez: um mês passado que faltou ou um mês à frente."
       />
+
+      <LoadNotice queries={[['as falhas de geração', failuresQuery]]} />
 
       {Object.keys(failuresByTemplate).length > 0 && (
         <Card className="border-danger-text bg-danger-bg px-4 py-3 space-y-2">
@@ -94,7 +99,7 @@ export default function RecurringGenerationConsole() {
 
       <MissingOccurrences canAct />
 
-      <Card className="px-4 py-3 space-y-3">
+      {templatesQuery.isLoadingError ? <LoadError what="as tarefas recorrentes" query={templatesQuery} /> : templatesQuery.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : <Card className="px-4 py-3 space-y-3">
         <p className="text-sm font-medium text-foreground">
           {activeTemplates.length === 1 ? '1 recorrência ativa' : `${activeTemplates.length} recorrências ativas`}
         </p>
@@ -107,7 +112,7 @@ export default function RecurringGenerationConsole() {
           {activeTemplates.length === 0 && <li className="text-xs text-muted-foreground">Nenhuma tarefa recorrente ativa.</li>}
         </ul>
         <Button type="button" onClick={() => setOpen(true)} disabled={activeTemplates.length === 0}>Escolher meses e gerar</Button>
-      </Card>
+      </Card>}
 
       <RecentBatches />
       {open && <BatchDialog title="Gerar todas as recorrências" target={{}} templates={activeTemplates} onClose={() => setOpen(false)} />}

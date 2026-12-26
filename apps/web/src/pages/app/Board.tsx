@@ -33,6 +33,7 @@ import type { Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import { toast } from 'sonner'
+import { LoadError, LoadNotice, isNotFound } from '@/components/ui/load-error'
 
 // The whole column (as tall as the longest one) takes the drop: a card from the bottom of a long
 // column can be dropped on any other column at the same height
@@ -73,7 +74,7 @@ function SortableTaskCard({ task, locked, onClick }: { task: Task; locked: boole
 
 export default function Board() {
   const { boardId } = useParams<{ boardId: string }>()
-  const { board, isLoading, moveTask } = useBoard(boardId!)
+  const { board, isLoading, query: boardQuery, moveTask } = useBoard(boardId!)
   useBoardStream(boardId)
   const qc = useQueryClient()
   const { user } = useAuth()
@@ -96,7 +97,7 @@ export default function Board() {
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDepartmentId, setNewTaskDepartmentId] = useState('')
 
-  const { departments } = useServedDepartments(board?.clientId)
+  const { departments, query: departmentsQuery } = useServedDepartments(board?.clientId)
 
   // Computed values for board due date
   const boardDueDate = board?.dueDate ? new Date(board.dueDate) : null
@@ -120,7 +121,7 @@ export default function Board() {
     createTaskMutation.mutate({ columnId, title: newTaskTitle.trim(), departmentId: newTaskDepartmentId })
   }
 
-  const { data: searchResults } = useQuery<Task[]>({
+  const searchResultsQuery = useQuery<Task[]>({
     queryKey: ['board-search', boardId, search, filterPriority, filterCompetence],
     queryFn: () => {
       const params = new URLSearchParams()
@@ -134,6 +135,7 @@ export default function Board() {
     },
     enabled: !!boardId && hasFilters,
   })
+  const { data: searchResults } = searchResultsQuery
 
   const [dropColumnId, setDropColumnId] = useState<string | null>(null)
   const sensors = useBoardSensors(sortableKeyboardCoordinates)
@@ -163,6 +165,7 @@ export default function Board() {
   }
 
   if (isLoading) return <div className="p-8 text-muted-foreground">Carregando processo...</div>
+  if (boardQuery.isLoadingError && !isNotFound(boardQuery.error)) return <LoadError what="o processo" query={boardQuery} />
   if (!board) return <div className="p-8 text-muted-foreground">Processo não encontrado.</div>
 
   const filterCls = 'h-9 rounded-md border border-border bg-surface px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -170,6 +173,7 @@ export default function Board() {
   return (
     <div className="flex flex-col h-full">
       <div className="flex-shrink-0 border-b border-border bg-surface px-4 pt-4 pb-3 md:px-6">
+        <LoadNotice className="mb-3" queries={[['o resultado da busca', searchResultsQuery], ['os departamentos', departmentsQuery]]} />
         <Link to="/app/processes" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ArrowLeft size={12} aria-hidden /> Processos
         </Link>

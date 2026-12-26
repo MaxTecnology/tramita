@@ -13,6 +13,7 @@ import type { InviteDelivery, User } from '@/types'
 import { InviteSentDialog, type InviteResult } from '@/components/InviteSentDialog'
 import { UserFormPanel, EMPTY_USER_FORM, type UserFormValues } from './users/UserFormPanel'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 type Status = 'active' | 'inactive'
 type RoleFilter = 'all' | 'ORG_ADMIN' | 'ORG_MANAGER' | 'ORG_MEMBER'
@@ -56,14 +57,16 @@ export default function Users() {
   const [password, setPassword] = useState<{ title: string; who: string; value: string } | null>(null)
   const [invite, setInvite] = useState<InviteResult | null>(null)
 
-  const { data: users = [], isLoading } = useQuery<User[]>({
+  const usersQuery = useQuery<User[]>({
     queryKey: ['users', status],
     queryFn: () => api.get('/users', { params: status === 'inactive' ? { status } : {} }).then((r) => r.data),
   })
-  const { data: departments = [] } = useQuery<{ id: string; name: string }[]>({
+  const { data: users = [], isLoading } = usersQuery
+  const departmentsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['departments'],
     queryFn: () => api.get('/departments').then((r) => r.data),
   })
+  const { data: departments = [] } = departmentsQuery
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
@@ -221,6 +224,8 @@ export default function Users() {
         <ChoiceGroup label="Situação" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Ativos' }, { value: 'inactive', label: 'Desativados' }]} />
       </div>
 
+      <LoadNotice className="mb-3" queries={[['os departamentos', departmentsQuery]]} />
+
       <div className="overflow-visible rounded-lg border border-border bg-surface">
         <div className="hidden md:grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,2.4fr)_auto] gap-4 border-b border-border px-4 py-2.5 text-xs font-medium text-muted-foreground">
           <span>Pessoa</span>
@@ -241,6 +246,8 @@ export default function Users() {
               </div>
             ))}
           </div>
+        ) : usersQuery.isLoadingError ? (
+          <LoadError what="os usuários" query={usersQuery} />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-14 text-center">
             <UserRound size={28} aria-hidden className="text-muted-foreground" />

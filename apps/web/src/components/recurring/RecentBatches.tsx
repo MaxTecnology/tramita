@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { useRecurringBatch, useRecurringBatches } from '@/hooks/useRecurringBatches'
 import { BatchProgress, batchSummary } from './BatchProgress'
+import { LoadNotice } from '@/components/ui/load-error'
 
 const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 // Batches keep running with the screen closed: here is where they are found again.
 // runningOnly: just the ones in progress, on top of the screens that start them
 export function RecentBatches({ runningOnly = false }: { runningOnly?: boolean }) {
-  const { data = [] } = useRecurringBatches()
+  const batchesQuery = useRecurringBatches()
+  const { data = [] } = batchesQuery
   const [open, setOpen] = useState<string | null>(null)
-  const { data: detail } = useRecurringBatch(open)
+  const detailQuery = useRecurringBatch(open)
+  const { data: detail } = detailQuery
   const batches = runningOnly ? data.filter((b) => b.status === 'RUNNING') : data
+  if (batchesQuery.isLoadingError) return <LoadNotice queries={[['as gerações em lote', batchesQuery]]} />
   if (batches.length === 0) return null
 
   return (
@@ -30,6 +34,7 @@ export function RecentBatches({ runningOnly = false }: { runningOnly?: boolean }
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">{moment(b.createdAt)}{b.createdBy && `, por ${b.createdBy}`}</p>
+                {open === b.id && <LoadNotice queries={[['os detalhes', detailQuery]]} />}
                 {open === b.id && detail?.id === b.id && <div className="mt-2"><BatchProgress batch={detail} /></div>}
               </>
             )}

@@ -16,10 +16,11 @@ export default function DocumentModels() {
   const qc = useQueryClient()
   const navigate = useNavigate()
 
-  const { data: models = [], isLoading } = useQuery<DocumentModelListItem[]>({
+  const modelsQuery = useQuery<DocumentModelListItem[]>({
     queryKey: ['document-models'],
     queryFn: () => api.get('/document-reader/modelos').then((r) => r.data),
   })
+  const { data: models = [], isLoading } = modelsQuery
 
   const archiveMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/document-reader/modelos/${id}`),
@@ -43,6 +44,8 @@ export default function DocumentModels() {
       <ListTable<DocumentModelListItem>
         label="Modelos de documento"
         loading={isLoading}
+        query={modelsQuery}
+        what="os modelos"
         rows={models}
         rowKey={(m) => m.id}
         columns={[

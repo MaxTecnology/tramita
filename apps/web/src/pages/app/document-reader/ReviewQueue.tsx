@@ -11,14 +11,16 @@ import { askConfirm } from '@/components/ui/app-dialogs'
 import { toApiAmount, toInputAmount } from '@/lib/money'
 import { ScopeFilter, useScopeFilter, scopeParams } from '@/components/shared/ScopeFilter'
 import { useMyScope } from '@/hooks/useMyScope'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
 function AbaRejeitados() {
   const queryClient = useQueryClient()
 
-  const { data: rejeitados = [], isLoading } = useQuery<RejectedDocument[]>({
+  const rejeitadosQuery = useQuery<RejectedDocument[]>({
     queryKey: ['document-reader-rejeitados'],
     queryFn: () => api.get('/document-reader/rejeitados').then((r) => r.data),
   })
+  const { data: rejeitados = [], isLoading } = rejeitadosQuery
 
   const reabrirMutation = useMutation({
     mutationFn: (id: string) => api.post(`/document-reader/${id}/reabrir`),
@@ -31,6 +33,7 @@ function AbaRejeitados() {
   })
 
   if (isLoading) return <div className="text-sm text-muted-foreground">Carregando...</div>
+  if (rejeitadosQuery.isLoadingError) return <LoadError what="os documentos rejeitados" query={rejeitadosQuery} />
   if (rejeitados.length === 0) return <p className="text-sm text-muted-foreground">Nenhum documento rejeitado.</p>
 
   return (
@@ -67,16 +70,18 @@ interface TaskOption {
 function SeletorDeTarefa({ onEscolher, onCancelar }: { onEscolher: (taskId: string) => void; onCancelar: () => void }) {
   const [clientId, setClientId] = useState('')
 
-  const { data: clients = [] } = useQuery<ClientOption[]>({
+  const clientsQuery = useQuery<ClientOption[]>({
     queryKey: ['clients'],
     queryFn: () => api.get('/clients').then((r) => r.data),
   })
+  const { data: clients = [] } = clientsQuery
 
-  const { data: tasksPage } = useQuery<{ items: TaskOption[] }>({
+  const tasksPageQuery = useQuery<{ items: TaskOption[] }>({
     queryKey: ['tasks', { clientId, openOnly: true }],
     queryFn: () => api.get('/tasks', { params: { clientId, openOnly: true } }).then((r) => r.data),
     enabled: !!clientId,
   })
+  const { data: tasksPage } = tasksPageQuery
   const tasks = tasksPage?.items ?? []
 
   return (
@@ -95,10 +100,11 @@ function SeletorDeTarefa({ onEscolher, onCancelar }: { onEscolher: (taskId: stri
         onChange={(e) => { if (e.target.value) onEscolher(e.target.value) }}
         className="h-8 rounded-md border border-border bg-surface text-foreground px-2 text-xs disabled:opacity-50"
       >
-        <option value="" disabled>{clientId ? (tasks.length ? 'Escolher tarefa...' : 'Sem tarefa aberta') : 'Escolha o cliente primeiro'}</option>
+        <option value="" disabled>{clientId ? (tasks.length ? 'Escolher tarefa...' : tasksPage ? 'Sem tarefa aberta' : tasksPageQuery.isLoadingError ? 'Não carregou' : 'Carregando...') : 'Escolha o cliente primeiro'}</option>
         {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
       </select>
       <Button size="sm" variant="ghost" onClick={onCancelar}>Cancelar</Button>
+      <LoadNotice className="w-full" queries={[['os clientes', clientsQuery], ['as tarefas', tasksPageQuery]]} />
     </div>
   )
 }
@@ -214,12 +220,13 @@ export default function ReviewQueue() {
   // Upload feeds the triage of unidentified documents: admins and managers
   const canUpload = !!me && me.role !== 'ORG_MEMBER'
 
-  const { data: fila = [], isLoading } = useQuery<ReceivedDocument[]>({
+  const filaQuery = useQuery<ReceivedDocument[]>({
     queryKey: ['document-reader-fila', scopeFilter],
     queryFn: () => api.get('/document-reader/fila', { params: scopeParams(scopeFilter) }).then((r) => r.data),
     // Switching the scope (or the user scope arriving) keeps the list on screen while it reloads
     placeholderData: keepPreviousData,
   })
+  const { data: fila = [], isLoading } = filaQuery
   const prontos = fila.filter((d) => d.ready)
   const nomeDoArquivo = (id: string) => fila.find((d) => d.id === id)?.filename ?? id
 
@@ -361,7 +368,7 @@ export default function ReviewQueue() {
               }}
               className={cn('px-3 py-2 text-sm font-medium border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent', aba === t ? 'border-accent text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
             >
-              {t === 'fila' ? `Para conferir (${fila.length})` : 'Rejeitados'}
+              {t === 'fila' ? filaQuery.data ? `Para conferir (${fila.length})` : 'Para conferir' : 'Rejeitados'}
             </button>
           ))}
         </div>
@@ -401,7 +408,9 @@ export default function ReviewQueue() {
               </div>
             )}
 
-            {fila.length === 0 ? (
+            {filaQuery.isLoadingError ? (
+              <LoadError what="a fila de documentos" query={filaQuery} />
+            ) : fila.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">Nenhum documento para conferir. Os PDFs enviados aqui ou entregues nas tarefas aparecem nesta fila depois que o robô lê.</p>
             ) : (
               <div className="space-y-2">

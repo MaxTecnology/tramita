@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import type { BatchPreview, RecurringTaskTemplate } from '@/types'
 import { AnotherMonth } from './AnotherMonth'
 import { BatchProgress } from './BatchProgress'
+import { LoadError } from '@/components/ui/load-error'
 
 interface Props {
   title: string
@@ -45,7 +46,8 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
     retry: false,
   })
   const start = useStartBatch(setBatchId)
-  const { data: batch } = useRecurringBatch(batchId)
+  const batchQuery = useRecurringBatch(batchId)
+  const { data: batch } = batchQuery
 
   const toggle = (month: string) => setMonths((m) => (m.includes(month) ? m.filter((x) => x !== month) : [...m, month]))
   function addAnother(another: string) {
@@ -67,7 +69,7 @@ export function BatchDialog({ title, target, templates, months: initial, onClose
         {batchId ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {batch ? <BatchProgress batch={batch} /> : <p className="text-sm text-muted-foreground">Iniciando...</p>}
+              {batch ? <BatchProgress batch={batch} /> : batchQuery.isLoadingError ? <LoadError what="o andamento" query={batchQuery} /> : <p className="text-sm text-muted-foreground">Iniciando...</p>}
             </div>
             <div className="mt-4 flex justify-end border-t border-border pt-4"><Button onClick={() => onClose(true)}>Fechar</Button></div>
           </>

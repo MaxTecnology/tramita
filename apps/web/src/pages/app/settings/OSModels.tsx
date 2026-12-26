@@ -26,10 +26,11 @@ export default function OSModels() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
 
-  const { data: models = [], isLoading } = useQuery<OSModel[]>({
+  const modelsQuery = useQuery<OSModel[]>({
     queryKey: ['os-models'],
     queryFn: () => api.get('/os-models').then((r) => r.data),
   })
+  const { data: models = [], isLoading } = modelsQuery
   const shown = useMemo(() => {
     const q = search.toLowerCase().trim()
     return q ? models.filter((m) => m.name.toLowerCase().includes(q)) : models
@@ -70,6 +71,8 @@ export default function OSModels() {
       <ListTable<OSModel>
         label="Modelos de OS"
         loading={isLoading}
+        query={modelsQuery}
+        what="os modelos de OS"
         rows={shown}
         rowKey={(m) => m.id}
         muted={(m) => !m.isActive}

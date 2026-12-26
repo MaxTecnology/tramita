@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/hooks/useAuth'
 import { api } from '@/lib/api'
@@ -11,6 +11,7 @@ import { useInboxStream } from '@/hooks/useInboxStream'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import type { InAppNotification } from '@/components/shared/notifications'
 import { TramitaLogo } from '@/components/brand/TramitaLogo'
+import { LoadError } from '@/components/ui/load-error'
 
 // Document-centric portal: what the client received, what they must send, processes in progress.
 // shortLabel fits the 6-tab bottom bar on phones.
@@ -40,12 +41,14 @@ export function usePortalClient(): PortalClientContextValue {
 export default function PortalLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   useInboxStream()
 
-  const { data: accessibleClients = [] } = useQuery<{ id: string; name: string }[]>({
+  const accessibleClientsQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['portal-clients'],
     queryFn: () => api.get('/portal/clients').then((r) => r.data),
   })
+  const { data: accessibleClients = [] } = accessibleClientsQuery
 
   const [selectedClientId, setSelectedClientId] = useState<string>(() => localStorage.getItem('portal-client-id') ?? '')
 
@@ -155,7 +158,12 @@ export default function PortalLayout() {
             )}
             <NotificationBell base="/portal" onOpen={openNotification} align="right" />
           </div>
-          <Outlet />
+          {/* Every page but the profile is about the selected company: without the list they would all
+              look empty */}
+          {pathname.startsWith('/portal/profile') ? <Outlet />
+            : accessibleClientsQuery.isLoadingError ? <LoadError what="os dados da sua empresa" query={accessibleClientsQuery} />
+            : accessibleClientsQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando...</p>
+            : <Outlet />}
         </main>
 
         {/* Bottom tab bar — mobile only */}
