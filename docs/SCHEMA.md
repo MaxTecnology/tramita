@@ -324,12 +324,6 @@ model NotificationConfig {
   maximizebotToken     String?  // Bearer token da org no MaximizeBot
   saveOnTicket         Boolean  @default(true)
   startChatbot         Boolean  @default(false)
-  // Email
-  smtpHost             String?
-  smtpPort             Int?
-  smtpUser             String?
-  smtpPass             String?  // criptografado em AES-256
-  emailFrom            String?  // ex: "G2A Contabilidade <noreply@g2a.com.br>"
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

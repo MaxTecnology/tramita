@@ -458,7 +458,7 @@ na tela e o Claude conferindo banco e logs.
    protocolo: substituir arquivo e cancelar envio.
 4. **Equipe e carteira** — transferir carteira, desativar usuário, assumir em lote (colega ausente).
 5. **Recorrentes avançado** — "Gerar de novo" e alerta de falha de geração.
-6. **Canais externos** — WhatsApp (MaximizeBot) e e-mail (SMTP) reais, toggles e modelos de mensagem;
+6. **Canais externos** — WhatsApp (MaximizeBot) e e-mail (Resend) reais, toggles e modelos de mensagem;
    resumo diário de prazos (SLA).
 7. **Leitura de Documentos (robô)** — robô por documento a entregar (seletor 🤖 no modelo de
    recorrente), fila com selos e "Confirmar os N sem pendência", concluir tarefas prontas, PDF ao lado;

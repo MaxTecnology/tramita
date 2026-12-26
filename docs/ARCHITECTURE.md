@@ -33,7 +33,7 @@ AutoHubs (Master)
 - **Filas:** BullMQ + Redis 7
 - **Auth:** JWT RS256 — access 15min + refresh 7d (Redis)
 - **WhatsApp:** MaximizeBot API (`POST /backend/api/messages/send`)
-- **Email:** Nodemailer + SMTP (ou Resend)
+- **Email:** Resend, com remetente único do Tramita
 - **Storage:** Backblaze B2 (S3-compatible)
 - **PDF:** ~~Puppeteer~~ (removido em 2026-06-28 — Chromium inflava a imagem Docker; reimplementação futura com abordagem mais leve)
 - **Billing:** Asaas API (assinaturas recorrentes + webhooks)
@@ -98,7 +98,7 @@ tramita/
 │   │   │   │   ├── redis.ts
 │   │   │   │   ├── queue.ts
 │   │   │   │   ├── maximizebot.ts    # Client HTTP MaximizeBot
-│   │   │   │   ├── mailer.ts         # Nodemailer/Resend
+│   │   │   │   ├── mailer.ts         # Resend
 │   │   │   │   ├── asaas.ts          # Client HTTP Asaas
 │   │   │   │   ├── b2.ts               # Client Backblaze B2
 │   │   │   │   ├── pdf.ts
