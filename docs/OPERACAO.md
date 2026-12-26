@@ -50,7 +50,8 @@ A ordem importa: o serviço `site` saiu do compose, e o domínio `tramita.` apon
 1. **Antes do merge**, no Dokploy, sem fazer deploy ainda:
    - domínio `tramita.autohubs.com.br`: trocar o serviço de `site` para `web` (porta 80);
    - variável `APP_URL`: `https://tramita.autohubs.com.br` (ela vence o padrão do código; vale para `api` e `worker`);
-   - manter `app.tramita.autohubs.com.br` no `web`.
+   - manter `app.tramita.autohubs.com.br` no `web`. **Não foi feito assim em 2026-12-26:** o Max preferiu subir sem esse
+     domínio, para achar logo o que ainda usa o endereço antigo. Até o passo 4, os links já enviados não abrem.
 2. Merge e push na `main` (deploy automático).
 3. Conferir: `https://tramita.autohubs.com.br/login` abre, o login entra e o link de um "Esqueci minha senha" vem com
    `tramita.`.
