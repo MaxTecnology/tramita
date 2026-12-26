@@ -3,16 +3,15 @@ import { api } from '@/lib/api'
 import { monthLabel } from '@/lib/recurring'
 import { type LoadableQuery } from '@/components/ui/load-error'
 
-export const DEFAULT_GENERATION_DAY = 20
-
-// The office's one rule: every day X, what is due next month is created
-export function useGenerationDay(): { day: number; query: LoadableQuery } {
+// The office's one rule: every day X, what is due next month is created. No day until it loads: a default
+// would read as the office's own
+export function useGenerationDay(): { day: number | undefined; query: LoadableQuery } {
   const dataQuery = useQuery<{ day: number }>({
     queryKey: ['recurring-generation-rule'],
     queryFn: () => api.get('/recurring-templates/generation-rule').then((r) => r.data),
   })
   const { data } = dataQuery
-  return { day: data?.day ?? DEFAULT_GENERATION_DAY, query: dataQuery }
+  return { day: data?.day, query: dataQuery }
 }
 
 export interface RulePreview { months: string[]; tasks: number; firstUnopenedMonth: string }

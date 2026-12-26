@@ -234,7 +234,7 @@ export default function RecurringTemplateManage() {
                     type="button"
                     onClick={() => retryMutation.mutate(f)}
                     disabled={retryMutation.isPending || !allAssignmentsQuery.data}
-                    className="underline hover:no-underline flex-shrink-0 ml-2"
+                    className="underline hover:no-underline flex-shrink-0 ml-2 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
                   >
                     Gerar novamente
                   </button>

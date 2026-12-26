@@ -180,6 +180,15 @@ describe('lists inside a page that did open', () => {
     expect(await within(form).findByText('Fiscal')).toBeInTheDocument()
   })
 
+  it.each([['waiting', waiting], ['failed', failAll()]])('the recurring task form, with the office rule %s, states no day and no date as if they were the office\'s', async (_state, others) => {
+    server.use(others)
+    renderAt('ORG_ADMIN', <RecurringTemplateForm />, '/s/new')
+    await screen.findByText('Próximas gerações')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryByText(/todo dia 20/)).toBeNull()
+    expect(screen.queryByText(/criada \d/)).toBeNull()
+  })
+
   it('a failed generation cannot be repeated without the links: the API would refuse an empty list', async () => {
     server.use(failAll())
     server.use(

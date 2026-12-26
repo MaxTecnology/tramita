@@ -210,8 +210,9 @@ export default function RecurringTemplateForm() {
   const dayOptions = isWeekly ? [1, 2, 3, 4, 5, 6, 7] : Array.from({ length: 31 }, (_, i) => i + 1)
   // Last year too: a target before a January due date falls in December (5 years, the route's limit)
   const { days: holidayDays, query: holidaysQuery } = useHolidayDays(new Date().getFullYear() - 1, new Date().getFullYear() + 3)
-  const occurrences = nextOccurrences(form, officeDay, new Date(), 3, holidayDays)
-  const sentence = describeRule(form, officeDay)
+  // Without the office's day there is no date to show
+  const occurrences = officeDay === undefined ? [] : nextOccurrences(form, officeDay, new Date(), 3, holidayDays)
+  const sentence = officeDay === undefined ? null : describeRule(form, officeDay)
   const departmentName = departments.find((d) => d.id === form.departmentId)?.name
   const robotCount = form.documentDeliveries.filter((d) => d.obligationTypeId).length
   const canSave = !!form.title.trim() && !!form.departmentId && !saveMutation.isPending && !checking
@@ -355,7 +356,7 @@ export default function RecurringTemplateForm() {
               </div>
             </div>
 
-            <Field label="Gerar com mais antecedência" hint={`O escritório gera todo dia ${officeDay} o que vence no mês seguinte. Escolha só para o que precisa nascer antes disso.`}>
+            <Field label="Gerar com mais antecedência" hint={`O escritório gera ${officeDay === undefined ? 'todo mês' : `todo dia ${officeDay}`} o que vence no mês seguinte. Escolha só para o que precisa nascer antes disso.`}>
               {(fid) => (
                 <select id={fid} value={form.extraLeadMonths} onChange={(e) => set('extraLeadMonths', Number(e.target.value))} className={fieldCls}>
                   {EXTRA_LEAD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -380,7 +381,7 @@ export default function RecurringTemplateForm() {
                 </ol>
               </div>
             )}
-            <p className="rounded-md border-l-2 border-accent bg-neutral-bg/40 px-3 py-2 text-sm text-foreground">{sentence}</p>
+            {sentence && <p className="rounded-md border-l-2 border-accent bg-neutral-bg/40 px-3 py-2 text-sm text-foreground">{sentence}</p>}
           </Section>
 
           <Section step={3} icon={<FileText size={14} />} title="Documentos" hint="O que o cliente envia e o que o escritório entrega em cada mês.">
@@ -430,7 +431,9 @@ export default function RecurringTemplateForm() {
                   Data padrão. {form.dueRules.length} {form.dueScope === 'STATE' ? (form.dueRules.length === 1 ? 'estado vence' : 'estados vencem') : (form.dueRules.length === 1 ? 'cidade vence' : 'cidades vencem')} em outro dia.
                 </p>
               )}
-              {occurrences.length === 0 ? (
+              {officeDay === undefined ? (
+                <p className="text-xs text-muted-foreground">As datas aparecem quando a regra de geração do escritório carregar.</p>
+              ) : occurrences.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Semanal: uma tarefa por semana, sem prévia mensal.</p>
               ) : (
                 <ol className="space-y-2">
