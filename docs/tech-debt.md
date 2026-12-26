@@ -883,9 +883,18 @@ uploads dizem tamanho e tipos, Scalar virou dependência de desenvolvimento.
 - `resetUserPassword` aceita `organizationId` opcional (o painel master reseta sem org); manter só
   enquanto o master precisar.
 
-## Detalhes da cifragem do token, para a próxima entrega nessa tela (2026-12-26)
+## Controle de envio por WhatsApp — adiado (decisão do Max, 2026-12-26)
 
-- `notifications.schema.ts`: o limite de 2000 caracteres do token responde a mensagem padrão do Zod, em inglês.
-- `Notifications.tsx`: chave fora do envio em curso, desligada e religada durante o salvamento, continua como pendência.
-- `seal-tokens.ts`: com a chave ausente, o log diz que ela "não é a mesma"; dizer "ausente ou outra".
-- `.env.example`: `ENCRYPTION_KEY` vazia impede salvar token; explicar como gerar (`openssl rand -hex 32`).
+Com só a TechBR usando, o WhatsApp fica como está. Retomar antes de entrar um escritório com muitos clientes: tarefas
+recorrentes e convites em lote saem em massa e podem bloquear o número. Plano pronto em
+`docs/superpowers/plans/2026-12-26-controle-envio-whatsapp.md`. O aplicativo com push vem antes.
+
+## Tela de Notificações: casos raros aceitos (2026-12-26)
+
+Para quando a tela for mexida (push como terceiro canal):
+- Se o salvamento gravar, a resposta se perder **e** a releitura também falhar, a mudança segue como pendente. Se outro
+  administrador mudar a mesma opção antes do próximo salvar, esta tela desfaz a escolha dele. O comentário no `onError`
+  diz "locked until read again", o que só vale quando a releitura dá certo.
+- `Notifications.test.tsx`: "saved but the answer was lost" prova a trava e o descarte da remoção do token, não o descarte das
+  outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
+- O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.

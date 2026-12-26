@@ -179,4 +179,12 @@ describe('PATCH /notifications/config', () => {
     const res = await app.inject({ method: 'PATCH', url: '/notifications/config', headers: { authorization: auth }, payload: { maximizebotToken: 'Bearer abc1234' } })
     expect(JSON.parse(res.body).maximizebotTokenPreview).toBe('••••••••')
   })
+
+  it('a token too long is refused in Portuguese', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const auth = await getAuthHeader((await createTestUser(org.id, { role: 'ORG_ADMIN' })).email, 'Test@1234')
+    const res = await app.inject({ method: 'PATCH', url: '/notifications/config', headers: { authorization: auth }, payload: { maximizebotToken: 'x'.repeat(2001) } })
+    expect(res.statusCode).toBe(400)
+    expect(res.body).toContain('Token muito longo')
+  })
 })

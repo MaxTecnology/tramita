@@ -33,7 +33,7 @@ describe('sealSavedTokens', () => {
     expect(await tokenOf(org.id)).toBe('Bearer antigo')
   })
 
-  it('says so when the key is valid but is not the one the tokens were saved with', async () => {
+  it('says so when the key is missing or is not the one the tokens were saved with', async () => {
     const org = await createTestOrg((await createTestPlan()).id)
     await prisma.notificationConfig.create({ data: { organizationId: org.id, maximizebotToken: sealSecret('Bearer x') } })
     const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
@@ -41,7 +41,10 @@ describe('sealSavedTokens', () => {
     expect(error.mock.calls).toEqual([])
     vi.stubEnv('ENCRYPTION_KEY', '1'.repeat(64))
     await sealSavedTokens()
-    expect(error).toHaveBeenCalledWith({ unreadable: 1 }, expect.stringContaining('ENCRYPTION_KEY'))
+    vi.stubEnv('ENCRYPTION_KEY', '')
+    await sealSavedTokens()
+    expect(error).toHaveBeenCalledTimes(2)
+    expect(error).toHaveBeenLastCalledWith({ unreadable: 1 }, expect.stringContaining('ENCRYPTION_KEY is missing or'))
   })
 
   // Last in the file: undoing a spy on a Prisma model leaves the method broken for the next test

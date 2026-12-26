@@ -129,20 +129,6 @@ it('while a new token is typed there is nothing to remove: it replaces the saved
   expect(screen.getByText(/substitui o salvo/i)).toBeInTheDocument()
 })
 
-it('a number erased while another change is being saved stays erased', async () => {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => { release = resolve })
-  server.use(http.patch(`${API}/notifications/config`, async () => { await held; taskMoved = false; return HttpResponse.json(config()) }))
-  renderPage()
-  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
-  await save()
-  const days = screen.getByLabelText('Aviso de meta (dias antes)')
-  await userEvent.clear(days)
-  release()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeEnabled())
-  expect(days).toHaveValue(null)
-})
-
 it('a switch turned off and on again is not sent', async () => {
   renderPage()
   const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
@@ -183,4 +169,65 @@ it('says why the API refused to save', async () => {
   await save()
   expect(await screen.findByText('Não foi possível guardar o token com segurança.')).toBeInTheDocument()
   expect(screen.getByLabelText('Bearer Token')).toHaveValue('Bearer novo')
+})
+
+it('nothing can be changed while saving, so no change is lost or left behind', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  server.use(http.patch(`${API}/notifications/config`, async () => { await gate; taskMoved = false; return HttpResponse.json(config()) }))
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  const fields = [moved, screen.getByLabelText('Aviso de meta (dias antes)'), screen.getByLabelText('Bearer Token')]
+  await userEvent.click(moved)
+  await save()
+  fields.forEach((field) => expect(field).toBeDisabled())
+  await userEvent.click(moved)
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+  release()
+  await waitFor(() => fields.forEach((field) => expect(field).toBeEnabled()))
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+})
+
+it('saved but the answer was lost: locked until the settings are read again, and nothing is left behind', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const sent: unknown[] = []
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  server.use(
+    http.get(`${API}/notifications/config`, async () => { await gate; return HttpResponse.json(config()) }),
+    http.patch(`${API}/notifications/config`, async ({ request }) => {
+      sent.push(await request.json())
+      taskMoved = false
+      preview = null
+      return sent.length === 1 ? HttpResponse.json({ message: 'Falhou' }, { status: 502 }) : HttpResponse.json(config())
+    }),
+  )
+  await userEvent.click(moved)
+  await userEvent.click(screen.getByRole('button', { name: 'Remover token' }))
+  await save()
+  await screen.findByText('Falhou')
+  expect(moved).toBeDisabled()
+  release()
+  await waitFor(() => expect(moved).toBeEnabled())
+  await userEvent.click(moved) // on again: a real change over what was saved
+  await save()
+  await waitFor(() => expect(sent).toEqual([{ taskMoved: false, maximizebotToken: null }, { taskMoved: true }]))
+})
+
+it('a change stays even if another admin made the same one and then undid it', async () => {
+  const reread = () => window.dispatchEvent(new Event('visibilitychange'))
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  await userEvent.click(moved)
+  taskMoved = false
+  sound = 'a.mp3'
+  reread()
+  await screen.findByText('a.mp3')
+  await userEvent.click(screen.getByRole('switch', { name: 'Tarefa criada' }))
+  taskMoved = true
+  sound = 'b.mp3'
+  reread()
+  await screen.findByText('b.mp3')
+  expect(moved).toHaveAttribute('aria-checked', 'false')
 })

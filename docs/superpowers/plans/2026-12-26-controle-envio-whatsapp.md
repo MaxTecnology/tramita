@@ -1,6 +1,6 @@
 # Controle de envio: e-mail como principal, WhatsApp só no pontual
 
-**Situação:** aguardando aprovação do Max. **Base:** `feat/token-whatsapp-cifrado` (ainda não publicada).
+**Situação:** adiado pelo Max em 2026-12-26; o WhatsApp fica como está e o aplicativo com push vem antes. Rever este plano com o push como terceiro canal.
 
 ## Por quê
 Um escritório com 350 clientes não pode ter o número bloqueado por causa dos avisos. O WhatsApp proíbe envio em massa
@@ -47,7 +47,6 @@ Hoje "Tarefa criada" vem desligada: passa a ligada para tarefa avulsa e OS.
 - [ ] Vaga de envio por escritório no banco, para valer mesmo com mais de um worker. O e-mail não espera o WhatsApp.
 - [ ] Limite diário por escritório e por pessoa, horário comercial, pausa automática e aviso aos administradores.
 - [ ] Tela mostra "12 de 30 hoje" e o estado pausado.
-- [ ] Quatro detalhes da cifragem do token em `docs/tech-debt.md`.
 
 ### 3. E-mail à altura de canal principal
 - [ ] Avisos comuns para a mesma pessoa em 10 minutos viram um e-mail só. Os quatro ligados no WhatsApp saem na hora.

@@ -101,7 +101,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        'relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-accent' : 'bg-muted-foreground/40',
       )}
     >
@@ -196,11 +196,11 @@ export default function Notifications() {
   const { data: logs = [] } = logsQuery
 
   const form: Config = { ...config, ...edits }
+  // A choice put back to what is saved is no longer a change
   const edit = (change: Config) => setEdits((current) => {
     const next = { ...current, ...change }
-    // While saving, "back to what it was" is a change over what is on its way
-    if (saveMutation.isPending) return next
-    return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== config?.[key as keyof Config]))
+    for (const key of Object.keys(change) as (keyof Config)[]) if (next[key] === config?.[key]) delete next[key]
+    return next
   })
   const daysError = (key: DaysKey) => (showErrors && !validDays(form[key]) ? 'Use um número inteiro de 0 a 90.' : null)
 
@@ -212,18 +212,24 @@ export default function Notifications() {
       const token = maximizebotToken === null ? null : maximizebotToken?.trim() || undefined
       return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }).then((r) => r.data)
     },
-    onSuccess: async (updated, sent) => {
+    onSuccess: async (updated) => {
       // A read started before the save would bring the old values back
       await queryClient.cancelQueries({ queryKey: ['notifications-config'] })
       toast.success('Configurações salvas')
       queryClient.setQueryData(['notifications-config'], updated)
       queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
-      // What was changed while saving stays pending
-      setEdits((current) => Object.fromEntries(
-        Object.entries(current).filter(([key, value]) => !(key in sent) || value !== sent[key as keyof Config]),
-      ))
+      // The form is locked while saving: there is nothing newer to keep
+      setEdits({})
     },
-    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao salvar configurações')),
+    onError: async (err) => {
+      toast.error(mensagemDeErro(err, 'Erro ao salvar configurações'))
+      // It may have been saved and only the answer lost: locked until read again, and what is already saved is
+      // no longer a change
+      await queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
+      const now = queryClient.getQueryData<Config>(['notifications-config'])
+      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key, value]) =>
+        key === 'maximizebotToken' ? value !== null || !!now?.maximizebotTokenPreview : value !== now?.[key as keyof Config])))
+    },
   })
 
   function save() {
@@ -317,7 +323,7 @@ export default function Notifications() {
       {tab === 'config' && configQuery.isLoadingError && <LoadError what="as configurações" query={configQuery} />}
       {tab === 'config' && configQuery.isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
       {tab === 'config' && config && (
-        <div className="space-y-4">
+        <fieldset disabled={saveMutation.isPending} className="min-w-0 space-y-4">
           <Section title="Avisos de tarefas">
             <SwitchRow
               label="Tarefa criada"
@@ -521,7 +527,7 @@ export default function Notifications() {
                       : <>Salvo: <span className="font-mono">{config.maximizebotTokenPreview}</span></>}
                 </p>
                 {form.maximizebotToken === null ? (
-                  <Button type="button" variant="outline" size="sm" disabled={saveMutation.isPending} onClick={() => edit({ maximizebotToken: undefined })}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => edit({ maximizebotToken: undefined })}>
                     Desfazer
                   </Button>
                 ) : !form.maximizebotToken?.trim() && (
@@ -529,7 +535,6 @@ export default function Notifications() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={saveMutation.isPending}
                     onClick={() => edit({ maximizebotToken: null })}
                     className="flex items-center gap-1.5"
                   >
@@ -579,13 +584,12 @@ export default function Notifications() {
           <div className="flex justify-end pt-2">
             <Button
               onClick={save}
-              disabled={saveMutation.isPending}
               className="bg-accent hover:bg-accent-hover text-accent-foreground shadow-sm"
             >
               {saveMutation.isPending ? 'Salvando...' : 'Salvar configurações'}
             </Button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* Aba: Histórico */}
