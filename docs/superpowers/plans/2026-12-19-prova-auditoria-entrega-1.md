@@ -32,7 +32,7 @@ Query + dnd-kit, Playwright.
   - `task_column_fk_validate`: só `ALTER TABLE tasks VALIDATE CONSTRAINT ...`. Isso pega `SHARE UPDATE EXCLUSIVE` e não bloqueia escrita.
   - `audit_schema` (terceira migration): o schema `audit` inteiro.
 
-  Antes do merge, o Max confere quantas linhas tem `tasks` em produção (comando de container na entrega). Se o deploy cair por `lock_timeout`, basta subir de novo: a migration falhada não deixou nada.
+  Antes do merge, o Max confere quantas linhas tem `tasks` em produção (comando de container na entrega). Se o deploy cair por `lock_timeout`, subir de novo não basta: o Prisma guarda a migration como falha (P3009) e recusa as próximas até `prisma migrate resolve` (passo a passo em `docs/OPERACAO.md`).
 
   O schema `audit` é novo. Todo objeto dele é criado de forma reexecutável: `CREATE SCHEMA IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE FUNCTION`, `DROP TRIGGER IF EXISTS` + `CREATE TRIGGER`. Motivo: `migrate:reset` derruba só o `public`.
 - As migrations rodam sozinhas no entrypoint (`prisma migrate deploy`).

@@ -1,6 +1,6 @@
 # Erro ao carregar não pode parecer lista vazia, e débitos pequenos (2026-12-26)
 
-> Status: **aprovado pelo Max em 2026-12-26, em execução.** Item 2.4 do plano `2026-12-19-melhorias-pos-analise.md` e o que sobrou das revisões.
+> Status: **aprovado pelo Max em 2026-12-26; implementado na branch `fix/erros-de-carregamento`, em validação.** Item 2.4 do plano `2026-12-19-melhorias-pos-analise.md` e o que sobrou das revisões.
 
 ## Problema
 
@@ -13,9 +13,10 @@ configuração, porque só os campos preenchidos são enviados.
 
 - **Falhou e não há dado em tela:** "Não foi possível carregar <o quê>." com o botão **Tentar de novo**. Nunca o texto de vazio.
 - **Falhou ao atualizar e já havia dado:** o dado continua na tela (como hoje), sem bloquear o trabalho.
-- **404 no detalhe:** continua "não encontrado"; outros erros viram "não foi possível carregar".
+- **404 no detalhe:** continua "não encontrado"; outros erros viram "não foi possível carregar". Sem permissão (403) diz isso, sem botão.
 - **Formulário de edição ou configuração:** não abre em branco nem com valores padrão; mostra o erro no lugar.
-- **Lista de apoio (filtro, seletor):** avisa ao lado do campo que as opções não carregaram, com nova tentativa.
+- **Lista de apoio (filtro, seletor):** uma linha no topo da tela ou do diálogo diz quais opções não carregaram, com nova tentativa
+  (mudou na execução: uma linha só, em vez de um aviso ao lado de cada campo).
 - **Números do painel:** nunca "0" quando a leitura falhou.
 
 ## Etapas (um commit cada, teste falhando primeiro)
@@ -31,6 +32,13 @@ configuração, porque só os campos preenchidos são enviados.
    - teto de itens nas listas enviadas à API que ainda não têm;
    - limpeza: variável sem uso em `updateTemplate`, simulações inúteis do Backblaze em 4 testes e2e, ações antigas da CI;
    - marcar no plano de 19/12 o que já foi entregue.
+
+Encontrado na execução e corrigido junto:
+
+- portal: se a lista de empresas falhasse, todas as páginas pareciam vazias; agora o aviso aparece no lugar delas;
+- edição do acesso ao portal: mesma leitura fora da trava (troca de e-mail);
+- criar a senha pelo link enquanto alguém edita a pessoa: as travas em ordem oposta davam erro 500; agora uma espera a outra;
+- a trava dos tetos (`list-limits.test.ts`) cobre todo corpo de rota: lista nova sem teto falha no teste.
 
 ## Fora desta entrega
 
