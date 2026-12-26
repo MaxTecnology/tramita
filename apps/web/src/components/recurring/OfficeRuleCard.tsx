@@ -39,6 +39,7 @@ export function OfficeRuleCard() {
 
   // Never a default day in place of the office's own: it would read as the saved rule
   if (ruleQuery.isLoadingError) return <LoadError what="a regra de geração" query={ruleQuery} className="mb-4 rounded-lg border border-border bg-surface py-6" />
+  if (ruleQuery.isPending) return <p className="mb-4 rounded-lg border border-border bg-surface py-6 text-center text-sm text-muted-foreground">Carregando...</p>
 
   return (
     <section aria-label="Regra de geração" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3">

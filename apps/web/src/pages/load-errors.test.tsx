@@ -1,12 +1,12 @@
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { server } from '@/test/server'
-import PortalLayout from './portal/Layout'
+import PortalLayout, { usePortalClient } from './portal/Layout'
 import PortalHome from './portal/Home'
 import PortalBoards from './portal/Boards'
 import PortalBoard from './portal/Board'
@@ -168,6 +168,27 @@ describe('lists inside a page that did open', () => {
     await new Promise((r) => setTimeout(r, 100))
     expect(screen.queryByText(/Cadastre um departamento/)).toBeNull()
   })
+
+  it('the user form lets the departments be tried again without closing it', async () => {
+    server.use(failAll())
+    renderAt('ORG_ADMIN', <Users />, '/app/users')
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário' }))
+    const form = await screen.findByRole('dialog')
+    expect(await within(form).findByText('Não foi possível carregar os departamentos.')).toBeInTheDocument()
+    server.use(http.get(`${API}/departments`, () => HttpResponse.json([{ id: 'dp', name: 'Fiscal' }])))
+    await userEvent.click(within(form).getByRole('button', { name: 'Tentar de novo' }))
+    expect(await within(form).findByText('Fiscal')).toBeInTheDocument()
+  })
+
+  it('a failed generation cannot be repeated without the links: the API would refuse an empty list', async () => {
+    server.use(failAll())
+    server.use(
+      http.get(`${API}/recurring-templates/t1`, () => HttpResponse.json(template)),
+      http.get(`${API}/recurring-templates/failed-generations`, () => HttpResponse.json([{ templateId: 't1', templateTitle: 'ICMS', clientId: 'c1', clientName: 'Padaria', duePeriod: '2027-01', dueMonth: '2027-01', errorMessage: 'Erro', retryable: true }])),
+    )
+    renderAt('ORG_ADMIN', <RecurringTemplateManage />, '/t/:id', '/t/t1')
+    expect(await screen.findByRole('button', { name: 'Gerar novamente' })).toBeDisabled()
+  })
 })
 
 describe('the office profile that did not load', () => {
@@ -191,6 +212,19 @@ describe('the portal without the list of companies', () => {
     server.use(http.get(`${API}/portal/documents`, () => HttpResponse.json([])), http.get(`${API}/portal/documents/departments`, () => HttpResponse.json([])), companies)
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByRole('heading', { name: 'Documentos recebidos' })).toBeInTheDocument()
+  })
+})
+
+describe('the company the portal pages open with', () => {
+  it.each([['none chosen before', null], ['one they no longer have', 'gone']])('is there from the first moment (%s): without it the page would look empty', async (_case, stored) => {
+    if (stored) localStorage.setItem('portal-client-id', stored)
+    else localStorage.removeItem('portal-client-id')
+    const seen: string[] = []
+    function Page() { seen.push(usePortalClient().clientId); return <p>página</p> }
+    server.use(companies, failAll())
+    renderAt('CLIENT', <Page />, '/portal/documents')
+    await screen.findByText('página')
+    expect(new Set(seen)).toEqual(new Set(['c1']))
   })
 })
 

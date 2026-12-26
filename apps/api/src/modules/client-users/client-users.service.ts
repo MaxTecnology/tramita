@@ -113,7 +113,8 @@ export async function updateClientUser(id: string, organizationId: string, data:
   const { updated, endsSessions, invitePending } = await prisma.$transaction(async (tx) => {
     await lockClients(tx, await clientsTouchedBy(tx, id, data.accesses))
     // What changes is measured under the lock: another edit at the same time was already saved, or waits.
-    // NO KEY: records that only point to the person, such as an invite being written, go on
+    // NO KEY: records that only point to the person, such as an invite being written, go on (until a new e-mail
+    // is saved: a unique column raises the lock)
     await tx.$queryRaw`SELECT id FROM client_users WHERE id = ${id} FOR NO KEY UPDATE`
     const clientUser = await tx.clientUser.findFirst({ where: { id, organizationId } })
     if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')

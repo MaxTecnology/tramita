@@ -233,7 +233,7 @@ export default function RecurringTemplateManage() {
                   <button
                     type="button"
                     onClick={() => retryMutation.mutate(f)}
-                    disabled={retryMutation.isPending}
+                    disabled={retryMutation.isPending || !allAssignmentsQuery.data}
                     className="underline hover:no-underline flex-shrink-0 ml-2"
                   >
                     Gerar novamente

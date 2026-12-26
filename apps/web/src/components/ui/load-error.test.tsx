@@ -5,9 +5,9 @@ import { LoadError, LoadNotice, isNotFound, type LoadableQuery } from './load-er
 import { ListTable } from './list-table'
 
 const failed = (status?: number): LoadableQuery & { refetch: ReturnType<typeof vi.fn> } => ({
-  isLoadingError: true, error: status ? { response: { status } } : new Error('network'), refetch: vi.fn(),
+  isPending: false, isLoadingError: true, error: status ? { response: { status } } : new Error('network'), refetch: vi.fn(),
 })
-const fine: LoadableQuery = { isLoadingError: false, error: null, refetch: vi.fn() }
+const fine: LoadableQuery = { isPending: false, isLoadingError: false, error: null, refetch: vi.fn() }
 
 describe('LoadError', () => {
   it('says what did not load and tries again', async () => {

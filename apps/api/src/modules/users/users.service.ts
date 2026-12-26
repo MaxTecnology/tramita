@@ -104,7 +104,8 @@ export async function updateUser(id: string, organizationId: string, data: Updat
     const next = departmentIds && await assertDepartmentsOfOrg(tx, organizationId, departmentIds)
     // Nobody makes them responsible (lockUsersForShare) in a department being removed, and nobody deactivates them.
     // What changes is measured under the lock: another edit at the same time was already saved, or waits.
-    // NO KEY: records that only point to the person, such as an invite being written, go on
+    // NO KEY: records that only point to the person, such as an invite being written, go on (until a new e-mail
+    // is saved: a unique column raises the lock)
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR NO KEY UPDATE`
     const user = await tx.user.findFirst({ where: { id, organizationId, isActive: true } })
     if (!user) throw new AppError(404, 'Usuário não encontrado')

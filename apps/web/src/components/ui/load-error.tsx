@@ -4,6 +4,7 @@ import { Button } from './button'
 // The part of a query these need. `isLoadingError` = failed with nothing to show; when a refresh fails
 // the data already on screen stays, and nothing is said.
 export interface LoadableQuery {
+  isPending: boolean
   isLoadingError: boolean
   error: unknown
   refetch: () => unknown

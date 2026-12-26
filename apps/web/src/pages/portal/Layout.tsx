@@ -63,9 +63,10 @@ export default function PortalLayout() {
     if (selectedClientId) localStorage.setItem('portal-client-id', selectedClientId)
   }, [selectedClientId])
 
-  // A stored id from a company the user no longer accesses (or deleted) is never used: pages wait
-  // until the list arrives and the selection is valid (no 404 for a stale company)
-  const validClientId = accessibleClients.some((c) => c.id === selectedClientId) ? selectedClientId : ''
+  // A stored id from a company the user no longer accesses (or deleted) is never used (no 404 for a stale
+  // company). The first one takes its place in this same render: a page opened without a company would
+  // ask for nothing and look empty until the effect above ran
+  const validClientId = accessibleClients.some((c) => c.id === selectedClientId) ? selectedClientId : accessibleClients[0]?.id ?? ''
 
   // A notification about another company switches the portal to it before opening
   const openNotification = (n: InAppNotification) => {
