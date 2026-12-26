@@ -1168,6 +1168,8 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
               {protocolsQuery.isLoadingError ? (
                 <LoadError what="os protocolos" query={protocolsQuery} className="py-6" />
+              ) : protocolsQuery.isPending ? (
+                <p className="text-sm text-muted-foreground">Carregando...</p>
               ) : protocols.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum protocolo criado pra esta tarefa.</p>
               ) : (

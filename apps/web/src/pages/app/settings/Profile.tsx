@@ -203,7 +203,7 @@ export default function Profile() {
           <div className="flex justify-end pt-1">
             <Button
               onClick={() => profileMutation.mutate()}
-              disabled={profileMutation.isPending || !form.name}
+              disabled={!profile || profileMutation.isPending || !form.name}
               className="bg-accent hover:bg-accent-hover text-accent-foreground"
             >
               {profileMutation.isPending ? 'Salvando...' : 'Salvar alterações'}

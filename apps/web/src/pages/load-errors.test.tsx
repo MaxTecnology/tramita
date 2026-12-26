@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { server } from '@/test/server'
@@ -34,6 +34,7 @@ import DocumentModelForm from './app/settings/DocumentModelForm'
 import DocumentModels from './app/settings/DocumentModels'
 import Holidays from './app/settings/Holidays'
 import Notifications from './app/settings/Notifications'
+import Profile from './app/settings/Profile'
 import OSModelForm from './app/settings/OSModelForm'
 import OSModels from './app/settings/OSModels'
 import ProcessTemplateForm from './app/settings/ProcessTemplateForm'
@@ -43,6 +44,7 @@ import RecurringTemplateForm from './app/settings/RecurringTemplateForm'
 import RecurringTemplateManage from './app/settings/RecurringTemplateManage'
 import RecurringTemplates from './app/settings/RecurringTemplates'
 import TemplateImport from './app/settings/TemplateImport'
+import MasterDashboard from './master/Dashboard'
 import OrganizationDetail from './master/OrganizationDetail'
 import Organizations from './master/Organizations'
 import Plans from './master/Plans'
@@ -114,6 +116,7 @@ const master: Case[] = [
   ['o escritório', <OrganizationDetail />, '/master/:id', '/master/1'],
   ['os escritórios', <Organizations />, '/master'],
   ['os planos', <Plans />, '/master/plans'],
+  ['a receita', <MasterDashboard />, '/master/dashboard'],
 ]
 
 describe.each([['CLIENT', portal], ['ORG_ADMIN', office], ['MASTER', master]] as const)('with the API failing, %s', (role, cases) => {
@@ -125,6 +128,57 @@ describe.each([['CLIENT', portal], ['ORG_ADMIN', office], ['MASTER', master]] as
     expect(screen.getAllByRole('button', { name: 'Tentar de novo' }).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.queryByText(/^Carregando/)).toBeNull())
     expect(screen.queryAllByText(EMPTY).map((e) => e.textContent)).toEqual([])
+  })
+})
+
+// Also what trying again shows until the answer comes
+describe.each([['CLIENT', portal], ['ORG_ADMIN', office], ['MASTER', master]] as const)('while the API has not answered, %s', (role, cases) => {
+  it.each(cases as Case[])('is not told that it is empty: %s', async (_what, element, path, url) => {
+    server.use(http.all(`${API}/*`, async () => { await delay('infinite'); return new HttpResponse() }))
+    if (role === 'CLIENT') server.use(companies)
+    renderAt(role, element, path, url)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryAllByText(EMPTY).map((e) => e.textContent)).toEqual([])
+  })
+})
+
+describe('lists inside a page that did open', () => {
+  const template = {
+    id: 't1', title: 'ICMS', departmentId: 'dp', department: { id: 'dp', name: 'Fiscal' }, periodicity: 'MONTHLY', priority: 'MEDIUM',
+    dueDayOfPeriod: 20, dueBusinessDayRoll: 'NONE', dueMonthAnchor: 1, competenceMonthOffset: 1, targetOffsetDays: 0, targetBusinessDayRoll: 'NONE',
+    extraLeadMonths: 0, autoCompleteOnAllActivitiesDone: false, notifyViaWhatsapp: false, notifyViaEmail: false, visibleToClient: true,
+    isActive: true, documentRequests: [], documentDeliveries: [], dueScope: 'FEDERAL', onlyListedLocations: false, dueRules: [],
+  }
+  const waiting = http.all(`${API}/*`, async () => { await delay('infinite'); return new HttpResponse() })
+
+  it.each([['waiting', waiting], ['failed', failAll()]])('the recurring task page, with its lists %s, does not say they are empty', async (_state, others) => {
+    server.use(others)
+    server.use(http.get(`${API}/recurring-templates/t1`, () => HttpResponse.json(template)))
+    renderAt('ORG_ADMIN', <RecurringTemplateManage />, '/t/:id', '/t/t1')
+    await screen.findByText('Vincular clientes')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryAllByText(EMPTY).map((e) => e.textContent)).toEqual([])
+  })
+
+  it.each([['waiting', waiting], ['failed', failAll()]])('the user form, with the departments %s, does not ask for one to be registered', async (_state, others) => {
+    server.use(others)
+    renderAt('ORG_ADMIN', <Users />, '/app/users')
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário' }))
+    await screen.findByRole('heading', { name: 'Departamentos' })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryByText(/Cadastre um departamento/)).toBeNull()
+  })
+})
+
+describe('the office profile that did not load', () => {
+  it('cannot be saved: the blank phone would erase the one on record', async () => {
+    server.use(failAll())
+    renderAt('ORG_ADMIN', <Profile />, '/app/settings/profile')
+    await screen.findAllByText(/Não foi possível carregar/)
+    const name = screen.queryByLabelText(/^Nome/)
+    if (name) await userEvent.type(name, 'Ana Lima')
+    const save = screen.queryByRole('button', { name: 'Salvar alterações' })
+    if (save) expect(save).toBeDisabled()
   })
 })
 

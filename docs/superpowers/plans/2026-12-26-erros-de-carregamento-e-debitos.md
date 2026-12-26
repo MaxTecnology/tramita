@@ -38,6 +38,11 @@ Encontrado na execução e corrigido junto:
 - portal: se a lista de empresas falhasse, todas as páginas pareciam vazias; agora o aviso aparece no lugar delas;
 - edição do acesso ao portal: mesma leitura fora da trava (troca de e-mail);
 - criar a senha pelo link enquanto alguém edita a pessoa: as travas em ordem oposta davam erro 500; agora uma espera a outra;
+- com o navegador sem internet a consulta ficava em pausa, nem carregando nem com erro, e a tela parecia vazia: agora falha, avisa e
+  recarrega quando a conexão volta; salvar sem internet dá erro na hora, em vez de ser enviado depois;
+- perfil do escritório: sem os dados carregados não dá para salvar (apagava o telefone);
+- listas dentro de uma tela aberta (protocolos, vínculos, log de geração, departamentos do usuário) não dizem que estão vazias antes de
+  carregar;
 - a trava dos tetos (`list-limits.test.ts`) cobre todo corpo de rota: lista nova sem teto falha no teste.
 
 ## Fora desta entrega

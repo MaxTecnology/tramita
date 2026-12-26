@@ -294,6 +294,8 @@ export default function RecurringTemplateManage() {
         <div className="space-y-1.5 max-h-80 overflow-y-auto">
           {assignmentsQuery.isLoadingError ? (
             <LoadError what="os clientes vinculados" query={assignmentsQuery} className="py-6" />
+          ) : assignmentsQuery.isPending ? (
+            <p className="text-xs text-muted-foreground">Carregando...</p>
           ) : assignments.length === 0 ? (
             <p className="text-xs text-muted-foreground">Nenhum cliente encontrado.</p>
           ) : (
@@ -333,14 +335,16 @@ export default function RecurringTemplateManage() {
         <h2 className="text-sm font-medium text-foreground">Vincular clientes</h2>
         {/* Without both lists, someone already linked would be offered again */}
         <LoadNotice queries={[['os clientes', clientsQuery], ['os vínculos', allAssignmentsQuery]]} />
-        <ClientPicker
-          clients={unlinked}
-          selected={toLink}
-          onChange={setToLink}
-          blockedReason={(c) => !(c.servedDepartmentIds ?? []).includes(template.departmentId)
-            ? `Não é atendido pelo departamento ${template.department.name}`
-            : isInListedPlaces(template, c) ? null : 'Fora dos locais da recorrência'}
-        />
+        {clientsQuery.data && allAssignmentsQuery.data && (
+          <ClientPicker
+            clients={unlinked}
+            selected={toLink}
+            onChange={setToLink}
+            blockedReason={(c) => !(c.servedDepartmentIds ?? []).includes(template.departmentId)
+              ? `Não é atendido pelo departamento ${template.department.name}`
+              : isInListedPlaces(template, c) ? null : 'Fora dos locais da recorrência'}
+          />
+        )}
         <Button type="button" size="sm" onClick={() => setDialog('link')} disabled={toLink.size === 0 || !template.isActive}>
           Vincular e gerar ({toLink.size})
         </Button>
@@ -353,6 +357,8 @@ export default function RecurringTemplateManage() {
         </Label>
         {logsQuery.isLoadingError ? (
           <LoadError what="o log de geração" query={logsQuery} className="py-6" />
+        ) : logsQuery.isPending ? (
+          <p className="text-xs text-muted-foreground">Carregando...</p>
         ) : logs.length === 0 ? (
           <p className="text-xs text-muted-foreground">Nenhuma geração registrada ainda.</p>
         ) : (

@@ -59,7 +59,8 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
   open: boolean
   mode: 'create' | 'edit'
   initial: UserFormValues
-  departments: { id: string; name: string }[]
+  // Undefined until they load: only a list that arrived empty asks for a department to be registered
+  departments: { id: string; name: string }[] | undefined
   saving: boolean
   onClose: () => void
   onSubmit: (values: UserFormValues) => void
@@ -144,7 +145,9 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
             <h3 className={sectionTitle}>Departamentos</h3>
             <p className="text-xs text-muted-foreground">Define os clientes e o trabalho que a pessoa enxerga.</p>
           </div>
-          {departments.length === 0 ? (
+          {!departments ? (
+            <p className="text-sm text-muted-foreground">Os departamentos ainda não carregaram.</p>
+          ) : departments.length === 0 ? (
             <p className="text-sm text-muted-foreground">Cadastre um departamento em Configurações antes de cadastrar a equipe.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -165,7 +168,7 @@ export function UserFormPanel({ open, mode, initial, departments, saving, onClos
               })}
             </div>
           )}
-          {form.departmentIds.length === 0 && departments.length > 0 && (
+          {form.departmentIds.length === 0 && !!departments?.length && (
             <p className="text-xs text-muted-foreground">Escolha pelo menos um departamento.</p>
           )}
           {form.role === 'ORG_MEMBER' && (

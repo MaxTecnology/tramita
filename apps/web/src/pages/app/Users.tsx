@@ -365,7 +365,7 @@ export default function Users() {
         open={!!panel}
         mode={panel?.mode ?? 'create'}
         initial={panel?.mode === 'edit' ? toForm(panel.user) : EMPTY_USER_FORM}
-        departments={departments}
+        departments={departmentsQuery.data}
         saving={saveMutation.isPending}
         onClose={() => setPanel(null)}
         onSubmit={(values) => saveMutation.mutate({ target: panel?.mode === 'edit' ? { mode: 'edit', id: panel.user.id } : { mode: 'create' }, values })}
