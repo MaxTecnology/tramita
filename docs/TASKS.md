@@ -248,7 +248,8 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
      badge de falhas). Vencimento/meta de tarefa recorrente travados contra edição direta (todo
      mundo, sem exceção — `tasks.service.ts`); correção pós-geração via `regenerateTask`/
      `regenerateBulkForTemplate` (apaga + gera de novo com a config atual do template, só permitido
-     sem nenhuma movimentação real). `MonthYearPicker` substitui `<input type="month">` (sem
+     sem nenhuma movimentação real; substituído em 2026-12-24, ver "Recorrentes por mês de
+     vencimento" abaixo). `MonthYearPicker` substitui `<input type="month">` (sem
      suporte no Firefox). Ver `docs/superpowers/specs/2026-10-06-recurring-generation-redesign-design.md`
      e `docs/superpowers/plans/2026-10-06-recurring-generation-redesign.md`.
 3. [x] **SLA e alertas de prazo (visual/sonoro)** (concluído em 2026-10-08) — nível de alerta

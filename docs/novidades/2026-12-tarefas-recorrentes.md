@@ -14,7 +14,7 @@ O Tramita passou a gerar as tarefas pelo **mês em que elas vencem**, com uma re
 
 **Geração automática**
 - O dia de criação deixou de ser escolhido em cada tarefa recorrente. Vale a regra do escritório. O que precisa nascer antes, como uma obrigação anual, usa "Gerar com mais antecedência".
-- O Tramita confere toda manhã, às 6h, e gera o que faltar. Se uma geração falhar, tenta de novo no dia seguinte.
+- O Tramita confere toda manhã, às 6h, e gera o que faltar. Se uma geração falhar, tenta de novo nos dias seguintes, até o mês de vencimento terminar. Depois disso, use **Gerar novamente** no Dashboard.
 - Cliente desativado não recebe tarefa nova. Ao reativar, volta a partir do mês atual.
 
 **Vincular clientes**
