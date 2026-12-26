@@ -377,7 +377,7 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
    Digest diário estendido (não um cron novo) com seção de protocolos sem visualização/vencidos.
    Comprovante exportável em HTML pronto pra impressão (decisão explícita: sem Puppeteer/PDF no
    servidor, pra evitar problema de Chromium no Alpine), com aviso explícito de que o IP é
-   evidência de apoio, não assinatura digital certificada. `trustProxy: 1` no Fastify —
+   evidência de apoio, não assinatura digital certificada. `trustProxy` no Fastify (`src/lib/trusted-proxy.ts`) —
    pré-requisito pro IP capturado refletir o cliente real, não o proxy (Traefik). Fora de
    escopo nesta rodada, por decisão do usuário: assinatura eletrônica certificada e auditoria de
    isolamento de rede do Dokploy/Traefik (recomendação registrada pra mais tarde). Frontend: aba

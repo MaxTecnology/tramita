@@ -126,13 +126,16 @@ function CloseForm({ approvalId, onDone, onCancel }: { approvalId: string; onDon
   const [note, setNote] = useState('')
   const [proof, setProof] = useState<File | null>(null)
   const close = useMutation({
-    mutationFn: () => {
-      if (!proof) return api.post(`/approvals/${approvalId}/close`, { reason, note: note.trim() })
+    mutationFn: async (): Promise<void> => {
+      if (!proof) {
+        await api.post(`/approvals/${approvalId}/close`, { reason, note: note.trim() })
+        return
+      }
       const form = new FormData()
       form.append('reason', reason!)
       form.append('note', note.trim())
       form.append('file', proof)
-      return api.post(`/approvals/${approvalId}/close`, form)
+      await api.post(`/approvals/${approvalId}/close`, form)
     },
     onSuccess: () => { toast.success('Fechamento registrado'); onDone() },
     onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao fechar a aprovação')),

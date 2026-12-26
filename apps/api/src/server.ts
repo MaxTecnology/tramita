@@ -42,12 +42,13 @@ import { buildLoggerOptions } from '@/lib/log-redaction'
 import { inboxRoutes } from '@/modules/inbox/inbox.routes'
 import { approvalsRoutes, portalApprovalsRoutes } from '@/modules/approvals/approvals.routes'
 import { checkReadiness } from '@/lib/readiness'
+import { trustedProxy } from '@/lib/trusted-proxy'
 import { isPartLimitError, TOO_MANY_PARTS } from '@/lib/multipart-limits'
 
 export function buildApp() {
   const app = Fastify({
     logger: process.env.NODE_ENV === 'test' ? false : buildLoggerOptions(),
-    trustProxy: 1,
+    trustProxy: trustedProxy,
   })
 
   // First: the OpenAPI collector must see every route registered after it
