@@ -56,8 +56,7 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
      Rever se surgir aviso interno ligado a tarefa sem ação de pessoa.
   4. Cópia na trilha ao reconsiderar e regenerar é lida depois da trava.
   5. Reconsiderar (botão) uma tarefa concluída devolve a data de conclusão do histórico.
-  6. Falha ao gravar `task.regenerated_linked` vira log de erro (`audit link of regenerated task not
-     recorded`); a regeneração feita responde sucesso.
+  6. `task.regenerated_linked` é gravado na mesma transação: se a trilha falhar, a regeneração é desfeita (desde 2026-12-24).
   7. `GET /tasks/:id/actions` lê sem transação.
   8. Cancelar solicitação: qualquer 409 fecha a janela e atualiza a lista, sem comparar o texto da API.
 - **Teste instável `pending-invites.test.ts`** ✅ (2026-12-19): a chave do Resend nos testes já é a falsa; a

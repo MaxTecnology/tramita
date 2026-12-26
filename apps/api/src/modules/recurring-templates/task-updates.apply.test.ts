@@ -75,12 +75,12 @@ describe('clean: created again', () => {
     expect(await audit(s.org.id, 'task.regenerated')).toEqual([])
   })
 
-  it('the new one cannot be created (department no longer served): the old one stays, with no failure recorded', async () => {
+  it('department no longer served: the old one stays, and it says why', async () => {
     const s = await setup()
     await s.change({ dueDayOfPeriod: 15 })
     const before = await s.log()
     await prisma.clientAssignment.deleteMany({ where: { clientId: s.client.id } })
-    await s.apply('REGENERATE').catch(() => undefined)
+    expect(await s.apply('REGENERATE')).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não atende mais') })
     expect(await s.active()).toEqual([{ id: s.taskId }])
     expect(await s.log()).toEqual(before)
     expect(await audit(s.org.id, 'task.regenerated')).toEqual([])
@@ -90,7 +90,7 @@ describe('clean: created again', () => {
     const s = await setup()
     await s.change({ dueDayOfPeriod: 15 })
     await prisma.recurringTaskAssignment.deleteMany({ where: { templateId: s.template.id } })
-    await s.apply('REGENERATE').catch(() => undefined)
+    expect(await s.apply('REGENERATE')).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não está vinculado') })
     expect(await s.active()).toEqual([{ id: s.taskId }])
   })
 

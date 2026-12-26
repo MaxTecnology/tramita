@@ -33,13 +33,13 @@ Ela é a única com acesso a algum departamento do cliente. Cadastre outra pesso
 ## Tarefas e prazos
 
 **A tarefa recorrente de um cliente não foi gerada.**
-O **Dashboard** mostra as que falharam, com o motivo, e as que estão faltando ([Tarefas faltando](/configuracoes/tarefas-recorrentes/#tarefas-faltando)). O cliente pode estar sem o departamento, **fora dos locais** da abrangência ou sem estado/cidade no cadastro: corrija e clique em **Gerar novamente**. Se não aparecer nada, confira se o cliente está vinculado em [Vínculos e geração](/configuracoes/tarefas-recorrentes/#vínculos-e-geração) e se o mês já abriu: com o dia 20, as tarefas que vencem em fevereiro nascem em 20 de janeiro.
+O Admin e o Gerente veem no **Dashboard** as que falharam, com o motivo, e as que estão faltando ([Tarefas faltando](/configuracoes/tarefas-recorrentes/#tarefas-faltando)). O cliente pode estar sem o departamento, **fora dos locais** da abrangência ou sem estado/cidade no cadastro: corrija, e o Admin clica em **Gerar novamente**. Se não aparecer nada, o Admin confere se o cliente está vinculado em [Vínculos e geração](/configuracoes/tarefas-recorrentes/#vínculos-e-geração) e se o mês já abriu: com o dia 20, as tarefas que vencem em fevereiro nascem em 20 de janeiro.
 
 **Mudei a recorrência e as tarefas deste mês continuam como antes.**
 A mudança vale para as próximas. Para levar às que já existem, use **Atualizar tarefas geradas** ([como funciona](/configuracoes/tarefas-recorrentes/#atualizar-tarefas-já-geradas)).
 
 **Não aparece "Excluir tarefa".**
-Só dá para excluir tarefa sem nenhuma movimentação. As outras podem ser desconsideradas ([Excluir, desconsiderar e reconsiderar](/escritorio/tarefas/#excluir-desconsiderar-e-reconsiderar)).
+Excluir é do Admin e do Gerente, e só em tarefa sem nenhuma movimentação. As outras podem ser desconsideradas ([Excluir, desconsiderar e reconsiderar](/escritorio/tarefas/#excluir-desconsiderar-e-reconsiderar)).
 
 **A OS aparece "aguardando cliente" e o prazo não corre.**
 É o esperado: enquanto falta documento do cliente (pendente ou recusado), o prazo interno fica parado ([Prazo interno](/escritorio/ordens-de-servico/#prazo-interno)).

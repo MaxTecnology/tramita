@@ -142,6 +142,38 @@ describe('generateOccurrence: failures', () => {
   })
 })
 
+describe('generateOccurrence: in the place of another task', () => {
+  it('something happened to it: refused under the lock, and nothing of it is lost', async () => {
+    const s = await setup()
+    const taskId = await created(s)
+    await prisma.comment.create({ data: { taskId, content: 'oi', authorType: 'USER', userId: s.actor.id } })
+    const [before] = await s.logs()
+    // Straight here: whoever plans the update reads the movements before, without the lock
+    await expect(generateOccurrence({
+      organizationId: s.org.id, templateId: s.template.id, clientId: s.client.id, occurrence: occurrencesInMonth(parseMonth(FEB), s.template)[0],
+      allowSkipped: true, replace: { taskId, actor: s.actor },
+    })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await prisma.task.findUnique({ where: { id: taskId }, select: { comments: { select: { content: true } } } })).toEqual({ comments: [{ content: 'oi' }] })
+    expect(await s.tasks()).toBe(1)
+    expect(await s.logs()).toEqual([before])
+    expect(await prisma.$queryRaw<unknown[]>`SELECT 1 FROM audit.events WHERE entity_id = ${taskId}`).toHaveLength(0)
+  })
+
+  it('the new one cannot be created: the old one stays, and the occurrence has not failed', async () => {
+    const s = await setup()
+    const taskId = await created(s)
+    const [before] = await s.logs()
+    await prisma.clientAssignment.deleteMany({ where: { clientId: s.client.id } })
+    expect(await generateOccurrence({
+      organizationId: s.org.id, templateId: s.template.id, clientId: s.client.id, occurrence: occurrencesInMonth(parseMonth(FEB), s.template)[0],
+      allowSkipped: true, replace: { taskId, actor: s.actor },
+    })).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não atende mais') })
+    expect(await prisma.task.findUnique({ where: { id: taskId } })).not.toBeNull()
+    expect(await s.logs()).toEqual([before])
+    expect(failureNotices()).toBe(0)
+  })
+})
+
 describe('generateOccurrence: the notice to the client', () => {
   it('is left due with the task, never sent here; an internal task has none', async () => {
     const s = await setup({ documentRequests: [{ name: 'Extrato' }] })

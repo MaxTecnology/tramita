@@ -94,10 +94,10 @@ Tarefas concluídas ou desconsideradas não mudam. Se alguém mexer numa tarefa 
 Para uma tarefa só, abra a tarefa e use **Atualizar pelo modelo**.
 
 ### Tarefas faltando
-O **Dashboard** avisa o que não foi gerado:
+O **Dashboard** avisa o Admin e o Gerente do que não foi gerado. Quem resolve é o Admin:
 
-- **Tarefas recorrentes não geradas** — a geração falhou. Aparece o motivo; corrija e clique em **Gerar novamente**, ou use **Dispensar**.
-- **Tarefas recorrentes faltando** — meses já abertos em que a geração automática ainda não respondia pelo cliente. O Tramita não cria sozinho: escolha **Gerar** ou **Dispensar**.
+- **3 tarefas recorrentes não foram geradas** — a geração falhou. Aparece o motivo; corrija e clique em **Gerar novamente**, ou use **Dispensar**.
+- **Faltam 3 tarefas recorrentes** — meses já abertos em que a geração automática ainda não respondia pelo cliente. O Tramita não cria sozinho: escolha **Gerar** ou **Dispensar**.
 
 ### Geração manual
 **Configurações › Geração manual** gera meses inteiros, de **todas as recorrências ativas** de uma vez, com a mesma prévia. Serve para um mês passado que faltou ou para adiantar um mês à frente, até 12 meses para cada lado. **Últimas gerações em lote** mostra o andamento e o resultado de cada uma.

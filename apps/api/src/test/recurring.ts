@@ -4,7 +4,14 @@ import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment,
 } from './helpers'
 import { generateOccurrence, type GenerationOutcome } from '@/modules/recurring-templates/generate-occurrence'
-import { occurrenceStarting } from '@/modules/recurring-templates/occurrences'
+import { addMonths, occurrencesInMonth, type Occurrence, type OccurrenceRules } from '@/modules/recurring-templates/occurrences'
+
+// The occurrence whose period contains this date: its month, or its week (which may be due in the month beside)
+function occurrenceStarting(date: Date, rules: OccurrenceRules): Occurrence | undefined {
+  if (rules.periodicity !== 'WEEKLY') return occurrencesInMonth(date, rules)[0]
+  const around = [-1, 0, 1].flatMap((n) => occurrencesInMonth(addMonths(date, n), rules))
+  return around.find((o) => o.periodStart <= date && date.getTime() < o.periodStart.getTime() + 7 * 86_400_000)
+}
 
 // One occurrence given by a date in its month (or week)
 export async function generateTaskForAssignment(templateId: string, assignmentId: string, date: Date): Promise<GenerationOutcome> {
