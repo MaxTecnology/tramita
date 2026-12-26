@@ -355,5 +355,5 @@ Seguir **TASKS.md** fase por fase sem pular etapas.
 | Email | SMTP configurável por org | Escritório usa o próprio domínio de email |
 | Auth cliente final | email + senha própria | Não tem conta Microsoft ou Google obrigatória |
 | Domínios | `tramita.` (sistema), `api.tramita.` (API), `docs.tramita.` (ajuda), todos em `autohubs.com.br`; página de venda em `autohubs.com.br/tramita` (repo `autohubs-site`) | Um subdomínio por serviço: o Traefik não conhece rotas do app; CORS em produção só para `APP_URL`, `tramita.` e `app.tramita.`; roteamento por role no app |
-| `app.tramita.` | Só redireciona para `tramita.` (mesmo caminho e parâmetros) e **não deve ser removido** | Convites, links de senha e avisos já enviados usam esse endereço |
+| `app.tramita.` | Desativado em 2026-12-26, sem redirecionamento | Só a TechBR usava; links antigos não abrem, e convite pendente se resolve com **Reenviar convite** |
 | SSE vs WebSocket | SSE | Unidirecional, sem lib extra, suficiente para o caso |

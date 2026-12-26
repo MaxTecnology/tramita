@@ -199,7 +199,7 @@ browser headless completo), em sessão futura.
 - [x] Dockerfiles multi-stage (api + web)
 - [x] `.env.example` completo
 - [x] Dokploy + Traefik
-  - [ ] `tramita.autohubs.com.br` → web (/login, /master, /app, /portal) — antes em `app.tramita.`, que passa a só redirecionar (decidido em 2026-12-26)
+  - [x] `tramita.autohubs.com.br` → web (/login, /master, /app, /portal) — antes em `app.tramita.`, desativado em 2026-12-26
   - [ ] `api.tramita.autohubs.com.br` → api Fastify — antes em `tramitaapi.`
   - [x] Página de venda em `https://autohubs.com.br/tramita` (repositório `autohubs-site`)
   - [ ] `docs.tramita.autohubs.com.br` → ajuda (Starlight)
