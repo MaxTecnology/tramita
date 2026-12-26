@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { notificationLogReason } from './notificationLogReason'
-import { cn } from '@/lib/utils'
+import { cn, mensagemDeErro } from '@/lib/utils'
 import { toast } from 'sonner'
 import { FileSearch, Search, Send, Upload, Volume2, Trash2 } from 'lucide-react'
 import { WhatsAppTestRow } from '@/components/settings/WhatsAppTestRow'
@@ -196,7 +196,12 @@ export default function Notifications() {
   const { data: logs = [] } = logsQuery
 
   const form: Config = { ...config, ...edits }
-  const edit = (change: Config) => setEdits((current) => ({ ...current, ...change }))
+  const edit = (change: Config) => setEdits((current) => {
+    const next = { ...current, ...change }
+    // While saving, "back to what it was" is a change over what is on its way
+    if (saveMutation.isPending) return next
+    return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== config?.[key as keyof Config]))
+  })
   const daysError = (key: DaysKey) => (showErrors && !validDays(form[key]) ? 'Use um número inteiro de 0 a 90.' : null)
 
   const saveMutation = useMutation({
@@ -218,7 +223,7 @@ export default function Notifications() {
         Object.entries(current).filter(([key, value]) => !(key in sent) || value !== sent[key as keyof Config]),
       ))
     },
-    onError: () => toast.error('Erro ao salvar configurações'),
+    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao salvar configurações')),
   })
 
   function save() {
