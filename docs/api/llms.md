@@ -1370,7 +1370,7 @@ no additional properties
 - **`name` (required)**: `string`, minLength: `2`, maxLength: `120`
 - **`role` (required)**: `string`, possible values: `"ORG_MANAGER", "ORG_MEMBER"`
 - **`access`**: `string`, possible values: `"invite", "password"`, default: `"invite"`
-- **`departmentIds`**: `array`
+- **`departmentIds`**: `array`, maxItems: `200`
 
   **Items:**
 
@@ -1480,7 +1480,7 @@ Mudar papel ou desativar encerra as sessões dela.
 
 no additional properties
 
-- **`departmentIds`**: `array`, minItems: `1`
+- **`departmentIds`**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -1620,7 +1620,7 @@ Clientes, tarefas e recorrências pelas quais ela responde — usado antes de tr
 
 no additional properties
 
-- **`clientIds` (required)**: `array`, minItems: `1`
+- **`clientIds` (required)**: `array`, minItems: `1`, maxItems: `5000`
 
   **Items:**
 
@@ -1696,20 +1696,20 @@ Respeita o limite de clientes do plano.
 
 no additional properties
 
-- **`clientUsers` (required)**: `array`, minItems: `1`
+- **`clientUsers` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
   **Any of:**
   - `object`, no additional properties
-    - **`departmentIds` (required)**: `array`, minItems: `1`
+    - **`departmentIds` (required)**: `array`, minItems: `1`, maxItems: `200`
 
       **Items:**
 
       `string`, pattern: `^[cC][^\s-]{8,}$`
     - **`existingId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
   - `object`, no additional properties
-    - **`departmentIds` (required)**: `array`, minItems: `1`
+    - **`departmentIds` (required)**: `array`, minItems: `1`, maxItems: `200`
 
       **Items:**
 
@@ -1719,7 +1719,7 @@ no additional properties
     - **`password`**: `string`
     - **`phone`**: `string`
 - **`codigo` (required)**: `string`, minLength: `1`
-- **`departments` (required)**: `array`, minItems: `1`
+- **`departments` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -1889,20 +1889,20 @@ Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais g
 
 no additional properties
 
-- **`clientUsers` (required)**: `array`, minItems: `1`
+- **`clientUsers` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
   **Any of:**
   - `object`, no additional properties
-    - **`departmentIds` (required)**: `array`, minItems: `1`
+    - **`departmentIds` (required)**: `array`, minItems: `1`, maxItems: `200`
 
       **Items:**
 
       `string`, pattern: `^[cC][^\s-]{8,}$`
     - **`existingId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
   - `object`, no additional properties
-    - **`departmentIds` (required)**: `array`, minItems: `1`
+    - **`departmentIds` (required)**: `array`, minItems: `1`, maxItems: `200`
 
       **Items:**
 
@@ -1912,7 +1912,7 @@ no additional properties
     - **`password`**: `string`
     - **`phone`**: `string`
 - **`codigo` (required)**: `string`, minLength: `1`
-- **`departments` (required)**: `array`, minItems: `1`
+- **`departments` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -2586,7 +2586,7 @@ no additional properties
 - **`description`**: `string`
 - **`dueDate`**: `string`, format: `date-time`
 - **`priority`**: `string`, possible values: `"LOW", "MEDIUM", "HIGH", "URGENT"`, default: `"MEDIUM"`
-- **`tags`**: `array of string`, default: `[]`
+- **`tags`**: `array of string`, default: `[]`, maxItems: `50`
 
 <a id="scalar-example-26"></a>
 
@@ -2862,7 +2862,7 @@ no additional properties
 - **`processDelayReasonId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`reason`**: `string`, maxLength: `500`
 - **`status`**: `string`, possible values: `"OPEN", "STARTED", "DONE", "DISREGARDED", "BLOCKED"`
-- **`tags`**: `array of string`
+- **`tags`**: `array of string`, maxItems: `50`
 - **`targetDate`**: `string | null`, format: `date-time`
 - **`title`**: `string`, minLength: `1`
 - **`visibleToClient`**: `boolean`
@@ -5857,7 +5857,7 @@ no additional properties
 - **`autoCompleteOnAllDelivered`**: `boolean`, default: `false`
 - **`deadlineBusinessDays`**: `integer | null`, minimum: `1`, maximum: `365`
 - **`description`**: `string | null`, maxLength: `2000`
-- **`documentDeliveries`**: `array`, default: `[]`
+- **`documentDeliveries`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
@@ -5865,7 +5865,7 @@ no additional properties
   - **`name` (required)**: `string`, minLength: `1`
   - **`obligationTypeId`**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
   - **`requiresPayment`**: `boolean`, default: `false`
-- **`documentRequests`**: `array`, default: `[]`
+- **`documentRequests`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
@@ -5984,7 +5984,7 @@ no additional properties
 - **`deadlineBusinessDays`**: `integer | null`, minimum: `1`, maximum: `365`
 - **`departmentId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`description`**: `string | null`, maxLength: `2000`
-- **`documentDeliveries`**: `array`, default: `[]`
+- **`documentDeliveries`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
@@ -5992,7 +5992,7 @@ no additional properties
   - **`name` (required)**: `string`, minLength: `1`
   - **`obligationTypeId`**: `string | null`, pattern: `^[cC][^\s-]{8,}$`
   - **`requiresPayment`**: `boolean`, default: `false`
-- **`documentRequests`**: `array`, default: `[]`
+- **`documentRequests`**: `array`, default: `[]`, maxItems: `50`
 
   **Items:**
 
@@ -7538,7 +7538,7 @@ no additional properties
 
 no additional properties
 
-- **`assignmentIds` (required)**: `array`, minItems: `1`
+- **`assignmentIds` (required)**: `array`, minItems: `1`, maxItems: `5000`
 
   **Items:**
 
@@ -7610,7 +7610,7 @@ Pessoa do cliente que acompanha os processos; os acessos são por cliente e depa
 
 no additional properties
 
-- **`accesses` (required)**: `array`, minItems: `1`
+- **`accesses` (required)**: `array`, minItems: `1`, maxItems: `5000`
 
   **Items:**
 
@@ -7899,7 +7899,7 @@ Quem já recebeu continua com o convite. 409 se já terminou.
 
 no additional properties
 
-- **`accesses`**: `array`, minItems: `1`
+- **`accesses`**: `array`, minItems: `1`, maxItems: `5000`
 
   **Items:**
 
@@ -8032,13 +8032,13 @@ Colunas e as OS de cada uma, com dependências.
 
 no additional properties
 
-- **`columns` (required)**: `array`, minItems: `1`
+- **`columns` (required)**: `array`, minItems: `1`, maxItems: `50`
 
   **Items:**
 
   no additional properties
   - **`title` (required)**: `string`, minLength: `1`
-  - **`documents`**: `array`, default: `[]`
+  - **`documents`**: `array`, default: `[]`, maxItems: `50`
 
     **Items:**
 
@@ -8059,7 +8059,7 @@ no additional properties
   no additional properties
   - **`columnIndex` (required)**: `integer`, minimum: `0`
   - **`osModelId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
-  - **`dependsOn`**: `array`, default: `[]`
+  - **`dependsOn`**: `array`, default: `[]`, maxItems: `100`
 
     **Items:**
 
@@ -8176,13 +8176,13 @@ no additional properties
 no additional properties
 
 - **`clientCanRequest`**: `boolean`
-- **`columns`**: `array`, minItems: `1`
+- **`columns`**: `array`, minItems: `1`, maxItems: `50`
 
   **Items:**
 
   no additional properties
   - **`title` (required)**: `string`, minLength: `1`
-  - **`documents`**: `array`, default: `[]`
+  - **`documents`**: `array`, default: `[]`, maxItems: `50`
 
     **Items:**
 
@@ -8201,7 +8201,7 @@ no additional properties
   no additional properties
   - **`columnIndex` (required)**: `integer`, minimum: `0`
   - **`osModelId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
-  - **`dependsOn`**: `array`, default: `[]`
+  - **`dependsOn`**: `array`, default: `[]`, maxItems: `100`
 
     **Items:**
 
@@ -9189,7 +9189,7 @@ no additional properties
 
 no additional properties
 
-- **`ancoras` (required)**: `array`, minItems: `1`
+- **`ancoras` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -9200,7 +9200,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
 - **`nome` (required)**: `string`, minLength: `1`
 - **`obligationTypeId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
-- **`zonas` (required)**: `array`, minItems: `1`
+- **`zonas` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -9273,7 +9273,7 @@ no additional properties
 
 no additional properties
 
-- **`ancoras` (required)**: `array`, minItems: `1`
+- **`ancoras` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -9282,12 +9282,12 @@ no additional properties
   - **`texto` (required)**: `string`, minLength: `1`
   - **`x` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
-- **`paginas` (required)**: `array`, minItems: `1`
+- **`paginas` (required)**: `array`, minItems: `1`, maxItems: `500`
 
   **Items:**
 
   no additional properties
-  - **`itens` (required)**: `array`
+  - **`itens` (required)**: `array`, maxItems: `50000`
 
     **Items:**
 
@@ -9368,7 +9368,7 @@ no additional properties
 
 no additional properties
 
-- **`ancoras` (required)**: `array`, minItems: `1`
+- **`ancoras` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 
@@ -9379,7 +9379,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
 - **`nome` (required)**: `string`, minLength: `1`
 - **`obligationTypeId` (required)**: `string`, pattern: `^[cC][^\s-]{8,}$`
-- **`zonas` (required)**: `array`, minItems: `1`
+- **`zonas` (required)**: `array`, minItems: `1`, maxItems: `200`
 
   **Items:**
 

@@ -1,5 +1,6 @@
 import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
+import { LIST_LIMITS, listOf } from '@/lib/list-limits'
 import { cnpjValido, cpfValido, soDigitos } from '@/lib/documento'
 import { UFS } from '@/lib/uf'
 
@@ -84,7 +85,7 @@ export const companyFieldsSchema = companyFieldsObject.superRefine(refineCompany
 
 export type CompanyFields = z.infer<typeof companyFieldsSchema>
 
-const departmentIdsSchema = z.array(z.string().cuid()).min(1, 'Selecione ao menos um departamento para o usuário')
+const departmentIdsSchema = listOf(z.string().cuid(), LIST_LIMITS.departments, 'departamentos').min(1, 'Selecione ao menos um departamento para o usuário')
 
 const clientUserLinkSchema = z.union([
   z.object({
@@ -111,10 +112,12 @@ export const clientBodySchema = companyFieldsObject
       .array(z.object({ departmentId: z.string().cuid(), responsibleUserId: z.string().cuid() }), {
         required_error: 'Selecione ao menos um departamento que atende o cliente',
       })
-      .min(1, 'Selecione ao menos um departamento que atende o cliente'),
+      .min(1, 'Selecione ao menos um departamento que atende o cliente')
+      .max(LIST_LIMITS.departments, `Até ${LIST_LIMITS.departments} departamentos por cliente`),
     clientUsers: z
       .array(clientUserLinkSchema, { required_error: 'Adicione pelo menos um usuário' })
-      .min(1, 'Adicione pelo menos um usuário'),
+      .min(1, 'Adicione pelo menos um usuário')
+      .max(LIST_LIMITS.portalUsers, `Até ${LIST_LIMITS.portalUsers} usuários por cliente`),
   })
   .superRefine(refineCompanyFields)
   .transform(normalizeDocuments)

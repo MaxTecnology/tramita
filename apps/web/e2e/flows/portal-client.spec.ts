@@ -5,7 +5,6 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://app.maximizebot.com.br/**', (route) => route.fulfill({ status: 200, body: '{}' }))
   await page.route('https://api.asaas.com/**', (route) => route.fulfill({ status: 200, body: '{}' }))
   await page.route('https://api-sandbox.asaas.com/**', (route) => route.fulfill({ status: 200, body: '{}' }))
-  await page.route('https://*.backblazeb2.com/**', (route) => route.fulfill({ status: 200, body: '{}' }))
 })
 
 test.describe('Portal do Cliente', () => {

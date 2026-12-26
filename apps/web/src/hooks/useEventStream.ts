@@ -3,10 +3,14 @@ import { redirectToLogin } from '@/lib/auth-refresh'
 import { openStreamUrl, StreamAuthError } from '@/lib/stream-ticket'
 
 // One SSE connection (ticket auth, exponential back-off, heartbeat resets the back-off).
-// `listeners` is read through a ref, so callers can pass a fresh object every render.
-export function useEventStream(path: string, listeners: Record<string, (data: string) => void>, enabled = true): void {
+// `listeners` and `onBack` are read through refs, so callers can pass fresh ones every render.
+// `onBack` runs when the connection returns after failing: events sent meanwhile are lost, so whoever
+// listens reloads what they would have refreshed.
+export function useEventStream(path: string, listeners: Record<string, (data: string) => void>, onBack: () => void, enabled = true): void {
   const listenersRef = useRef(listeners)
   listenersRef.current = listeners
+  const onBackRef = useRef(onBack)
+  onBackRef.current = onBack
   const esRef = useRef<EventSource | null>(null)
   const retryDelay = useRef(1000)
   const connectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -14,9 +18,11 @@ export function useEventStream(path: string, listeners: Record<string, (data: st
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    let missedEvents = false
 
     function scheduleRetry() {
       if (cancelled) return
+      missedEvents = true
       const delay = retryDelay.current
       retryDelay.current = Math.min(delay * 2, 30_000)
       setTimeout(connect, delay)
@@ -47,6 +53,11 @@ export function useEventStream(path: string, listeners: Record<string, (data: st
           es.addEventListener(name, (e) => listenersRef.current[name]?.(String((e as MessageEvent).data ?? '')))
         }
         es.addEventListener('heartbeat', () => { retryDelay.current = 1000 })
+        es.onopen = () => {
+          if (!missedEvents) return
+          missedEvents = false
+          onBackRef.current()
+        }
         es.onerror = () => {
           es.close()
           esRef.current = null

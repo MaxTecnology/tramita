@@ -343,6 +343,10 @@ export async function usePasswordLink(token: string, password: string): Promise<
   await refuseCurrentAccess(person.id)
 
   const sessionVersion = await prisma.$transaction(async (tx) => {
+    // The person before their links, the order of whoever edits or deactivates them: the other way round, the two would deadlock
+    await ('userId' in subject
+      ? tx.$queryRaw`SELECT id FROM users WHERE id = ${subject.userId} FOR UPDATE`
+      : tx.$queryRaw`SELECT id FROM client_users WHERE id = ${subject.clientUserId} FOR UPDATE`)
     const taken = await tx.passwordLink.updateMany({
       where: { id: link.id, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },

@@ -30,5 +30,5 @@ export function useInboxStream(enabled = true): void {
       const notice = parseNotice(data)
       if (notice) alertNewNotification(notice, navigate)
     },
-  }, enabled)
+  }, refresh, enabled)
 }

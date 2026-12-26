@@ -461,3 +461,23 @@ describe('quem nunca criou senha', () => {
     expect(res.json().invitePending).toBe(false)
   })
 })
+
+// Both touch the person and their links: in opposite orders, the two would lock each other out
+it('someone editing the person while they set the password through the link: one waits, none breaks', async () => {
+  const { adminAuth: auth, dept } = await office()
+  const created = (await post('/users', { name: 'Carla Dias', email: 'carla@esc.com', role: 'ORG_MEMBER', departmentIds: [dept.id] }, auth)).json() as { id: string }
+  await settle()
+  const token = linkIn(mails[0].text)
+  let use: ReturnType<typeof post> | undefined
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${created.id} FOR UPDATE`
+    use = post('/auth/password/token', { token, password: 'Nova@Senha1' })
+    use.catch(() => undefined)
+    await vi.waitFor(async () => {
+      const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      expect(Number(n)).toBeGreaterThan(0)
+    }, { timeout: 4_000, interval: 25 })
+    await tx.passwordLink.deleteMany({ where: { userId: created.id, usedAt: null } })
+  }, { timeout: 10_000 })
+  expect((await use!).statusCode).toBe(410)
+})

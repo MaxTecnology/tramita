@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs'
+import type { Prisma } from '@prisma/client'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
@@ -397,5 +398,52 @@ describe('troca de e-mail, reativação e trocas de senha simultâneas', () => {
     const res = await app.inject({ method: 'POST', url: '/stream/ticket', headers: { authorization: `Bearer ${s.accessToken}` } })
     const stored = JSON.parse((await redis.get(`sse-ticket:${res.json().ticket}`))!) as { issuedAt: number }
     expect(stored.issuedAt).toBe(verifyAccessToken(s.accessToken).iatMs)
+  })
+})
+
+// Two edits of the same person at once: the second one waits for the first and decides with what it saved,
+// not with what it had read before
+describe('duas edições ao mesmo tempo', () => {
+  async function whileAnotherEdits(change: (tx: Prisma.TransactionClient) => Promise<unknown>, edit: () => Promise<unknown>) {
+    let done: Promise<unknown> = Promise.resolve()
+    await prisma.$transaction(async (tx) => {
+      await change(tx)
+      done = edit()
+      done.catch(() => undefined)
+      await vi.waitFor(async () => {
+        const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        expect(Number(n)).toBeGreaterThan(0)
+      }, { timeout: 4_000, interval: 25 })
+    }, { timeout: 10_000 })
+    await done
+  }
+
+  it('putting back the role another admin just changed ends the sessions of the role in between', async () => {
+    const { org, member } = await office()
+    await whileAnotherEdits(
+      (tx) => tx.user.update({ where: { id: member.id }, data: { role: 'ORG_MEMBER', sessionVersion: { increment: 1 } } }),
+      () => updateUser(member.id, org.id, { role: 'ORG_MANAGER' }),
+    )
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: member.id } })
+    expect(after).toMatchObject({ role: 'ORG_MANAGER', sessionVersion: member.sessionVersion + 2 })
+  })
+
+  it('the same for the e-mail of a portal access', async () => {
+    const { org } = await office()
+    const { clientUser: cu } = await createTestClientUser(org.id)
+    await whileAnotherEdits(
+      (tx) => tx.clientUser.update({ where: { id: cu.id }, data: { email: 'outro@cliente.com', sessionVersion: { increment: 1 } } }),
+      () => updateClientUser(cu.id, org.id, { email: cu.email }),
+    )
+    const after = await prisma.clientUser.findUniqueOrThrow({ where: { id: cu.id } })
+    expect(after).toMatchObject({ email: cu.email, sessionVersion: cu.sessionVersion + 2 })
+  })
+
+  it('someone deactivated meanwhile is not edited', async () => {
+    const { org, member } = await office()
+    await expect(whileAnotherEdits(
+      (tx) => tx.user.update({ where: { id: member.id }, data: { isActive: false } }),
+      () => updateUser(member.id, org.id, { name: 'Outro nome' }),
+    )).rejects.toMatchObject({ statusCode: 404 })
   })
 })

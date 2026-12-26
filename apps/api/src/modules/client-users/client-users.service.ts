@@ -101,24 +101,25 @@ export async function createClientUser(organizationId: string, data: CreateClien
 }
 
 export async function updateClientUser(id: string, organizationId: string, data: UpdateClientUserBody) {
-  const clientUser = await prisma.clientUser.findFirst({ where: { id, organizationId } })
-  if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
+  if (!(await prisma.clientUser.count({ where: { id, organizationId } }))) throw new AppError(404, 'Usuário de cliente não encontrado')
 
-  const emailChanged = !!data.email && data.email !== clientUser.email
-  const reactivated = data.isActive === true && !clientUser.isActive
-  const invitePending = (emailChanged || reactivated) && clientUser.passwordSetAt === null
-  if (emailChanged) {
-    const existing = await prisma.clientUser.findFirst({ where: { email: data.email, organizationId } })
+  if (data.email) {
+    const existing = await prisma.clientUser.findFirst({ where: { email: data.email, organizationId, id: { not: id } } })
     if (existing) throw new AppError(409, 'E-mail já cadastrado nesta organização')
   }
 
   if (data.accesses) await assertAccessesBelongToOrg(data.accesses, organizationId)
 
-  // A new password or e-mail, or a deactivation, ends the sessions open in the portal
-  const endsSessions = !!data.password || data.isActive === false || emailChanged
-  if (endsSessions) await refuseCurrentAccess(id)
-  const updated = await prisma.$transaction(async (tx) => {
+  const { updated, endsSessions, invitePending } = await prisma.$transaction(async (tx) => {
     await lockClients(tx, await clientsTouchedBy(tx, id, data.accesses))
+    // What changes is measured under the lock: another edit at the same time was already saved, or waits
+    await tx.$queryRaw`SELECT id FROM client_users WHERE id = ${id} FOR UPDATE`
+    const clientUser = await tx.clientUser.findFirst({ where: { id, organizationId } })
+    if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
+    const emailChanged = !!data.email && data.email !== clientUser.email
+    const reactivated = data.isActive === true && !clientUser.isActive
+    // A new password or e-mail, or a deactivation, ends the sessions open in the portal
+    const endsSessions = !!data.password || data.isActive === false || emailChanged
     if (data.accesses) await assertAccessesServed(tx, data.accesses)
     const currentAccesses = data.accesses
       ?? (await tx.clientUserAccess.findMany({ where: { clientUserId: id }, select: { clientId: true, departmentId: true } }))
@@ -127,6 +128,7 @@ export async function updateClientUser(id: string, organizationId: string, data:
       isActive: data.isActive ?? clientUser.isActive,
     })
 
+    if (endsSessions) await refuseCurrentAccess(id)
     await tx.clientUser.update({
       where: { id },
       data: {
@@ -147,7 +149,8 @@ export async function updateClientUser(id: string, organizationId: string, data:
     // A password set by the office closes the invite still open; a link sent to the old address must
     // not set the password of the account now at the new one
     if (data.password || emailChanged) await closeOpenLinks({ clientUserId: id }, tx)
-    return tx.clientUser.findUniqueOrThrow({ where: { id }, select: SELECT })
+    const saved = await tx.clientUser.findUniqueOrThrow({ where: { id }, select: SELECT })
+    return { updated: saved, endsSessions, invitePending: (emailChanged || reactivated) && clientUser.passwordSetAt === null }
   })
   if (endsSessions) await revokeSessions(id)
   // The invite still waiting goes (again) to the new address or to someone just reactivated, unless a

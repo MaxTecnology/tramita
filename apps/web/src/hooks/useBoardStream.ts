@@ -30,5 +30,5 @@ export function useBoardStream(boardId: string | undefined) {
     'task:created': refresh,
     'task:updated': refresh,
     'comment:added': refresh,
-  }, !!boardId)
+  }, () => refresh(''), !!boardId)
 }
