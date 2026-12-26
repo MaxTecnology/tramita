@@ -78,6 +78,13 @@ describe('several tasks', () => {
     expect((await s.preview()).noticeReach).toBe('NONE')
   })
 
+  it('preview: an office that never opened the settings follows the defaults, as the notice itself does', async () => {
+    const s = await setup()
+    await prisma.notificationConfig.deleteMany({ where: { organizationId: s.org.id } })
+    await prisma.recurringTaskTemplate.update({ where: { id: s.template.id }, data: { notifyViaEmail: true } })
+    expect((await s.preview()).noticeReach).toBe('ALL')
+  })
+
   it('preview: long texts and long lists are cut, and it says so', async () => {
     const s = await setup()
     await updateTemplate(s.template.id, s.org.id, { description: 'x'.repeat(5_000), documentRequests: Array.from({ length: 40 }, (_, i) => ({ name: `Doc ${i}` })) })

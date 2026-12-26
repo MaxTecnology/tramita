@@ -28,6 +28,17 @@ describe('deliverNotification', () => {
     vi.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined)
   })
 
+  it('an office that never opened the settings is already covered by the defaults', async () => {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const user = await createTestUser(org.id)
+    const board = await createTestBoard(org.id, (await createTestClient(org.id)).id)
+    const col = await createTestColumn(board.id, { position: 0 })
+    const task = await createTestTask(col.id, user.id)
+    await deliverNow({ event: 'TASK_ASSUMED', organizationId: org.id, recipientType: 'USER', userId: user.id, taskId: task.id, metadata: { assumedByName: 'Colega' } })
+    expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
+  })
+
   it('does not send and creates no log when event is disabled in config', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)

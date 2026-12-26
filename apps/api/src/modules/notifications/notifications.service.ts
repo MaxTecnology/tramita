@@ -2,6 +2,7 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { logger } from '@/lib/logger'
+import { ensureNotificationConfig } from '@/lib/notification-config'
 import { getTemplate, renderTemplate, PREVIEW_VARS, EVENT_VARIABLES } from '@/lib/template'
 import { uploadFile, deleteFile } from '@/lib/b2'
 import type { NotificationEvent, MessageChannel, NotificationStatus } from '@prisma/client'
@@ -14,7 +15,8 @@ function maskToken(token: string): string {
 }
 
 export async function getConfig(organizationId: string) {
-  const config = await prisma.notificationConfig.findUnique({
+  await ensureNotificationConfig(organizationId)
+  const config = await prisma.notificationConfig.findUniqueOrThrow({
     where: { organizationId },
     select: {
       id: true,
@@ -52,8 +54,6 @@ export async function getConfig(organizationId: string) {
     },
   })
 
-  if (!config) return null
-
   const { maximizebotToken, ...rest } = config
   return {
     ...rest,
@@ -62,12 +62,12 @@ export async function getConfig(organizationId: string) {
 }
 
 export async function updateConfig(organizationId: string, data: UpdateConfigBody) {
-  const toSave = { ...data }
-  return prisma.notificationConfig.upsert({
-    where: { organizationId },
-    create: { organizationId, ...toSave },
-    update: toSave,
-  })
+  await ensureNotificationConfig(organizationId)
+  // Blank is "not informed": only null removes the saved token
+  const maximizebotToken = data.maximizebotToken === '' ? undefined : data.maximizebotToken
+  await prisma.notificationConfig.update({ where: { organizationId }, data: { ...data, maximizebotToken } })
+  // Never the saved row: it holds the token
+  return getConfig(organizationId)
 }
 
 export async function getTemplateForOrg(
@@ -217,10 +217,10 @@ export async function uploadSlaSound(
   const key = `sla-sounds/${organizationId}.${extension}`
   const label = file.label.slice(0, SLA_SOUND_LABEL_MAX_LENGTH)
   await uploadFile(key, file.buffer, file.mimeType)
-  await prisma.notificationConfig.upsert({
+  await ensureNotificationConfig(organizationId)
+  await prisma.notificationConfig.update({
     where: { organizationId },
-    create: { organizationId, customSlaSoundKey: key, customSlaSoundLabel: label },
-    update: { customSlaSoundKey: key, customSlaSoundLabel: label },
+    data: { customSlaSoundKey: key, customSlaSoundLabel: label },
   })
 }
 

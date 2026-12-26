@@ -8,6 +8,7 @@ import { assertRoomForBatch, BATCH_TX } from './batches.service'
 import { assertMonthsInReach } from './occurrences'
 import { noticeClient } from './recurring-notices'
 import { logger } from '@/lib/logger'
+import { ensureNotificationConfig } from '@/lib/notification-config'
 import { applyTaskUpdate, shorten } from './task-updates.apply'
 import { planTaskUpdates, type TaskUpdatePlan, type TaskUpdateRow, type UpdateGroup } from './task-updates.plan'
 import type { ApplyTaskUpdateBody, MovedAction, PreviewTaskUpdatesBody, StartTaskUpdatesBody, UpdateOptions } from './task-updates.schema'
@@ -38,13 +39,13 @@ export interface TaskUpdatePreview {
 
 async function noticeReach(organizationId: string, templateId: string): Promise<NoticeReach> {
   const [config, template] = await Promise.all([
-    prisma.notificationConfig.findUnique({ where: { organizationId }, select: { whatsappEnabled: true, maximizebotToken: true, emailEnabled: true, taskBlocked: true } }),
+    ensureNotificationConfig(organizationId),
     prisma.recurringTaskTemplate.findFirst({ where: { id: templateId, organizationId }, select: { notifyViaWhatsapp: true, notifyViaEmail: true } }),
   ])
-  const whatsapp = !!config?.whatsappEnabled && !!config.maximizebotToken
-  const email = !!config?.emailEnabled
+  const whatsapp = config.whatsappEnabled && !!config.maximizebotToken
+  const email = config.emailEnabled
   if ((whatsapp && template?.notifyViaWhatsapp) || (email && template?.notifyViaEmail)) return 'ALL'
-  return config?.taskBlocked && (whatsapp || email) ? 'WITH_DOCUMENTS' : 'NONE'
+  return config.taskBlocked && (whatsapp || email) ? 'WITH_DOCUMENTS' : 'NONE'
 }
 
 function viewOf({ occurrence: _occurrence, patch: _patch, ...row }: TaskUpdateRow): TaskUpdateView {

@@ -1,0 +1,165 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, expect, it } from 'vitest'
+import { server } from '@/test/server'
+import Notifications from './Notifications'
+
+const API = 'http://localhost:3000'
+let saved: Record<string, unknown> | null = null
+let preview: string | null = null
+let whatsappEnabled = true
+let taskMoved = true
+let sound: string | null = null
+
+const config = () => ({ whatsappEnabled, taskMoved, slaTargetWarningDays: 3, slaDueCriticalDays: 1, lateClosureThresholdDays: 2, protocolWarningDays: 3, customSlaSoundLabel: sound, maximizebotTokenPreview: preview })
+
+beforeEach(() => {
+  saved = null
+  preview = 'Bearer abc••••••••wxyz'
+  whatsappEnabled = true
+  taskMoved = true
+  sound = null
+  server.use(
+    http.get(`${API}/notifications/config`, () => HttpResponse.json(config())),
+    http.get(`${API}/notifications/logs`, () => HttpResponse.json([])),
+    http.patch(`${API}/notifications/config`, async ({ request }) => {
+      saved = await request.json() as Record<string, unknown>
+      if (saved.maximizebotToken === null) preview = null
+      if (typeof saved.taskMoved === 'boolean') taskMoved = saved.taskMoved
+      return HttpResponse.json(config())
+    }),
+    http.delete(`${API}/notifications/config/sla-sound`, () => { sound = null; return HttpResponse.json({ ok: true }) }),
+  )
+})
+
+function renderPage() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><Notifications /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const save = () => userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+
+it('removes the saved token on save, together with the other changes', async () => {
+  renderPage()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remover token' }))
+  expect(screen.getByText(/será removido ao salvar/i)).toBeInTheDocument()
+  expect(saved).toBeNull()
+  await save()
+  await waitFor(() => expect(saved).toMatchObject({ maximizebotToken: null, taskMoved: false }))
+  await waitFor(() => expect(screen.queryByText(/será removido ao salvar/i)).not.toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: 'Remover token' })).not.toBeInTheDocument()
+})
+
+it('undoing keeps the saved token', async () => {
+  renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'Remover token' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+  await save()
+  await waitFor(() => expect(saved).not.toBeNull())
+  expect(saved).not.toHaveProperty('maximizebotToken')
+})
+
+it('an empty field keeps the saved token: the screen never shows it to type again', async () => {
+  renderPage()
+  const field = await screen.findByLabelText('Bearer Token')
+  await userEvent.type(field, 'Bearer x')
+  await userEvent.clear(field)
+  await save()
+  await waitFor(() => expect(saved).not.toBeNull())
+  expect(saved).not.toHaveProperty('maximizebotToken')
+})
+
+it('the token can be removed with WhatsApp turned off', async () => {
+  whatsappEnabled = false
+  renderPage()
+  const button = await screen.findByRole('button', { name: 'Remover token' })
+  // jsdom loads no CSS: outside the block that ignores clicks while the channel is off
+  expect(screen.getByLabelText('Bearer Token').closest('.pointer-events-none')).not.toBeNull()
+  expect(button.closest('.pointer-events-none')).toBeNull()
+  await userEvent.click(button)
+  await save()
+  await waitFor(() => expect(saved).toMatchObject({ maximizebotToken: null }))
+})
+
+it('sends only what changed, so another admin\'s choices are not undone', async () => {
+  renderPage()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
+  await save()
+  await waitFor(() => expect(saved).toEqual({ taskMoved: false }))
+  expect(screen.getByRole('switch', { name: 'Tarefa movida' })).toHaveAttribute('aria-checked', 'false')
+})
+
+it('removing the office sound keeps the changes not saved yet', async () => {
+  sound = 'alerta.mp3'
+  renderPage()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+  await waitFor(() => expect(screen.queryByText('alerta.mp3')).not.toBeInTheDocument())
+  expect(screen.getByRole('switch', { name: 'Tarefa movida' })).toHaveAttribute('aria-checked', 'false')
+})
+
+it('an erased or impossible number of days is not saved as if it were fine', async () => {
+  renderPage()
+  const days = await screen.findByLabelText('Aviso de meta (dias antes)')
+  await userEvent.clear(days)
+  expect(days).toHaveValue(null)
+  await save()
+  expect(await screen.findByText('Use um número inteiro de 0 a 90.')).toBeInTheDocument()
+  await userEvent.type(days, '91')
+  await save()
+  expect(saved).toBeNull()
+  await userEvent.clear(days)
+  await userEvent.type(days, '5')
+  expect(screen.queryByText('Use um número inteiro de 0 a 90.')).not.toBeInTheDocument()
+  await save()
+  await waitFor(() => expect(saved).toEqual({ slaTargetWarningDays: 5 }))
+})
+
+it('while a new token is typed there is nothing to remove: it replaces the saved one', async () => {
+  renderPage()
+  await userEvent.type(await screen.findByLabelText('Bearer Token'), 'Bearer novo')
+  expect(screen.queryByRole('button', { name: 'Remover token' })).not.toBeInTheDocument()
+  expect(screen.getByText(/substitui o salvo/i)).toBeInTheDocument()
+})
+
+it('a number erased while another change is being saved stays erased', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  server.use(http.patch(`${API}/notifications/config`, async () => { await held; taskMoved = false; return HttpResponse.json(config()) }))
+  renderPage()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
+  await save()
+  const days = screen.getByLabelText('Aviso de meta (dias antes)')
+  await userEvent.clear(days)
+  release()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeEnabled())
+  expect(days).toHaveValue(null)
+})
+
+it('a switch turned off and on again is not sent', async () => {
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  await userEvent.click(moved)
+  await userEvent.click(moved)
+  await userEvent.click(screen.getByRole('switch', { name: 'Habilitar WhatsApp' }))
+  await save()
+  await waitFor(() => expect(saved).toEqual({ whatsappEnabled: false }))
+})
+
+it('the removal cannot be undone while it is being saved', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  server.use(http.patch(`${API}/notifications/config`, async () => { await held; preview = null; return HttpResponse.json(config()) }))
+  renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'Remover token' }))
+  await save()
+  expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDisabled()
+  release()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument())
+})
