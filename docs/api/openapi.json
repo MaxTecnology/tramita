@@ -4186,7 +4186,8 @@
                   "maximizebotToken": {
                     "anyOf": [
                       {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 2000
                       },
                       {
                         "type": "null"

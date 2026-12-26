@@ -1,5 +1,6 @@
 import './load-env'
 
+import { sealSavedTokens } from '@/workers/seal-tokens'
 import { startNoticesTicker, startNoticesWorker } from '@/workers/notices.worker'
 import { startSlaDigestCronWorker } from '@/workers/sla-digest.cron'
 import { startRecurringTasksCronWorker } from '@/workers/recurring-tasks.cron'
@@ -29,6 +30,7 @@ async function main() {
   assertEnv('worker')
   // Jobs kept before the retention existed (they never expire on their own)
   await cleanFinishedJobs([documentReaderQueue])
+  await sealSavedTokens()
   const workers = [
     startNoticesWorker(),
     startNoticesTicker(),

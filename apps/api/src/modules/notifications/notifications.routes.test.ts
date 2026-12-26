@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
+import { openSecret, sealSecret } from '@/lib/encryption'
 import { createTestPlan, createTestOrg, createTestUser, getAuthHeader } from '@/test/helpers'
+
+afterEach(() => { vi.unstubAllEnvs() })
 
 describe('PATCH /notifications/config', () => {
   it('persiste taskBlocked: false e o GET subsequente confirma', async () => {
@@ -134,7 +137,8 @@ describe('PATCH /notifications/config', () => {
     for (const maximizebotToken of ['  Bearer token-de-teste  ', '   ', '']) {
       await app.inject({ method: 'PATCH', url: '/notifications/config', headers: { authorization: auth }, payload: { maximizebotToken } })
       const row = await prisma.notificationConfig.findUnique({ where: { organizationId: org.id } })
-      expect(row?.maximizebotToken).toBe('Bearer token-de-teste')
+      expect(row?.maximizebotToken).not.toContain('token-de-teste')
+      expect(openSecret(row!.maximizebotToken!)).toBe('Bearer token-de-teste')
     }
   })
 
@@ -146,5 +150,33 @@ describe('PATCH /notifications/config', () => {
       expect(res.statusCode).toBe(200)
       expect(JSON.parse(res.body)).toMatchObject({ emailEnabled: true, taskMoved: true, taskCreated: false, maximizebotTokenPreview: null })
     }
+  })
+
+  it('without a valid key the token is refused, never saved in plain text; the other settings still save', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const auth = await getAuthHeader((await createTestUser(org.id, { role: 'ORG_ADMIN' })).email, 'Test@1234')
+    vi.stubEnv('ENCRYPTION_KEY', '')
+    const save = (payload: Record<string, unknown>) =>
+      app.inject({ method: 'PATCH', url: '/notifications/config', headers: { authorization: auth }, payload })
+    expect((await save({ maximizebotToken: 'Bearer token-de-teste' })).statusCode).toBe(503)
+    expect((await prisma.notificationConfig.findUnique({ where: { organizationId: org.id } }))?.maximizebotToken ?? null).toBeNull()
+    expect((await save({ taskMoved: false })).statusCode).toBe(200)
+  })
+
+  it('a token this key cannot open does not break the screen: it still shows there is one', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const auth = await getAuthHeader((await createTestUser(org.id, { role: 'ORG_ADMIN' })).email, 'Test@1234')
+    await prisma.notificationConfig.create({ data: { organizationId: org.id, maximizebotToken: sealSecret('Bearer x') } })
+    vi.stubEnv('ENCRYPTION_KEY', '1'.repeat(64))
+    const res = await app.inject({ method: 'GET', url: '/notifications/config', headers: { authorization: auth } })
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(res.body).maximizebotTokenPreview).toBe('••••••••')
+  })
+
+  it('the preview of a short token gives nothing away', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const auth = await getAuthHeader((await createTestUser(org.id, { role: 'ORG_ADMIN' })).email, 'Test@1234')
+    const res = await app.inject({ method: 'PATCH', url: '/notifications/config', headers: { authorization: auth }, payload: { maximizebotToken: 'Bearer abc1234' } })
+    expect(JSON.parse(res.body).maximizebotTokenPreview).toBe('••••••••')
   })
 })

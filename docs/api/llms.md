@@ -3244,7 +3244,7 @@ no additional properties
 - **`documentRejected`**: `boolean`
 - **`emailEnabled`**: `boolean`
 - **`lateClosureThresholdDays`**: `integer`, minimum: `0`, maximum: `90`
-- **`maximizebotToken`**: `string | null`
+- **`maximizebotToken`**: `string | null`, maxLength: `2000`
 
   Token do MaximizeBot. Omitir ou enviar em branco mantém o salvo; null remove.
 - **`protocolCreated`**: `boolean`

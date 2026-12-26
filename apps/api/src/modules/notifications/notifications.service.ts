@@ -2,6 +2,7 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { logger } from '@/lib/logger'
+import { openSecret, sealSecret, UnreadableSecretError } from '@/lib/encryption'
 import { ensureNotificationConfig } from '@/lib/notification-config'
 import { getTemplate, renderTemplate, PREVIEW_VARS, EVENT_VARIABLES } from '@/lib/template'
 import { uploadFile, deleteFile } from '@/lib/b2'
@@ -9,9 +10,24 @@ import type { NotificationEvent, MessageChannel, NotificationStatus } from '@pri
 import type { UpdateConfigBody, UpsertTemplateBody } from './notifications.schema'
 import { normalizarTelefoneBr } from '@/lib/phone'
 
-function maskToken(token: string): string {
-  if (token.length <= 12) return '••••••••'
+function maskToken(saved: string): string {
+  let token: string
+  try {
+    token = openSecret(saved)
+  } catch {
+    return '••••••••' // another key: there is a token, but nobody can read it
+  }
+  if (token.length < 24) return '••••••••'
   return token.slice(0, 10) + '••••••••' + token.slice(-4)
+}
+
+function sealToken(token: string): string {
+  try {
+    return sealSecret(token)
+  } catch {
+    logger.error('WhatsApp token not saved: check ENCRYPTION_KEY')
+    throw new AppError(503, 'Não foi possível guardar o token com segurança. Avise o suporte do Tramita.')
+  }
 }
 
 export async function getConfig(organizationId: string) {
@@ -64,7 +80,7 @@ export async function getConfig(organizationId: string) {
 export async function updateConfig(organizationId: string, data: UpdateConfigBody) {
   await ensureNotificationConfig(organizationId)
   // Blank is "not informed": only null removes the saved token
-  const maximizebotToken = data.maximizebotToken === '' ? undefined : data.maximizebotToken
+  const maximizebotToken = data.maximizebotToken ? sealToken(data.maximizebotToken) : data.maximizebotToken === null ? null : undefined
   await prisma.notificationConfig.update({ where: { organizationId }, data: { ...data, maximizebotToken } })
   // Never the saved row: it holds the token
   return getConfig(organizationId)
@@ -137,6 +153,10 @@ export async function testWhatsApp(organizationId: string, number: string) {
       saveOnTicket: false,
     })
   } catch (err) {
+    if (err instanceof UnreadableSecretError) {
+      logger.error({ organizationId, error: err.name }, 'WhatsApp token unreadable: check ENCRYPTION_KEY')
+      throw new AppError(503, 'O servidor não conseguiu ler o token salvo. Avise o suporte do Tramita.')
+    }
     const reason = providerErrorMessage(err)
     logger.warn({ organizationId, reason }, 'Envio de WhatsApp de teste recusado pelo MaximizeBot')
     throw new AppError(502, `Não foi possível enviar o WhatsApp de teste: o MaximizeBot recusou o envio (${reason}).`)

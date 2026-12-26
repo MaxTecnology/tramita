@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import { sealSecret } from '@/lib/encryption'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import * as maximizebot from '@/lib/maximizebot'
@@ -102,6 +103,22 @@ describe('aviso gravado antes de ir para a fila', () => {
 })
 
 describe('nova tentativa', () => {
+  it('server key wrong for a while: nothing is lost, the notice goes out once it is fixed', async () => {
+    const s = await setup({ whatsapp: true })
+    await prisma.notificationConfig.update({ where: { organizationId: s.org.id }, data: { maximizebotToken: sealSecret('Bearer secreto') } })
+    vi.mocked(maximizebot.sendWhatsApp).mockRestore()
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
+    vi.stubEnv('ENCRYPTION_KEY', '1'.repeat(64))
+    await processNotice(s.id)
+    vi.unstubAllEnvs()
+    expect(post).not.toHaveBeenCalled()
+    expect((await logs(s.id)).map((l) => [l.status, l.error?.startsWith('Não enviado: ')])).toEqual([['PENDING', true], ['PENDING', true]])
+    await due(s.id)
+    await processNotice(s.id)
+    expect((await logs(s.id)).map((l) => l.status)).toEqual(['SENT', 'SENT'])
+    expect(post.mock.calls[0][2]?.headers).toMatchObject({ Authorization: 'Bearer secreto' })
+  })
+
   it('provider refusing connections: only who is left is tried again, with the waits 1, 5, 15 and 60 min', async () => {
     const s = await setup({ whatsapp: true })
     vi.mocked(maximizebot.sendWhatsApp).mockResolvedValueOnce(undefined).mockRejectedValue(refused())

@@ -56,7 +56,27 @@ Se um dia for preciso recuperar esses links, basta incluir de novo o domínio `a
 
 - A api não sobe sem `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY`. O worker não sobe sem
   `DATABASE_URL` e `REDIS_URL`. O log diz qual variável falta, só o nome.
-- B2, Resend e Asaas ausentes viram aviso no log (`environment variables missing`). O resto funciona.
+- `ENCRYPTION_KEY` (64 caracteres hexadecimais, igual na `api` e no `worker`) cifra o token do WhatsApp de cada escritório.
+  Tokens salvos antes de 2026-12-26 são cifrados quando o worker sobe (log `saved WhatsApp tokens encrypted`).
+  - **Antes do primeiro deploy com a cifragem**, conferir a chave na `api` e no `worker` (tem de responder `ok` nas duas). No terminal da VPS,
+    e de novo com `-worker-1`:
+    `sudo docker exec autohubs-tramita-klglnj-api-1 sh -c 'printf %s "$ENCRYPTION_KEY" | grep -Eqi "^[0-9a-f]{64}$" && echo ok'`.
+    Sem `ok`, gerar outra (64 caracteres hexadecimais) no próprio cofre de senhas e colar no painel. Por comando, só uma pessoa,
+    no terminal da própria máquina e fora de sessão de agente, direto para a área de transferência:
+    `openssl rand -hex 32 | tr -d '\n' | clip.exe`. Depois que houver token cifrado, não gerar outra.
+  - **Guardar uma cópia fora do servidor**, copiada do painel do Dokploy para o cofre de senhas. Nunca imprimir a chave no
+    terminal nem colar em conversa. Se ela mudar ou se perder, os tokens não abrem. O log de erro diz
+    `saved WhatsApp tokens unreadable`, e o aviso é tentado de novo por cerca de 1h20: corrigindo
+    a chave nesse tempo, ele sai. Depois disso, o histórico do escritório diz "o servidor não conseguiu ler o token salvo". O convite
+    por WhatsApp não tem nova tentativa (o e-mail do convite sai normalmente). Sem a chave, cada escritório cadastra o token de novo.
+  - Ausente ou inválida: o sistema sobe, mas não aceita salvar token novo (erro 503). O log diz `environment variables
+    missing or invalid` e, se havia token em texto puro, `saved WhatsApp tokens not all encrypted`.
+  - Voltar para uma versão anterior à cifragem: o código antigo não lê o token cifrado. Os avisos por WhatsApp falham de vez
+    até o token ser cadastrado de novo.
+  - Durante o deploy, não cadastrar token: o worker antigo, ainda no ar por instantes, não lê o token já cifrado.
+  - Backups feitos antes da cifragem guardam o token em texto puro até saírem da retenção. Para eliminar o risco, depois do deploy
+    gerar, para cada escritório, um token novo no MaximizeBot, confirmar que o antigo deixou de valer e cadastrar o novo **em seguida** na tela de Notificações: aviso enviado no intervalo falha de vez.
+- B2, Resend e Asaas ausentes viram aviso no log (`environment variables missing or invalid`). O resto funciona.
 - **Valor com `$` (ex.: chave do Asaas `$aact_...`)**: o Docker Compose trata `$` como variável e troca
   por vazio. No painel, escrever `$$aact_...` (dois cifrões) ou pôr o valor entre aspas simples. Se a
   cobrança do Asaas falhar com "não autorizado", conferir isso primeiro.

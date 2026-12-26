@@ -115,6 +115,7 @@ export function renderTemplate(body: string, vars: TemplateVars): string {
 
 ```typescript
 import axios from 'axios'
+import { openSecret } from '@/lib/encryption'
 
 interface SendMessagePayload {
   number: string
@@ -130,12 +131,12 @@ export async function sendWhatsApp(token: string, payload: SendMessagePayload) {
   return axios.post(
     'https://app.maximizebot.com.br/backend/api/messages/send',
     payload,
-    { headers: { Authorization: token, 'Content-Type': 'application/json' } }
+    { headers: { Authorization: openSecret(token), 'Content-Type': 'application/json' } }
   )
 }
 ```
 
-O `token` vem de `NotificationConfig.maximizebotToken` da organização (formato: `"Bearer <TOKEN>"`).
+O `token` vem de `NotificationConfig.maximizebotToken` da organização, cifrado no banco: passar como está, `sendWhatsApp` abre (`openSecret`) na hora de enviar.
 
 ---
 
@@ -218,7 +219,7 @@ VITE_API_URL=https://api.tramita.autohubs.com.br   # endereço da API, entra na 
 APP_PORTAL_PATH=/portal
 APP_MASTER_PATH=/master
 
-# Criptografia (hoje sem uso no código; ver docs/tech-debt.md)
+# Criptografia do token do WhatsApp no banco (src/lib/encryption.ts). Trocar ou perder a chave = cadastrar os tokens de novo
 ENCRYPTION_KEY=<32 bytes hex — AES-256>
 ```
 
