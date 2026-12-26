@@ -286,20 +286,28 @@ Para múltiplas instâncias: Redis Pub/Sub como broker de eventos SSE.
 
 ## Domínios
 
-Tudo sob `autohubs.com.br`, um subdomínio por serviço (decidido em 2026-11-30):
+Tudo sob `autohubs.com.br`, um subdomínio por serviço (decidido em 2026-11-30, revisto em 2026-12-26):
 
 | Endereço | Serviço |
 |---|---|
-| `tramita.autohubs.com.br` | Site do produto (página inicial, planos, links "Entrar" e "Ajuda") |
-| `app.tramita.autohubs.com.br` | O sistema (SPA): `/login`, `/register`, `/master`, `/app`, `/portal` |
+| `tramita.autohubs.com.br` | O sistema (SPA): `/login`, `/register`, `/master`, `/app`, `/portal` |
+| `app.tramita.autohubs.com.br` | Endereço antigo do sistema: só redireciona para o mesmo caminho em `tramita.` |
 | `api.tramita.autohubs.com.br` | API Fastify (inclui `/webhooks/asaas`) |
 | `docs.tramita.autohubs.com.br` | Ajuda de uso (Starlight) |
+| `autohubs.com.br/tramita` | Página de venda (repositório `autohubs-site`, fora deste) |
 
-Não há white-label — identidade visual única do Tramita/AutoHubs. O app e o site são separados: o
-Traefik não precisa conhecer rotas do app. A API só aceita do navegador a origem `APP_URL` em
-produção (`plugins/cors.ts`); o login usa token no navegador (não cookie), então não há
-compartilhamento de sessão entre subdomínios. O roteamento pós-login é feito pelo app com base no
-`role` do JWT.
+**`app.tramita` não deve ser removido** (decisão de 2026-12-26): convites, redefinições de senha e avisos já
+enviados por e-mail e WhatsApp usam esse endereço. O redirecionamento fica no proxy (Dokploy/Traefik), não neste
+repositório, e precisa manter o caminho e os parâmetros: o link de senha é `/senha?token=...`. O sistema pede
+para não ser indexado (`noindex` em `apps/web/index.html`); quem aparece na busca é a página de venda.
+**Pendente:** o redirecionamento ainda não foi ligado; desde o deploy de 2026-12-26 o `app.tramita` está fora do ar
+(`docs/OPERACAO.md`, §1).
+
+Não há white-label — identidade visual única do Tramita/AutoHubs. O Traefik não precisa
+conhecer rotas do app. Em produção a API só aceita do navegador `APP_URL`, `tramita.` e `app.tramita.`, este para as
+abas abertas antes da mudança (`plugins/cors.ts`, `lib/app-url.ts`). O login usa token guardado no navegador (não
+cookie), por endereço: a sessão aberta em `app.tramita` não passa para `tramita`, e cada pessoa entra de novo uma vez.
+O roteamento pós-login é feito pelo app com base no `role` do JWT.
 
 | URL (app) | Destino |
 |---|---|

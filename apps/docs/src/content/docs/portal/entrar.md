@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-O portal é o lado do cliente no Tramita: ali a pessoa acompanha os processos, envia os documentos que o escritório pediu, recebe guias e faz pedidos. Fica no mesmo endereço do sistema: **[app.tramita.autohubs.com.br](https://app.tramita.autohubs.com.br/login)**.
+O portal é o lado do cliente no Tramita: ali a pessoa acompanha os processos, envia os documentos que o escritório pediu, recebe guias e faz pedidos. Fica no mesmo endereço do sistema: **[tramita.autohubs.com.br](https://tramita.autohubs.com.br/login)**.
 
 ## Como o acesso chega
 O escritório cadastra a pessoa em [Acessos ao portal](/configuracoes/acessos-ao-portal/) (ou no cadastro do cliente) de um destes jeitos:

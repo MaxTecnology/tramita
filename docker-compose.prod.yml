@@ -120,25 +120,6 @@ services:
       - dokploy-network
     restart: unless-stopped
 
-  # Product site (tramita.autohubs.com.br) — static, no environment
-  site:
-    build:
-      context: .
-      dockerfile: apps/site/Dockerfile
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    networks:
-      - dokploy-network
-    restart: unless-stopped
-
   # Help (docs.tramita.autohubs.com.br) — Starlight, static, no environment
   docs:
     build:

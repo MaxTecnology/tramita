@@ -21,7 +21,7 @@
 
 ```prisma
 // Tramita — SaaS da AutoHubs
-// App em app.tramita.autohubs.com.br (site em tramita., API em api.tramita.)
+// App em tramita.autohubs.com.br (API em api.tramita.)
 // Roteamento por role pós-login:
 //   MASTER      → /master/dashboard
 //   ORG_*       → /app/dashboard
@@ -60,7 +60,7 @@ model Plan {
 model Organization {
   id              String             @id @default(cuid())
   name            String
-  slug            String             @unique // ex: "g2a" → app.tramita.autohubs.com.br/portal?org=g2a
+  slug            String             @unique // ex: "g2a" → tramita.autohubs.com.br/portal?org=g2a
   cnpj            String?            @unique
   email           String             @unique
   phone           String?
@@ -336,7 +336,7 @@ model NotificationConfig {
   organization Organization @relation(fields: [organizationId], references: [id])
 
   // portalUrl é gerado dinamicamente no worker:
-  // https://app.tramita.autohubs.com.br/portal — mesmo endereço para todos os escritórios
+  // https://tramita.autohubs.com.br/portal — mesmo endereço para todos os escritórios
   // O slug da org é incluído no JWT do cliente, não na URL
 
   @@map("notification_configs")

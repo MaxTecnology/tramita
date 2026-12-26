@@ -795,7 +795,7 @@ Renderiza prévia do template com dados fictícios.
 **Response:**
 ```json
 {
-  "rendered": "Olá, João Silva! Seu processo *Abertura de LTDA* avançou para *Aguardando Assinatura*.\n\nAcompanhe: https://app.tramita.autohubs.com.br/portal"
+  "rendered": "Olá, João Silva! Seu processo *Abertura de LTDA* avançou para *Aguardando Assinatura*.\n\nAcompanhe: https://tramita.autohubs.com.br/portal"
 }
 ```
 

@@ -107,7 +107,7 @@ axios 1.22, React Router 7.18; algumas transitivas mudaram de versão principal 
   - `bullmq` (`semver`, `cron-parser`): só leem a versão do Redis e os horários escritos no código;
   - `exceljs` (`unzipper`, `uuid`): a falha do `unzipper` é ao extrair arquivos para o disco; a importação lê em memória;
   - `@aws-sdk` (`fast-xml-parser`): lê só respostas do Backblaze;
-  - `astro` (`css-what`, `domutils`, `esbuild`): só na compilação do site e da ajuda, com arquivos nossos.
+  - `astro` (`css-what`, `domutils`, `esbuild`): só na compilação da ajuda, com arquivos nossos.
 
 ## Cliente troca/remove documento (2026-12-03)
 

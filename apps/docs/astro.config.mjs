@@ -12,7 +12,7 @@ export default defineConfig({
       logo: { light: './src/assets/logo-claro.svg', dark: './src/assets/logo-escuro.svg', replacesTitle: true },
       favicon: '/favicon.svg',
       customCss: ['@fontsource-variable/inter', '@fontsource-variable/plus-jakarta-sans', './src/styles/marca.css'],
-      social: [{ icon: 'external', label: 'Entrar no Tramita', href: 'https://app.tramita.autohubs.com.br/login' }],
+      social: [{ icon: 'external', label: 'Entrar no Tramita', href: 'https://tramita.autohubs.com.br/login' }],
       lastUpdated: false,
       pagination: true,
       sidebar: [

@@ -46,5 +46,5 @@ Em cada tarefa recorrente, **Vínculos e geração** liga de uma vez os clientes
 Em **Configurações › Modelos de documento**, ensine o robô a reconhecer as guias que vocês emitem. Ele passa a conferir CNPJ, competência, valor e vencimento de cada PDF antes de chegar ao cliente. [Mais sobre o robô](/escritorio/leitura-de-documentos/).
 
 :::tip[Pronto]
-Com isso o escritório trabalha pela tela **Tarefas**, e o cliente acompanha pelo portal. Cada pessoa do cliente cadastrada por convite recebe um e-mail (e WhatsApp, se configurado) com o link para criar a senha — veja [Entrar no portal](/portal/entrar/). Se você definiu a senha no cadastro, repasse o endereço [app.tramita.autohubs.com.br](https://app.tramita.autohubs.com.br/login), o e-mail e a senha.
+Com isso o escritório trabalha pela tela **Tarefas**, e o cliente acompanha pelo portal. Cada pessoa do cliente cadastrada por convite recebe um e-mail (e WhatsApp, se configurado) com o link para criar a senha — veja [Entrar no portal](/portal/entrar/). Se você definiu a senha no cadastro, repasse o endereço [tramita.autohubs.com.br](https://tramita.autohubs.com.br/login), o e-mail e a senha.
 :::

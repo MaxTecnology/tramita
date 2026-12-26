@@ -5,7 +5,7 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
 
 ## 1. Deploy
 
-- O deploy é feito pelo Dokploy a partir do repositório. O `docker-compose.prod.yml` define `api`, `worker`, `web`, `site` e `docs`.
+- O deploy é feito pelo Dokploy a partir do repositório. O `docker-compose.prod.yml` define `api`, `worker`, `web` e `docs`.
   Postgres e Redis são serviços do próprio Dokploy, fora deste compose.
 - **Migrations rodam sozinhas** quando o container da `api` sobe (`apps/api/entrypoint.sh`). O `worker` não
   migra (`RUN_MIGRATIONS=false`). Conferir no log da api: `Aplicando migrations...` seguido de
@@ -43,6 +43,25 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
   ```
   Se a api ou o worker passarem de ~70 % do limite, aumentar em `deploy.resources.limits.memory`.
 
+### Mudança de `app.tramita` para `tramita` (uma vez)
+
+A ordem importa: o serviço `site` saiu do compose, e o domínio `tramita.` apontava para ele.
+
+1. **Antes do merge**, no Dokploy, sem fazer deploy ainda:
+   - domínio `tramita.autohubs.com.br`: trocar o serviço de `site` para `web` (porta 80);
+   - variável `APP_URL`: `https://tramita.autohubs.com.br` (ela vence o padrão do código; vale para `api` e `worker`);
+   - manter `app.tramita.autohubs.com.br` no `web`. **Não foi feito assim em 2026-12-26:** o Max preferiu subir sem esse
+     domínio, para achar logo o que ainda usa o endereço antigo. Até o passo 4, os links já enviados não abrem.
+2. Merge e push na `main` (deploy automático).
+3. Conferir: `https://tramita.autohubs.com.br/login` abre, o login entra e o link de um "Esqueci minha senha" vem com
+   `tramita.`.
+4. **Só então** fazer `app.tramita` redirecionar no Traefik para `tramita.`, mantendo caminho e parâmetros. Conferir com
+   `curl -sI 'https://app.tramita.autohubs.com.br/senha?token=teste'`: o `location` precisa terminar em
+   `/senha?token=teste`.
+5. Apontar o monitor externo (§3) para o endereço novo.
+
+O domínio `app.tramita` e o DNS dele ficam para sempre: links já enviados usam esse endereço.
+
 ## 2. Variáveis de ambiente (painel do Dokploy)
 
 - A api não sobe sem `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY`. O worker não sobe sem
@@ -66,7 +85,7 @@ do worker fica *unhealthy* se o batimento passar de 2 min.
 Better Stack ou UptimeRobot:
 1. Monitor HTTP em `https://api.tramita.autohubs.com.br/health/ready`, a cada 1 min, alerta se não for 200
    por 2 checagens seguidas.
-2. Monitor HTTP em `https://app.tramita.autohubs.com.br`, a cada 1 min.
+2. Monitor HTTP em `https://tramita.autohubs.com.br`, a cada 1 min.
 3. Alerta por WhatsApp/e-mail para o responsável.
 
 Quem descobre o problema tem que ser o monitor, não o cliente.
