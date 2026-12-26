@@ -248,7 +248,8 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
      badge de falhas). Vencimento/meta de tarefa recorrente travados contra edição direta (todo
      mundo, sem exceção — `tasks.service.ts`); correção pós-geração via `regenerateTask`/
      `regenerateBulkForTemplate` (apaga + gera de novo com a config atual do template, só permitido
-     sem nenhuma movimentação real). `MonthYearPicker` substitui `<input type="month">` (sem
+     sem nenhuma movimentação real; substituído em 2026-12-24, ver "Recorrentes por mês de
+     vencimento" abaixo). `MonthYearPicker` substitui `<input type="month">` (sem
      suporte no Firefox). Ver `docs/superpowers/specs/2026-10-06-recurring-generation-redesign-design.md`
      e `docs/superpowers/plans/2026-10-06-recurring-generation-redesign.md`.
 3. [x] **SLA e alertas de prazo (visual/sonoro)** (concluído em 2026-10-08) — nível de alerta
@@ -417,6 +418,14 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
     fica fora (parte 3). Guia: `apps/docs/.../escritorio/importar-tarefas-e-os.md`. Ver
     `docs/superpowers/specs/2026-12-21-importacao-tarefas-os-design.md` e
     `docs/superpowers/plans/2026-12-21-importacao-tarefas-os.md`.
+
+- [x] **Recorrentes por mês de vencimento** (em produção desde 2026-12-24) — regra única do escritório ("Todo dia 20,
+    gerar as que vencem no mês seguinte"), conferência diária às 6h que gera o que faltar, uma tarefa por
+    recorrência × cliente × período; vincular e gerar em lote com prévia; aviso agrupado por cliente; Atualizar tarefas
+    geradas (gerar de novo, ajustar, desconsiderar e gerar outra). Substitui `regenerateTask`/`regenerateBulkForTemplate`
+    e suas rotas, removidas em 2026-12-26. Guia: `apps/docs/.../configuracoes/tarefas-recorrentes.md`; resumo para o
+    escritório: `docs/novidades/2026-12-tarefas-recorrentes.md`. Ver
+    `docs/superpowers/specs/2026-12-24-geracao-por-vencimento-design.md`.
 
 ### Roteiro de testes manuais (atualizado em 2026-11-15)
 

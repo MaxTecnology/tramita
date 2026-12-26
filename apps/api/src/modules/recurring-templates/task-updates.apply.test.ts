@@ -3,6 +3,7 @@ import '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { noticeQueue } from '@/lib/queue'
 import { recurringOffice } from '@/test/recurring'
+import * as auditService from '@/modules/audit/audit.service'
 import * as deadline from '@/modules/os/os-deadline.service'
 import { addDocumentRequirement } from '@/modules/task-documents/task-documents.service'
 import { deleteTask, getTaskActions, moveTask, reconsiderTask, updateTask } from '@/modules/tasks/tasks.service'
@@ -49,6 +50,48 @@ describe('clean: created again', () => {
     const task = await s.task()
     expect(task.comments).toHaveLength(1)
     expect(task.dueDate?.toISOString()).toContain('2027-02-10')
+  })
+
+  it('the copy of the old one, as it was when removed, goes to the trail, tied to the new one', async () => {
+    const s = await setup()
+    await s.change({ dueDayOfPeriod: 15 })
+    const result = await s.apply('REGENERATE')
+    if (result.status !== 'CREATED') throw new Error(result.status)
+    expect(await audit(s.org.id, 'task.regenerated')).toMatchObject([
+      { entity_id: s.taskId, snapshot: { title: 'DAS', clientId: s.client.id, competence: '2027-01-01T00:00:00.000Z', dueDate: '2027-02-10T00:00:00.000Z' } },
+    ])
+    expect(await audit(s.org.id, 'task.regenerated_linked')).toMatchObject([{ entity_id: s.taskId, changes: { taskId: [s.taskId, result.taskId] } }])
+  })
+
+  it('the trail cannot be written: the old one stays', async () => {
+    const s = await setup()
+    await s.change({ dueDayOfPeriod: 15 })
+    const real = auditService.recordAudit
+    vi.spyOn(auditService, 'recordAudit').mockImplementation((tx, actor, event) =>
+      event.action === 'task.regenerated_linked' ? Promise.reject(new Error('chain busy')) : real(tx, actor, event))
+    expect((await s.apply('REGENERATE')).status).toBe('FAILED')
+    expect(await s.active()).toEqual([{ id: s.taskId }])
+    expect((await s.log()).taskId).toBe(s.taskId)
+    expect(await audit(s.org.id, 'task.regenerated')).toEqual([])
+  })
+
+  it('department no longer served: the old one stays, and it says why', async () => {
+    const s = await setup()
+    await s.change({ dueDayOfPeriod: 15 })
+    const before = await s.log()
+    await prisma.clientAssignment.deleteMany({ where: { clientId: s.client.id } })
+    expect(await s.apply('REGENERATE')).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não atende mais') })
+    expect(await s.active()).toEqual([{ id: s.taskId }])
+    expect(await s.log()).toEqual(before)
+    expect(await audit(s.org.id, 'task.regenerated')).toEqual([])
+  })
+
+  it('client no longer linked: the old one stays', async () => {
+    const s = await setup()
+    await s.change({ dueDayOfPeriod: 15 })
+    await prisma.recurringTaskAssignment.deleteMany({ where: { templateId: s.template.id } })
+    expect(await s.apply('REGENERATE')).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não está vinculado') })
+    expect(await s.active()).toEqual([{ id: s.taskId }])
   })
 
   it('already equal: not created again', async () => {

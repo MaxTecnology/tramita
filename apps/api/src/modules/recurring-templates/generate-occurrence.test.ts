@@ -5,7 +5,7 @@ import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment,
 } from '@/test/helpers'
 import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
-import { createTemplate, regenerateTask, type NewTemplate } from './recurring-templates.service'
+import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 
@@ -140,17 +140,36 @@ describe('generateOccurrence: failures', () => {
     expect((await s.generate(FEB, true)).status).toBe('FAILED')
     expect(failureNotices()).toBe(2)
   })
+})
 
-  it('regenerating that cannot create the new task keeps the old one, its record and no trail', async () => {
+describe('generateOccurrence: in the place of another task', () => {
+  it('something happened to it: refused under the lock, and nothing of it is lost', async () => {
+    const s = await setup()
+    const taskId = await created(s)
+    await prisma.comment.create({ data: { taskId, content: 'oi', authorType: 'USER', userId: s.actor.id } })
+    const [before] = await s.logs()
+    // Straight here: whoever plans the update reads the movements before, without the lock
+    await expect(generateOccurrence({
+      organizationId: s.org.id, templateId: s.template.id, clientId: s.client.id, occurrence: occurrencesInMonth(parseMonth(FEB), s.template)[0],
+      allowSkipped: true, replace: { taskId, actor: s.actor },
+    })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await prisma.task.findUnique({ where: { id: taskId }, select: { comments: { select: { content: true } } } })).toEqual({ comments: [{ content: 'oi' }] })
+    expect(await s.tasks()).toBe(1)
+    expect(await s.logs()).toEqual([before])
+    expect(await prisma.$queryRaw<unknown[]>`SELECT 1 FROM audit.events WHERE entity_id = ${taskId}`).toHaveLength(0)
+  })
+
+  it('the new one cannot be created: the old one stays, and the occurrence has not failed', async () => {
     const s = await setup()
     const taskId = await created(s)
     const [before] = await s.logs()
-    await unserve(s)
-    await expect(regenerateTask(taskId, s.org.id, s.actor)).rejects.toMatchObject({ statusCode: 422 })
+    await prisma.clientAssignment.deleteMany({ where: { clientId: s.client.id } })
+    expect(await generateOccurrence({
+      organizationId: s.org.id, templateId: s.template.id, clientId: s.client.id, occurrence: occurrencesInMonth(parseMonth(FEB), s.template)[0],
+      allowSkipped: true, replace: { taskId, actor: s.actor },
+    })).toMatchObject({ status: 'FAILED', errorMessage: expect.stringContaining('não atende mais') })
     expect(await prisma.task.findUnique({ where: { id: taskId } })).not.toBeNull()
     expect(await s.logs()).toEqual([before])
-    const trail = await prisma.$queryRaw<unknown[]>`SELECT 1 FROM audit.events WHERE entity_id = ${taskId}`
-    expect(trail).toHaveLength(0)
     expect(failureNotices()).toBe(0)
   })
 })

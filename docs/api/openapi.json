@@ -3807,38 +3807,6 @@
         ]
       }
     },
-    "/tasks/{id}/regenerate": {
-      "post": {
-        "summary": "Gerar de novo tarefa de recorrência",
-        "tags": [
-          "Tarefas"
-        ],
-        "description": "Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.\n\n**Quem pode:** Admin",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        },
-        "x-roles": [
-          "Admin"
-        ]
-      }
-    },
     "/tasks/{id}/model-update/preview": {
       "post": {
         "summary": "Prévia de atualizar uma tarefa pelo modelo",
@@ -10299,67 +10267,6 @@
                   "duePeriod": {
                     "type": "string",
                     "pattern": "^\\d{4}-(0[1-9]|1[0-2]|W(0[1-9]|[1-4]\\d|5[0-3]))$"
-                  },
-                  "assignmentIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[cC][^\\s-]{8,}$"
-                    },
-                    "minItems": 1
-                  }
-                },
-                "required": [
-                  "dueMonth",
-                  "assignmentIds"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        },
-        "x-roles": [
-          "Admin"
-        ]
-      }
-    },
-    "/recurring-templates/{id}/assignments/bulk-regenerate": {
-      "post": {
-        "summary": "Gerar de novo a competência para os clientes da recorrência",
-        "tags": [
-          "Tarefas recorrentes"
-        ],
-        "description": "Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.\n\n**Quem pode:** Admin",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "dueMonth": {
-                    "type": "string",
-                    "format": "date-time"
                   },
                   "assignmentIds": {
                     "type": "array",

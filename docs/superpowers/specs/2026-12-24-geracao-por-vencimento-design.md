@@ -112,7 +112,8 @@ tem. O admin escolhe, para todas ou por cliente:
    - Não troca departamento nem responsável.
    - Ajustar nunca conclui a tarefa sozinho (ex.: saiu o último documento pendente) nem dispara o aviso de
      impedimento. Documento novo muda o status para "Com impedimento" sem avisar.
-   - O cliente só é avisado se o admin marcar "Avisar os clientes sobre a mudança"; vem desmarcado.
+   - O cliente só é avisado se o admin marcar "Avisar os clientes sobre a mudança"; vem desmarcado. Marcado, sai mesmo
+     com o aviso "Tarefa criada" desligado, pelos canais do escritório e da recorrência (Max, 2026-12-24).
 2. **Desconsiderar e gerar outra** (Max). Exige motivo, um para o lote. A antiga fica com todo o histórico e as duas
    ficam ligadas, uma apontando para a outra. A tela avisa que documento já enviado fica na antiga e será pedido de
    novo.
@@ -125,7 +126,8 @@ Regras de segurança:
   prévia e a confirmação, a tarefa passa para o grupo B, não é apagada e aparece no resultado.
 - Desconsiderar a antiga e criar a nova acontecem na mesma transação: ou as duas, ou nenhuma.
 - Só uma ativa por ocorrência. Reconsiderar uma tarefa que já foi substituída é recusado, com link para a nova.
-- Só o administrador, como hoje em regenerar.
+- Só o administrador.
+- Tarefa de antes do registro do modelo com texto diferente dele: "possível edição à mão", não é apagada.
 
 ## 6. Cobrança de documentos (Max: uma mensagem só)
 
@@ -176,6 +178,8 @@ lote interrompido e retomado · isolamento entre escritórios · aviso agrupado 
 1. **Geração sem falha:** regra geral, início do controle, conferência diária, ocorrência única, cliente desativado.
 2. **Vincular e gerar em lote:** cliente, recorrência e geral, com prévia, execução no worker e a cobrança agrupada.
 3. **Atualizar tarefas geradas:** limpar, ajustar, desconsiderar e gerar outra.
+
+As três estão em produção desde 2026-12-24.
 
 A cobrança agrupada sobe junto ou antes da virada para o dia único, para nenhum cliente receber várias mensagens de uma
 vez: **1 e 2 vão para produção juntas** (proposta).

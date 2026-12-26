@@ -10,7 +10,7 @@ import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, createTestClientUser, grantClientAccess,
 } from '@/test/helpers'
-import { createTemplate, regenerateTask, type NewTemplate } from './recurring-templates.service'
+import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 import { noticeAbandoned, noticeClient } from './recurring-notices'
@@ -191,16 +191,6 @@ describe('which tasks and channels', () => {
     expect(await o.notices()).toEqual([])
   })
 
-  it('regenerated before the notice: the client hears about the new task only', async () => {
-    const o = await office()
-    const old = await o.task('DAS')
-    await o.only([{ phone: '5511', departments: [o.fiscal.id] }])
-    await regenerateTask(old, o.org.id, o.actor)
-    await o.send()
-    expect(whats()).toHaveLength(1)
-    expect(whats()[0].body.match(/DAS/g)).toHaveLength(1)
-  })
-
   it('client turned off meanwhile: nothing', async () => {
     const o = await office()
     await o.task('DAS')
@@ -303,16 +293,6 @@ describe('proof and repetition', () => {
     await a.task('DAS')
     expect(await noticeClient(b.org.id, a.client.id)).toBe(false)
     expect(await noticeClient(a.org.id, a.client.id)).toBe(true)
-  })
-})
-
-describe('who generates asks for the notice', () => {
-  it('regenerate: one notice for the client', async () => {
-    const o = await office()
-    const id = await o.task('DAS')
-    await o.task('DCTF')
-    await regenerateTask(id, o.org.id, o.actor)
-    expect(await o.notices()).toHaveLength(1)
   })
 })
 

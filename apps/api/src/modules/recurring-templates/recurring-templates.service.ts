@@ -1,6 +1,6 @@
 import { rulesForClient } from './recurrence-location'
 import { generateOccurrence, UNEXPECTED_FAILURE } from './generate-occurrence'
-import { addMonths, monthKey, occurrenceOfPeriod, occurrencesInMonth, occurrenceStarting, openMonths } from './occurrences'
+import { addMonths, monthKey, occurrenceOfPeriod, occurrencesInMonth, openMonths } from './occurrences'
 import { noticeClient } from './recurring-notices'
 import { moveStartMonth, resetStartMonth } from './start-month'
 import { startOfTodayInBRT } from '@/lib/date-only'
@@ -9,7 +9,6 @@ import { AppError } from '@/errors/AppError'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import { Prisma, type BusinessDayRoll } from '@prisma/client'
 import { logger } from '@/lib/logger'
-import type { Actor } from '@/modules/tasks/tasks.service'
 import { clientWhere, visibleClientIds, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { computeDueMonthFromCompetence } from './recurrence-dates'
 import type {
@@ -481,98 +480,4 @@ export async function getFailedGenerations(organizationId: string, scope: StaffS
       createdAt: log.createdAt.toISOString(),
     }
   })
-}
-
-// Creates the task again with the template as it is now, in the place of one nothing happened to
-// (isTaskPristine, the same rule as deleting). All or nothing: if the new one cannot be created, the old one
-// stays. The copy of the old task goes to the audit trail (task.regenerated).
-//
-// Lives here and not in tasks.service.ts, which this module already imports.
-export async function regenerateTask(taskId: string, organizationId: string, actor: Actor) {
-  const { taskId: newTaskId, clientId } = await replaceTask(taskId, organizationId, actor)
-  await noticeClients(organizationId, [clientId])
-  return { taskId: newTaskId }
-}
-
-async function replaceTask(taskId: string, organizationId: string, actor: Actor): Promise<{ taskId: string; clientId: string }> {
-  const task = await prisma.task.findFirst({
-    where: { id: taskId },
-    select: { recurringTemplateId: true, competence: true, column: { select: { board: { select: { organizationId: true, clientId: true } } } } },
-  })
-  if (!task || task.column.board.organizationId !== organizationId) throw new AppError(404, 'Tarefa não encontrada')
-  if (!task.recurringTemplateId) throw new AppError(400, 'Essa tarefa não é recorrente')
-  if (!task.competence) throw new AppError(400, 'Tarefa recorrente sem competência registrada — não é possível regenerar')
-
-  const template = await getTemplateById(task.recurringTemplateId, organizationId)
-  const clientId = task.column.board.clientId
-  const link = await prisma.recurringTaskAssignment.findUnique({ where: { templateId_clientId: { templateId: template.id, clientId } }, select: { id: true } })
-  if (!link) throw new AppError(409, 'Cliente não está mais vinculado a esse template — vincule novamente antes de regenerar')
-
-  const log = await prisma.recurringGenerationLog.findFirst({ where: { templateId: template.id, clientId, taskId }, select: { duePeriod: true } })
-  if (log && !log.duePeriod) throw new AppError(409, 'Há outra tarefa para o mesmo vencimento. Se esta estiver sobrando, exclua em vez de gerar de novo.')
-  const occurrence = log?.duePeriod
-    ? occurrenceOfPeriod(log.duePeriod, template)
-    : occurrenceStarting(computeDueMonthFromCompetence(task.competence, template), template)
-  if (!occurrence) throw new AppError(409, 'A periodicidade ou os meses da recorrência mudaram: ela não vence mais no período desta tarefa')
-
-  const outcome = await generateOccurrence({ organizationId, templateId: template.id, clientId, occurrence, allowSkipped: true, replace: { taskId, actor } })
-  if (outcome.status === 'SUCCESS') return { taskId: outcome.taskId, clientId }
-  if (outcome.status === 'FAILED') throw new AppError(422, `Falha ao regenerar: ${outcome.errorMessage}`)
-  throw new AppError(409, 'Já existe outra tarefa gerada para esse vencimento — confira a lista de tarefas')
-}
-
-export interface BulkRegenerationResult {
-  regenerated: number
-  failed: { clientName: string; errorMessage: string }[]
-}
-
-// regenerateTask for several clients of one template, in one due month
-export async function regenerateBulkForTemplate(
-  templateId: string,
-  organizationId: string,
-  dueMonthRaw: string,
-  assignmentIds: string[],
-  actor: Actor,
-): Promise<BulkRegenerationResult> {
-  const template = await getTemplateById(templateId, organizationId)
-  const month = new Date(dueMonthRaw)
-
-  const assignments = await prisma.recurringTaskAssignment.findMany({
-    where: { id: { in: assignmentIds }, templateId },
-    include: { client: { select: { id: true, name: true, estado: true, ibgeCityCode: true } } },
-  })
-  const foundIds = new Set(assignments.map((a) => a.id))
-
-  const result: BulkRegenerationResult = { regenerated: 0, failed: [] }
-  const renewed = new Set<string>()
-
-  for (const requestedId of assignmentIds) {
-    if (!foundIds.has(requestedId)) {
-      result.failed.push({ clientName: '(cliente não encontrado)', errorMessage: 'Cliente não encontrado ou não vinculado a este template' })
-    }
-  }
-
-  for (const assignment of assignments) {
-    const periods = occurrencesInMonth(month, rulesForClient(template, assignment.client)).map((o) => o.duePeriod)
-    const logs = await prisma.recurringGenerationLog.findMany({
-      where: { templateId, clientId: assignment.client.id, duePeriod: { in: periods }, status: 'SUCCESS', taskId: { not: null } },
-      orderBy: { duePeriod: 'asc' },
-      select: { taskId: true },
-    })
-    if (logs.length === 0) result.failed.push({ clientName: assignment.client.name, errorMessage: 'Nenhuma tarefa gerada pra essa competência' })
-    for (const { taskId } of logs) {
-      if (!taskId) continue
-      try {
-        await replaceTask(taskId, organizationId, actor)
-        result.regenerated++
-        renewed.add(assignment.client.id)
-      } catch (err) {
-        if (!(err instanceof AppError)) logger.error({ error: err instanceof Error ? err.name : 'unknown', organizationId, taskId }, 'bulk regeneration item failed')
-        result.failed.push({ clientName: assignment.client.name, errorMessage: err instanceof AppError ? err.message : UNEXPECTED_FAILURE })
-      }
-    }
-  }
-
-  await noticeClients(organizationId, renewed)
-  return result
 }

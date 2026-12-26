@@ -89,11 +89,6 @@ export function occurrenceOfPeriod(duePeriod: string, rules: OccurrenceRules): O
   return occurrence.duePeriod === duePeriod ? occurrence : null
 }
 
-// The occurrence whose period contains this date: its month, or its week
-export function occurrenceStarting(date: Date, rules: OccurrenceRules): Occurrence | null {
-  return rules.periodicity === 'WEEKLY' ? weekly(mondayOf(date), rules.dueDayOfPeriod) : occurrencesInMonth(date, rules)[0] ?? null
-}
-
 // Due months open today: the current one, the next since the office day, and the extra ones of the template
 export function openMonths(today: Date, generationDay: number, extraLeadMonths: number): Date[] {
   const current = monthStart(today)

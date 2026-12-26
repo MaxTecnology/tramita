@@ -46,4 +46,4 @@ Clicar no nome abre o cliente para editar — inclusive um desativado, para corr
 - **Desativar** — o cliente sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente nova é gerada para ele. O histórico continua registrado. As tarefas abertas não mudam: o Tramita diz quantas são.
 - **Reativar** — o portal reabre e as tarefas recorrentes voltam a ser geradas **a partir do mês atual**. Os meses em que ficou desativado não são gerados.
 
-Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/comeco/implantacao/)).
+Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/configuracoes/assinatura/)).

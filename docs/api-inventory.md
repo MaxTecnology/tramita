@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **252**
+- Rotas: **250**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **9**
-- Sem teste de rota: **72**
+- Sem uso no web nem chamador externo conhecido: **7**
+- Sem teste de rota: **70**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -21,10 +21,8 @@
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
 | GET | `/portal/requests/:id` | Cliente | sim |
-| POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | não |
 | POST | `/recurring-templates/:id/task-updates/preview` | Admin | não |
 | POST | `/tasks/:id/model-update/preview` | Admin | não |
-| POST | `/tasks/:id/regenerate` | Admin | não |
 
 ## Cliente fora de /portal
 
@@ -333,7 +331,6 @@
 | DELETE | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web | **não** |
 | PATCH | `/recurring-templates/:id/assignments/:assignmentId` | Admin | web (indireto) | **não** |
 | POST | `/recurring-templates/:id/assignments/bulk-generate` | Admin | web | **não** |
-| POST | `/recurring-templates/:id/assignments/bulk-regenerate` | Admin | — | **não** |
 | GET | `/recurring-templates/:id/generation-log` | Admin, Gerente | web | **não** |
 | POST | `/recurring-templates/:id/task-updates` | Admin | web (indireto) | **não** |
 | POST | `/recurring-templates/:id/task-updates/preview` | Admin | — | **não** |
@@ -412,7 +409,6 @@
 | POST | `/tasks/:id/model-update/preview` | Admin | — | **não** |
 | PATCH | `/tasks/:id/move` | Admin, Gerente, Membro | web | sim |
 | POST | `/tasks/:id/reconsider` | Admin, Gerente, Membro | web | sim |
-| POST | `/tasks/:id/regenerate` | Admin | — | **não** |
 | POST | `/tasks/:id/release` | Admin, Gerente, Membro | web | sim |
 | GET | `/tasks/:taskId/comments` | Admin, Gerente, Membro, Cliente | web (indireto) | sim |
 | POST | `/tasks/:taskId/comments` | Admin, Gerente, Membro, Cliente | web (indireto) | sim |

@@ -13,7 +13,6 @@ import {
   assignmentsQuerySchema,
   updateAssignmentSchema,
   bulkGenerateSchema,
-  bulkRegenerateSchema,
   generationRuleSchema,
   previewRuleSchema,
   skipOccurrencesSchema,
@@ -31,7 +30,6 @@ import {
   listGenerationLog,
   generateBulkForTemplate,
   getFailedGenerations,
-  regenerateBulkForTemplate,
 } from './recurring-templates.service'
 import { batchIdParamsSchema, batchSchema, clientParamsSchema } from './batches.schema'
 import { createBatch, getBatch, listBatches, listClientRecurrences, previewBatch } from './batches.service'
@@ -214,15 +212,6 @@ export async function recurringTemplatesRoutes(app: FastifyInstance) {
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send(
       await generateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, result.data.duePeriod),
-    )
-  })
-
-  app.post('/:id/assignments/bulk-regenerate', { preHandler: [...adminOnly, checkSubscription] }, async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const result = bulkRegenerateSchema.safeParse(request.body)
-    if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    return reply.send(
-      await regenerateBulkForTemplate(id, request.user.organizationId!, result.data.dueMonth, result.data.assignmentIds, actorFrom(request)),
     )
   })
 }

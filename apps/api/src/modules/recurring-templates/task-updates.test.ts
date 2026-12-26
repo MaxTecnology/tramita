@@ -207,9 +207,18 @@ describe('one task, from its screen', () => {
     const created = (await one(s, s.clean, { movedAction: 'ADJUST' })).json<{ result: string; taskId: string }>()
     expect(created.result).toBe('CREATED')
     expect(created.taskId).not.toBe(s.clean)
+    // Told right away about the new task, and only about it
+    expect((await s.notices()).map((n) => n.payload)).toMatchObject([{ event: 'RECURRING_TASKS_CREATED', clientId: s.client.id, taskIds: [created.taskId] }])
     await prisma.pendingNotice.deleteMany()
     expect((await one(s, s.moved, { movedAction: 'ADJUST', notifyClients: true })).json()).toEqual({ result: 'UPDATED', taskId: s.moved })
     expect((await s.notices()).map((n) => n.payload)).toMatchObject([{ event: 'RECURRING_TASKS_ADJUSTED', taskIds: [s.moved] }])
+  })
+
+  it('a task that is not recurring → 400', async () => {
+    const s = await setup()
+    await prisma.task.update({ where: { id: s.clean }, data: { recurringTemplateId: null } })
+    const res = await s.call(s.admin, `/tasks/${s.clean}/model-update/preview`, {})
+    expect([res.statusCode, res.json<{ message: string }>().message]).toEqual([400, 'Essa tarefa não é recorrente'])
   })
 
   it('replaced, with the reason', async () => {
