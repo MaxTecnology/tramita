@@ -46,10 +46,11 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
 ### Mudança de `app.tramita` para `tramita` (feita em 2026-12-26)
 
 O domínio `tramita.` passou para o serviço `web`, o `APP_URL` mudou no Dokploy e o `app.tramita` saiu, sem redirecionamento
-(decisão do Max). Links enviados antes dessa data não abrem: para convite pendente, usar **Reenviar convite**.
+(decisão do Max). Links enviados antes dessa data não abrem: para convite pendente, usar **Reenviar convite**
+(o administrador criado pelo Master usa **Esqueci minha senha**).
 
 Se um dia for preciso recuperar esses links, basta incluir de novo o domínio `app.tramita.autohubs.com.br` no serviço `web`
-(porta 80, HTTPS) e fazer o deploy: a API ainda aceita essa origem (`apps/api/src/lib/app-url.ts`).
+(porta 80, HTTPS), com o registro DNS ainda apontando para a VPS, e fazer o deploy: a API ainda aceita essa origem (`apps/api/src/lib/app-url.ts`).
 
 ## 2. Variáveis de ambiente (painel do Dokploy)
 

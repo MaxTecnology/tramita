@@ -298,7 +298,7 @@ Tudo sob `autohubs.com.br`, um subdomínio por serviço (decidido em 2026-11-30,
 
 **`app.tramita` foi desativado, sem redirecionamento** (decisão do Max em 2026-12-26, no lugar da ideia inicial de
 redirecionar): só a TechBR, cliente piloto, usava o sistema. Convites, links de senha e avisos enviados antes dessa data
-não abrem mais; quem não criou a senha recebe outro convite. O sistema pede para não ser indexado (`noindex` em
+não abrem mais; quem não criou a senha precisa ter o convite reenviado pelo escritório. O sistema pede para não ser indexado (`noindex` em
 `apps/web/index.html`); quem aparece na busca é a página de venda.
 
 Não há white-label — identidade visual única do Tramita/AutoHubs. O Traefik não precisa
