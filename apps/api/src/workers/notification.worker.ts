@@ -1,6 +1,7 @@
 // apps/api/src/workers/notification.worker.ts
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { ensureNotificationConfig } from '@/lib/notification-config'
 import { appUrl } from '@/lib/app-url'
 import { renderTemplate, getTemplate, type TemplateVars } from '@/lib/template'
 import type { NotificationConfig, NotificationEvent, MessageChannel } from '@prisma/client'
@@ -35,8 +36,7 @@ const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
 export async function deliverNotification(data: NotificationJob, notice: NoticeAttempt): Promise<boolean> {
   const { event, organizationId, recipientType = 'CLIENT', clientId, userId, taskId, requestId, metadata, channels, forceChannels } = data
 
-  const config = await prisma.notificationConfig.findUnique({ where: { organizationId } })
-  if (!config) return false
+  const config = await ensureNotificationConfig(organizationId)
 
   // Several tasks, each following its own switches
   if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED') {

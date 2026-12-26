@@ -23,7 +23,7 @@ Documentação completa:
 - **Backend:** Node.js 22 + TypeScript strict + Fastify v5 + Prisma v6 + BullMQ + Redis
 - **Frontend:** React 19 + Vite + TailwindCSS v4 + shadcn/ui + @dnd-kit/core
 - **WhatsApp:** MaximizeBot API (`POST https://app.maximizebot.com.br/backend/api/messages/send`)
-- **Email:** Nodemailer (SMTP configurável por escritório)
+- **Email:** Resend, com remetente único do Tramita (`src/lib/mailer.ts`)
 - **Billing:** Asaas (assinaturas recorrentes + webhooks)
 - **Storage:** Backblaze B2
 - **PDF:** Puppeteer
@@ -218,7 +218,7 @@ VITE_API_URL=https://api.tramita.autohubs.com.br   # endereço da API, entra na 
 APP_PORTAL_PATH=/portal
 APP_MASTER_PATH=/master
 
-# Criptografia (SMTP passwords no banco)
+# Criptografia (hoje sem uso no código; ver docs/tech-debt.md)
 ENCRYPTION_KEY=<32 bytes hex — AES-256>
 ```
 
@@ -352,8 +352,8 @@ Seguir **TASKS.md** fase por fase sem pular etapas.
 | Templates de mensagem | tabela `MessageTemplate` + fallback sistema | Escritório personaliza sem depender de redeploy |
 | Billing | Asaas (recorrente via webhook) | Max já tem conta, API simples, boleto nativo |
 | WhatsApp | MaximizeBot API | Documentação fornecida, token por org |
-| Email | SMTP configurável por org | Escritório usa o próprio domínio de email |
+| Email | Resend, remetente único (`EMAIL_FROM`) | Não há SMTP por escritório: os avisos saem de `notificacoes@autohubs.com.br` |
 | Auth cliente final | email + senha própria | Não tem conta Microsoft ou Google obrigatória |
 | Domínios | `tramita.` (sistema), `api.tramita.` (API), `docs.tramita.` (ajuda), todos em `autohubs.com.br`; página de venda em `autohubs.com.br/tramita` (repo `autohubs-site`) | Um subdomínio por serviço: o Traefik não conhece rotas do app; CORS em produção só para `APP_URL`, `tramita.` e `app.tramita.`; roteamento por role no app |
-| `app.tramita.` | Só redireciona para `tramita.` (mesmo caminho e parâmetros) e **não deve ser removido** | Convites, links de senha e avisos já enviados usam esse endereço |
+| `app.tramita.` | Desativado em 2026-12-26, sem redirecionamento | Só a TechBR usava; links antigos não abrem, e convite pendente se resolve com **Reenviar convite** |
 | SSE vs WebSocket | SSE | Unidirecional, sem lib extra, suficiente para o caso |

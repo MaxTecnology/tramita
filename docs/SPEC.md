@@ -812,18 +812,13 @@ Renderiza prévia do template com dados fictícios.
   "taskMoved": true,
   "taskCompleted": true,
   "commentAdded": true,
-  "dueDateAlert": true,
   "taskBlocked": true,
   "maximizebotToken": "Bearer <token>",
   "saveOnTicket": true,
-  "startChatbot": false,
-  "smtpHost": "smtp.gmail.com",
-  "smtpPort": 587,
-  "smtpUser": "noreply@escritorio.com.br",
-  "smtpPass": "senha_smtp",
-  "emailFrom": "Escritório <noreply@escritorio.com.br>"
+  "startChatbot": false
 }
 ```
+→ `maximizebotToken`: ausente ou em branco mantém o token salvo; `null` remove (os avisos por WhatsApp param). Resposta igual à do GET: o token nunca volta, só `maximizebotTokenPreview` mascarado. Escritório que nunca salvou nada recebe os valores padrão, que já valem para o envio dos avisos.
 
 ### POST `/notifications/config/test-whatsapp` _(ORG_ADMIN)_
 Envia mensagem de teste para validar configuração MaximizeBot.
@@ -833,7 +828,7 @@ Envia mensagem de teste para validar configuração MaximizeBot.
 → `number` pode vir como a pessoa digita (`(82) 99999-1234`): é normalizado para o formato do MaximizeBot (só dígitos, com 55); número inválido → 400 sem chamar o provedor.
 
 ### POST `/notifications/config/test-email` _(ORG_ADMIN)_
-Envia email de teste para validar configuração SMTP.
+Envia email de teste pelo remetente do Tramita (`notificacoes@autohubs.com.br`).
 ```json
 { "to": "email@teste.com" }
 ```
@@ -1034,5 +1029,4 @@ planejada com abordagem mais leve.
 - Middleware `checkSubscription`: bloqueia mutações se `subscriptionStatus = SUSPENDED`
 - Rate limiting: 100 req/min por IP
 - Senhas: bcrypt cost 12
-- SMTP pass: AES-256 em repouso no banco
 - URLs de anexo: assinadas com TTL 1h

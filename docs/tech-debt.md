@@ -882,3 +882,20 @@ uploads dizem tamanho e tipos, Scalar virou dependência de desenvolvimento.
 
 - `resetUserPassword` aceita `organizationId` opcional (o painel master reseta sem org); manter só
   enquanto o master precisar.
+
+## Criptografia sem uso e token do WhatsApp em texto puro (2026-12-26)
+
+- `src/lib/encryption.ts` (AES-256) e a variável `ENCRYPTION_KEY` sobraram do SMTP por escritório, que não existe mais: nada
+  no código usa.
+- `NotificationConfig.maximizebotToken` fica no banco **em texto puro**. A API não o devolve, mas quem lê o banco ou um
+  backup lê o token. Proposta: cifrar com o mesmo `encryption.ts`, com migração dos tokens salvos. Antes, conferir se
+  `ENCRYPTION_KEY` está definida em produção na `api` e no `worker` e guardada fora do servidor: perder a chave perde os tokens.
+
+## Pequenos pontos da revisão de Notificações (2026-12-26)
+
+- `src/lib/mailer.ts`: `EMAIL_FROM` vazio (o compose passa `''` quando a variável falta) não cai no remetente padrão, por causa
+  do `??`; trocar por `||`. Conferir também o valor em produção.
+- `Notifications.tsx`: chave desligada e religada continua como pendência; se outro administrador mudar a mesma chave e a tela
+  recarregar os dados antes de salvar, a pendência desfaz a escolha dele.
+- `notification.worker.ts`: aviso na fila de um escritório já apagado gera erro e nova tentativa, em vez de ser descartado. Só o
+  desfazer de um cadastro com falha apaga escritório.

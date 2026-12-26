@@ -4184,7 +4184,15 @@
                     "type": "boolean"
                   },
                   "maximizebotToken": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Token do MaximizeBot. Omitir ou enviar em branco mantém o salvo; null remove."
                   },
                   "saveOnTicket": {
                     "type": "boolean"

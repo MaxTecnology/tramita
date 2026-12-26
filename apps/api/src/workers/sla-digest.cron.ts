@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
+import { ensureNotificationConfig } from '@/lib/notification-config'
 import { enqueueNotification } from '@/lib/queue'
 import { computeSlaLevel, type SlaLevel } from '@/lib/sla'
 import { expireOverdueProtocols } from '@/modules/protocols/protocols.service'
@@ -80,13 +81,7 @@ async function runSlaDigestForOrg(
 
   if (org.notificationConfig?.slaDigestEnabled === false) return
 
-  // Org sem linha em NotificationConfig (nunca visitou a tela de Configurações) provisiona aqui,
-  // com os defaults do schema — sem isso, o enqueue abaixo funcionaria mas o worker de envio
-  // descartaria o job silenciosamente (`deliverNotification` retorna se `!config`), quebrando
-  // o "digest ligado por padrão" pra qualquer org nova.
-  const notificationConfig = org.notificationConfig ?? await prisma.notificationConfig.create({
-    data: { organizationId: org.id },
-  })
+  const notificationConfig = org.notificationConfig ?? await ensureNotificationConfig(org.id)
 
   const config = {
     slaTargetWarningDays: notificationConfig.slaTargetWarningDays,

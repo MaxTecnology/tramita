@@ -9,7 +9,7 @@ sidebar:
 **Configurações › Notificações** (Admin) decide **quais avisos automáticos saem e por qual canal**, e guarda o histórico do que foi enviado. O texto de cada aviso fica em [Mensagens](#mensagens).
 
 ### Canais
-- **Habilitar WhatsApp** — envio pela conta **MaximizeBot** do escritório: cole o token (`Bearer <token>`) da sua conta. Os avisos saem para o WhatsApp cadastrado das pessoas.
+- **Habilitar WhatsApp** — envio pela conta **MaximizeBot** do escritório: cole o token (`Bearer <token>`) da sua conta. Os avisos saem para o WhatsApp cadastrado das pessoas. Deixar o campo em branco mantém o token salvo; para trocar, cole o novo; para tirar, use **Remover token** e salve (sem token, os avisos por WhatsApp param).
 - **Habilitar E-mail** — envio por e-mail; dá para mandar um **e-mail de teste**.
 
 Desligar um canal aqui desliga para tudo. Cada [tarefa recorrente](/configuracoes/tarefas-recorrentes/#comportamento) ainda escolhe se os avisos dela usam WhatsApp e e-mail.

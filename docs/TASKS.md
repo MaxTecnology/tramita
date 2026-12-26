@@ -199,7 +199,7 @@ browser headless completo), em sessão futura.
 - [x] Dockerfiles multi-stage (api + web)
 - [x] `.env.example` completo
 - [x] Dokploy + Traefik
-  - [ ] `tramita.autohubs.com.br` → web (/login, /master, /app, /portal) — antes em `app.tramita.`, que passa a só redirecionar (decidido em 2026-12-26)
+  - [x] `tramita.autohubs.com.br` → web (/login, /master, /app, /portal) — antes em `app.tramita.`, desativado em 2026-12-26
   - [ ] `api.tramita.autohubs.com.br` → api Fastify — antes em `tramitaapi.`
   - [x] Página de venda em `https://autohubs.com.br/tramita` (repositório `autohubs-site`)
   - [ ] `docs.tramita.autohubs.com.br` → ajuda (Starlight)
@@ -458,7 +458,7 @@ na tela e o Claude conferindo banco e logs.
    protocolo: substituir arquivo e cancelar envio.
 4. **Equipe e carteira** — transferir carteira, desativar usuário, assumir em lote (colega ausente).
 5. **Recorrentes avançado** — "Gerar de novo" e alerta de falha de geração.
-6. **Canais externos** — WhatsApp (MaximizeBot) e e-mail (SMTP) reais, toggles e modelos de mensagem;
+6. **Canais externos** — WhatsApp (MaximizeBot) e e-mail (Resend) reais, toggles e modelos de mensagem;
    resumo diário de prazos (SLA).
 7. **Leitura de Documentos (robô)** — robô por documento a entregar (seletor 🤖 no modelo de
    recorrente), fila com selos e "Confirmar os N sem pendência", concluir tarefas prontas, PDF ao lado;

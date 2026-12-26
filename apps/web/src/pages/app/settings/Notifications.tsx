@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,7 @@ interface Config {
   slaDigestEnabled?: boolean
   lateClosureThresholdDays?: number
   customSlaSoundLabel?: string | null
-  maximizebotToken?: string        // write-only: sent on save, never returned by API
+  maximizebotToken?: string | null // write-only: sent on save, never returned by API; null removes the saved one
   maximizebotTokenPreview?: string | null  // read-only: masked preview returned by API
 }
 
@@ -144,10 +144,42 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+const DAYS_KEYS = ['slaTargetWarningDays', 'slaDueCriticalDays', 'lateClosureThresholdDays', 'protocolWarningDays'] as const
+type DaysKey = typeof DAYS_KEYS[number]
+const validDays = (value?: number) => value !== undefined && Number.isInteger(value) && value >= 0 && value <= 90
+
+// Can be left empty while typing: an erased number must not turn into zero days
+function DaysField({ id, label, value, error, onChange }: {
+  id: string
+  label: string
+  value: number | undefined
+  error: string | null
+  onChange: (value: number | undefined) => void
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        min={0}
+        max={90}
+        value={value ?? ''}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}
+      />
+      {error && <p id={`${id}-error`} className="text-xs text-danger-text">{error}</p>}
+    </div>
+  )
+}
+
 export default function Notifications() {
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<'config' | 'logs'>('config')
-  const [form, setForm] = useState<Config>({})
+  // Only what was changed here and not saved yet, over the saved settings
+  const [edits, setEdits] = useState<Config>({})
+  const [showErrors, setShowErrors] = useState(false)
   const [logSearch, setLogSearch] = useState('')
   const [logStatus, setLogStatus] = useState<'' | 'SENT' | 'FAILED' | 'PENDING'>('')
 
@@ -163,23 +195,38 @@ export default function Notifications() {
   })
   const { data: logs = [] } = logsQuery
 
-  useEffect(() => {
-    if (config) setForm(config)
-  }, [config])
+  const form: Config = { ...config, ...edits }
+  const edit = (change: Config) => setEdits((current) => ({ ...current, ...change }))
+  const daysError = (key: DaysKey) => (showErrors && !validDays(form[key]) ? 'Use um número inteiro de 0 a 90.' : null)
 
   const saveMutation = useMutation({
-    mutationFn: () => {
-      const payload = Object.fromEntries(
-        Object.entries(form).filter(([, v]) => v !== null && v !== '' && v !== undefined),
-      )
-      return api.patch('/notifications/config', payload).then((r) => r.data)
+    mutationFn: ({ maximizebotToken, ...rest }: Config) => {
+      // Turned off and on again is not a change: sent, it could undo another admin's choice
+      const changed = Object.fromEntries(Object.entries(rest).filter(([key, value]) => value !== config?.[key as keyof Config]))
+      // The saved token is never shown, so an empty field means "keep it"; removing it is explicit (null)
+      const token = maximizebotToken === null ? null : maximizebotToken?.trim() || undefined
+      return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }).then((r) => r.data)
     },
-    onSuccess: () => {
+    onSuccess: async (updated, sent) => {
+      // A read started before the save would bring the old values back
+      await queryClient.cancelQueries({ queryKey: ['notifications-config'] })
       toast.success('Configurações salvas')
+      queryClient.setQueryData(['notifications-config'], updated)
       queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
+      // What was changed while saving stays pending
+      setEdits((current) => Object.fromEntries(
+        Object.entries(current).filter(([key, value]) => !(key in sent) || value !== sent[key as keyof Config]),
+      ))
     },
     onError: () => toast.error('Erro ao salvar configurações'),
   })
+
+  function save() {
+    const invalid = DAYS_KEYS.some((key) => key in edits && !validDays(edits[key]))
+    setShowErrors(invalid)
+    if (invalid) toast.error('Confira os dias dos alertas de SLA')
+    else saveMutation.mutate(edits)
+  }
 
   const [testEmailTo, setTestEmailTo] = useState('')
   const testEmailMutation = useMutation({
@@ -271,37 +318,37 @@ export default function Notifications() {
               label="Tarefa criada"
               description="Notifica o cliente quando uma nova tarefa é aberta para ele. As recorrentes geradas juntas vão em uma mensagem só."
               checked={form.taskCreated ?? false}
-              onChange={(v) => setForm({ ...form, taskCreated: v })}
+              onChange={(v) => edit({ taskCreated: v })}
             />
             <SwitchRow
               label="Tarefa movida"
               description="Notifica quando uma tarefa muda de etapa"
               checked={form.taskMoved ?? false}
-              onChange={(v) => setForm({ ...form, taskMoved: v })}
+              onChange={(v) => edit({ taskMoved: v })}
             />
             <SwitchRow
               label="Tarefa concluída"
               description="Notifica quando uma tarefa é finalizada"
               checked={form.taskCompleted ?? false}
-              onChange={(v) => setForm({ ...form, taskCompleted: v })}
+              onChange={(v) => edit({ taskCompleted: v })}
             />
             <SwitchRow
               label="Comentário adicionado"
               description="Notifica quando alguém comenta em uma tarefa"
               checked={form.commentAdded ?? false}
-              onChange={(v) => setForm({ ...form, commentAdded: v })}
+              onChange={(v) => edit({ commentAdded: v })}
             />
             <SwitchRow
               label="Tarefa com impedimento"
               description="Notifica o cliente quando uma tarefa dele fica com impedimento"
               checked={form.taskBlocked ?? false}
-              onChange={(v) => setForm({ ...form, taskBlocked: v })}
+              onChange={(v) => edit({ taskBlocked: v })}
             />
             <SwitchRow
               label="Documento rejeitado"
               description="Notifica o cliente quando um documento enviado por ele é rejeitado"
               checked={form.documentRejected ?? false}
-              onChange={(v) => setForm({ ...form, documentRejected: v })}
+              onChange={(v) => edit({ documentRejected: v })}
             />
           </Section>
 
@@ -310,37 +357,37 @@ export default function Notifications() {
               label="Solicitação criada"
               description="Notifica a equipe interna quando um cliente abre uma solicitação"
               checked={form.requestCreated ?? false}
-              onChange={(v) => setForm({ ...form, requestCreated: v })}
+              onChange={(v) => edit({ requestCreated: v })}
             />
             <SwitchRow
               label="Solicitação aprovada"
               description="Notifica o cliente quando a solicitação dele é aprovada"
               checked={form.requestApproved ?? false}
-              onChange={(v) => setForm({ ...form, requestApproved: v })}
+              onChange={(v) => edit({ requestApproved: v })}
             />
             <SwitchRow
               label="Solicitação rejeitada"
               description="Notifica o cliente quando a solicitação dele não é aprovada"
               checked={form.requestRejected ?? false}
-              onChange={(v) => setForm({ ...form, requestRejected: v })}
+              onChange={(v) => edit({ requestRejected: v })}
             />
             <SwitchRow
               label="Precisa de mais informação"
               description="Notifica o cliente quando a equipe pede mais detalhes sobre a solicitação dele"
               checked={form.requestNeedsInfo ?? false}
-              onChange={(v) => setForm({ ...form, requestNeedsInfo: v })}
+              onChange={(v) => edit({ requestNeedsInfo: v })}
             />
             <SwitchRow
               label="Comentário em solicitação"
               description="Notifica quando alguém comenta em uma solicitação"
               checked={form.requestCommentAdded ?? false}
-              onChange={(v) => setForm({ ...form, requestCommentAdded: v })}
+              onChange={(v) => edit({ requestCommentAdded: v })}
             />
             <SwitchRow
               label="Solicitação cancelada"
               description="Notifica o cliente quando uma solicitação já aprovada é cancelada pelo escritório"
               checked={form.requestCancelled ?? false}
-              onChange={(v) => setForm({ ...form, requestCancelled: v })}
+              onChange={(v) => edit({ requestCancelled: v })}
             />
           </Section>
 
@@ -349,13 +396,13 @@ export default function Notifications() {
               label="Pedido de aprovação"
               description="Avisa o cliente quando o escritório pede a aprovação de um arquivo (ex.: prévia da folha)"
               checked={form.approvalRequested ?? false}
-              onChange={(v) => setForm({ ...form, approvalRequested: v })}
+              onChange={(v) => edit({ approvalRequested: v })}
             />
             <SwitchRow
               label="Cliente pediu ajuste"
               description="Avisa o colaborador que pediu a aprovação quando o cliente pede um ajuste"
               checked={form.approvalChangesRequested ?? false}
-              onChange={(v) => setForm({ ...form, approvalChangesRequested: v })}
+              onChange={(v) => edit({ approvalChangesRequested: v })}
             />
           </Section>
 
@@ -364,7 +411,7 @@ export default function Notifications() {
               label="Protocolo criado"
               description="Notifica o cliente quando um protocolo formal é criado"
               checked={form.protocolCreated ?? false}
-              onChange={(v) => setForm({ ...form, protocolCreated: v })}
+              onChange={(v) => edit({ protocolCreated: v })}
             />
           </Section>
 
@@ -373,7 +420,7 @@ export default function Notifications() {
               label="Tarefa assumida por um colega"
               description="Avisa o colaborador quando um colega do departamento assume uma tarefa dele (cobertura de falta)"
               checked={form.taskAssumed ?? false}
-              onChange={(v) => setForm({ ...form, taskAssumed: v })}
+              onChange={(v) => edit({ taskAssumed: v })}
             />
           </Section>
 
@@ -382,62 +429,22 @@ export default function Notifications() {
               label="Falha na geração de tarefa recorrente"
               description="Notifica os administradores quando o sistema não consegue gerar uma tarefa recorrente automaticamente"
               checked={form.recurringGenerationFailed ?? false}
-              onChange={(v) => setForm({ ...form, recurringGenerationFailed: v })}
+              onChange={(v) => edit({ recurringGenerationFailed: v })}
             />
           </Section>
 
           <Section title="Alertas de SLA">
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="sla-target-days">Aviso de meta (dias antes)</Label>
-                <Input
-                  id="sla-target-days"
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={form.slaTargetWarningDays ?? 3}
-                  onChange={(e) => setForm({ ...form, slaTargetWarningDays: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="sla-critical-days">Aviso crítico (dias antes do vencimento)</Label>
-                <Input
-                  id="sla-critical-days"
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={form.slaDueCriticalDays ?? 1}
-                  onChange={(e) => setForm({ ...form, slaDueCriticalDays: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="late-closure-days">Alerta de fechamento tardio (dias parados antes de concluir)</Label>
-                <Input
-                  id="late-closure-days"
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={form.lateClosureThresholdDays ?? 2}
-                  onChange={(e) => setForm({ ...form, lateClosureThresholdDays: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="protocol-warning-days">Alerta de protocolo sem visualização (dias antes do vencimento)</Label>
-                <Input
-                  id="protocol-warning-days"
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={form.protocolWarningDays ?? 3}
-                  onChange={(e) => setForm({ ...form, protocolWarningDays: Number(e.target.value) })}
-                />
-              </div>
+              <DaysField id="sla-target-days" label="Aviso de meta (dias antes)" value={form.slaTargetWarningDays} error={daysError('slaTargetWarningDays')} onChange={(v) => edit({ slaTargetWarningDays: v })} />
+              <DaysField id="sla-critical-days" label="Aviso crítico (dias antes do vencimento)" value={form.slaDueCriticalDays} error={daysError('slaDueCriticalDays')} onChange={(v) => edit({ slaDueCriticalDays: v })} />
+              <DaysField id="late-closure-days" label="Alerta de fechamento tardio (dias parados antes de concluir)" value={form.lateClosureThresholdDays} error={daysError('lateClosureThresholdDays')} onChange={(v) => edit({ lateClosureThresholdDays: v })} />
+              <DaysField id="protocol-warning-days" label="Alerta de protocolo sem visualização (dias antes do vencimento)" value={form.protocolWarningDays} error={daysError('protocolWarningDays')} onChange={(v) => edit({ protocolWarningDays: v })} />
             </div>
             <SwitchRow
               label="Resumo diário de prazos"
               description="Envia 1 email/WhatsApp por dia (8h) listando tarefas com prazo próximo, em vez de notificação a cada tarefa"
               checked={form.slaDigestEnabled ?? false}
-              onChange={(v) => setForm({ ...form, slaDigestEnabled: v })}
+              onChange={(v) => edit({ slaDigestEnabled: v })}
             />
             <div className="space-y-1">
               <Label>Som customizado do escritório</Label>
@@ -485,7 +492,7 @@ export default function Notifications() {
             <SwitchRow
               label="Habilitar WhatsApp"
               checked={form.whatsappEnabled ?? false}
-              onChange={(v) => setForm({ ...form, whatsappEnabled: v })}
+              onChange={(v) => edit({ whatsappEnabled: v })}
             />
             <div className={cn('space-y-1 transition-opacity', !form.whatsappEnabled && 'opacity-40 pointer-events-none')}>
               <Label htmlFor="wb-token">Bearer Token</Label>
@@ -493,16 +500,39 @@ export default function Notifications() {
                 id="wb-token"
                 type="text"
                 value={form.maximizebotToken ?? ''}
-                onChange={(e) => setForm({ ...form, maximizebotToken: e.target.value })}
+                onChange={(e) => edit({ maximizebotToken: e.target.value })}
                 placeholder="Bearer <token>"
                 className="font-mono text-sm"
               />
-              {config?.maximizebotTokenPreview && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Salvo: <span className="font-mono text-muted-foreground">{config.maximizebotTokenPreview}</span>
-                </p>
-              )}
             </div>
+            {/* Outside the faded block: the token can be removed with WhatsApp turned off */}
+            {config.maximizebotTokenPreview && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <p role="status" className="min-w-0 break-words">
+                  {form.maximizebotToken === null
+                    ? 'O token será removido ao salvar. Sem ele, os avisos por WhatsApp param.'
+                    : form.maximizebotToken?.trim()
+                      ? 'O token digitado substitui o salvo ao salvar.'
+                      : <>Salvo: <span className="font-mono">{config.maximizebotTokenPreview}</span></>}
+                </p>
+                {form.maximizebotToken === null ? (
+                  <Button type="button" variant="outline" size="sm" disabled={saveMutation.isPending} onClick={() => edit({ maximizebotToken: undefined })}>
+                    Desfazer
+                  </Button>
+                ) : !form.maximizebotToken?.trim() && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={saveMutation.isPending}
+                    onClick={() => edit({ maximizebotToken: null })}
+                    className="flex items-center gap-1.5"
+                  >
+                    <Trash2 size={14} aria-hidden /> Remover token
+                  </Button>
+                )}
+              </div>
+            )}
             <div className={cn('transition-opacity', !form.whatsappEnabled && 'opacity-40 pointer-events-none')}>
               <WhatsAppTestRow hasSavedToken={!!config?.maximizebotTokenPreview} />
             </div>
@@ -512,7 +542,7 @@ export default function Notifications() {
             <SwitchRow
               label="Habilitar E-mail"
               checked={form.emailEnabled ?? false}
-              onChange={(v) => setForm({ ...form, emailEnabled: v })}
+              onChange={(v) => edit({ emailEnabled: v })}
             />
             <p className="text-xs text-muted-foreground">
               Os emails são enviados automaticamente pelo Tramita via <span className="font-medium">notificacoes@autohubs.com.br</span>.
@@ -543,7 +573,7 @@ export default function Notifications() {
 
           <div className="flex justify-end pt-2">
             <Button
-              onClick={() => saveMutation.mutate()}
+              onClick={save}
               disabled={saveMutation.isPending}
               className="bg-accent hover:bg-accent-hover text-accent-foreground shadow-sm"
             >

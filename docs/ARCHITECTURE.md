@@ -33,7 +33,7 @@ AutoHubs (Master)
 - **Filas:** BullMQ + Redis 7
 - **Auth:** JWT RS256 — access 15min + refresh 7d (Redis)
 - **WhatsApp:** MaximizeBot API (`POST /backend/api/messages/send`)
-- **Email:** Nodemailer + SMTP (ou Resend)
+- **Email:** Resend, com remetente único do Tramita
 - **Storage:** Backblaze B2 (S3-compatible)
 - **PDF:** ~~Puppeteer~~ (removido em 2026-06-28 — Chromium inflava a imagem Docker; reimplementação futura com abordagem mais leve)
 - **Billing:** Asaas API (assinaturas recorrentes + webhooks)
@@ -98,7 +98,7 @@ tramita/
 │   │   │   │   ├── redis.ts
 │   │   │   │   ├── queue.ts
 │   │   │   │   ├── maximizebot.ts    # Client HTTP MaximizeBot
-│   │   │   │   ├── mailer.ts         # Nodemailer/Resend
+│   │   │   │   ├── mailer.ts         # Resend
 │   │   │   │   ├── asaas.ts          # Client HTTP Asaas
 │   │   │   │   ├── b2.ts               # Client Backblaze B2
 │   │   │   │   ├── pdf.ts
@@ -291,17 +291,15 @@ Tudo sob `autohubs.com.br`, um subdomínio por serviço (decidido em 2026-11-30,
 | Endereço | Serviço |
 |---|---|
 | `tramita.autohubs.com.br` | O sistema (SPA): `/login`, `/register`, `/master`, `/app`, `/portal` |
-| `app.tramita.autohubs.com.br` | Endereço antigo do sistema: só redireciona para o mesmo caminho em `tramita.` |
+| `app.tramita.autohubs.com.br` | Endereço antigo do sistema: desativado em 2026-12-26 |
 | `api.tramita.autohubs.com.br` | API Fastify (inclui `/webhooks/asaas`) |
 | `docs.tramita.autohubs.com.br` | Ajuda de uso (Starlight) |
 | `autohubs.com.br/tramita` | Página de venda (repositório `autohubs-site`, fora deste) |
 
-**`app.tramita` não deve ser removido** (decisão de 2026-12-26): convites, redefinições de senha e avisos já
-enviados por e-mail e WhatsApp usam esse endereço. O redirecionamento fica no proxy (Dokploy/Traefik), não neste
-repositório, e precisa manter o caminho e os parâmetros: o link de senha é `/senha?token=...`. O sistema pede
-para não ser indexado (`noindex` em `apps/web/index.html`); quem aparece na busca é a página de venda.
-**Pendente:** o redirecionamento ainda não foi ligado; desde o deploy de 2026-12-26 o `app.tramita` está fora do ar
-(`docs/OPERACAO.md`, §1).
+**`app.tramita` foi desativado, sem redirecionamento** (decisão do Max em 2026-12-26, no lugar da ideia inicial de
+redirecionar): só a TechBR, cliente piloto, usava o sistema. Convites, links de senha e avisos enviados antes dessa data
+não abrem mais; quem não criou a senha precisa ter o convite reenviado pelo escritório. O sistema pede para não ser indexado (`noindex` em
+`apps/web/index.html`); quem aparece na busca é a página de venda.
 
 Não há white-label — identidade visual única do Tramita/AutoHubs. O Traefik não precisa
 conhecer rotas do app. Em produção a API só aceita do navegador `APP_URL`, `tramita.` e `app.tramita.`, este para as
