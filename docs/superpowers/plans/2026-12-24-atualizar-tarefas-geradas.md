@@ -81,7 +81,7 @@
 ### Tarefa 6: Fechamento
 - [x] Suítes completas (API em partes, web, e2e), `tsc`, builds Docker, `prisma migrate diff`.
 - [x] `security-auditor`, `db-migration-checker` e `code-reviewer`; corrigir achados com teste.
-- [ ] Atualizar este plano, o desenho e a memória; pedir ok do merge e, depois, do push.
+- [x] Atualizar este plano, o desenho e a memória; pedir ok do merge e, depois, do push. (Em produção desde 2026-12-24.)
 
 ## Decisões tomadas na revisão
 
@@ -90,4 +90,4 @@
 - Terceira migration, `20261225090200_task_id_indexes`: cinco tabelas eram lidas por tarefa sem índice.
 - Limites do modelo recorrente: 50 documentos por lista, nome e título com 200 caracteres, instruções com 10.000.
 - No deploy: usar "Atualizar tarefas geradas" só depois que o worker novo estiver no ar. O antigo encerraria o lote sem atualizar nada.
-- As rotas `POST /tasks/:id/regenerate` e `bulk-regenerate` ficam para abas abertas e saem na próxima entrega.
+- As rotas `POST /tasks/:id/regenerate` e `bulk-regenerate` ficaram para abas abertas no primeiro deploy e foram removidas em 2026-12-26.

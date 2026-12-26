@@ -76,6 +76,13 @@ Em tarefas recorrentes em aberto, o Admin tem **Atualizar pelo modelo**: leva à
 
 As abas trocam também pelas setas do teclado.
 
+## Excluir, desconsiderar e reconsiderar
+O que já aconteceu numa tarefa fica guardado, como prova para o futuro. Por isso:
+
+- **Excluir tarefa** só aparece enquanto a tarefa não tem movimentação: nenhum comentário, documento, aviso enviado ao cliente ou mudança feita por alguém. É para o Admin e o Gerente, e a exclusão fica registrada.
+- **Desconsiderado** é o caminho para as demais. O Tramita pede o **motivo**. A tarefa sai das pendências, o cliente deixa de ser cobrado por ela, e a conversa e os arquivos continuam guardados.
+- **Reconsiderar** traz de volta uma tarefa desconsiderada, também com motivo. Só o **Admin** pode. Se outra tarefa foi gerada no lugar dela, não dá para reconsiderar enquanto a nova existir; a tarefa mostra o link da outra.
+
 ## Assumir uma tarefa
 Ao abrir a tarefa de um colega, a gaveta avisa *Esta tarefa está com outro colaborador* e oferece **Assumir**. O colega recebe um aviso.
 

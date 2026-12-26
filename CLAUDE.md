@@ -12,7 +12,7 @@
 
 Documentação completa:
 - `ARCHITECTURE.md` — visão geral, stack, fluxos, modelo de billing
-- `SCHEMA.md` — schema Prisma completo (Organization, Plan, MessageTemplate, etc.)
+- `SCHEMA.md` — mapa das tabelas de recorrentes e desenho das primeiras fases; o schema completo e atual é `apps/api/prisma/schema.prisma`
 - `SPEC.md` — todos os endpoints, payloads, worker de notificações
 - `TASKS.md` — checklist de implementação em 9 fases
 

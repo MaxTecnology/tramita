@@ -1,5 +1,24 @@
 # Schema Prisma — Tramita
 
+> **Fonte da verdade: `apps/api/prisma/schema.prisma`.** O bloco Prisma abaixo é o desenho das primeiras fases e não
+> acompanhou o produto (faltam solicitações, protocolos, OS, documentos, importações e outros). Vale como histórico.
+
+## Tarefas recorrentes (conferido em 2026-12-26)
+
+| Tabela | Papel |
+|---|---|
+| `Organization.recurringGenerationDay` | Dia (1 a 28) em que abrem as tarefas que vencem no mês seguinte. |
+| `RecurringTaskTemplate` | O modelo: periodicidade, vencimento, competência, meta, avisos, visibilidade. `extraLeadMonths` antecipa além da regra do escritório. `generationMonthOffset` e `generationDayOfPeriod` não são mais lidos. |
+| `RecurringDueRule` | Vencimento diferente por UF ou cidade. |
+| `RecurringTaskTemplateDocument` | Documentos que o modelo pede ou entrega. |
+| `RecurringTaskAssignment` | Vínculo com o cliente. `startMonth`: primeiro mês de vencimento pelo qual a geração automática responde. |
+| `RecurringGenerationLog` | Uma linha por ocorrência, única em (`templateId`, `clientId`, `duePeriod`): é o que impede tarefa duplicada. Guarda sucesso, falha ou dispensa. `noticeDueAt`: aviso ainda devido ao cliente. |
+| `RecurringBatch` / `RecurringBatchItem` | Pedido em lote e cada item, processados no worker. `kind`: `GENERATE` ou `UPDATE`; `action`: `REGENERATE`, `ADJUST` ou `REPLACE`. |
+| `Task.modelSnapshot` | O que veio do modelo quando a tarefa nasceu ou foi ajustada: separa edição manual de mudança do modelo. |
+| `Task.replacesTaskId` | Liga a tarefa nova à desconsiderada que ela substituiu. |
+
+## Desenho das primeiras fases
+
 ```prisma
 // Tramita — SaaS da AutoHubs
 // App em app.tramita.autohubs.com.br (site em tramita., API em api.tramita.)

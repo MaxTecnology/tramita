@@ -321,7 +321,7 @@ export default function RecurringTemplateForm() {
                   checked={form.onlyListedLocations}
                   onChange={(v) => set('onlyListedLocations', v)}
                   label="Só para os locais listados"
-                  hint={`Cliente de ${form.dueScope === 'STATE' ? 'outro estado' : 'outra cidade'} não recebe a tarefa (aparece em "Gerações que falharam").`}
+                  hint={`Cliente de ${form.dueScope === 'STATE' ? 'outro estado' : 'outra cidade'} não recebe a tarefa. Se já estiver vinculado, aparece no Dashboard como não gerada.`}
                 />
               </>
             )}

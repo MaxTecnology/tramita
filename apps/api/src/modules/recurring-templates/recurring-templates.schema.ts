@@ -104,13 +104,6 @@ export const bulkGenerateSchema = z.object({
 
 export type BulkGenerateBody = z.infer<typeof bulkGenerateSchema>
 
-export const bulkRegenerateSchema = z.object({
-  dueMonth: z.string().datetime(),
-  assignmentIds: z.array(z.string().cuid()).min(1, 'Selecione ao menos um cliente'),
-})
-
-export type BulkRegenerateBody = z.infer<typeof bulkRegenerateSchema>
-
 export const generationRuleSchema = z.object({
   // Up to 28: every month has it
   day: z.number().int('Escolha um dia de 1 a 28').min(1, 'Escolha um dia de 1 a 28').max(28, 'Escolha um dia de 1 a 28'),

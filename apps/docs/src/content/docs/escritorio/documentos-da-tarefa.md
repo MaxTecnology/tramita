@@ -20,7 +20,7 @@ O cliente envia pelo portal, em [Enviar documentos](/portal/enviar-documentos/).
 | **Recusado** | O cliente vê o **motivo da rejeição** e envia de novo. A tarefa volta a ficar **Com Impedimento** até lá. |
 | **Nada a enviar** | O cliente disse que não há esse documento no mês. Conta como resolvido; dá para rejeitar se o documento for necessário. |
 
-Ao marcar a tarefa como **Desconsiderado** ou **Concluído**, o cliente deixa de ser cobrado pelo que ainda estava pendente: a tarefa desconsiderada some de Enviar documentos e a concluída aparece como encerrada, sem pedir nada. Uma tarefa desconsiderada continua assim mesmo que um documento fique pendente — para reabrir, mude a situação.
+Ao marcar a tarefa como **Desconsiderado** ou **Concluído**, o cliente deixa de ser cobrado pelo que ainda estava pendente: a tarefa desconsiderada some de Enviar documentos e a concluída aparece como encerrada, sem pedir nada. Uma tarefa desconsiderada continua assim mesmo que um documento fique pendente — para reabrir, o Admin usa **Reconsiderar**.
 
 **O cliente pode trocar ou remover o arquivo** enquanto ele está em conferência e ninguém começou a trabalhar nele. Começar = **aprovar** o documento, mudar a tarefa para **Iniciado** ou **assumir** a tarefa; a partir daí só o escritório mexe. Uma remoção volta o pedido para Pendente, aparece no **Histórico** ("removeu o arquivo …"), avisa o responsável no sino, e o arquivo continua nos anexos marcado **Removido pelo cliente**. Se o cliente trocar ou remover o arquivo enquanto você confere, **Aprovar**/**Rejeitar** avisa e pede para abrir o arquivo atual — ninguém aprova um arquivo que não viu.
 

@@ -418,6 +418,14 @@ Visão do usuário: crescer o Tramita se inspirando no **Nibo Contador Plus** (a
     `docs/superpowers/specs/2026-12-21-importacao-tarefas-os-design.md` e
     `docs/superpowers/plans/2026-12-21-importacao-tarefas-os.md`.
 
+- [x] **Recorrentes por mês de vencimento** (em produção desde 2026-12-24) — regra única do escritório ("Todo dia 20,
+    gerar as que vencem no mês seguinte"), conferência diária às 6h que gera o que faltar, uma tarefa por
+    recorrência × cliente × período; vincular e gerar em lote com prévia; aviso agrupado por cliente; Atualizar tarefas
+    geradas (gerar de novo, ajustar, desconsiderar e gerar outra). Substitui `regenerateTask`/`regenerateBulkForTemplate`
+    e suas rotas, removidas em 2026-12-26. Guia: `apps/docs/.../configuracoes/tarefas-recorrentes.md`; resumo para o
+    escritório: `docs/novidades/2026-12-tarefas-recorrentes.md`. Ver
+    `docs/superpowers/specs/2026-12-24-geracao-por-vencimento-design.md`.
+
 ### Roteiro de testes manuais (atualizado em 2026-11-15)
 
 Rodada feita com o banco local zerado (todas as migrations do zero), fase por fase, com o Max testando

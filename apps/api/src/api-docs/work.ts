@@ -7,7 +7,7 @@ import { createOSModelSchema, listOSModelsQuerySchema, updateOSModelSchema } fro
 import { createProcessTemplateSchema, updateProcessTemplateSchema } from '@/modules/process-templates/process-templates.schema'
 import { createDelayReasonSchema, setDelayReasonSchema, updateDelayReasonSchema } from '@/modules/delay-reasons/delay-reasons.schema'
 import {
-  bulkGenerateSchema, bulkRegenerateSchema, assignmentsQuerySchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
+  bulkGenerateSchema, assignmentsQuerySchema, createAssignmentSchema, createTemplateSchema, updateAssignmentSchema, updateTemplateSchema,
   generationRuleSchema, previewRuleSchema, skipOccurrencesSchema,
 } from '@/modules/recurring-templates/recurring-templates.schema'
 import { batchSchema } from '@/modules/recurring-templates/batches.schema'
@@ -38,7 +38,6 @@ export const WORK_DOCS: RouteDocs = {
   'GET /tasks/:id/history': { summary: 'Histórico da tarefa' },
   'DELETE /tasks/:id': { summary: 'Excluir tarefa', description: 'Só tarefa sem histórico; com histórico, use Desconsiderar (409). Fica na trilha de auditoria com a cópia da tarefa.' },
   'GET /tasks/:id/actions': { summary: 'O que a tela da tarefa pode oferecer', description: '`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).' },
-  'POST /tasks/:id/regenerate': { summary: 'Gerar de novo tarefa de recorrência', description: 'Refaz a tarefa a partir do modelo recorrente atual. Só tarefa sem histórico (mesma regra de excluir, inclusive aviso já enviado ao cliente); a cópia da antiga fica na trilha de auditoria.' },
   'POST /tasks/:id/model-update/preview': { summary: 'Prévia de atualizar uma tarefa pelo modelo', description: 'A mesma resposta da prévia por recorrência, só com esta tarefa. Nada é gravado.', body: previewTaskUpdateSchema },
   'POST /tasks/:id/model-update': { summary: 'Atualizar uma tarefa pelo modelo', description: 'Feito na hora. Sem movimentação, a tarefa é gerada de novo. Com movimentação, `movedAction` decide: `ADJUST` muda a própria tarefa; `REPLACE` desconsidera (com `reason`) e gera outra no lugar, na mesma transação. `planHash` diferente do atual → 409. Responde `result` e o `taskId` que passa a valer.', body: applyTaskUpdateSchema },
   'POST /tasks/:id/release': { summary: 'Liberar OS antes da dependência', description: 'Com justificativa.', body: releaseEarlySchema, roles: ['Admin', 'Gerente'] },
@@ -109,7 +108,6 @@ export const WORK_DOCS: RouteDocs = {
   'PATCH /recurring-templates/:id/assignments/:assignmentId': { summary: 'Alterar cliente da recorrência', body: updateAssignmentSchema },
   'DELETE /recurring-templates/:id/assignments/:assignmentId': { summary: 'Tirar cliente da recorrência' },
   'POST /recurring-templates/:id/assignments/bulk-generate': { summary: 'Gerar a competência para todos os clientes da recorrência', description: '`duePeriod` limita a um período do mês, por exemplo uma semana que falhou. Período de antes de uma troca de periodicidade gera o mês como a recorrência é hoje.', body: bulkGenerateSchema },
-  'POST /recurring-templates/:id/assignments/bulk-regenerate': { summary: 'Gerar de novo a competência para os clientes da recorrência', description: 'Cada tarefa segue a regra de `POST /tasks/:id/regenerate`; as que têm histórico voltam em `failed`.', body: bulkRegenerateSchema },
 
   'GET /template-imports/template': { summary: 'Baixar modelo de importação de tarefas recorrentes e modelos de OS', description: 'Planilha .xlsx gerada para o escritório: abas Recorrentes, OS, Vencimento local e Documentos, com listas de departamentos e dos tipos do robô ativos (globais e do escritório). 409 sem departamento. Só o admin; até 30 por hora por escritório.' },
   'POST /template-imports': { summary: 'Enviar planilha de tarefas recorrentes e modelos de OS (prévia)', description: 'Lê o modelo do escritório, aplica as mesmas regras da tela e guarda a prévia: por aba e linha, o que será criado, o que é pulado (nome já existe no escritório) e o que tem erro, e as próximas datas de cada tarefa recorrente por local. Nada é cadastrado aqui. Planilha de outro escritório, modelo desatualizado, aba ou coluna obrigatória faltando → 422. Coluna opcional faltando ou coluna fora do modelo viram aviso (não erro). Só o admin; até 10 por hora por escritório.', upload: { file: 'Modelo .xlsx do Tramita, até 5 MB' } },

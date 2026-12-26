@@ -9,7 +9,6 @@ import { createTaskSchema, updateTaskSchema, moveTaskSchema, reconsiderTaskSchem
 import { assumeTask, assumeTasksBulk } from './task-assume.service'
 import { createTask, moveTask, updateTask, reconsiderTask, deleteTask, getTaskActions, getTaskHistory, listTasks } from './tasks.service'
 import { getStaffScope } from '@/modules/staff-scope/staff-scope'
-import { regenerateTask } from '@/modules/recurring-templates/recurring-templates.service'
 import { applyTaskUpdateSchema, previewTaskUpdateSchema } from '@/modules/recurring-templates/task-updates.schema'
 import { previewTaskUpdate, updateOneTask } from '@/modules/recurring-templates/task-updates.service'
 
@@ -113,13 +112,6 @@ export async function tasksRoutes(app: FastifyInstance) {
     const role = request.user.role
     const scope = role === 'ORG_MANAGER' || role === 'ORG_MEMBER' ? await getStaffScope(request) : null
     return reply.send(await getTaskActions(id, request.user.organizationId!, actorFrom(request), scope))
-  })
-
-  app.post('/tasks/:id/regenerate', {
-    preHandler: [requireRole('ORG_ADMIN')],
-  }, async (request, reply) => {
-    const { id } = request.params as { id: string }
-    return reply.send(await regenerateTask(id, request.user.organizationId!, actorFrom(request)))
   })
 
   // Takes the recurring template, as it is now, to this task

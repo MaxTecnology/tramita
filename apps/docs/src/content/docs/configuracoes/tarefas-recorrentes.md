@@ -36,7 +36,7 @@ Nem toda obrigação vence no mesmo dia para todo mundo:
 - **Estadual** — a data acima é a padrão; cadastre as **UFs** que vencem em outro dia (e, se quiser, com outra regra de fim de semana). Vale o estado do cadastro do cliente.
 - **Municipal** — o mesmo, por **cidade**.
 
-Com **Só para os locais listados**, cliente de outro estado (ou cidade) **não recebe** a tarefa — ela aparece em "Gerações que falharam" como fora dos locais. Trocar a abrangência apaga as datas por estado/cidade já cadastradas (o Tramita pede confirmação).
+Com **Só para os locais listados**, cliente de outro estado (ou cidade) **não recebe** a tarefa. Se já estiver vinculado, ela aparece no Dashboard como **não gerada**, com o motivo. Trocar a abrangência apaga as datas por estado/cidade já cadastradas (o Tramita pede confirmação).
 
 Por isso o cadastro do cliente exige **estado e cidade** ([Clientes](/escritorio/clientes/#empresa)).
 
@@ -96,8 +96,8 @@ Para uma tarefa só, abra a tarefa e use **Atualizar pelo modelo**.
 ### Tarefas faltando
 O **Dashboard** avisa o que não foi gerado:
 
-- **Não foram geradas** — a geração falhou. Aparece o motivo.
-- **Faltam tarefas** — meses já abertos em que a geração automática ainda não respondia pelo cliente. O Tramita não cria sozinho: escolha **Gerar** ou **Dispensar**.
+- **Tarefas recorrentes não geradas** — a geração falhou. Aparece o motivo; corrija e clique em **Gerar novamente**, ou use **Dispensar**.
+- **Tarefas recorrentes faltando** — meses já abertos em que a geração automática ainda não respondia pelo cliente. O Tramita não cria sozinho: escolha **Gerar** ou **Dispensar**.
 
 ### Geração manual
 **Configurações › Geração manual** gera meses inteiros, de **todas as recorrências ativas** de uma vez, com a mesma prévia. Serve para um mês passado que faltou ou para adiantar um mês à frente, até 12 meses para cada lado. **Últimas gerações em lote** mostra o andamento e o resultado de cada uma.

@@ -5,7 +5,7 @@ import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment,
 } from '@/test/helpers'
 import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
-import { createTemplate, regenerateTask, type NewTemplate } from './recurring-templates.service'
+import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
 import { occurrencesInMonth, parseMonth } from './occurrences'
 
@@ -139,19 +139,6 @@ describe('generateOccurrence: failures', () => {
     await unserve(s)
     expect((await s.generate(FEB, true)).status).toBe('FAILED')
     expect(failureNotices()).toBe(2)
-  })
-
-  it('regenerating that cannot create the new task keeps the old one, its record and no trail', async () => {
-    const s = await setup()
-    const taskId = await created(s)
-    const [before] = await s.logs()
-    await unserve(s)
-    await expect(regenerateTask(taskId, s.org.id, s.actor)).rejects.toMatchObject({ statusCode: 422 })
-    expect(await prisma.task.findUnique({ where: { id: taskId } })).not.toBeNull()
-    expect(await s.logs()).toEqual([before])
-    const trail = await prisma.$queryRaw<unknown[]>`SELECT 1 FROM audit.events WHERE entity_id = ${taskId}`
-    expect(trail).toHaveLength(0)
-    expect(failureNotices()).toBe(0)
   })
 })
 
