@@ -90,6 +90,25 @@ root, com limite de memória e log rotacionado. Operação em `docs/OPERACAO.md`
   - a repetição é evitada por endereço: se alguém corrigir o telefone de uma pessoa entre duas tentativas do mesmo
     aviso, o número novo conta como outra pessoa.
 
+## Dependências com falhas conhecidas (2026-12-26)
+
+`pnpm audit --prod` caiu de 87 para 19 alertas sem trocar versão principal de dependência direta (Fastify 5.12,
+axios 1.22, React Router 7.18; algumas transitivas mudaram de versão principal junto). Instalado com `--config.minimumReleaseAge=20160`: só versões com 14 dias ou mais.
+
+- **Fastify ≥ 5.12 ignora `trustProxy` numérico em silêncio:** todo visitante apareceria com o IP do Traefik (um
+  limite de login só para todos e IP errado nos protocolos e na trilha). Trocado por `src/lib/trusted-proxy.ts`:
+  confia só no vizinho imediato e só em endereço interno. Se um dia entrar Cloudflare na frente, rever.
+  Limite que já existia: outro container na `dokploy-network` (rede compartilhada) também conta como proxy e poderia
+  forjar o IP. Restringir ao IP do Traefik só se ele for fixo.
+- **O que resta (19) e por que ficou:**
+  - `zod` 3 (memória com lista enorme): só corrigido no Zod 4, troca de versão principal. O corpo JSON é limitado
+    a 1 MB pelo Fastify, o que limita o efeito;
+  - `prisma` (`effect`, `deepmerge-ts`): usados só para ler o `prisma.config.ts`, que é nosso;
+  - `bullmq` (`semver`, `cron-parser`): só leem a versão do Redis e os horários escritos no código;
+  - `exceljs` (`unzipper`, `uuid`): a falha do `unzipper` é ao extrair arquivos para o disco; a importação lê em memória;
+  - `@aws-sdk` (`fast-xml-parser`): lê só respostas do Backblaze;
+  - `astro` (`css-what`, `domutils`, `esbuild`): só na compilação do site e da ajuda, com arquivos nossos.
+
 ## Cliente troca/remove documento (2026-12-03)
 
 Resolvidos antes de subir: trava como condição da gravação, mensagens por caso, arquivo anexado pelo escritório fica com o escritório, acessibilidade do cartão (rótulos com o nome do documento, foco, "ocupado" por linha), aviso com tipo próprio (`DOCUMENT_REMOVED`), arquivos removidos e substituídos escondidos do portal, inventário de rotas.
@@ -149,7 +168,7 @@ Resolvido no lote 1: usuário desativado não loga e o refresh recarrega papel/a
 
 **Lote 3 ✅ (2026-11-17):** webhook validado, idempotente e só por header; `PAYMENT_DELETED` só registra; `SUBSCRIPTION_DELETED` → `CANCELLED`, e `CANCELLED` passa a bloquear alterações como `SUSPENDED`; helmet; conteúdo do upload conferido com a extensão. Itens originais: webhook do Asaas idempotente por `payment.id`, ordem de eventos, `PAYMENT_DELETED` só da cobrança atual, payload com Zod e token só por header (BAIXO-5); `@fastify/helmet`, política de senha (BAIXO-6); conferência de magic bytes no upload (BAIXO-3); register público com limite estrito e tratamento de P2002 se um dia for religado (MÉDIO-4).
 
-**Verificar:** `trustProxy: 1` vs. a cadeia real de proxies em produção (Traefik/Cloudflare) e número de réplicas da API (rate limit em memória).
+**Verificado ✅ (2026-12-26):** a cadeia em produção é internet → Traefik → API pela rede interna do Docker, sem Cloudflare. O `trustProxy: 1` virou `src/lib/trusted-proxy.ts` (ver "Dependências com falhas conhecidas"). O rate limit já usa contadores no Redis.
 
 ## Tarefa passada para alguém de outro departamento ✅ (decidido e resolvido em 2026-11-17)
 

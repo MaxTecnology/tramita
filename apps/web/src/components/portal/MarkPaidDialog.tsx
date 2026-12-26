@@ -22,12 +22,15 @@ export function MarkPaidDialog({ protocolId, amount, open, onOpenChange, onDone 
   const [erro, setErro] = useState<string | null>(null)
 
   const payMutation = useMutation({
-    mutationFn: (apiAmount: string) => {
-      if (!proof) return api.post(`/portal/protocols/${protocolId}/pay`, { amount: apiAmount })
+    mutationFn: async (apiAmount: string): Promise<void> => {
+      if (!proof) {
+        await api.post(`/portal/protocols/${protocolId}/pay`, { amount: apiAmount })
+        return
+      }
       const form = new FormData()
       form.append('amount', apiAmount) // before the file: read from the same multipart stream
       form.append('file', proof)
-      return api.post(`/portal/protocols/${protocolId}/pay`, form)
+      await api.post(`/portal/protocols/${protocolId}/pay`, form)
     },
     onSuccess: () => { toast.success('Guia marcada como paga'); onDone() },
     onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao marcar como pago')),
