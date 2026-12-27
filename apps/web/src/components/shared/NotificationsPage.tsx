@@ -49,9 +49,9 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
   const types = side === 'staff' ? STAFF_TYPES : CLIENT_TYPES
 
   return (
-    <div className={cn('p-4 md:p-6 space-y-4 max-w-4xl', side === 'client' && 'md:px-8 md:pr-24')}>
+    <div className={cn('p-4 md:p-6 space-y-4 max-w-4xl', side === 'client' && 'max-w-none md:px-8 md:pr-24')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg md:text-xl font-bold text-foreground">Notificações</h1>
+        <h1 className={cn('font-bold text-foreground', side === 'client' ? 'text-2xl leading-8 tracking-tight md:text-[28px] md:leading-9' : 'text-lg md:text-xl')}>Notificações</h1>
         <button
           type="button"
           onClick={() => readAll.mutate()}

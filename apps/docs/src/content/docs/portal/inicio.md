@@ -1,16 +1,31 @@
 ---
 title: Início do portal
-description: O resumo que o cliente vê ao entrar — documentos a enviar, guias a pagar, aprovações, processos e mensagens.
+description: A lista do que o cliente precisa fazer, por vencimento, e o que chegou de novo do escritório.
 sidebar:
   order: 2
 ---
 
-**Início** é a primeira tela do portal: um resumo do que pede atenção na empresa escolhida.
+**Início** é a primeira tela do portal. Mostra numa lista só o que espera o cliente na empresa escolhida, com o que vence antes em cima.
 
-- **Documentos a enviar** — quantos documentos o escritório pediu e ainda faltam. Leva a [Enviar documentos](/portal/enviar-documentos/).
-- **Guias a pagar** — as guias que vencem nos próximos dias e ainda não foram marcadas como pagas ("Nada vencendo nos próximos 7 dias." quando não há). Leva a [Documentos recebidos](/portal/documentos-recebidos/).
-- **Aguardando sua aprovação** — quando o escritório envia um arquivo para o cliente aprovar ("O escritório enviou 2 arquivos para você aprovar"). Veja [Aprovar um arquivo](/portal/processos/#aprovar-um-arquivo).
-- **Processos em andamento** — atalho para [Processos](/portal/processos/).
-- **Mensagens do escritório** — as conversas com mensagem nova.
+## O que fazer
+O título diz quantos itens esperam ("4 itens esperam você"). Cada linha leva direto ao lugar certo:
 
-O menu do portal tem: **Início**, **Documentos recebidos**, **Enviar documentos**, **Processos**, **Solicitações** e **Perfil**. No celular, o menu fica na barra de baixo. O sino mostra os avisos (documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo.
+- **Guias a pagar** — o vencimento e o valor. Guia vencida aparece em vermelho. Leva ao documento, em [Documentos](/portal/documentos-recebidos/).
+- **Documentos a enviar** — o que o escritório pediu, com o prazo. Um documento **recusado** mostra o motivo e pede outro arquivo. Leva a [Enviar](/portal/enviar-documentos/).
+- **Aprovações** — arquivos que esperam o "de acordo" do cliente. Veja [Aprovar um arquivo](/portal/processos/#aprovar-um-arquivo).
+
+Os botões acima da lista mostram só um tipo: **Tudo**, **Guias a pagar**, **A enviar** ou **Aprovar**. Sem nada pendente, aparece **Tudo em dia**.
+
+## Ao lado da lista
+No celular, estes blocos ficam embaixo:
+
+- **Mensagens novas** — conversas com mensagem do escritório ainda não lida. Leva a [Conversas](/portal/conversas/).
+- **Chegou do escritório** — os últimos documentos ainda não abertos.
+- **Processos em andamento** — a etapa e o andamento de cada um. Leva a [Processos](/portal/processos/).
+
+## O menu
+No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**, **Conversas**, **Processos** e **Solicitações**. Embaixo ficam o nome da pessoa (que abre o [perfil](/portal/entrar/#perfil)) e **Sair**. O número ao lado de **Enviar** conta os documentos e as aprovações pendentes; ao lado de **Conversas**, as conversas não lidas.
+
+No celular, a barra de baixo tem **Início**, **Documentos**, **Enviar**, **Conversas** e **Mais**. Em **Mais** estão Processos, Solicitações, Notificações, os dados e a senha, a aparência e **Sair**.
+
+O sino mostra os avisos (documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).

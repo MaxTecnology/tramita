@@ -121,7 +121,7 @@ export default function PortalProfile() {
           </Panel>
           <Panel title="Aparência">
             <p className="mb-3 text-sm text-muted-foreground">Claro, escuro ou automático (segue o seu aparelho).</p>
-            <ThemeToggle />
+            <ThemeToggle showLabels />
           </Panel>
         </div>
       </div>

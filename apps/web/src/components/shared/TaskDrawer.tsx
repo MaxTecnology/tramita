@@ -853,7 +853,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                   tab === t.id ? 'border-accent text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
-                {t.icon}
+                <span className="hidden sm:contents">{t.icon}</span>
                 {t.label}
               </button>
             ))}

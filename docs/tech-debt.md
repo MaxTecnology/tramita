@@ -1,13 +1,6 @@
 # Débito Técnico — Tramita
 
 
-## Portal: Processos ignora a empresa escolhida (2026-12-27)
-
-`GET /boards` para o papel CLIENT devolve os processos de todas as empresas a que a pessoa tem acesso, e
-`apps/web/src/pages/portal/Boards.tsx` não filtra pela empresa selecionada nem mostra o nome dela. Quem
-acompanha duas empresas vê os processos misturados. Não há vazamento: são empresas a que a pessoa já tem
-acesso. Resolver junto com o portal novo (`docs/superpowers/specs/2026-12-27-portal-novo-design.md`).
-
 ## Blindagem de produção (2026-12-19)
 
 Resolvidos: índices nas FKs quentes, limpeza das filas por idade, erro de worker logado, timeout nas

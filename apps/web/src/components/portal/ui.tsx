@@ -19,7 +19,7 @@ export function PortalPage({ title, subtitle, back, actions, band = false, child
 }) {
   return (
     <div className={cn('flex min-h-full flex-col gap-4 px-4 pb-6 md:gap-5 md:px-8 md:pb-8 md:pt-6', band ? 'pt-0' : 'pt-4')}>
-      <header className={cn('flex flex-wrap items-end justify-between gap-3 md:pr-16', band && '-mx-4 rounded-b-[26px] bg-band px-5 pb-5 pt-2 text-white md:mx-0 md:rounded-none md:bg-transparent md:p-0 md:pr-16 md:text-foreground')}>
+      <header className={cn('flex flex-wrap items-start justify-between gap-3 md:pr-16', band && '-mx-4 rounded-b-[26px] bg-band px-5 pb-5 pt-2 text-white md:mx-0 md:rounded-none md:bg-transparent md:p-0 md:pr-16 md:text-foreground')}>
         <div className="min-w-0">
           {back && (
             <Link to={back.to} className="mb-1 inline-flex min-h-8 items-center gap-1.5 text-sm font-bold text-accent hover:underline">

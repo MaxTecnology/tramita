@@ -663,6 +663,8 @@ ou
 
 ## Portal do Cliente — Documentos recebidos, Início e Enviar documentos (2026-11-12)
 
+Telas do portal desde 2026-12-27: `docs/superpowers/specs/2026-12-27-portal-novo-design.md` (Início em lista única, Conversas, Mais no celular, logo do escritório, "Pedir guia atualizada").
+
 Portal centrado em documentos (spec `docs/superpowers/specs/2026-11-12-portal-cliente-documentos-design.md`). Todo documento que o cliente recebe é um `Protocol`; a entrega (`TaskDeliverable`) concluída numa tarefa `visibleToClient` gera/atualiza o protocolo dela (1:1, `Protocol.deliverableId`). Documento enviado **nunca some** se a tarefa for ocultada depois; só o cancelamento (exceção) o tira do portal. Valores trafegam como string decimal com ponto (`"1234.56"`); o front converte do formato brasileiro.
 
 ### GET `/portal/home?clientId=` _(CLIENT)_ — `{ unpaidGuides: { count, overdueCount }, documentsToSend, documentsToSendInProcesses, processesInProgress, dueThisWeek: { kind: 'guide'|'request', id, title, dueDate, amount? }[], unreadMessages: { count, link|null }, pendingApprovals, pendingApprovalLink|null, todo: { kind: 'guide'|'document'|'approval', id, title, taskTitle, dueDate|null, amount|null, rejectionReason|null, link }[], newDocuments: { id, title, createdAt }[] }` — tudo no escopo de departamento do usuário. `unreadMessages.count` = conversas (tarefas) com comentário do escritório não lido no sino; `link` abre a mais antiga. `pendingApprovalLink` abre a aprovação pendente mais antiga. `todo` = tudo o que espera o cliente, por vencimento (sem data no fim); `newDocuments` = até 5 recebidos ainda não abertos, sem as guias que já estão em `todo`

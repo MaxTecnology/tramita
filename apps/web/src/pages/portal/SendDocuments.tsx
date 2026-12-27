@@ -201,7 +201,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
             {groups.map((g) => {
               const talking = conversationTaskId === g.taskId
               return (
-                <section key={g.taskId} id={`task-${g.taskId}`} className="scroll-mt-20 rounded-lg bg-surface pb-1 md:scroll-mt-4">
+                <section key={g.taskId} id={`task-${g.taskId}`} className="scroll-mt-20 overflow-hidden rounded-lg bg-surface md:scroll-mt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                     <div className="min-w-0">
                       <h2 className="break-words text-[17px] font-bold text-foreground">{g.title}</h2>
@@ -226,7 +226,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                     </button>
                   </div>
                   {g.approvals.length > 0 && (
-                    <div className="divide-y divide-border border-b border-border">
+                    <div className={cn('divide-y divide-border', (g.requests.length > 0) && 'border-b border-border')}>
                       {g.approvals.map((a) => <PortalApproval key={a.id} approval={a} onChanged={refresh} />)}
                     </div>
                   )}
@@ -252,9 +252,9 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                       ))}
                     </div>
                   )}
-                  {talking && user && (
+                  {talking && (
                     <div className="border-t border-border px-4 py-3">
-                      <Comments entityType="task" entityId={g.taskId} currentUserId={user.id} role="CLIENT" />
+                      <Comments entityType="task" entityId={g.taskId} currentUserId={clientId} role="CLIENT" />
                     </div>
                   )}
                 </section>

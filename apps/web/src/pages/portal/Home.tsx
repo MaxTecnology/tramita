@@ -21,7 +21,7 @@ const KIND = {
 function describe(t: TodoItem, late: boolean): string {
   if (t.kind === 'guide') {
     const when = !t.dueDate ? 'Guia a pagar' : late ? 'Guia vencida' : `Guia vence ${nearDateLabel(t.dueDate)}`
-    return t.amount ? `${when}, ${formatBRL(t.amount)}` : when
+    return t.amount ? `${when}, ${formatBRL(t.amount).replace(' ', '\u00a0')}` : when // the sign never stays alone in a line
   }
   if (t.rejectionReason) return `Recusado: ${t.rejectionReason}`
   if (t.kind === 'approval') return `${t.taskTitle}, falta sua aprovação`

@@ -1,6 +1,6 @@
 # Portal do cliente no padrão do aplicativo
 
-**Estado:** desenho em avaliação pelo Max. Nada programado.
+**Estado:** desenho aprovado pelo Max em 2026-12-27; programado na branch `feat/aplicativo-cliente`.
 **Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Portal do cliente".
 
 ## Objetivo
@@ -27,7 +27,8 @@ Cada linha das tabelas abaixo tem que funcionar no portal novo e ter teste (unit
 | `/portal/notifications` | Notificações | igual |
 | `/portal/profile` | Perfil | igual |
 | `/portal/tasks`, `/portal/protocols` | redirecionam para `/portal/documents` | igual |
-| `/portal/conversations` | não existe | **novo** |
+| `/portal/conversations` (`?task=id`, `?request=id`) | não existe | **novo** |
+| `/portal/more` | não existe | **novo**: no celular, o que não cabe na barra de baixo |
 
 As 24 rotas `/portal/*` do catálogo da API, `/boards`,
 comentários e notificações continuam com o mesmo contrato. Só entram campos ou rotas novas.
@@ -57,7 +58,7 @@ comentários e notificações continuam com o mesmo contrato. Só entram campos 
 2. **Conversas:** reúne tarefas, processos e solicitações. Precisa de rota nova, com o mesmo controle de
    empresa e departamento; mensagem interna do escritório nunca aparece.
 3. **Logo do escritório:** envio nas configurações e exibição no portal; sem logo, aparece o nome.
-4. **"Pedir guia atualizada":** abre a conversa da tarefa da guia. Ideia nova, depende do ok do Max.
+4. **"Pedir guia atualizada":** abre a conversa da tarefa da guia. Aprovado pelo Max em 2026-12-27.
 
 ## Corrigir junto
 

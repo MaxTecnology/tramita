@@ -74,7 +74,7 @@ export function ChoiceGroup<T extends string | number>({ label, value, options, 
                 : variant === 'pills'
                   ? cn('min-h-11 rounded-xl px-4 text-sm', checked ? 'bg-button text-button-foreground' : 'bg-surface text-foreground hover:bg-neutral-bg')
                 : variant === 'quiet'
-                  ? cn('min-h-[calc(var(--control-h-sm)-0.125rem)] flex-1 rounded py-1.5', checked ? 'bg-neutral-bg text-accent' : 'text-muted-foreground hover:text-foreground')
+                  ? cn('min-h-[calc(var(--control-h-sm)-0.125rem)] flex-1 rounded py-1.5', !o.iconOnly && 'text-sm', checked ? 'bg-neutral-bg text-accent' : 'text-muted-foreground hover:text-foreground')
                   : cn('rounded px-3 py-1.5 text-sm', checked ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-neutral-bg hover:text-foreground'),
             )}
           >

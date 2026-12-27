@@ -7,7 +7,6 @@ import { TaskDrawer } from '@/components/portal/TaskDrawer'
 import { CLIENT_STATUS_LABEL, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_COLOR } from '@/components/shared/TaskDrawer'
 import { PortalPage, portalField, ProgressBar } from '@/components/portal/ui'
 import { processProgress } from '@/components/portal/data'
-import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import type { Board, Task } from '@/types'
@@ -19,7 +18,6 @@ export default function PortalBoard() {
   useBoardStream(boardId)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [titleSearch, setTitleSearch] = useState('')
-  const { user } = useAuth()
   const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null)
   const clearLinkedTask = useLinkedItem('task', setLinkedTaskId)
 
@@ -108,7 +106,8 @@ export default function PortalBoard() {
       {selectedTask && (
         <TaskDrawer
           task={selectedTask}
-          currentUserId={user?.id ?? ''}
+          // A message of the client belongs to the company
+          currentUserId={board.clientId ?? ''}
           role="CLIENT"
           onClose={() => { setSelectedTask(null); clearLinkedTask() }}
         />
