@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageSquare, Send } from 'lucide-react'
+import { LayoutGrid, MessageSquare, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
@@ -12,6 +12,8 @@ import { Comments } from '@/components/shared/Comments'
 import { notificationsApi, UNREAD_KEY, LIST_KEY } from '@/components/shared/notifications'
 import { PortalApproval } from '@/components/portal/PortalApproval'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
+import { CountBadge, Empty, PortalPage, portalField, Tag } from '@/components/portal/ui'
+import { usePortalHome } from '@/components/portal/data'
 import type { Approval } from '@/components/shared/approvals'
 import { LoadError, LoadNotice } from '@/components/ui/load-error'
 
@@ -43,7 +45,7 @@ interface TaskGroup {
 }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-const monthLabel = (c: string) => `${MONTHS[Number(c.slice(5, 7)) - 1]}/${c.slice(0, 4)}`
+const monthLabel = (c: string) => `${MONTHS[Number(c.slice(5, 7)) - 1]} de ${c.slice(0, 4)}`
 
 function currentCompetence(): string {
   return new Date().toISOString().slice(0, 7)
@@ -124,6 +126,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ['portal-requests-month', clientId] })
         queryClient.invalidateQueries({ queryKey: ['portal-home', clientId] })
+        queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
         queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
         queryClient.invalidateQueries({ queryKey: LIST_KEY })
       })
@@ -142,41 +145,38 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   const toggleConversation = (taskId: string) => {
     if (conversationTaskId === taskId) { setConversationTaskId(null); clearLinkedTask() } else setConversationTaskId(taskId)
   }
-  const homeQuery = useQuery<{ documentsToSendInProcesses: number }>({
-    queryKey: ['portal-home', clientId],
-    queryFn: () => api.get('/portal/home', { params: { clientId } }).then((r) => r.data),
-    enabled: !!clientId,
-  })
+  const homeQuery = usePortalHome(clientId)
   const { data: home } = homeQuery
   const inProcesses = home?.documentsToSendInProcesses ?? 0
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg md:text-xl font-bold text-foreground">Enviar documentos</h1>
-        {months.length > 0 && (
+    <PortalPage
+      title="Enviar documentos"
+      subtitle={competence ? `O que o escritório pediu para ${monthLabel(competence)}` : undefined}
+      actions={months.length > 0 && (
           <select
             value={competence}
             onChange={(e) => setCompetence(e.target.value)}
             aria-label="Mês"
-            className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-foreground"
+            className={cn(portalField, 'md:w-[290px]')}
           >
             {/* A month reached by a link that has nothing asked any more (a task disregarded meanwhile) */}
             {competence && !months.some((m) => m.competence === competence) && (
-              <option value={competence}>{monthLabel(competence)} — nada pedido</option>
+              <option value={competence}>{monthLabel(competence)}, nada pedido</option>
             )}
             {months.map((m) => (
               <option key={m.competence} value={m.competence}>
-                {monthLabel(m.competence)}{m.pending > 0 ? ` — ${m.pending} pendente${m.pending > 1 ? 's' : ''}` : ' — em dia'}
+                {monthLabel(m.competence)}{m.pending > 0 ? `, ${m.pending} pendente${m.pending > 1 ? 's' : ''}` : ', em dia'}
               </option>
             ))}
           </select>
-        )}
-      </div>
+      )}
+    >
 
       {inProcesses > 0 && (
-        <Link to="/portal/board" className="block rounded-md border border-warning-text/40 bg-warning-bg px-3 py-2 text-sm text-warning-text hover:underline">
-          {inProcesses === 1 ? 'Há 1 documento pedido' : `Há ${inProcesses} documentos pedidos`} dentro de processos — ver processos
+        <Link to="/portal/board" className="flex min-h-11 items-center gap-2.5 rounded-xl bg-warning-bg px-4 py-3 text-sm font-bold text-warning-text hover:underline">
+          <LayoutGrid size={20} aria-hidden className="shrink-0" />
+          <span>{inProcesses === 1 ? 'Há 1 documento pedido dentro de um processo.' : `Há ${inProcesses} documentos pedidos dentro de processos.`} Ver processos</span>
         </Link>
       )}
 
@@ -187,29 +187,26 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
       ) : monthsQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : months.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
-          <Send size={40} className="mb-3 opacity-40" />
-          <p className="text-sm font-medium">Nenhum documento pedido pelo escritório</p>
-        </div>
+        <Empty icon={<Send size={44} />} title="Nenhum documento pedido">Quando o escritório precisar de algo, aparece aqui.</Empty>
       ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : dataQuery.isLoadingError ? (
         <LoadError what="os documentos do mês" query={dataQuery} />
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">Documentos e conversas do escritório referentes a {competence && monthLabel(competence)}.</p>
           {groups.length === 0 && (
-            <p className="rounded-lg border border-border bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Nada pedido pelo escritório neste mês.</p>
+            <p className="rounded-lg bg-surface px-4 py-10 text-center text-sm text-muted-foreground">Nada pedido pelo escritório neste mês.</p>
           )}
-          <div className="space-y-3">
+          <div className="space-y-4">
             {groups.map((g) => {
               const talking = conversationTaskId === g.taskId
               return (
-                <section key={g.taskId} id={`task-${g.taskId}`} className="rounded-lg border border-border bg-surface">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-semibold text-foreground">{g.title} — {g.departmentName}</h2>
-                      {g.closed && <span className="rounded bg-neutral-bg px-1.5 py-0.5 text-[11px] font-medium text-neutral-text">Encerrada pelo escritório</span>}
+                <section key={g.taskId} id={`task-${g.taskId}`} className="scroll-mt-20 rounded-lg bg-surface pb-1 md:scroll-mt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                    <div className="min-w-0">
+                      <h2 className="break-words text-[17px] font-bold text-foreground">{g.title}</h2>
+                      <p className="text-sm text-muted-foreground">{g.departmentName}</p>
+                      {g.closed && <Tag tone="neutral">Encerrada pelo escritório</Tag>}
                     </div>
                     <button
                       type="button"
@@ -217,16 +214,14 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
                       aria-label={g.unreadMessages > 0 ? `Conversa (${g.unreadMessages} não lida${g.unreadMessages > 1 ? 's' : ''})` : 'Conversa'}
                       onClick={() => toggleConversation(g.taskId)}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium',
-                        talking ? 'bg-neutral-bg text-accent' : 'text-accent-hover hover:bg-neutral-bg',
+                        'inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                        talking ? 'bg-neutral-bg text-accent' : 'text-accent hover:bg-neutral-bg',
                       )}
                     >
-                      <MessageSquare size={13} />
+                      <MessageSquare size={18} aria-hidden />
                       Conversa
                       {g.unreadMessages > 0 && (
-                        <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-danger-text text-danger-foreground text-[10px] font-semibold flex items-center justify-center">
-                          {g.unreadMessages}
-                        </span>
+                        <CountBadge>{g.unreadMessages}</CountBadge>
                       )}
                     </button>
                   </div>
@@ -268,7 +263,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
           </div>
         </>
       )}
-    </div>
+    </PortalPage>
   )
 }
 

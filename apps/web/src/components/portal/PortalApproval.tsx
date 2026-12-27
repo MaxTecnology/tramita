@@ -30,7 +30,7 @@ export function PortalApproval({ approval: a, onChanged }: { approval: Approval;
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{a.title}</p>
-          <a href={a.fileUrl} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">{a.fileName}</a>
+          <a href={a.fileUrl} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">{a.fileName}</a>
         </div>
         <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap', badge.className)}>
           {a.status === 'PENDING' ? 'Aguardando sua aprovação' : badge.label}

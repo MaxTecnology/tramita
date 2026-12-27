@@ -1,24 +1,18 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { ArrowLeft, Search } from 'lucide-react'
 import { useBoardStream } from '@/hooks/useBoardStream'
 import { TaskDrawer } from '@/components/portal/TaskDrawer'
-import { CLIENT_STATUS_LABEL, STATUS_COLOR } from '@/components/shared/TaskDrawer'
+import { CLIENT_STATUS_LABEL, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_COLOR } from '@/components/shared/TaskDrawer'
+import { PortalPage, portalField, ProgressBar } from '@/components/portal/ui'
+import { processProgress } from '@/components/portal/data'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import type { Board, Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { LoadError, isNotFound } from '@/components/ui/load-error'
-
-const PRIORITY_LABELS: Record<string, string> = {
-  LOW: 'Baixa',
-  MEDIUM: 'Média',
-  HIGH: 'Alta',
-  URGENT: 'Urgente',
-}
 
 export default function PortalBoard() {
   const { boardId } = useParams<{ boardId: string }>()
@@ -47,17 +41,6 @@ export default function PortalBoard() {
   if (boardQuery.isLoadingError && !isNotFound(boardQuery.error)) return <LoadError what="o processo" query={boardQuery} />
   if (!board) return <div className="p-8 text-muted-foreground">Processo não encontrado.</div>
 
-  const tasks = board.columns.flatMap((c) => c.tasks).filter((t) => t.status !== 'DISREGARDED')
-  const maxPos = board.columns.length - 1
-  const progress = tasks.length === 0 || maxPos <= 0
-    ? 0
-    : Math.round(
-        tasks.reduce((acc, t) => {
-          const col = board.columns.find((c) => c.id === t.columnId)
-          return acc + (col?.position ?? 0) / maxPos
-        }, 0) / tasks.length * 100,
-      )
-
   const filteredColumns = board.columns.map((col) => ({
     ...col,
     tasks: titleSearch.trim()
@@ -68,104 +51,58 @@ export default function PortalBoard() {
   }))
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border bg-surface">
-        <Link to="/portal/board" aria-label="Voltar para processos" className="text-muted-foreground hover:text-foreground">
-          <ArrowLeft size={18} />
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-lg font-semibold text-foreground">{board.title}</h1>
-          <div className="flex items-center gap-3 mt-1">
-            <div className="flex-1 h-1.5 bg-neutral-bg rounded-full overflow-hidden">
-              <div
-                className={cn('h-full rounded-full transition-all', progress >= 80 ? 'bg-success-text' : 'bg-accent')}
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <span className="text-xs text-muted-foreground flex-shrink-0">{progress}% concluído</span>
-          </div>
-        </div>
+    <PortalPage
+      title={board.title}
+      subtitle={board.dueDate ? `Prazo ${formatDateOnlyUTC(board.dueDate)}` : undefined}
+      back={{ to: '/portal/board', label: 'Voltar para processos' }}
+    >
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-5">
+        <div className="flex-1"><ProgressBar value={processProgress(board)} /></div>
+        <input
+          type="search"
+          aria-label="Buscar tarefa"
+          placeholder="Buscar por título..."
+          value={titleSearch}
+          onChange={(e) => setTitleSearch(e.target.value)}
+          className={cn(portalField, 'md:w-[300px]')}
+        />
       </div>
 
-      {/* Title search */}
-      <div className="px-4 md:px-6 py-2 border-b border-border bg-surface">
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Buscar por título..."
-            value={titleSearch}
-            onChange={(e) => setTitleSearch(e.target.value)}
-            className="w-full h-8 rounded-md border border-border bg-surface text-foreground pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto md:overflow-x-auto p-4 md:p-6">
-        <div className="flex flex-col md:flex-row gap-4 md:h-full">
-          {filteredColumns.map((column) => (
-            <div key={column.id} className="w-full md:flex-shrink-0 md:w-64">
-              <div
-                className="flex items-center justify-between mb-3 pb-2 border-b-2"
-                style={{ borderBottomColor: column.color ?? '#e5e7eb' }}
-              >
-                <h3 className="text-sm font-semibold text-foreground">{column.title}</h3>
-                <span className="text-xs text-muted-foreground bg-neutral-bg rounded-full px-2 py-0.5">
-                  {column.tasks.length}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                {column.tasks.map((task) => {
-                  const isOverdue =
-                    task.dueDate !== null &&
-                    task.status !== 'DONE' &&
-                    isPastDateOnlyUTC(task.dueDate)
-
-                  return (
-                    <div
-                      key={task.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Abrir tarefa: ${task.title}`}
-                      onClick={() => setSelectedTask(task)}
-                      onKeyDown={(e) => e.key === 'Enter' && setSelectedTask(task)}
-                      className={cn(
-                        'bg-surface rounded-lg p-3 shadow-sm border cursor-pointer hover:shadow-md transition-shadow',
-                        isOverdue ? 'border-danger-text/60' : 'border-border',
-                      )}
-                    >
-                      <p className="text-sm font-medium text-foreground line-clamp-2">{task.title}</p>
-                      <div className="flex items-center gap-2 mt-2 flex-wrap">
-                        {task.status !== 'OPEN' && (
-                          <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', STATUS_COLOR[task.status])}>
-                            {CLIENT_STATUS_LABEL[task.status]}
-                          </span>
-                        )}
-                        <span className={cn(
-                          'text-xs font-medium px-2 py-0.5 rounded-full',
-                          ({
-                            LOW: 'bg-neutral-bg text-muted-foreground',
-                            MEDIUM: 'bg-info-bg text-info-text',
-                            HIGH: 'bg-warning-bg text-warning-text',
-                            URGENT: 'bg-danger-bg text-danger-text',
-                          } as Record<string, string>)[task.priority] ?? 'bg-neutral-bg text-muted-foreground',
-                        )}>
-                          {PRIORITY_LABELS[task.priority] ?? task.priority}
-                        </span>
-                        {task.dueDate && (
-                          <span className={cn('text-xs', isOverdue ? 'text-danger-text font-medium' : 'text-muted-foreground')}>
-                            {isOverdue ? '⚠ ' : ''}{formatDateOnlyUTC(task.dueDate)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+      {/* Phone: one stage under the other; computer: side by side */}
+      <div className="flex flex-col gap-5 md:-mx-8 md:flex-row md:gap-4 md:overflow-x-auto md:px-8 md:pb-3">
+        {filteredColumns.map((column) => (
+          <section key={column.id} className="flex w-full flex-col gap-2.5 md:w-64 md:shrink-0">
+            <h2 className="flex items-center justify-between border-b-[3px] pb-2 text-sm font-bold text-muted-foreground" style={{ borderBottomColor: column.color ?? 'var(--color-border)' }}>
+              {column.title}
+              <span className="rounded-full bg-surface px-2.5 py-0.5 text-[13px]">{column.tasks.length}</span>
+            </h2>
+            {column.tasks.map((task) => {
+              const isOverdue = task.dueDate !== null && task.status !== 'DONE' && task.status !== 'DISREGARDED' && isPastDateOnlyUTC(task.dueDate)
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  aria-label={`Abrir tarefa: ${task.title}`}
+                  onClick={() => setSelectedTask(task)}
+                  className="flex flex-col gap-2.5 rounded-[14px] border-2 border-transparent bg-surface p-3.5 text-left hover:border-accent focus-visible:border-accent focus-visible:outline-none"
+                >
+                  <span className="line-clamp-3 break-words text-[15px] font-bold text-foreground">{task.title}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {task.status !== 'OPEN' && (
+                      <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-bold leading-4', STATUS_COLOR[task.status])}>{CLIENT_STATUS_LABEL[task.status]}</span>
+                    )}
+                    <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-bold leading-4', PRIORITY_COLOR[task.priority])}>{PRIORITY_LABEL[task.priority]}</span>
+                    {task.dueDate && (
+                      <span className={cn('text-[13px]', isOverdue ? 'font-bold text-danger-text' : 'text-muted-foreground')}>
+                        {isOverdue && 'Venceu '}{formatDateOnlyUTC(task.dueDate).slice(0, 5)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              )
+            })}
+          </section>
+        ))}
       </div>
 
       {selectedTask && (
@@ -176,6 +113,6 @@ export default function PortalBoard() {
           onClose={() => { setSelectedTask(null); clearLinkedTask() }}
         />
       )}
-    </div>
+    </PortalPage>
   )
 }

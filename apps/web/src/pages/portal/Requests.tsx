@@ -9,9 +9,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Comments } from '@/components/shared/Comments'
 import { cn, mensagemDeErro } from '@/lib/utils'
-import { Plus, Inbox, ExternalLink, ChevronDown, ChevronUp, Paperclip } from 'lucide-react'
+import { Inbox, LayoutGrid, MessageSquare, Paperclip, Plus } from 'lucide-react'
 import type { ClientRequest, PortalService } from '@/types'
 import { toast } from 'sonner'
+import { Empty, PortalPage, Tag, type Tone } from '@/components/portal/ui'
 import { usePortalClient } from './Layout'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { askConfirm } from '@/components/ui/app-dialogs'
@@ -27,19 +28,20 @@ const STATUS_LABEL: Record<ClientRequest['status'], string> = {
   NEEDS_INFO: 'Aguardando resposta',
 }
 
-const STATUS_STYLE: Record<ClientRequest['status'], string> = {
-  PENDING: 'bg-warning-bg text-warning-text',
-  APPROVED: 'bg-success-bg text-success-text',
-  REJECTED: 'bg-danger-bg text-danger-text',
-  CANCELLED: 'bg-neutral-bg text-muted-foreground',
-  NEEDS_INFO: 'bg-info-bg text-info-text',
+const STATUS_TONE: Record<ClientRequest['status'], Tone> = {
+  PENDING: 'warning',
+  APPROVED: 'success',
+  REJECTED: 'danger',
+  CANCELLED: 'neutral',
+  NEEDS_INFO: 'info',
 }
+
+const EMPTY = { title: '', description: '', departmentId: '', service: '', competence: '' }
 
 export default function PortalRequests() {
   const qc = useQueryClient()
   const { clientId } = usePortalClient()
   const [open, setOpen] = useState(false)
-const EMPTY = { title: '', description: '', departmentId: '', service: '', competence: '' }
   const [form, setForm] = useState(EMPTY)
   const [files, setFiles] = useState<File[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -123,44 +125,34 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
   if (isLoading) return <div className="p-6 text-muted-foreground text-sm">Carregando...</div>
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg md:text-xl font-bold text-foreground">Minhas Solicitações</h1>
-        <Button onClick={() => setOpen(true)} className="bg-accent hover:bg-accent-hover text-accent-foreground gap-2">
-          <Plus size={16} />
-          Nova solicitação
-        </Button>
-      </div>
-
+    <PortalPage
+      title="Solicitações"
+      subtitle="Peça um serviço e acompanhe a resposta"
+      actions={<Button onClick={() => setOpen(true)} className="gap-2"><Plus size={18} aria-hidden /> Nova solicitação</Button>}
+    >
       {requestsQuery.isLoadingError ? (
         <LoadError what="as solicitações" query={requestsQuery} />
       ) : requests.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
-          <Inbox size={48} className="mb-3 opacity-40" />
-          <p className="text-sm font-medium">Nenhuma solicitação ainda</p>
-          <p className="text-xs mt-1">Use o botão acima para pedir algo ao seu escritório.</p>
-        </div>
+        <Empty icon={<Inbox size={44} />} title="Nenhuma solicitação ainda">Use o botão acima para pedir algo ao seu escritório.</Empty>
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-border rounded-lg bg-surface px-4 md:px-5">
           {requests.map((r) => {
             const isExpanded = expandedId === r.id
             return (
-              <div key={r.id} id={`request-${r.id}`} className="bg-surface rounded-lg border border-border px-4 py-3">
+              <div key={r.id} id={`request-${r.id}`} className="scroll-mt-20 py-4 md:scroll-mt-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">{r.title}</p>
-                    {r.description && <p className="text-xs text-muted-foreground mt-0.5">{r.description}</p>}
+                    <h2 className="break-words text-base font-bold text-foreground">{r.title}</h2>
+                    {r.description && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-muted-foreground">{r.description}</p>}
                     {r.status === 'REJECTED' && r.rejectionReason && (
-                      <p className="text-xs text-danger-text mt-1 italic">Motivo: {r.rejectionReason}</p>
+                      <p className="mt-1 text-sm text-danger-text">Motivo: {r.rejectionReason}</p>
                     )}
                     {r.status === 'CANCELLED' && r.cancelledByType === 'USER' && r.cancellationReason && (
-                      <p className="text-xs text-muted-foreground mt-1 italic">Cancelada pelo escritório — motivo: {r.cancellationReason}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Cancelada pelo escritório — motivo: {r.cancellationReason}</p>
                     )}
                     <RequestAttachments requestId={r.id} attachments={r.attachments ?? []} canUpload={r.status === 'PENDING' || r.status === 'NEEDS_INFO'} />
                   </div>
-                  <span className={cn('text-xs px-2 py-0.5 rounded-full flex-shrink-0', STATUS_STYLE[r.status])}>
-                    {STATUS_LABEL[r.status]}
-                  </span>
+                  <Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Tag>
                 </div>
 
                 <div className="flex gap-2 mt-2 items-center flex-wrap">
@@ -169,7 +161,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
                       variant="ghost"
                       size="sm"
                       onClick={async () => { if (await askConfirm({ title: 'Cancelar esta solicitação?', confirmLabel: 'Cancelar solicitação', danger: true })) cancelMutation.mutate(r.id) }}
-                      className="text-danger-text hover:text-danger-hover hover:bg-danger-bg -ml-2"
+                      className="text-danger-text hover:bg-danger-bg hover:text-danger-hover"
                     >
                       Cancelar
                     </Button>
@@ -179,19 +171,20 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
                   {r.boardId && r.status !== 'CANCELLED' && (
                     <Link
                       to={`/portal/board/${r.boardId}`}
-                      className="text-xs text-accent hover:underline inline-flex items-center gap-1"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-accent hover:bg-neutral-bg"
                     >
-                      <ExternalLink size={12} />
+                      <LayoutGrid size={18} aria-hidden />
                       Ver processo
                     </Link>
                   )}
                   <button
                     type="button"
                     onClick={() => setExpandedId(isExpanded ? null : r.id)}
-                    className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1 ml-auto"
+                    aria-expanded={isExpanded}
+                    className={cn('-order-1 -ml-3 inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-accent hover:bg-neutral-bg', isExpanded && 'bg-neutral-bg')}
                   >
-                    {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    Comentários
+                    <MessageSquare size={18} aria-hidden />
+                    {r.status === 'NEEDS_INFO' ? 'Responder' : 'Conversa'}
                   </button>
                 </div>
 
@@ -207,7 +200,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader><DialogTitle>Nova solicitação</DialogTitle></DialogHeader>
           <LoadNotice queries={[['os departamentos', departmentsQuery], ['os serviços', servicesQuery]]} />
           <form
@@ -224,7 +217,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
                   // The service name becomes the title when none was typed yet
                   setForm((f) => ({ ...f, service: e.target.value, title: next && (!f.title.trim() || services.some((s) => s.name === f.title)) ? next.name : f.title }))
                 }}
-                className="flex h-9 w-full rounded-md border border-border bg-surface text-foreground px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-11 w-full rounded-md border border-border bg-surface text-foreground px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <option value="">Outro (descrever o pedido)</option>
                 {services.map((s) => (
@@ -267,7 +260,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
                 id="req-department"
                 value={form.departmentId}
                 onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
-                className="flex h-9 w-full rounded-md border border-border bg-surface text-foreground px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-11 w-full rounded-md border border-border bg-surface text-foreground px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <option value="" disabled>Selecione o departamento</option>
                 {departments.map((d) => (
@@ -280,7 +273,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
               <Label htmlFor="req-files">Arquivos (opcional)</Label>
               {/* The browser's own picker shows its language ("Choose Files"): a button of ours instead */}
               <label className="flex items-center gap-2 cursor-pointer">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground hover:bg-neutral-bg">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface min-h-11 px-4 text-sm font-bold text-accent hover:bg-neutral-bg">
                   <Paperclip size={14} /> Escolher arquivos
                 </span>
                 <span className="text-xs text-muted-foreground truncate">
@@ -293,13 +286,13 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
             {createMutation.isError && <p className="text-sm text-danger-text">Erro ao enviar. Tente novamente.</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-              <Button type="submit" disabled={createMutation.isPending || !form.title.trim() || (!service && !form.departmentId) || (!!service?.requiresCompetence && !form.competence)} className="bg-accent hover:bg-accent-hover text-accent-foreground">
+              <Button type="submit" disabled={createMutation.isPending || !form.title.trim() || (!service && !form.departmentId) || (!!service?.requiresCompetence && !form.competence)}>
                 {createMutation.isPending ? 'Enviando...' : 'Enviar'}
               </Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </PortalPage>
   )
 }

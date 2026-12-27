@@ -1,3 +1,5 @@
+import type { Tone } from '@/components/portal/ui'
+
 export interface ReceivedDocument {
   id: string
   number: string
@@ -26,10 +28,10 @@ export function documentState(d: Pick<ReceivedDocument, 'requiresPayment' | 'pai
   return d.status === 'SENT' || d.status === 'EXPIRED' ? 'unseen' : 'seen'
 }
 
-export const STATE_UI: Record<DocumentState, { label: string; cls: string }> = {
-  paid: { label: 'Pago', cls: 'bg-success-bg text-success-text' },
-  'unpaid-overdue': { label: 'Vencida — não paga', cls: 'bg-danger-bg text-danger-text' },
-  unpaid: { label: 'A pagar', cls: 'bg-warning-bg text-warning-text' },
-  seen: { label: 'Visto', cls: 'bg-neutral-bg text-neutral-text' },
-  unseen: { label: 'Não visto', cls: 'bg-blue-500/10 text-accent-hover' },
+export const STATE_UI: Record<DocumentState, { label: string; tone: Tone }> = {
+  paid: { label: 'Pago', tone: 'success' },
+  'unpaid-overdue': { label: 'Vencida, não paga', tone: 'danger' },
+  unpaid: { label: 'A pagar', tone: 'warning' },
+  seen: { label: 'Visto', tone: 'neutral' },
+  unseen: { label: 'Não visto', tone: 'info' },
 }

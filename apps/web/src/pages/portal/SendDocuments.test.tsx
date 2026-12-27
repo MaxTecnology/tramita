@@ -59,8 +59,8 @@ afterEach(() => localStorage.clear())
 
 it('groups the month by task, with the department, including a task that only has a conversation', async () => {
   setup()
-  await waitFor(() => expect(screen.getByText('Apuração — Fiscal')).toBeInTheDocument())
-  expect(screen.getByText('Folha de outubro — Departamento Pessoal')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Apuração' })).toBeInTheDocument())
+  expect(screen.getByText('Departamento Pessoal')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Conversa (2 não lidas)' })).toBeInTheDocument()
 })
 
@@ -95,7 +95,7 @@ it('"Nada a enviar" calls the not-applicable endpoint for that request', async (
 
 it('points to the processes when there are document requests inside a process', async () => {
   setup()
-  await waitFor(() => expect(screen.getByText(/Há 1 documento pedido dentro de processos/)).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText(/Há 1 documento pedido dentro de um processo/)).toBeInTheDocument())
 })
 
 it('shows the approval request inside its task group with Aprovar and Pedir ajuste', async () => {
@@ -136,7 +136,7 @@ it('a notification for another month, clicked while already on the page, switche
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  await waitFor(() => expect(screen.getByText('Apuração — Fiscal')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Apuração' })).toBeInTheDocument())
   await userEvent.click(screen.getByText('abrir notificação'))
   await waitFor(() => expect(screen.getByText('Mensagem de setembro')).toBeInTheDocument())
   expect(readByTask).toEqual(['t9'])
@@ -151,7 +151,7 @@ it('a refused document shows the file the client sent, so they can check it', as
 
 it('a task the office concluded shows as closed: what was still pending is no longer asked, with no actions', async () => {
   setup('/portal/send', [{ ...TASKS[0], closed: true }])
-  const group = (await screen.findByRole('heading', { name: 'Apuração — Fiscal' })).closest('section') as HTMLElement
+  const group = (await screen.findByRole('heading', { name: 'Apuração' })).closest('section') as HTMLElement
   expect(within(group).getByText('Encerrada pelo escritório')).toBeInTheDocument()
   expect(within(group).getAllByText('Não precisa mais enviar')).toHaveLength(2)
   expect(within(group).queryByText('Anexar')).not.toBeInTheDocument()
@@ -161,7 +161,7 @@ it('a task the office concluded shows as closed: what was still pending is no lo
 it('a link to a month with nothing asked (e.g. the task was disregarded) says so, and the picker shows that month', async () => {
   setup('/portal/send?competence=2026-09', [])
   expect(await screen.findByText('Nada pedido pelo escritório neste mês.')).toBeInTheDocument()
-  expect(screen.getByRole('combobox', { name: 'Mês' })).toHaveDisplayValue('setembro/2026 — nada pedido')
+  expect(screen.getByRole('combobox', { name: 'Mês' })).toHaveDisplayValue('setembro de 2026, nada pedido')
 })
 
 it('the client takes back a file sent by mistake (asks first)', async () => {

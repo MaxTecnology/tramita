@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { FileText, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { formatBRL } from '@/lib/money'
 import { formatDateOnlyUTC, isPastDateOnlyUTC, formatCompetence } from '@/lib/dates'
 import { Button } from '@/components/ui/button'
-import { MarkPaidDialog } from '@/components/portal/MarkPaidDialog'
+import { MarkPaidForm } from '@/components/portal/MarkPaidForm'
+import { Panel, PortalPage, Tag } from '@/components/portal/ui'
 import { documentState, STATE_UI, type ReceivedDocument } from './receivedDocuments'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { LoadError, isNotFound } from '@/components/ui/load-error'
@@ -18,6 +19,8 @@ interface DocumentDetail extends ReceivedDocument {
   attachment: { filename: string; mimeType: string } | null
   paymentProof: { filename: string } | null
   paidBy: { name: string } | null
+  // The task whose conversation the client can open; null when they don't see it
+  conversationTaskId: string | null
   events: { type: string; actorName: string | null; actorType: string; detail: string | null; createdAt: string }[]
 }
 
@@ -36,8 +39,6 @@ const EVENT_LABEL: Record<string, string> = {
 export default function ReceivedDocumentDetail() {
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
-  const [payOpen, setPayOpen] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
 
   // Opening the detail registers "Visualizado" (protocol semantics)
   const docQuery = useQuery<DocumentDetail>({
@@ -76,97 +77,95 @@ export default function ReceivedDocumentDetail() {
 
   const overdue = !!doc.dueDate && isPastDateOnlyUTC(doc.dueDate, new Date())
   const st = STATE_UI[documentState(doc, overdue)]
+  const due = doc.dueDate ? formatDateOnlyUTC(doc.dueDate) : null
+  const unpaid = doc.requiresPayment && !doc.paidAt
+  const facts: [string, ReactNode][] = [
+    ['Vencimento', due ?? '—'],
+    ['Competência', doc.competence ? formatCompetence(doc.competence) : '—'],
+    ...(doc.attachment ? [['Arquivo', doc.attachment.filename] as [string, ReactNode]] : []),
+    ...(doc.paymentProof ? [['Comprovante', doc.paymentProof.filename] as [string, ReactNode]] : []),
+    ...(doc.fileUpdatedAt ? [['Atualizado pelo escritório', new Date(doc.fileUpdatedAt).toLocaleDateString('pt-BR')] as [string, ReactNode]] : []),
+    ...(doc.content ? [['Recado do escritório', <span key="content" className="whitespace-pre-wrap">{doc.content}</span>] as [string, ReactNode]] : []),
+  ]
+  const askDraft = overdue
+    ? `A guia "${doc.title}" venceu em ${due}. Pode enviar uma atualizada?`
+    : `Pode enviar a guia "${doc.title}" atualizada?`
 
   return (
-    <div className="p-4 md:p-6 space-y-4 max-w-3xl">
-      <Link to="/portal/documents" className="inline-flex items-center gap-1 text-sm text-accent-hover hover:underline">
-        <ArrowLeft size={14} /> Voltar
-      </Link>
-
-      <div className="rounded-lg bg-surface p-4 shadow-sm space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold text-foreground">{doc.title}</h1>
-            <p className="text-xs text-muted-foreground">{doc.departmentName} · protocolo {doc.number}</p>
-          </div>
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', st.cls)}>{st.label}</span>
-        </div>
-
-        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-          <div><dt className="text-xs text-muted-foreground">Vencimento</dt><dd className="text-foreground">{doc.dueDate ? formatDateOnlyUTC(doc.dueDate) : '—'}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Competência</dt><dd className="text-foreground">{doc.competence ? formatCompetence(doc.competence) : '—'}</dd></div>
+    <PortalPage
+      title={doc.title}
+      subtitle={`${doc.departmentName}, protocolo ${doc.number}`}
+      back={{ to: '/portal/documents', label: 'Documentos' }}
+      actions={!doc.requiresPayment && <Tag tone={st.tone}>{st.label}</Tag>}
+    >
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
           {doc.requiresPayment && (
-            <div><dt className="text-xs text-muted-foreground">Valor</dt><dd className="font-semibold text-foreground">{doc.amount ? formatBRL(doc.amount) : '—'}</dd></div>
+            <div className={cn('rounded-lg p-5', doc.paidAt ? 'bg-success-bg text-success-text' : overdue ? 'bg-danger-bg text-danger-text' : 'bg-info-bg text-info-text')}>
+              <p className="text-[15px] font-bold">
+                {doc.paidAt ? `Paga em ${new Date(doc.paidAt).toLocaleDateString('pt-BR')}` : !due ? 'A pagar' : overdue ? `Venceu em ${due}` : `Vence em ${due}`}
+              </p>
+              {(doc.paidAmount ?? doc.amount) && (
+                <p className="mt-1 text-4xl font-bold leading-tight tracking-tight md:text-[40px]">{formatBRL((doc.paidAt && doc.paidAmount) || doc.amount || '0')}</p>
+              )}
+              {doc.paidAt && <p className="mt-1.5 text-sm">{doc.paidBy ? `Marcada por ${doc.paidBy.name}` : 'Marcada como paga'}{doc.paymentProof ? ', com comprovante.' : '.'}</p>}
+              {unpaid && overdue && <p className="mt-1.5 text-sm">O valor pode ter mudado. Peça uma guia atualizada antes de pagar.</p>}
+            </div>
           )}
-        </dl>
-
-        {doc.fileUpdatedAt && (
-          <p className="text-xs text-muted-foreground">Documento atualizado em {new Date(doc.fileUpdatedAt).toLocaleDateString('pt-BR')}.</p>
-        )}
-        {doc.content && <p className="whitespace-pre-wrap text-sm text-foreground">{doc.content}</p>}
-
-        {doc.requiresPayment && (
-          <div className="rounded-md border border-border p-3">
-            {doc.paidAt ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-success-text">
-                  Pago{doc.paidAmount ? ` — ${formatBRL(doc.paidAmount)}` : ''} em {new Date(doc.paidAt).toLocaleDateString('pt-BR')}
-                  {doc.paidBy && ` por ${doc.paidBy.name}`}
-                </p>
-                <Button
-                  variant="ghost" size="sm" disabled={unpay.isPending}
-                  onClick={async () => { if (await askConfirm({ title: 'Desfazer o pagamento desta guia?', description: 'A guia volta para "a pagar".', confirmLabel: 'Desfazer pagamento', danger: true })) unpay.mutate() }}
-                >
-                  Desfazer
-                </Button>
+          <dl className="divide-y divide-border rounded-lg bg-surface px-4 py-1">
+            {facts.map(([label, value]) => (
+              <div key={label} className="flex items-start justify-between gap-6 py-3 text-[15px]">
+                <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words text-right font-bold text-foreground">{value}</dd>
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className={cn('text-sm', overdue ? 'font-medium text-danger-text' : 'text-foreground')}>
-                  {overdue ? 'Esta guia venceu e ainda não foi marcada como paga.' : 'Já pagou? Marque aqui para o seu controle.'}
-                </p>
-                <Button size="sm" onClick={() => setPayOpen(true)}>Marcar como pago</Button>
-              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap gap-2.5">
+            {doc.attachment && (
+              <Button className="gap-2" onClick={() => openFile.mutate()} disabled={openFile.isPending}>
+                <FileText size={18} aria-hidden /> Abrir ou baixar
+              </Button>
+            )}
+            {unpaid && doc.conversationTaskId && (
+              <Link
+                to={`/portal/conversations?task=${doc.conversationTaskId}`}
+                state={{ draft: askDraft }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-bold text-accent hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <MessageSquare size={18} aria-hidden /> Pedir guia atualizada
+              </Link>
+            )}
+            {doc.paidAt && (
+              <Button
+                variant="outline" disabled={unpay.isPending}
+                onClick={async () => { if (await askConfirm({ title: 'Desfazer o pagamento desta guia?', description: 'A guia volta para "a pagar".', confirmLabel: 'Desfazer pagamento', danger: true })) unpay.mutate() }}
+              >
+                Desfazer pagamento
+              </Button>
             )}
           </div>
-        )}
+        </div>
 
-        {doc.attachment && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="gap-1" onClick={() => openFile.mutate()} disabled={openFile.isPending}>
-              <ExternalLink size={14} /> Abrir / baixar documento
-            </Button>
-          </div>
-        )}
-
-        <div>
-          <button type="button" onClick={() => setShowHistory((v) => !v)} className="text-xs text-accent-hover hover:underline">
-            {showHistory ? 'Ocultar histórico' : 'Ver histórico'}
-          </button>
-          {showHistory && (
-            <ul className="mt-2 space-y-1">
+        <div className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+          {unpaid && (
+            <Panel title="Já pagou?">
+              <p className="mb-3.5 text-sm text-muted-foreground">Marque para o seu controle. O escritório também vê.</p>
+              <MarkPaidForm key={doc.amount} protocolId={doc.id} amount={doc.amount} onDone={refresh} />
+            </Panel>
+          )}
+          <Panel title="Histórico">
+            <ul className="divide-y divide-border">
               {doc.events.map((e, i) => (
-                <li key={i} className="text-xs text-muted-foreground">
-                  <span className="text-foreground">{EVENT_LABEL[e.type] ?? e.type}</span>
-                  {e.actorName && ` — ${e.actorName}`}
-                  {e.detail && ` (${e.detail})`}
-                  {' · '}{new Date(e.createdAt).toLocaleString('pt-BR')}
+                <li key={i} className="py-2.5">
+                  <p className="text-sm font-bold text-foreground">{EVENT_LABEL[e.type] ?? e.type}</p>
+                  <p className="text-[13px] text-muted-foreground">{e.actorName && `${e.actorName}, `}{new Date(e.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
+                  {e.detail && <p className="text-[13px] text-muted-foreground">{e.detail}</p>}
                 </li>
               ))}
             </ul>
-          )}
+          </Panel>
         </div>
       </div>
-
-      {payOpen && (
-        <MarkPaidDialog
-          protocolId={doc.id}
-          amount={doc.amount}
-          open={payOpen}
-          onOpenChange={setPayOpen}
-          onDone={() => { setPayOpen(false); refresh() }}
-        />
-      )}
-    </div>
+    </PortalPage>
   )
 }

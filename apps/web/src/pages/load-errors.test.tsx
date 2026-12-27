@@ -222,7 +222,7 @@ describe('the portal without the list of companies', () => {
     expect(screen.queryByText('Nenhum documento')).toBeNull()
     server.use(http.get(`${API}/portal/documents`, () => HttpResponse.json([])), http.get(`${API}/portal/documents/departments`, () => HttpResponse.json([])), companies)
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    expect(await screen.findByRole('heading', { name: 'Documentos recebidos' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Documentos' })).toBeInTheDocument()
   })
 })
 
