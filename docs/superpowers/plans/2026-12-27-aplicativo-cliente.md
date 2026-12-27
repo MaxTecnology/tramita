@@ -15,7 +15,9 @@ dentro dele aparece o logo da contabilidade. Usuário do escritório não entra 
 - Push é obrigatório no iPhone como recurso nosso. A Apple proíbe o contrário: o aplicativo tem de funcionar para quem
   recusar o push (diretriz 4.5.4), e o texto não pode levar dado sensível.
 - Cada contabilidade é um acesso separado; "Minhas contabilidades" troca com um toque.
-- E-mail é a reserva de quem não recebe push. WhatsApp fica como está.
+- **E-mail e push são independentes (Max, 2026-12-27):** todo aviso ao cliente sai pelos dois; um nunca espera, substitui
+  ou cancela o outro. Muita gente vai usar só o portal ou só o e-mail. WhatsApp não será o canal de todos os avisos.
+- Só a pessoa desliga o push, no celular dela. As chaves do escritório valem para e-mail e WhatsApp, não para o sino nem o push.
 - Avisos: uma chave geral por celular; os assuntos são só informativos.
 
 ## O que o código de hoje não atende
@@ -25,7 +27,7 @@ dentro dele aparece o logo da contabilidade. Usuário do escritório não entra 
 | A sessão vence 7 dias depois do login, mesmo em uso, e fica só no Redis | Sessão do aplicativo no banco, renovada pelo uso |
 | Mesmo e-mail e senha em dois escritórios entram só no primeiro (`tryLogin`) | Perguntar em qual entrar |
 | Tarefa recorrente nova e documento pendente saem só por e-mail/WhatsApp, sem sino | Sino e push também: é o aviso mais comum do cliente |
-| Guia trocada pelo escritório (`replaceProtocolFileCore`) não avisa no sino | Sino e push: é a resposta ao "Pedir guia atualizada" |
+| Guia trocada pelo escritório não avisava no sino | Corrigido em 2026-12-27; o push sai do sino |
 | O sino é gravado depois da ação e uma falha só vai para o log | Push gravado na mesma transação do sino; falha não some calada |
 | O histórico de envios (`notification_logs`) só conhece WhatsApp e e-mail | Push também fica registrado, como prova |
 | Não existe lembrete de guia ou documento perto do vencimento | Rotina diária que avisa o cliente |
@@ -62,15 +64,17 @@ verdade, a parte de maior risco.
 - [ ] CI com typecheck e testes do aplicativo. Rodar no Android e nos dois iPhones.
 
 ### 4. Push
-- [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e guia trocada.
+- [x] Sino para guia trocada ("Documento atualizado").
+- [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
+      e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
 - [ ] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
 - [ ] Texto fixo por tipo, sem valor nem nome de documento; o toque abre o item na contabilidade certa.
 - [ ] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
-- [ ] E-mail de reserva, por pessoa e por aviso: com aparelho ativo o e-mail espera o recibo; entregue, não sai; recusado
-      ou sem recibo, sai. Aviso que não tem push correspondente continua saindo por e-mail como hoje.
-- [ ] As chaves do escritório que desligam um aviso valem também para o push.
-- [ ] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado e o e-mail segue normal.
+- [ ] E-mail independente: sai igual, com ou sem aparelho, com o push aceito ou recusado. Teste dos dois lados: Expo fora
+      do ar não segura o e-mail; e-mail recusado não segura o push.
+- [ ] Pedido do cliente (guia nova, recálculo) continua avisando o responsável no escritório, no sino e por e-mail.
+- [ ] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado.
 
 ### 5. Telas
 - [ ] Início, Documentos, guia, marcar como paga e desfazer, pedir guia atualizada.
@@ -82,7 +86,7 @@ verdade, a parte de maior risco.
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
 ### 6. Lembretes e empresa encerrada (API, portal e aplicativo)
-- [ ] Rotina diária: guia não paga e documento a enviar que vencem no dia seguinte. Uma vez por item.
+- [ ] Rotina diária: guia não paga e documento a enviar que vencem no dia seguinte. Uma vez por item, no sino, no push e por e-mail.
 - [ ] Empresa desativada pelo escritório: histórico só leitura para quem já tinha acesso, com escopo próprio e recusa em
       toda rota que grava. Pessoa desativada continua sem entrar. Revisão do `security-auditor`.
 
