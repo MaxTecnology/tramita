@@ -153,10 +153,25 @@ describe('tentativas na troca de senha', () => {
     expect((await login(user.email, 'Test@1234')).statusCode).toBe(200)
   })
 
+  it('the right password clears the count', async () => {
+    vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '3')
+    const user = await createTestUser((await createTestOrg((await createTestPlan()).id)).id)
+    const change = async (currentPassword: string, newPassword: string, signInWith: string) => {
+      const headers = { authorization: `Bearer ${JSON.parse((await login(user.email, signInWith)).body).accessToken}` }
+      return (await app.inject({ method: 'POST', url: '/auth/change-password', headers, payload: { currentPassword, newPassword } })).statusCode
+    }
+    expect([await change('a', 'Nova@12345', 'Test@1234'), await change('b', 'Nova@12345', 'Test@1234')]).toEqual([400, 400])
+    expect(await change('Test@1234', 'Nova@12345', 'Test@1234')).toBe(204)
+    expect([await change('a', 'Outra@12345', 'Nova@12345'), await change('b', 'Outra@12345', 'Nova@12345')]).toEqual([400, 400])
+    expect(await change('Nova@12345', 'Outra@12345', 'Nova@12345')).toBe(204)
+  })
+
   it('an e-mail or password of absurd size is refused before being counted', async () => {
     const res = await login(`${'a'.repeat(300)}@test.com`, 'x')
     expect(res.statusCode).toBe(400)
     expect((await login('ana@test.com', 'x'.repeat(5000))).statusCode).toBe(400)
+    const token = { refreshToken: 'x'.repeat(5000) }
+    expect((await app.inject({ method: 'POST', url: '/auth/app/logout', payload: token })).statusCode).toBe(400)
   })
 })
 

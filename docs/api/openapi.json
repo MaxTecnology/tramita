@@ -134,7 +134,8 @@
                 "properties": {
                   "refreshToken": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -172,7 +173,8 @@
                 "properties": {
                   "refreshToken": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -401,7 +403,8 @@
                 "properties": {
                   "refreshToken": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -481,7 +484,8 @@
                 "properties": {
                   "currentPassword": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1000
                   },
                   "newPassword": {
                     "type": "string"

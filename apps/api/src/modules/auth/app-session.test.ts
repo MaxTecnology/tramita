@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
@@ -148,6 +148,22 @@ describe('renovação da sessão do aplicativo', () => {
     }
   })
 
+  it('another key signs every phone out', async () => {
+    const { session } = await signedIn()
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+    vi.stubEnv('JWT_PRIVATE_KEY', privateKey)
+    expect((await refresh(session.refreshToken)).statusCode).toBe(401)
+  })
+
+  it('a copy found with Redis down is still refused as over', async () => {
+    const { clientUser, session } = await signedIn()
+    const second = (await refresh(session.refreshToken)).json()
+    await refresh(second.refreshToken)
+    vi.spyOn(redis, 'set').mockRejectedValue(new Error('down'))
+    expect((await refresh(session.refreshToken)).statusCode).toBe(401)
+    expect((await prisma.clientDevice.findFirstOrThrow({ where: { clientUserId: clientUser.id } })).endedAt).not.toBeNull()
+  })
+
   it('a token already replaced and used ends the session, and its access token stops', async () => {
     const { session } = await signedIn()
     const second = (await refresh(session.refreshToken)).json()
@@ -244,10 +260,21 @@ describe('o que encerra a sessão do aplicativo', () => {
 
   it('renewing while the password is being changed never signs this phone out', async () => {
     const { password, session } = await signedIn()
-    const [changed, renewed] = await Promise.all([
-      post('/auth/change-password', { currentPassword: password, newPassword: 'Nova@12345', keepRefreshToken: session.refreshToken }, `Bearer ${session.accessToken}`),
-      new Promise((resolve) => setTimeout(resolve, 120)).then(() => refresh(session.refreshToken)),
-    ])
+    const waiting = async (count: number) => {
+      const blocked = () => prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      await vi.waitFor(async () => expect(Number((await blocked())[0].n)).toBe(count), { timeout: 5000 })
+    }
+    // Holding the phone's row lines them up: the renewal first, then the change, which has already written the person
+    let results: Promise<[Awaited<ReturnType<typeof post>>, Awaited<ReturnType<typeof post>>]> | undefined
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM client_devices FOR UPDATE`
+      const renewing = refresh(session.refreshToken)
+      await waiting(1)
+      const changing = post('/auth/change-password', { currentPassword: password, newPassword: 'Nova@12345', keepRefreshToken: session.refreshToken }, `Bearer ${session.accessToken}`)
+      results = Promise.all([changing, renewing])
+      await waiting(2)
+    }, { timeout: 15_000 })
+    const [changed, renewed] = (await results)!
     expect([changed.statusCode, renewed.statusCode]).toEqual([204, 200])
     expect((await refresh(renewed.json().refreshToken)).statusCode).toBe(200)
   })
@@ -288,7 +315,9 @@ describe('versão mínima do aplicativo', () => {
     const warn = vi.spyOn(logger, 'warn')
     vi.stubEnv('APP_MIN_VERSION_IOS', 'v2')
     expect(await check('IOS', '1.0.0')).toEqual({ supported: true, minimumVersion: null })
-    expect(warn).toHaveBeenCalled()
+    // Once, not at each opening of the app
+    await check('IOS', '1.0.0')
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })
 
