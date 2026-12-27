@@ -74,7 +74,11 @@ function loginBudget(): number {
   const value = Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 10)
   return Number.isInteger(value) && value > 0 ? value : 10
 }
+// After creating a new password. Not when the e-mail has other accesses: the tries may be against those
 export async function clearLoginAttempts(email: string): Promise<void> {
+  const where = { email: sameEmail(email), isActive: true }
+  const [staff, clients] = await Promise.all([prisma.user.count({ where }), prisma.clientUser.count({ where })])
+  if (staff + clients > 1) return
   await redis.del(loginAttemptsKey(email))
 }
 // Compared when the e-mail does not exist, so the answer takes as long as for a real account
@@ -97,10 +101,9 @@ export async function signIn(email: string, password: string): Promise<{ people:
   const readAtMs = Date.now()
   try {
     const { people, all } = await peopleWithPassword(email, password)
-    // Only who opens every access of this e-mail clears the wrong tries: an office could otherwise create
-    // an access with a password it knows and use it to keep guessing the one of another office
+    // Opening every access of this e-mail clears the tries. Opening only some stays counted as one: it was
+    // also a guess at the others, and whoever controls one access could change its password to each guess
     if (all) await redis.del(attemptsKey)
-    else await giveAttemptBack(attemptsKey)
     return { people, readAtMs }
   } catch (err) {
     if (!(err instanceof AppError && err.statusCode === 401)) await giveAttemptBack(attemptsKey)
@@ -116,7 +119,7 @@ async function countAttempt(key: string): Promise<number> {
   return count
 }
 
-// It was not a wrong password. Expired meanwhile: starts at 1 and goes to 0, never below
+// The password was not checked (database down). Expired meanwhile: starts at 1 and goes to 0, never below
 async function giveAttemptBack(key: string): Promise<void> {
   await redis.multi().set(key, '1', 'EX', LOGIN_WINDOW_SECONDS, 'NX').decr(key).exec()
 }

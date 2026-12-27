@@ -101,6 +101,17 @@ describe('mais de uma contabilidade', () => {
     expect(screen.getByRole('button', { name: /Horizonte/ })).toHaveFocus()
   })
 
+  it('too many tries: says to wait', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () => HttpResponse.json(choice)),
+      http.post(`${API}/auth/login/office`, () => HttpResponse.json({ message: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.' }, { status: 429 })),
+    )
+    open()
+    await signIn()
+    await userEvent.click(await screen.findByRole('button', { name: /Horizonte/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Espere um minuto')
+  })
+
   it('"Usar outro e-mail" goes back to the form', async () => {
     server.use(http.post(`${API}/auth/login`, () => HttpResponse.json(choice)))
     open()

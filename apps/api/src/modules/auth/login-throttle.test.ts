@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import bcrypt from 'bcryptjs'
+import { createHash, randomBytes } from 'node:crypto'
+import { buildApp } from '@/server'
+import { prisma } from '@/lib/prisma'
 import { app } from '@/test/setup'
 import { createTestPlan, createTestOrg, createTestUser, createTestClientUser } from '@/test/helpers'
 import { redis } from '@/lib/redis'
@@ -48,20 +51,74 @@ describe('tentativas de login por conta', () => {
     expect(ttl).toBeGreaterThan(0)
   })
 
-  it('entering one office does not clear the wrong tries against the other, nor counts as one', async () => {
-    vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '3')
-    const plan = await createTestPlan()
-    const email = `dois-${Date.now()}@test.com`
-    const a = await createTestOrg(plan.id)
-    const b = await createTestOrg(plan.id)
-    await createTestClientUser(a.id, { email, password: 'SenhaA@123' })
-    await createTestClientUser(b.id, { email, password: 'SenhaB@123' })
-    for (let i = 0; i < 5; i++) expect((await login(email, 'SenhaA@123')).statusCode).toBe(200)
-    for (let i = 0; i < 3; i++) {
-      expect((await login(email, 'palpite')).statusCode).toBe(401)
-      if (i < 2) expect((await login(email, 'SenhaA@123')).statusCode).toBe(200)
+  // The e-mail is unique per office only: whoever runs one office can create an access with the e-mail of a
+  // client of another one, and would use it to guess the password there
+  describe('o mesmo e-mail em dois escritórios', () => {
+    async function twoOffices() {
+      vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '3')
+      const plan = await createTestPlan()
+      const email = `dois-${Date.now()}@test.com`
+      const { clientUser: own } = await createTestClientUser((await createTestOrg(plan.id)).id, { email, password: 'SenhaA@123' })
+      await createTestClientUser((await createTestOrg(plan.id)).id, { email, password: 'SenhaB@123' })
+      return { email, own }
     }
-    expect((await login(email, 'SenhaB@123')).statusCode).toBe(429)
+
+    it('entering one does not clear the wrong tries against the other', async () => {
+      const { email } = await twoOffices()
+      expect((await login(email, 'palpite1')).statusCode).toBe(401)
+      expect((await login(email, 'palpite2')).statusCode).toBe(401)
+      expect((await login(email, 'SenhaA@123')).statusCode).toBe(200)
+      expect((await login(email, 'SenhaB@123')).statusCode).toBe(429)
+    })
+
+    it('changing the own password to each guess, so that every login succeeds, does not get past the limit', async () => {
+      const { email, own } = await twoOffices()
+      const statuses: number[] = []
+      for (const guess of ['Um@123456', 'Dois@12345', 'Tres@12345', 'SenhaB@123']) {
+        await prisma.clientUser.update({ where: { id: own.id }, data: { passwordHash: await bcrypt.hash(guess, 10) } })
+        statuses.push((await login(email, guess)).statusCode)
+      }
+      expect(statuses).toEqual([200, 200, 200, 429])
+    })
+
+    const createByLink = async (clientUserId: string, password: string) => {
+      const token = randomBytes(32).toString('base64url')
+      await prisma.passwordLink.create({ data: { kind: 'INVITE', clientUserId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } })
+      return app.inject({ method: 'POST', url: '/auth/password/token', payload: { token, password } })
+    }
+
+    it('creating the own password by link does not clear them either', async () => {
+      const { email, own } = await twoOffices()
+      for (let i = 0; i < 3; i++) await login(email, 'palpite')
+      expect((await createByLink(own.id, 'Nova@12345')).statusCode).toBe(200)
+      expect((await login(email, 'SenhaB@123')).statusCode).toBe(429)
+    })
+
+    it('with one access only, whoever got blocked signs in after creating a new password', async () => {
+      vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '3')
+      const { clientUser } = await createTestClientUser((await createTestOrg((await createTestPlan()).id)).id)
+      for (let i = 0; i < 4; i++) await login(clientUser.email, 'errada')
+      expect((await createByLink(clientUser.id, 'Nova@12345')).statusCode).toBe(200)
+      expect((await login(clientUser.email, 'Nova@12345')).statusCode).toBe(200)
+    })
+  })
+})
+
+describe('limite de logins por endereço', () => {
+  it('both sign-in routes have it', async () => {
+    vi.stubEnv('RATE_LIMIT_LOGIN_IP_MAX', '2')
+    const limited = buildApp()
+    try {
+      await limited.ready()
+      const remoteAddress = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
+      for (const url of ['/auth/login', '/auth/login/office']) {
+        const statuses: number[] = []
+        for (let i = 0; i < 3; i++) statuses.push((await limited.inject({ method: 'POST', url, payload: {}, remoteAddress })).statusCode)
+        expect(statuses, url).toEqual([400, 400, 429])
+      }
+    } finally {
+      await limited.close()
+    }
   })
 })
 

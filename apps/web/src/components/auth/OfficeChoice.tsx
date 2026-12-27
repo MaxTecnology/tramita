@@ -40,11 +40,14 @@ export function OfficeChoice({ choice, onEntered, onBack }: Props) {
       const { data } = await api.post<SessionResponse>('/auth/login/office', { choiceToken: choice.choiceToken, accountId })
       onEntered(data)
     } catch (err) {
-      if (isAxiosError(err) && err.response?.status === 401) {
-        onBack((err.response.data as { message?: string } | undefined)?.message ?? 'A escolha expirou. Entre de novo.')
+      const status = isAxiosError(err) ? err.response?.status : undefined
+      const message = isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : undefined
+      if (status === 401) {
+        onBack(message ?? 'A escolha expirou. Entre de novo.')
         return
       }
-      setError('Não foi possível entrar. Tente de novo.')
+      // Too many tries: the server says how long to wait
+      setError((status === 429 && message) || 'Não foi possível entrar. Tente de novo.')
       setEntering(false)
     }
   }
