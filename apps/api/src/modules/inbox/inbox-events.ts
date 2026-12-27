@@ -46,7 +46,7 @@ export const clientTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType' |
   t.boardType === 'PROCESS' ? `/portal/board/${t.boardId}?task=${t.id}` : `/portal/send?${competenceParam(t.competence)}task=${t.id}`
 
 const staffRequestLink = (id: string) => `/app/requests?request=${id}`
-const clientRequestLink = (id: string) => `/portal/requests?request=${id}`
+export const clientRequestLink = (id: string) => `/portal/requests?request=${id}`
 
 // Who answers for the task on the office side: its assignee, else the department responsible
 async function taskOwners(t: TaskCtx): Promise<string[]> {

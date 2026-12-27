@@ -1,6 +1,6 @@
 import type { RouteDocs } from '@/api-docs/types'
 import { logsQuerySchema, previewSchema, testEmailSchema, testWhatsappSchema, updateConfigSchema, upsertTemplateSchema } from '@/modules/notifications/notifications.schema'
-import { listNotificationsQuerySchema, readByTaskSchema } from '@/modules/inbox/inbox.schema'
+import { listNotificationsQuerySchema, readByTaskSchema, readByRequestSchema } from '@/modules/inbox/inbox.schema'
 import { productivityQuerySchema } from '@/modules/dashboard/dashboard.schema'
 import { anexarOpcoesSchema, confirmarLoteSchema, filaQuerySchema, trocarTarefaBodySchema } from '@/modules/document-reader/document-reader.schema'
 import { atualizarModeloSchema, createObligationTypeSchema, criarModeloSchema, verificarColisaoSchema } from '@/modules/document-reader/document-reader-models.schema'
@@ -25,6 +25,7 @@ export const SYSTEM_DOCS: RouteDocs = {
   'GET /notifications/unread-count': { summary: 'Avisos não lidos' },
   'POST /notifications/read-all': { summary: 'Marcar todos os avisos como lidos' },
   'POST /notifications/read-by-task': { summary: 'Marcar como lidos os avisos de uma tarefa', body: readByTaskSchema },
+  'POST /notifications/read-by-request': { summary: 'Marcar como lidas as mensagens de uma solicitação', body: readByRequestSchema },
   'POST /notifications/:id/read': { summary: 'Marcar aviso como lido' },
   'POST /notifications/:id/unread': { summary: 'Marcar aviso como não lido' },
 

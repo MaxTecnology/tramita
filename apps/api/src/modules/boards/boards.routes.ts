@@ -45,10 +45,13 @@ export async function boardsRoutes(app: FastifyInstance) {
     const rawQuery = listBoardsQuerySchema.safeParse(request.query)
     const query = rawQuery.success ? rawQuery.data : {}
 
-    // CLIENT sees boards from every client company they have access to
+    // CLIENT sees boards from every client company they have access to, or only from the chosen one
     if (role === 'CLIENT') {
       const scope = await getClientAccessScope(sub)
-      const boards = await listBoards(organizationId!, { clientId: scope.clientIds })
+      if (!rawQuery.success) throw new AppError(400, 'Filtro inválido')
+      const { clientId } = rawQuery.data
+      if (clientId && !scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
+      const boards = await listBoards(organizationId!, { clientId: clientId ?? scope.clientIds })
       return reply.send(boards.map((board) => filterBoardTasksForClient(board, scope)))
     }
 

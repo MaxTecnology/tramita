@@ -19,7 +19,7 @@ import { addDeliverableSchema, addDocumentItemSchema, reviewDocumentRequirementS
 
 // The office's work: processes (boards), service orders, tasks and what configures them
 export const WORK_DOCS: RouteDocs = {
-  'GET /boards': { summary: 'Listar processos', description: 'A equipe vê os do seu escopo; o cliente, os dos clientes e departamentos a que tem acesso.', querystring: listBoardsQuerySchema },
+  'GET /boards': { summary: 'Listar processos', description: 'A equipe vê os do seu escopo; o cliente, os das empresas e departamentos a que tem acesso, ou só os da empresa em `clientId` (sem acesso a ela → 404).', querystring: listBoardsQuerySchema },
   'GET /boards/:id': { summary: 'Processo com colunas e tarefas' },
   'GET /boards/:id/tasks/search': { summary: 'Buscar tarefas no processo', querystring: searchQuerySchema },
   'POST /boards': { summary: 'Abrir processo', description: 'A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente.', body: createBoardSchema },

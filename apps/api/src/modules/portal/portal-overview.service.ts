@@ -28,54 +28,57 @@ function openRequestsWhere(
   organizationId: string,
   clientId: string,
   departmentIds: string[],
-  taskExtra: Prisma.TaskWhereInput = {},
-  boardExtra: Prisma.BoardWhereInput = {},
 ): Prisma.TaskDocumentRequirementWhereInput {
   return {
     status: { in: [...OPEN_REQUEST] },
     task: {
-      ...taskExtra,
       status: { notIn: [...CLOSED_TASK] },
       visibleToClient: true,
       departmentId: { in: departmentIds },
-      column: { board: { ...boardExtra, organizationId, clientId, isActive: true } },
+      column: { board: { organizationId, clientId, isActive: true } },
     },
   }
 }
 
 const toLabel = (d: Date) => utcDayLabel(d)
 
+const MAX_NEW_DOCUMENTS = 5
+
+const homeTaskSelect = {
+  id: true, title: true, dueDate: true, competence: true,
+  column: { select: { board: { select: { id: true, type: true } } } },
+} satisfies Prisma.TaskSelect
+
+const homeTaskLink = (t: Prisma.TaskGetPayload<{ select: typeof homeTaskSelect }>) =>
+  clientTaskLink({ id: t.id, competence: t.competence, boardId: t.column.board.id, boardType: t.column.board.type })
+
 export async function getPortalHome(organizationId: string, clientId: string, clientUserId: string, now: Date = new Date()) {
   const departmentIds = await departmentsInScope(clientId, clientUserId)
   if (departmentIds.length === 0) {
     return {
       unpaidGuides: { count: 0, overdueCount: 0 }, documentsToSend: 0, documentsToSendInProcesses: 0, processesInProgress: 0, dueThisWeek: [],
-      unreadMessages: { count: 0, link: null }, pendingApprovals: 0, pendingApprovalLink: null,
+      unreadMessages: { count: 0, link: null }, pendingApprovals: 0, pendingApprovalLink: null, todo: [], newDocuments: [],
     }
   }
   const today = todayInBRT(now)
   const weekEnd = new Date(today + 7 * DAY_MS)
 
-  const [guides, documentsToSend, documentsToSendInProcesses, processesInProgress, requestsDue, unreadComments, pendingApprovals] = await Promise.all([
+  const [guides, openRequests, processesInProgress, unreadComments, pendingApprovals, newDocuments] = await Promise.all([
     prisma.protocol.findMany({
       where: unpaidGuidesWhere(organizationId, clientId, departmentIds),
-      select: { id: true, title: true, dueDate: true, amount: true },
+      select: { id: true, title: true, dueDate: true, amount: true, task: { select: { title: true } } },
       orderBy: { dueDate: 'asc' },
     }),
-    prisma.taskDocumentRequirement.count({ where: openRequestsWhere(organizationId, clientId, departmentIds) }),
-    // Requests of a process (OS) are answered inside the process, not in "Enviar documentos"
-    prisma.taskDocumentRequirement.count({
-      where: openRequestsWhere(organizationId, clientId, departmentIds, {}, { type: 'PROCESS' }),
+    prisma.taskDocumentRequirement.findMany({
+      where: openRequestsWhere(organizationId, clientId, departmentIds),
+      select: { id: true, name: true, rejectionReason: true, status: true, task: { select: homeTaskSelect } },
+      orderBy: [{ task: { dueDate: 'asc' } }, { position: 'asc' }, { id: 'asc' }],
     }),
     prisma.board.count({
       where: {
         organizationId, clientId, isActive: true, type: 'PROCESS',
         columns: { some: { tasks: { some: { visibleToClient: true, departmentId: { in: departmentIds }, status: { notIn: ['DONE', 'DISREGARDED'] } } } } },
       },
-    }),
-    prisma.taskDocumentRequirement.findMany({
-      where: openRequestsWhere(organizationId, clientId, departmentIds, { dueDate: { not: null, lte: weekEnd } }),
-      select: { id: true, name: true, task: { select: { dueDate: true } } },
     }),
     // Office messages not read yet: one entry per conversation (task), oldest first
     prisma.inAppNotification.findMany({
@@ -95,10 +98,24 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
           column: { board: { organizationId, clientId, isActive: true } },
         },
       },
-      select: { task: { select: { id: true, competence: true, column: { select: { board: { select: { id: true, type: true } } } } } } },
+      select: { id: true, title: true, task: { select: homeTaskSelect } },
       orderBy: { requestedAt: 'asc' },
     }),
+    // Received and never opened. An unpaid guide is already in the list of what to do.
+    prisma.protocol.findMany({
+      where: {
+        organizationId, clientId, cancelledAt: null, status: { in: ['SENT', 'EXPIRED'] },
+        task: { departmentId: { in: departmentIds } },
+        NOT: { requiresPayment: true, paidAt: null },
+      },
+      select: { id: true, title: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: MAX_NEW_DOCUMENTS,
+    }),
   ])
+  // Requests of a process (OS) are answered inside the process, not in "Enviar documentos"
+  const documentsToSendInProcesses = openRequests.filter((r) => r.task.column.board.type === 'PROCESS').length
+  const requestsDue = openRequests.filter((r) => r.task.dueDate && r.task.dueDate <= weekEnd)
   const oldestApproval = pendingApprovals[0]?.task
   const conversations = new Map<string, string>()
   for (const n of unreadComments) if (n.taskId && !conversations.has(n.taskId)) conversations.set(n.taskId, n.link)
@@ -111,18 +128,34 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
     ...requestsDue.map((r) => ({ kind: 'request' as const, id: r.id, title: r.name, dueDate: r.task.dueDate!.toISOString() })),
   ].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 
+  // One list of everything that waits for the client, by due date; what has no date comes last
+  const todo = [
+    ...guides.map((g) => ({
+      kind: 'guide' as const, id: g.id, title: g.title, taskTitle: g.task.title, dueDate: g.dueDate?.toISOString() ?? null,
+      amount: g.amount?.toString() ?? null, rejectionReason: null, link: `/portal/documents/${g.id}`,
+    })),
+    ...openRequests.map((r) => ({
+      kind: 'document' as const, id: r.id, title: r.name, taskTitle: r.task.title, dueDate: r.task.dueDate?.toISOString() ?? null,
+      amount: null, rejectionReason: r.status === 'REJECTED' ? r.rejectionReason : null, link: homeTaskLink(r.task),
+    })),
+    ...pendingApprovals.map((a) => ({
+      kind: 'approval' as const, id: a.id, title: a.title, taskTitle: a.task.title, dueDate: a.task.dueDate?.toISOString() ?? null,
+      amount: null, rejectionReason: null, link: homeTaskLink(a.task),
+    })),
+  ].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+
   return {
     unpaidGuides: { count: guides.length, overdueCount },
-    documentsToSend,
+    documentsToSend: openRequests.length,
     documentsToSendInProcesses,
     processesInProgress,
     dueThisWeek,
     unreadMessages: { count: conversations.size, link: conversations.values().next().value ?? null },
     pendingApprovals: pendingApprovals.length,
     // Card "Aguardando sua aprovação" opens the oldest one
-    pendingApprovalLink: oldestApproval
-      ? clientTaskLink({ id: oldestApproval.id, competence: oldestApproval.competence, boardId: oldestApproval.column.board.id, boardType: oldestApproval.column.board.type })
-      : null,
+    pendingApprovalLink: oldestApproval ? homeTaskLink(oldestApproval) : null,
+    todo,
+    newDocuments: newDocuments.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
   }
 }
 
@@ -147,7 +180,7 @@ function monthTasksWhere(
 }
 
 // Unread office comments per task for this client user (the bell is the source of "unread")
-async function unreadByTask(clientUserId: string, taskIds: string[]): Promise<Map<string, number>> {
+export async function unreadByTask(clientUserId: string, taskIds: string[]): Promise<Map<string, number>> {
   if (taskIds.length === 0) return new Map()
   const rows = await prisma.inAppNotification.groupBy({
     by: ['taskId'],

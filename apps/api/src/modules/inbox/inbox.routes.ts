@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { AppError } from '@/errors/AppError'
-import { listNotificationsQuerySchema, readByTaskSchema } from './inbox.schema'
-import { listNotifications, countUnread, setRead, readAll, readByTask, type Recipient } from './inbox.service'
+import { listNotificationsQuerySchema, readByTaskSchema, readByRequestSchema } from './inbox.schema'
+import { listNotifications, countUnread, setRead, readAll, readByTask, readByRequest, type Recipient } from './inbox.service'
 
 // The inbox of whoever is logged in: client users by their ClientUser id, office staff by their user id
 function recipientOf(request: FastifyRequest): Recipient {
@@ -33,6 +33,12 @@ export async function inboxRoutes(app: FastifyInstance) {
     const result = readByTaskSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     return reply.send({ count: await readByTask(recipientOf(request), result.data.taskId) })
+  })
+
+  app.post('/read-by-request', async (request, reply) => {
+    const result = readByRequestSchema.safeParse(request.body)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    return reply.send({ count: await readByRequest(recipientOf(request), result.data.requestId) })
   })
 
   app.post('/:id/read', async (request, reply) => {

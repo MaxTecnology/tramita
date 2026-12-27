@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **250**
+- Rotas: **252**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **7**
-- Sem teste de rota: **70**
+- Sem uso no web nem chamador externo conhecido: **9**
+- Sem teste de rota: **71**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -20,6 +20,8 @@
 | POST | `/client-users/invites/runs/:id/pause` | Admin, Gerente | não |
 | POST | `/client-users/invites/runs/:id/resume` | Admin, Gerente | não |
 | GET | `/document-reader/metricas` | Admin, Gerente, Membro | sim |
+| POST | `/notifications/read-by-request` | Admin, Gerente, Membro, Cliente, Master | sim |
+| GET | `/portal/conversations` | Cliente | não |
 | GET | `/portal/requests/:id` | Cliente | sim |
 | POST | `/recurring-templates/:id/task-updates/preview` | Admin | não |
 | POST | `/tasks/:id/model-update/preview` | Admin | não |
@@ -224,6 +226,7 @@
 | POST | `/notifications/config/test-whatsapp` | Admin | web | sim |
 | GET | `/notifications/logs` | Admin | web | **não** |
 | POST | `/notifications/read-all` | Admin, Gerente, Membro, Cliente | web | sim |
+| POST | `/notifications/read-by-request` | Admin, Gerente, Membro, Cliente, Master | — | sim |
 | POST | `/notifications/read-by-task` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | GET | `/notifications/stream` | token próprio (ticket/webhook) | web (indireto) | sim |
 | DELETE | `/notifications/templates/:event/:channel` | Admin | web | **não** |
@@ -271,6 +274,7 @@
 | POST | `/portal/approvals/:id/approve` | Cliente | web | **não** |
 | POST | `/portal/approvals/:id/request-changes` | Cliente | web | **não** |
 | GET | `/portal/clients` | Cliente | web | sim |
+| GET | `/portal/conversations` | Cliente | — | **não** |
 | GET | `/portal/departments` | Cliente | web | sim |
 | GET | `/portal/document-requests` | Cliente | web | sim |
 | GET | `/portal/document-requests/months` | Cliente | web | sim |

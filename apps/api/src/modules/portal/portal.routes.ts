@@ -21,9 +21,10 @@ import { createRequestAttachment } from '@/modules/requests/request-attachments.
 import { listProtocolsForClient, registerView, registerDownload } from '@/modules/protocols/protocols.service'
 import { listTaskDocuments, uploadForRequirement, setNotApplicable, removeClientFile } from '@/modules/task-documents/task-documents.service'
 import { getPortalHome, listDocumentRequestMonths, listDocumentRequestsByMonth } from './portal-overview.service'
+import { listConversations } from './portal-conversations.service'
 import { markProtocolPaid, unmarkProtocolPaid } from '@/modules/protocols/protocol-payment.service'
 import { readMultipartField } from '@/lib/multipart-fields'
-import { portalProtocolsQuerySchema, markPaidSchema, portalClientQuerySchema, documentRequestsQuerySchema } from './portal.schema'
+import { portalProtocolsQuerySchema, markPaidSchema, portalClientQuerySchema, documentRequestsQuerySchema, conversationsQuerySchema } from './portal.schema'
 
 const MAX_FILE_SIZE = DEFAULT_MAX_UPLOAD_BYTES
 
@@ -161,6 +162,14 @@ export async function portalRoutes(app: FastifyInstance) {
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     await assertClientInScope(request.user.sub, result.data.clientId)
     return reply.send(await getPortalHome(request.user.organizationId!, result.data.clientId, request.user.sub))
+  })
+
+  app.get('/conversations', async (request, reply) => {
+    const result = conversationsQuerySchema.safeParse(request.query)
+    if (!result.success) throw new AppError(400, result.error.errors[0].message)
+    const { clientId, ...include } = result.data
+    await assertClientInScope(request.user.sub, clientId)
+    return reply.send(await listConversations(request.user.organizationId!, clientId, request.user.sub, include))
   })
 
   app.get('/document-requests/months', async (request, reply) => {

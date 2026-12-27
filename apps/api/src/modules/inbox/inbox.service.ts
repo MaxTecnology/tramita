@@ -115,3 +115,13 @@ export async function readByTask(recipient: Recipient, taskId: string): Promise<
   if (count > 0) await publishInboxEvent(recipient)
   return count
 }
+
+export async function readByRequest(recipient: Recipient, requestId: string): Promise<number> {
+  // Same rule as readByTask: only the messages, not the status notices of the request
+  const { count } = await prisma.inAppNotification.updateMany({
+    where: { ...recipientWhere(recipient), requestId, type: 'REQUEST_COMMENT', readAt: null },
+    data: { readAt: new Date() },
+  })
+  if (count > 0) await publishInboxEvent(recipient)
+  return count
+}

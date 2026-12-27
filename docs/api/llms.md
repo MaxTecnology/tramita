@@ -111,6 +111,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [PATCH /portal/requests/{id}/cancel](#scalar-operation-patch-portalrequestsidcancel)
 - [POST /portal/requests/{id}/attachments](#scalar-operation-post-portalrequestsidattachments)
 - [GET /portal/home](#scalar-operation-get-portalhome)
+- [GET /portal/conversations](#scalar-operation-get-portalconversations)
 - [GET /portal/document-requests/months](#scalar-operation-get-portaldocument-requestsmonths)
 - [GET /portal/document-requests](#scalar-operation-get-portaldocument-requests)
 - [POST /portal/tasks/{taskId}/documents/requests/{reqId}/not-applicable](#scalar-operation-post-portaltaskstaskiddocumentsrequestsreqidnot-applicable)
@@ -246,6 +247,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /notifications/unread-count](#scalar-operation-get-notificationsunread-count)
 - [POST /notifications/read-all](#scalar-operation-post-notificationsread-all)
 - [POST /notifications/read-by-task](#scalar-operation-post-notificationsread-by-task)
+- [POST /notifications/read-by-request](#scalar-operation-post-notificationsread-by-request)
 - [POST /notifications/{id}/read](#scalar-operation-post-notificationsidread)
 - [POST /notifications/{id}/unread](#scalar-operation-post-notificationsidunread)
 - [GET /tasks/{id}/approvals](#scalar-operation-get-tasksidapprovals)
@@ -2366,7 +2368,7 @@ Contagens, se pode confirmar, linhas por aba, problemas (aba, linha, coluna) e p
 - **Path:** `/boards`
 - **Tags:** Processos
 
-A equipe vê os do seu escopo; o cliente, os dos clientes e departamentos a que tem acesso.
+A equipe vê os do seu escopo; o cliente, os das empresas e departamentos a que tem acesso, ou só os da empresa em `clientId` (sem acesso a ela → 404).
 
 **Quem pode:** Admin, Gerente, Membro, Cliente
 
@@ -3947,7 +3949,7 @@ no additional properties
 - **Path:** `/portal/home`
 - **Tags:** Portal do cliente
 
-Pendências, processos em andamento e guias a pagar da empresa escolhida.
+Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.
 
 **Quem pode:** Cliente
 
@@ -3960,6 +3962,34 @@ Pendências, processos em andamento e guias a pagar da empresa escolhida.
 #### Query parameters
 
 - **`clientId` (required)**: `string`, minLength: `1`
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-get-portalconversations"></a>
+
+### Conversas da empresa escolhida
+
+- **Method:** `GET`
+- **Path:** `/portal/conversations`
+- **Tags:** Portal do cliente
+
+Tarefas e solicitações com mensagem, da mais recente para a mais antiga (até 100; `hasMore` avisa que há mais). `taskId` ou `requestId` inclui uma conversa ainda sem mensagem.
+
+**Quem pode:** Cliente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Query parameters
+
+- **`clientId` (required)**: `string`, minLength: `1`
+- **`taskId`**: `string`, minLength: `1`
+- **`requestId`**: `string`, minLength: `1`
 
 #### Responses
 
@@ -4200,7 +4230,7 @@ no additional properties
 - **Path:** `/portal/protocols/{id}`
 - **Tags:** Portal do cliente
 
-Registra que o cliente visualizou.
+Registra que o cliente visualizou. `conversationTaskId` diz em qual conversa falar sobre o documento (nulo quando o cliente não vê a tarefa).
 
 **Quem pode:** Cliente
 
@@ -8845,6 +8875,46 @@ no additional properties
 
 ##### 200 Default Response
 
+<a id="scalar-operation-post-notificationsread-by-request"></a>
+
+### Marcar como lidas as mensagens de uma solicitação
+
+- **Method:** `POST`
+- **Path:** `/notifications/read-by-request`
+- **Tags:** Notificações
+
+**Quem pode:** Admin, Gerente, Membro, Cliente, Master
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Request body
+
+**Required:** `true`
+
+**Content type:** `application/json`
+
+no additional properties
+
+- **`requestId` (required)**: `string`, minLength: `1`
+
+<a id="scalar-example-98"></a>
+
+**Generated example:**
+
+```json
+{
+  "requestId": ""
+}
+```
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-post-notificationsidread"></a>
 
 ### Marcar aviso como lido
@@ -8955,7 +9025,7 @@ O arquivo a aprovar vai depois dos campos.
 
   O que o cliente deve aprovar (até 200 caracteres)
 
-<a id="scalar-example-98"></a>
+<a id="scalar-example-99"></a>
 
 **Generated example:**
 
@@ -9004,7 +9074,7 @@ no additional properties
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 - **`reason` (required)**: `string`, possible values: `"APPROVED_OUTSIDE", "NO_RESPONSE"`
 
-<a id="scalar-example-99"></a>
+<a id="scalar-example-100"></a>
 
 **Generated example:**
 
@@ -9049,7 +9119,7 @@ no additional properties
 
 - **`note`**: `string`, maxLength: `2000`
 
-<a id="scalar-example-100"></a>
+<a id="scalar-example-101"></a>
 
 **Generated example:**
 
@@ -9093,7 +9163,7 @@ no additional properties
 
 - **`note` (required)**: `string`, minLength: `1`, maxLength: `2000`
 
-<a id="scalar-example-101"></a>
+<a id="scalar-example-102"></a>
 
 **Generated example:**
 
@@ -9133,7 +9203,7 @@ no additional properties
 
   PDF de até 20 MB.
 
-<a id="scalar-example-102"></a>
+<a id="scalar-example-103"></a>
 
 **Generated example:**
 
@@ -9216,7 +9286,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-103"></a>
+<a id="scalar-example-104"></a>
 
 **Generated example:**
 
@@ -9304,7 +9374,7 @@ no additional properties
   - **`largura`**: `number`
 - **`excluirModeloId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
-<a id="scalar-example-104"></a>
+<a id="scalar-example-105"></a>
 
 **Generated example:**
 
@@ -9395,7 +9465,7 @@ no additional properties
   - **`y` (required)**: `number`, minimum: `0`, maximum: `1`
   - **`opcional`**: `boolean`
 
-<a id="scalar-example-105"></a>
+<a id="scalar-example-106"></a>
 
 **Generated example:**
 

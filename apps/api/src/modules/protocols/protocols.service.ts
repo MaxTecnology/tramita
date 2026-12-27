@@ -342,7 +342,7 @@ export async function registerView(
       attachment: { select: { filename: true, mimeType: true } },
       paymentProof: { select: { filename: true } },
       paidBy: { select: { name: true } },
-      task: { select: { department: { select: { name: true } } } },
+      task: { select: { visibleToClient: true, department: { select: { name: true } } } },
       events: {
         orderBy: { createdAt: 'asc' },
         select: { type: true, actorName: true, actorType: true, detail: true, createdAt: true },
@@ -355,6 +355,8 @@ export async function registerView(
     amount: amount?.toString() ?? null,
     paidAmount: paidAmount?.toString() ?? null,
     departmentName: task.department.name,
+    // Where the client may write about this document ("Pedir guia atualizada"); null: they don't see the task
+    conversationTaskId: task.visibleToClient ? detail.taskId : null,
   }
 }
 

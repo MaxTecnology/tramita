@@ -22,6 +22,11 @@ export const portalClientQuerySchema = z.object({
   clientId: z.string({ required_error: 'clientId é obrigatório' }).min(1, 'clientId é obrigatório'),
 })
 
+export const conversationsQuerySchema = portalClientQuerySchema.extend({
+  taskId: z.string().min(1).optional(),
+  requestId: z.string().min(1).optional(),
+})
+
 export const documentRequestsQuerySchema = portalClientQuerySchema.extend({
   competence: competenceSchema,
 })
