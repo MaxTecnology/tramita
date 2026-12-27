@@ -1,7 +1,9 @@
-import { act, screen, userEvent, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { renderRouter } from 'expo-router/testing-library'
 import { router } from 'expo-router'
-import { AppState } from 'react-native'
+import { Alert, AppState } from 'react-native'
+import * as SecureStore from 'expo-secure-store'
+import * as ScreenCapture from 'expo-screen-capture'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { getState, load, signOut } from '@/lib/session'
 import { answerWith, files, loginAnswer, vault, type Call } from '@/test/helpers'
@@ -42,13 +44,16 @@ async function openApp() {
   await renderRouter('./src/app', { initialUrl: '/' })
   return userEvent.setup()
 }
-const comeBackAfter = async (ms: number) => {
+// Answers the question on screen with the button of that name
+const answerAlert = (name: string) => jest.spyOn(Alert, 'alert').mockImplementation((_title, _text, buttons) => { buttons?.find((b) => b.text === name)?.onPress?.() })
+const comeBackAfter = async (ms: number, whileAway?: () => void) => {
   const listeners = jest.mocked(AppState.addEventListener).mock.calls.filter(([name]) => name === 'change').map(([, listener]) => listener)
   const say = (next: 'background' | 'active') => act(async () => {
     AppState.currentState = next
     for (const listener of listeners) (listener as (s: string) => void)(next)
   })
   await say('background')
+  whileAway?.()
   await act(async () => { jest.setSystemTime(Date.now() + ms) })
   await say('active')
 }
@@ -141,6 +146,24 @@ describe('contabilidades', () => {
   })
 })
 
+describe('sair', () => {
+  it('nothing of that access stays in memory', async () => {
+    savedSessions('a')
+    answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('a', 'Horizonte') : portal(call)))
+    const user = await openApp()
+    await screen.findByText('DAS de novembro')
+    answerAlert('Sair')
+    await user.press(screen.getByRole('button', { name: /^Mais/ }))
+    await user.press(await screen.findByRole('button', { name: /^Sair/ }))
+    await user.paste(await screen.findByLabelText('E-mail'), 'ana@exemplo.com.br')
+    await user.paste(screen.getByLabelText('Senha'), 'senha')
+    answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('a', 'Horizonte') : new Promise(() => {})))
+    await user.press(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByLabelText('Carregando')).toBeOnTheScreen()
+    expect(screen.queryByText('DAS de novembro')).toBeNull()
+  })
+})
+
 describe('sem conexão e versão antiga', () => {
   it('without internet the person stays signed in and can try again', async () => {
     savedSessions('a')
@@ -163,7 +186,7 @@ describe('sem conexão e versão antiga', () => {
 })
 
 describe('trava por biometria', () => {
-  beforeEach(() => { savedSessions('a'); vault.set('tramita.lock', 'on'); answerWith(portal) })
+  beforeEach(() => { savedSessions('a'); vault.set('tramita.lock', 'on'); answerWith(portal); answerAlert('Sair') })
 
   it('opens only after the biometrics', async () => {
     unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
@@ -192,5 +215,60 @@ describe('trava por biometria', () => {
     await user.press(screen.getByRole('button', { name: 'Sair e entrar com a senha' }))
     expect(await screen.findByLabelText('Senha')).toBeOnTheScreen()
     await waitFor(() => expect(vault.has('tramita.token.a')).toBe(false))
+    // And it is not asked again at every opening from then on
+    expect(vault.has('tramita.lock')).toBe(false)
+  })
+
+  it('stays locked when leaving fails', async () => {
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    const user = await openApp()
+    await screen.findByText('O Tramita está bloqueado')
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    await user.press(screen.getByRole('button', { name: 'Sair e entrar com a senha' }))
+    expect(await screen.findByText(/Não foi possível sair/)).toBeOnTheScreen()
+    expect(screen.queryByText('DAS de novembro')).toBeNull()
+  })
+
+  it('hides the screen the moment the app leaves the front, and in the list of open apps', async () => {
+    await openApp()
+    await screen.findByText('DAS de novembro')
+    let seen: unknown = 'not asked'
+    await comeBackAfter(1000, () => { seen = screen.queryByText('DAS de novembro') })
+    expect(seen).toBeNull()
+    expect(screen.getByText('DAS de novembro')).toBeOnTheScreen()
+    expect(ScreenCapture.enableAppSwitcherProtectionAsync).toHaveBeenCalled()
+  })
+
+  it('locks again even if the phone froze the app right as it left', async () => {
+    await openApp()
+    await screen.findByText('DAS de novembro')
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    jest.mocked(SecureStore.getItemAsync).mockImplementation(() => new Promise(() => {}))
+    await comeBackAfter(60_000)
+    jest.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => vault.get(key) ?? null)
+    expect(await screen.findByText('O Tramita está bloqueado')).toBeOnTheScreen()
+  })
+
+  it('unlocking goes back to the same screen, with what had been typed', async () => {
+    const user = await openApp()
+    await screen.findByText('DAS de novembro')
+    await user.press(screen.getByRole('button', { name: 'Trocar de contabilidade' }))
+    await user.press(await screen.findByRole('button', { name: 'Entrar em outra contabilidade' }))
+    await user.paste(await screen.findByLabelText('E-mail'), 'ana@exemplo.com.br')
+    await comeBackAfter(60_000)
+    expect(await screen.findByLabelText('E-mail')).toHaveDisplayValue('ana@exemplo.com.br')
+  })
+
+  it('turning it off asks for the biometrics', async () => {
+    const user = await openApp()
+    await screen.findByText('DAS de novembro')
+    await user.press(screen.getByRole('button', { name: /^Mais/ }))
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    await fireEvent(await screen.findByRole('switch'), 'valueChange', false)
+    await waitFor(() => expect(unlock).toHaveBeenCalledTimes(2))
+    expect(vault.get('tramita.lock')).toBe('on')
+    unlock.mockResolvedValue({ success: true })
+    await fireEvent(screen.getByRole('switch'), 'valueChange', false)
+    await waitFor(() => expect(vault.has('tramita.lock')).toBe(false))
   })
 })

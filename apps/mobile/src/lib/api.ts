@@ -14,11 +14,12 @@ export class ApiError extends Error {
 }
 
 function baseUrl(): string {
-  const url = process.env.EXPO_PUBLIC_API_URL
-  if (url) return url
+  // The published app talks to no other address, whatever the machine that built it had set
+  if (!__DEV__) return 'https://api.tramita.autohubs.com.br'
   // In development it has to be said, so that nobody tests against the clients' data by accident
-  if (__DEV__) throw new Error('Defina EXPO_PUBLIC_API_URL (ver apps/mobile/README.md)')
-  return 'https://api.tramita.autohubs.com.br'
+  const url = process.env.EXPO_PUBLIC_API_URL
+  if (!url) throw new Error('Defina EXPO_PUBLIC_API_URL (ver apps/mobile/README.md)')
+  return url
 }
 
 export const appVersion = Constants.expoConfig?.version ?? '1.0.0'
@@ -31,6 +32,8 @@ export interface SendOptions {
   body?: object
 }
 
+const noAnswer = () => new ApiError(null, 'Sem resposta do Tramita. Confira a internet e tente de novo.')
+
 function parse(text: string): unknown {
   try { return JSON.parse(text) } catch { return undefined }
 }
@@ -41,7 +44,8 @@ const messageOf = (body: unknown) =>
 // One request, with no session of its own (see session.ts for the signed-in ones)
 export async function send<T>(path: string, { method = 'GET', params, body }: SendOptions = {}, token?: string): Promise<T> {
   const query = params ? `?${new URLSearchParams(params).toString()}` : ''
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  // no-store: guides and amounts must not stay on the disk of the phone
+  const headers: Record<string, string> = { Accept: 'application/json', 'Cache-Control': 'no-store' }
   if (body) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
   const url = `${baseUrl()}${path}${query}`
@@ -56,11 +60,13 @@ export async function send<T>(path: string, { method = 'GET', params, body }: Se
     ;({ status, ok } = res)
     text = await res.text()
   } catch {
-    throw new ApiError(null, 'Sem resposta do Tramita. Confira a internet e tente de novo.')
+    throw noAnswer()
   } finally {
     clearTimeout(timer)
   }
   const answer = parse(text)
+  // A page in place of the answer: a Wi-Fi with its own login, a proxy
+  if (ok && status !== 204 && answer === undefined) throw noAnswer()
   if (ok) return answer as T
   const fallback = status >= 500 ? 'O Tramita não respondeu agora. Tente de novo em instantes.' : 'Não foi possível concluir. Tente de novo.'
   throw new ApiError(status, (status < 500 && messageOf(answer)) || fallback)

@@ -9,7 +9,7 @@ import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-san
 import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold'
 import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createQueryClient, useIsSupported, useRefreshOnReturn } from '@/lib/queries'
+import { createQueryClient, useForgetWhoLeft, useIsSupported, useRefreshOnReturn } from '@/lib/queries'
 import { load, useSession } from '@/lib/session'
 import { LockGate } from '@/ui/LockGate'
 import { Button, Title, Txt } from '@/ui/kit'
@@ -33,6 +33,7 @@ function Screens() {
   const supported = useIsSupported()
   const colors = useColors()
   useRefreshOnReturn()
+  useForgetWhoLeft()
 
   if (status === 'loading') return null
   if (!supported) return <Message title="Atualize o Tramita">Esta versão não funciona mais. Baixe a nova na loja de aplicativos do seu celular.</Message>

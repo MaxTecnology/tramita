@@ -1,6 +1,7 @@
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ApiError } from '@/lib/api'
 import { dayAndMonth, daysUntil, formatBRL, nearDate, shortDate } from '@/lib/format'
 import { useCompanies, useHome, useOffice, type TodoItem } from '@/lib/queries'
 import { dismissNotice, useSession } from '@/lib/session'
@@ -83,7 +84,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
       <View style={styles.body}>
         {notice && <><Notice tone="warning">{notice}</Notice><Button kind="plain" label="Entendi" onPress={dismissNotice} /></>}
         {/* With data already on screen, a refresh that fails only warns */}
-        {failed && <><Notice>{failed.message}</Notice><Button label="Tentar de novo" onPress={refresh} /></>}
+        {failed && <><Notice>{failed instanceof ApiError ? failed.message : 'Não foi possível carregar. Tente de novo.'}</Notice><Button label="Tentar de novo" onPress={refresh} /></>}
         {!failed && companies.data?.length === 0 && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
         {!failed && !home.data && companies.data?.length !== 0 && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
         {home.data?.todo.length === 0 && <Txt tone="muted">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Txt>}

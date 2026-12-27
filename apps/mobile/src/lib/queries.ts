@@ -1,8 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
-import { focusManager, QueryClient, useQuery } from '@tanstack/react-query'
+import { focusManager, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, appVersion, platform, send } from '@/lib/api'
-import { request } from '@/lib/session'
+import { request, useSession } from '@/lib/session'
 
 export interface TodoItem {
   kind: 'guide' | 'document' | 'approval'
@@ -28,6 +28,17 @@ export function useRefreshOnReturn(): void {
     const subscription = AppState.addEventListener('change', (next) => focusManager.setFocused(next === 'active'))
     return () => subscription.remove()
   }, [])
+}
+
+// However an access leaves the phone, what it brought leaves the memory
+export function useForgetWhoLeft(): void {
+  const queries = useQueryClient()
+  const { accounts } = useSession()
+  const before = useRef(accounts)
+  useEffect(() => {
+    for (const { id } of before.current) if (!accounts.some((a) => a.id === id)) queries.removeQueries({ queryKey: [id] })
+    before.current = accounts
+  }, [accounts, queries])
 }
 
 // Every key starts with the access in use: what one office sent never shows under another

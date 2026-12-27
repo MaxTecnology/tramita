@@ -18,8 +18,18 @@ jest.mock('expo-file-system', () => ({
     create() { mockFiles.add(this.path) }
   },
 }))
+jest.mock('expo-screen-capture', () => ({ preventScreenCaptureAsync: jest.fn(async () => {}), allowScreenCaptureAsync: jest.fn(async () => {}), enableAppSwitcherProtectionAsync: jest.fn(async () => {}), disableAppSwitcherProtectionAsync: jest.fn(async () => {}) }))
 jest.mock('expo-device', () => ({ modelName: 'iPhone 14' }))
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.0.0' } } }))
 
 process.env.EXPO_PUBLIC_API_URL = 'http://api.test'
-globalThis.fetch = jest.fn(async (url: unknown) => { throw new Error(`fetch not answered by the test: ${String(url)}`) }) as typeof fetch
+
+// Expo puts its own fetch, which here answers nothing, in place of the one of the test the first time something is
+// loaded: both lead to the test. And no connection opens by any other way: a test must never reach a real server
+const refuse = (url: unknown) => Promise.reject(new Error(`fetch not answered by the test: ${String(url)}`))
+Object.assign(globalThis, { mockFetch: refuse })
+const toTheTest = (url: unknown, init: unknown) => (globalThis as unknown as { mockFetch: (u: unknown, i: unknown) => unknown }).mockFetch(url, init)
+globalThis.fetch = toTheTest as typeof fetch
+jest.mock('expo/src/winter/fetch/index', () => ({ fetch: (url: unknown, init: unknown) => (globalThis as unknown as { mockFetch: (u: unknown, i: unknown) => unknown }).mockFetch(url, init) }))
+const net = jest.requireActual<{ Socket: { prototype: { connect: unknown } } }>('net')
+net.Socket.prototype.connect = () => { throw new Error('A test tried to leave the machine') }

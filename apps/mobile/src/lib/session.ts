@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { ApiError, appVersion, device, send, type SendOptions } from '@/lib/api'
+import { dropLock } from '@/lib/lock'
 import { eraseVault, onFirstOpening, readVault, writeVault } from '@/lib/vault'
 
 // One session per accounting office. In the vault: the list, the one in use and each refresh token. The access
@@ -18,7 +19,6 @@ export interface SessionState {
 }
 
 const ACCOUNTS = 'tramita.accounts'
-const LOCK = 'tramita.lock'
 const tokenKey = (id: string) => `tramita.token.${id}`
 
 let state: SessionState = { status: 'loading', accounts: [], activeId: null, notice: null }
@@ -39,7 +39,20 @@ export const useSession = () => useSyncExternalStore(subscribe, getState)
 
 async function readAccounts(): Promise<Pick<SessionState, 'accounts' | 'activeId'>> {
   const saved = await readVault(ACCOUNTS)
-  return saved ? (JSON.parse(saved) as Pick<SessionState, 'accounts' | 'activeId'>) : { accounts: [], activeId: null }
+  try {
+    if (saved) return JSON.parse(saved) as Pick<SessionState, 'accounts' | 'activeId'>
+  } catch {
+    // Damaged: signing in again is a way out, an app that never opens is not
+  }
+  return { accounts: [], activeId: null }
+}
+
+// Changes of the list and of the tokens, one after the other: each one starts from what the last one left
+let last: Promise<unknown> = Promise.resolve()
+function inOrder<T>(change: () => Promise<T>): Promise<T> {
+  const next = last.then(change, change)
+  last = next.catch(() => undefined)
+  return next
 }
 
 async function keep(accounts: Account[], activeId: string | null, notice: string | null = null): Promise<void> {
@@ -51,9 +64,13 @@ export async function load(): Promise<void> {
   try {
     await onFirstOpening(async () => {
       const { accounts } = await readAccounts()
-      for (const { id } of accounts) await eraseVault(tokenKey(id))
+      for (const { id } of accounts) {
+        const refreshToken = await readVault(tokenKey(id))
+        await eraseVault(tokenKey(id))
+        if (refreshToken) void endOnServer(refreshToken)
+      }
       await eraseVault(ACCOUNTS)
-      await eraseVault(LOCK)
+      await dropLock()
     })
     set({ status: 'ready', ...(await readAccounts()) })
   } catch {
@@ -64,14 +81,14 @@ export async function load(): Promise<void> {
 const endOnServer = (refreshToken: string) =>
   send('/auth/app/logout', { method: 'POST', body: { refreshToken } }).catch(() => undefined)
 
-async function add({ user, accessToken, refreshToken }: LoginAnswer): Promise<void> {
+const add = ({ user, accessToken, refreshToken }: LoginAnswer) => inOrder(async () => {
   const replaced = await readVault(tokenKey(user.id))
   await writeVault(tokenKey(user.id), refreshToken)
   access.set(user.id, accessToken)
   const account = { id: user.id, name: user.name, orgName: user.orgName ?? 'Contabilidade' }
   await keep([...state.accounts.filter((a) => a.id !== user.id), account], user.id)
-  if (replaced) await endOnServer(replaced)
-}
+  if (replaced) void endOnServer(replaced)
+})
 
 // Returns the offices to choose from when the e-mail and password open more than one
 export async function signIn(email: string, password: string): Promise<OfficeChoice | null> {
@@ -85,22 +102,30 @@ export async function enterOffice(choiceToken: string, accountId: string): Promi
   await add(await send<LoginAnswer>('/auth/app/login/office', { method: 'POST', body: { choiceToken, accountId, device: device() } }))
 }
 
-export const switchTo = (id: string) => keep(state.accounts, id)
+export const switchTo = (id: string) => inOrder(() => keep(state.accounts, id))
 export const dismissNotice = () => set({ notice: null })
 
+// Only from inside inOrder
 async function remove(id: string, notice: string | null): Promise<void> {
   access.delete(id)
+  // The token first: closed halfway, it is better to have an access without token than a forgotten token.
+  // One that cannot be erased does not hold the person: the server ends it
+  await eraseVault(tokenKey(id)).catch(() => undefined)
   const accounts = state.accounts.filter((a) => a.id !== id)
   await keep(accounts, state.activeId === id ? accounts[0]?.id ?? null : state.activeId, notice)
-  await eraseVault(tokenKey(id))
+  // The next person to enter does not inherit it, nor is anyone stuck if the phone lost its code
+  if (accounts.length === 0) await dropLock().catch(() => undefined)
 }
 
 // Leaves the phone first: without internet the person still gets out
-export async function signOut(id: string): Promise<void> {
+export const signOut = (id: string) => inOrder(async () => {
   const refreshToken = await readVault(tokenKey(id))
-  await remove(id, null)
-  if (refreshToken) await endOnServer(refreshToken)
-}
+  try {
+    await remove(id, null)
+  } finally {
+    if (refreshToken) void endOnServer(refreshToken)
+  }
+})
 
 const isOver = (error: unknown) => error instanceof ApiError && error.status === 401
 const sessionOver = () => new ApiError(401, 'Sua sessão terminou. Entre de novo.')
@@ -112,14 +137,18 @@ async function renew(id: string): Promise<string> {
     if (!refreshToken) throw sessionOver()
     const tokens = await send<Tokens>('/auth/app/refresh', { method: 'POST', body: { refreshToken, appVersion } })
     // Signed out, or signed in again, while it was on its way
-    if (!(await held())) return access.get(id) ?? Promise.reject(sessionOver())
-    await writeVault(tokenKey(id), tokens.refreshToken)
-    access.set(id, tokens.accessToken)
-    return tokens.accessToken
+    return await inOrder(async () => {
+      if (!(await held())) return access.get(id) ?? Promise.reject(sessionOver())
+      await writeVault(tokenKey(id), tokens.refreshToken)
+      access.set(id, tokens.accessToken)
+      return tokens.accessToken
+    })
   } catch (error) {
     // Only this answer ends the session: a busy server or no internet passes
-    const account = state.accounts.find((a) => a.id === id)
-    if (isOver(error) && account && (await held())) await remove(id, `Sua sessão na ${account.orgName} terminou. Entre de novo.`)
+    if (isOver(error)) await inOrder(async () => {
+      const account = state.accounts.find((a) => a.id === id)
+      if (account && (await held())) await remove(id, `Sua sessão na ${account.orgName} terminou. Entre de novo.`)
+    })
     throw error
   }
 }

@@ -14,13 +14,20 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
   // These two never change after the first publication in the stores
-  ios: { bundleIdentifier: 'br.com.autohubs.tramita', supportsTablet: false },
+  ios: {
+    bundleIdentifier: 'br.com.autohubs.tramita',
+    supportsTablet: false,
+    // Without encryption only the local network, for development
+    infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true } },
+  },
   android: {
     package: 'br.com.autohubs.tramita',
+    // Asked by libraries for functions the app does not use
+    blockedPermissions: ['android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
     adaptiveIcon: { foregroundImage: './assets/icon-foreground.png', backgroundColor: BLUE },
   },
   plugins: [
-    ['expo-router', { root: 'src/app' }],
+    ['expo-router', { root: 'src/app', sitemap: false }],
     ['expo-secure-store', { faceIDPermission, configureAndroidBackup: true }],
     ['expo-local-authentication', { faceIDPermission }],
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 120, backgroundColor: NAVY }],

@@ -1,5 +1,5 @@
 // The objects the setup file keeps the vault and the disk in
-const shared = globalThis as typeof globalThis & { mockVault: Map<string, string>; mockFiles: Set<string> }
+const shared = globalThis as typeof globalThis & { mockVault: Map<string, string>; mockFiles: Set<string>; mockFetch: unknown }
 export const vault = shared.mockVault
 export const files = shared.mockFiles
 
@@ -9,7 +9,7 @@ type Answer = { status: number; body?: unknown }
 // Answers every request of the app and remembers them. A thrown error is a phone without internet
 export function answerWith(handler: (call: Call) => Answer | Promise<Answer>): Call[] {
   const calls: Call[] = []
-  globalThis.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
+  shared.mockFetch = jest.fn(async (url: string, init: RequestInit = {}) => {
     const headers = init.headers as Record<string, string> | undefined
     const call: Call = {
       path: url.replace('http://api.test', ''),
@@ -19,9 +19,9 @@ export function answerWith(handler: (call: Call) => Answer | Promise<Answer>): C
     }
     calls.push(call)
     const { status, body } = await handler(call)
-    const text = body === undefined ? '' : JSON.stringify(body)
+    const text = status === 204 ? '' : typeof body === 'string' && body.startsWith('<') ? body : JSON.stringify(body ?? null)
     return { ok: status < 400, status, text: async () => text }
-  }) as unknown as typeof fetch
+  })
   return calls
 }
 

@@ -5,8 +5,18 @@ import { eraseVault, readVault, writeVault } from '@/lib/vault'
 const LOCK = 'tramita.lock'
 export const LOCK_AFTER_MS = 60_000
 
-export const isLockOn = async () => (await readVault(LOCK)) === 'on'
-export const turnLockOff = () => eraseVault(LOCK)
+// Known at once: when the app leaves the front there is no time to read the vault
+let on = false
+export const isLockOn = () => on
+
+// Unreadable: asks, instead of opening
+export async function loadLock(): Promise<void> {
+  on = await readVault(LOCK).then((saved) => saved === 'on', () => true)
+}
+export async function dropLock(): Promise<void> {
+  on = false
+  await eraseVault(LOCK)
+}
 
 export type Unlock = 'ok' | 'cancelled' | 'unavailable'
 // Falls back to the code of the phone. unavailable: the phone has no code nor biometrics any more
@@ -16,10 +26,15 @@ export async function unlock(): Promise<Unlock> {
   return ['not_enrolled', 'not_available', 'passcode_not_set'].includes(result.error) ? 'unavailable' : 'cancelled'
 }
 
-// Proves it works before being trusted: otherwise the person would be locked out
-export async function turnLockOn(): Promise<Unlock> {
+// Both ways ask first: turning it on proves that it works, or the person would be locked out; turning it off
+// is not for whoever just picked up an open phone
+export async function changeLock(next: boolean): Promise<Unlock> {
   const result = await unlock()
-  if (result === 'ok') await writeVault(LOCK, 'on')
+  if (result !== 'ok') return result
+  if (next) {
+    await writeVault(LOCK, 'on')
+    on = true
+  } else await dropLock()
   return result
 }
 

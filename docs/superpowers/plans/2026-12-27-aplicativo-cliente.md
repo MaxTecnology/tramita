@@ -69,7 +69,11 @@ verdade, a parte de maior risco.
 - [x] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
       ao login (429, 5xx e falta de internet são passageiros).
 - [x] CI com typecheck, testes e geração do pacote do aplicativo.
-- [ ] Rodar no Android e nos dois iPhones.
+- [x] Revisões de código e de segurança: trava que não abre se a saída falhar, gravações do cofre uma por vez, tela
+      escondida na lista de aplicativos abertos (`expo-screen-capture`; no Android também impede captura de tela, só para quem
+      liga a biometria), respostas da API sem cache no celular, endereço da API fixo na versão publicada.
+- [ ] Rodar no Android e nos dois iPhones. Conferir no aparelho: miniatura na lista de aplicativos abertos, volta depois de
+      1 minuto fora, celular sem código, reinstalação no iPhone, cache no disco depois de sair.
 
 ### 4. Push
 - [x] Sino para guia trocada ("Documento atualizado").
@@ -94,7 +98,8 @@ verdade, a parte de maior risco.
 - [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
 - [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
-- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar).
+- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar). Nada vai para cliente antes disso:
+      hoje o Início só mostra a primeira e diria "Tudo em dia" com guia vencida na outra.
 - [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
@@ -104,6 +109,9 @@ verdade, a parte de maior risco.
       toda rota que grava. Pessoa desativada continua sem entrar. Revisão do `security-auditor`.
 
 ### 7. Lojas e piloto
+- [ ] Perfil de publicação do EAS sem ferramentas de desenvolvimento; conferir as permissões do pacote gerado
+      (`SYSTEM_ALERT_WINDOW` só serve ao desenvolvimento).
+- [ ] Links de convite e de push por Universal Links e App Links: outro aplicativo pode registrar `tramita://`.
 - [ ] TestFlight e teste interno do Google Play com a TechBR.
 - [ ] Teste de segurança manual antes de publicar: token no celular, renovação com rede instável, destino do push.
 - [ ] Ficha das lojas, política de privacidade, conta de demonstração com dados fictícios (a Apple exige em aplicativo

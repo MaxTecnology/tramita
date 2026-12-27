@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ApiError } from '@/lib/api'
 import { dismissNotice, enterOffice, signIn, useSession, type OfficeChoice } from '@/lib/session'
 import { Button, Card, Field, IconBox, Notice, Row, Title, Txt } from '@/ui/kit'
 import { Icon, TramitaSymbol } from '@/ui/Icon'
@@ -29,7 +30,7 @@ export default function SignIn() {
       if (next) setChoice(next)
       else router.dismissTo('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível entrar. Tente de novo.')
+      setError(err instanceof ApiError ? err.message : 'Não foi possível entrar. Tente de novo.')
     } finally {
       setBusy(false)
     }

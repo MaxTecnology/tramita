@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert, ScrollView, Switch, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appVersion } from '@/lib/api'
-import { isLockOn, turnLockOff, turnLockOn } from '@/lib/lock'
+import { changeLock, isLockOn } from '@/lib/lock'
 import { signOut, useSession } from '@/lib/session'
 import { Card, Row, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
@@ -14,24 +13,18 @@ export default function More() {
   const router = useRouter()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const queries = useQueryClient()
   const { accounts, activeId } = useSession()
   const active = accounts.find((a) => a.id === activeId)
-  const [lockOn, setLockOn] = useState(false)
-  useEffect(() => { isLockOn().then(setLockOn, () => undefined) }, [])
+  const [lockOn, setLockOn] = useState(isLockOn)
 
-  const changeLock = async (on: boolean) => {
+  const switchLock = async (on: boolean) => {
     try {
-      if (!on) await turnLockOff()
-      else {
-        const result = await turnLockOn()
-        if (result === 'unavailable') Alert.alert('Biometria indisponível', 'Cadastre a digital, o rosto ou um código nos ajustes do celular e tente de novo.')
-        if (result !== 'ok') return
-      }
-      setLockOn(on)
+      const result = await changeLock(on)
+      if (result === 'unavailable') Alert.alert('Biometria indisponível', 'Cadastre a digital, o rosto ou um código nos ajustes do celular e tente de novo.')
     } catch {
       Alert.alert('Não foi possível mudar', 'Tente de novo.')
     }
+    setLockOn(isLockOn())
   }
 
   const leave = () => {
@@ -41,11 +34,7 @@ export default function More() {
       {
         text: 'Sair',
         style: 'destructive',
-        onPress: () => {
-          signOut(active.id)
-            .then(() => queries.removeQueries({ queryKey: [active.id] }))
-            .catch(() => Alert.alert('Não foi possível sair', 'Tente de novo.'))
-        },
+        onPress: () => { signOut(active.id).catch(() => Alert.alert('Não foi possível sair', 'Tente de novo.')) },
       },
     ])
   }
@@ -65,7 +54,7 @@ export default function More() {
             <Txt weight={700}>Entrar com biometria</Txt>
             <Txt size={14} tone="muted">Digital ou rosto, só neste celular</Txt>
           </View>
-          <Switch accessibilityLabel="Entrar com biometria" value={lockOn} onValueChange={(on) => void changeLock(on)} trackColor={{ true: colors.button }} />
+          <Switch accessibilityLabel="Entrar com biometria" value={lockOn} onValueChange={(on) => void switchLock(on)} trackColor={{ true: colors.button }} />
         </View>
       </Card>
       <Card>
