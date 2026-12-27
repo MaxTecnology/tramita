@@ -923,6 +923,9 @@ Para quando a tela for mexida (push como terceiro canal):
   errado indica que o e-mail tem mais de um acesso. Não diz em quais escritórios. Igualar custaria CPU em todo login.
 - **Convite não aceito em outro escritório:** a linha fica ativa sem senha conhecida, então o login certo da pessoa conta
   como tentativa (429 no 11º em 15 minutos). Ignorar essas linhas exige garantir que `passwordSetAt` vazio nunca tem senha real.
+- **Senhas diferentes no mesmo e-mail:** quem usa uma senha em cada escritório também gasta uma tentativa por login certo
+  (10 a cada 15 minutos), e criar nova senha não destrava. Usar a mesma senha nos dois resolve. É o preço de fechar os
+  palpites entre escritórios.
 - **Trocar a senha estando logado:** a senha atual não tem limite de tentativas próprio, só o geral por pessoa. Exige uma
   sessão já aberta; vale um contador por pessoa.
 - **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.
