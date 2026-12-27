@@ -927,3 +927,14 @@ Para quando a tela for mexida (push como terceiro canal):
   (10 a cada 15 minutos), e criar nova senha não destrava. Usar a mesma senha nos dois resolve. É o preço de fechar os
   palpites entre escritórios.
 - **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.
+
+## Aplicativo do cliente
+
+- **Sem lint:** o projeto não usa ESLint em nenhuma parte; no aplicativo valem o TypeScript estrito e os testes. O
+  `expo lint` pegaria dependência esquecida em hook; decidir junto com o lint do resto do projeto.
+
+## e2e: abertura do quadro no portal falhou uma vez (2026-12-27)
+
+`portal-client.spec.ts`, "cliente comenta em tarefa": numa execução, o link do quadro não apareceu em 30 s; na repetição passou.
+Não se repetiu em 6 execuções seguidas nem em 30 com a máquina carregada. Se voltar, abrir o trace da primeira tentativa
+(hoje só a repetição grava: `trace: 'on-first-retry'`) e ver a resposta de `/portal/boards`.

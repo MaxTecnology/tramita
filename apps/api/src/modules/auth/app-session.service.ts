@@ -81,7 +81,9 @@ export async function refreshAppSession(refreshToken: string, appVersion: string
     logger.warn({ event: 'app_session_reused', deviceId: device.id, organizationId: device.organizationId }, 'Sessão do aplicativo encerrada: token já substituído foi usado de novo')
     // The access token of the copy stops too; the person's other sessions just renew theirs. With Redis down it
     // lives its last minutes: the session itself is already over
-    await refuseCurrentAccess(device.clientUserId)
+    await refuseCurrentAccess(device.clientUserId).catch((err: unknown) => {
+      logger.warn({ event: 'app_access_cutoff_failed', deviceId: device.id, error: err instanceof Error ? err.name : 'unknown' }, 'Token de acesso da cópia vale até vencer')
+    })
   }
   if (!result.renewed) throw over()
   return {
@@ -103,12 +105,18 @@ function isOlder(version: string, minimum: string): boolean {
   return different !== -1 && a[different] < b[different]
 }
 
+// Asked at every opening of the app: one warning for each wrong value is enough
+const warnedMinimums = new Set<string>()
+
 // Old versions stay on phones for months: the app asks when it opens, and tells the person to update
 export function checkAppVersion({ platform, version }: AppVersionQuery): { supported: boolean; minimumVersion: string | null } {
   const variable = platform === 'IOS' ? 'APP_MIN_VERSION_IOS' : 'APP_MIN_VERSION_ANDROID'
   const minimumVersion = process.env[variable]?.trim() || null
   if (minimumVersion && !APP_VERSION.test(minimumVersion)) {
-    logger.warn({ event: 'invalid_app_min_version', variable }, 'Versão mínima do aplicativo ignorada: use o formato 1.2.0')
+    if (!warnedMinimums.has(`${variable}=${minimumVersion}`)) {
+      warnedMinimums.add(`${variable}=${minimumVersion}`)
+      logger.warn({ event: 'invalid_app_min_version', variable }, 'Versão mínima do aplicativo ignorada: use o formato 1.2.0')
+    }
     return { supported: true, minimumVersion: null }
   }
   return { supported: !minimumVersion || !isOlder(version, minimumVersion), minimumVersion }

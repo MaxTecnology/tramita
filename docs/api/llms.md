@@ -399,7 +399,7 @@ No authentication required.
 
 no additional properties
 
-- **`refreshToken` (required)**: `string`, minLength: `1`
+- **`refreshToken` (required)**: `string`, minLength: `1`, maxLength: `200`
 
 <a id="scalar-example-3"></a>
 
@@ -441,7 +441,7 @@ No authentication required.
 
 no additional properties
 
-- **`refreshToken` (required)**: `string`, minLength: `1`
+- **`refreshToken` (required)**: `string`, minLength: `1`, maxLength: `200`
 
 <a id="scalar-example-4"></a>
 
@@ -633,7 +633,7 @@ No authentication required.
 
 no additional properties
 
-- **`refreshToken` (required)**: `string`, minLength: `1`
+- **`refreshToken` (required)**: `string`, minLength: `1`, maxLength: `200`
 
 <a id="scalar-example-8"></a>
 
@@ -702,7 +702,7 @@ Encerra as outras sessões do usuário; mantém a do `keepRefreshToken` (portal 
 
 no additional properties
 
-- **`currentPassword` (required)**: `string`, minLength: `1`
+- **`currentPassword` (required)**: `string`, minLength: `1`, maxLength: `1000`
 - **`newPassword` (required)**: `string`
 - **`keepRefreshToken`**: `string`, minLength: `1`, maxLength: `200`
 

@@ -57,6 +57,9 @@ export function buildApp() {
   // Security headers on every answer (nosniff, frame, HSTS...). Same-site resources: the web is on the
   // same domain in production and on another port in development
   app.register(helmet, { crossOriginResourcePolicy: { policy: 'same-site' } })
+  // No answer is kept by the browser, a proxy or the disk of the phone, where it would outlive the sign-out.
+  // Files are not affected: they come from the storage, by signed link
+  app.addHook('onRequest', async (_request, reply) => { reply.header('cache-control', 'no-store') })
   app.register(rateLimitPlugin)
 
   app.get('/health', { logLevel: 'silent' }, async () => ({ status: 'ok' }))

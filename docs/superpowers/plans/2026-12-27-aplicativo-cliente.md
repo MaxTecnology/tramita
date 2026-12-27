@@ -1,6 +1,6 @@
 # Aplicativo do cliente (iPhone e Android)
 
-**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em produção; etapa 2 feita, aguardando subir. Plano revisado contra o código e as regras das lojas no mesmo dia.
+**Estado:** aprovado pelo Max em 2026-12-27; etapas 1 e 2 em produção; etapa 3 com o código pronto, falta rodar em aparelho. Plano revisado contra o código e as regras das lojas no mesmo dia.
 **Branch:** `feat/aplicativo`.
 **Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Aplicativo".
 
@@ -60,19 +60,31 @@ verdade, a parte de maior risco.
 - [x] Revisão: `security-auditor` e `db-migration-checker`.
 
 ### 3. Aplicativo mínimo
-- [ ] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
-- [ ] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
+- [x] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
+- [x] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
       (`expo-secure-store`); a biometria só abre o aplicativo.
-- [ ] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
-- [ ] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
+- [x] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
+      Dentro do workspace o Expo levava o `terser` e mais seis pacotes para as três; por isso `apps/mobile` tem lockfile
+      próprio, fora do workspace da raiz.
+- [x] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
       ao login (429, 5xx e falta de internet são passageiros).
-- [ ] CI com typecheck e testes do aplicativo. Rodar no Android e nos dois iPhones.
+- [x] CI com typecheck, testes e geração do pacote do aplicativo.
+- [x] Revisões de código e de segurança: trava que não abre se a saída falhar, gravações do cofre uma por vez, tela
+      escondida na lista de aplicativos abertos (`expo-screen-capture`; no Android também impede captura de tela, só para quem
+      liga a biometria), respostas da API sem cache no celular, endereço da API fixo na versão publicada.
+- [ ] Rodar no Android e nos dois iPhones. Conferir no aparelho: miniatura na lista de aplicativos abertos, volta depois de
+      1 minuto fora, celular sem código, reinstalação no iPhone, cache no disco depois de sair.
 
 ### 4. Push
+- [ ] Sobras da revisão da etapa 3, antes de tudo: teste do botão voltar com a trava ligada e do aviso quando a troca de
+      contabilidade falha; trava ligada no instante em que a última sessão termina fica para quem entrar depois; lista
+      corrompida com o cofre também falhando deixa o aplicativo sem abrir; aviso "Não foi possível sair" continua na trava seguinte.
 - [x] Sino para guia trocada ("Documento atualizado").
 - [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
+- [ ] Sair sem internet: o aplicativo apaga a sessão do celular, mas a API não fica sabendo. O aviso de saída precisa ficar
+      guardado e ser reenviado, ou o push continuaria chegando a quem saiu.
 - [ ] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
       pessoa: senha nova e desativação não limpam a linha na hora. O mesmo `pushToken` em mais de uma linha não pode
       avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
@@ -89,7 +101,8 @@ verdade, a parte de maior risco.
 - [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
 - [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
-- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar).
+- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar). Nada vai para cliente antes disso:
+      hoje o Início só mostra a primeira e diria "Tudo em dia" com guia vencida na outra.
 - [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
@@ -99,6 +112,9 @@ verdade, a parte de maior risco.
       toda rota que grava. Pessoa desativada continua sem entrar. Revisão do `security-auditor`.
 
 ### 7. Lojas e piloto
+- [ ] Perfil de publicação do EAS sem ferramentas de desenvolvimento; conferir as permissões do pacote gerado
+      (`SYSTEM_ALERT_WINDOW` só serve ao desenvolvimento).
+- [ ] Links de convite e de push por Universal Links e App Links: outro aplicativo pode registrar `tramita://`.
 - [ ] TestFlight e teste interno do Google Play com a TechBR.
 - [ ] Teste de segurança manual antes de publicar: token no celular, renovação com rede instável, destino do push.
 - [ ] Ficha das lojas, política de privacidade, conta de demonstração com dados fictícios (a Apple exige em aplicativo

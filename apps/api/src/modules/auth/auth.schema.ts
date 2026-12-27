@@ -15,15 +15,15 @@ export const enterOfficeSchema = z.object({
 })
 
 export const refreshBodySchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token obrigatório'),
+  refreshToken: z.string().min(1, 'Refresh token obrigatório').max(200),
 })
 
 export const logoutBodySchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token obrigatório'),
+  refreshToken: z.string().min(1, 'Refresh token obrigatório').max(200),
 })
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Senha atual obrigatória'),
+  currentPassword: z.string().min(1, 'Senha atual obrigatória').max(1000, 'Senha muito longa'),
   newPassword: newPasswordSchema,
   // The session in use (of the web or of the app): kept when the other ones are ended
   keepRefreshToken: z.string().min(1).max(200).optional(),

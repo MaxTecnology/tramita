@@ -85,6 +85,36 @@ jobs:
           pnpm --filter api docs:api
           git diff --exit-code docs/api docs/api-inventory.md || (echo "::error::Documentação da API desatualizada: rode pnpm --filter api audit:routes && pnpm --filter api docs:api e commite docs/" && exit 1)
 
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+
+      # The app has its own lockfile (see pnpm-workspace.yaml at the root)
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Type-check do aplicativo
+        run: pnpm typecheck
+
+      - name: Testes do aplicativo
+        run: pnpm test
+
+      - name: O pacote do aplicativo é gerado
+        run: pnpm exec expo export --platform all --output-dir /tmp/app
+        env:
+          EXPO_PUBLIC_API_URL: https://api.exemplo.com.br
+
   e2e:
     # Pinned: this Playwright has no Chromium for the 26.04 that ubuntu-latest became
     runs-on: ubuntu-24.04
