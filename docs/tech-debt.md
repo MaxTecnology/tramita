@@ -4,12 +4,14 @@
 
 Achados da última revisão, sem perda de dado nem exposição:
 
-- **Mensagem que chega com a conversa já aberta** em Solicitações ou na tarefa do processo aparece na tela, mas
+- **Mensagem que chega com a conversa já aberta** em Enviar, em Solicitações ou na tarefa do processo aparece na tela, mas
   continua contada como não lida até fechar e abrir de novo. Em Conversas já é tratado. Caminho: chamar
   `useReadConversation` de dentro do `Comments` (papel CLIENT), pelo id da última mensagem do escritório.
 - **Rascunho de "Pedir guia atualizada"** volta ao campo se a pessoa envia, troca de empresa e volta sem sair da
   conversa. Caminho: limpar o rascunho no envio.
 - **`useReadConversation`** recarrega os contadores mesmo quando não havia nada a ler (`count: 0`).
+- **Teste e2e "sem logo, o cliente volta a ver o nome"** pode passar antes de `GET /portal/office` responder.
+  Caminho: esperar a resposta, conferir `logoUrl` nulo e o nome no menu.
 - **Processo sem tarefa visível** aparece em Processos, mas não em "Processos em andamento" do Início (igual à
   contagem da API). Decidir se conta.
 
