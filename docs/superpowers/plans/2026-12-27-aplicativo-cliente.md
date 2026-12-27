@@ -57,7 +57,7 @@ verdade, a parte de maior risco.
 - [x] Vale só para `CLIENT`. Senha nova, desativação e troca de e-mail continuam encerrando tudo na hora.
 - [x] Versão mínima: a API responde se o aplicativo instalado ainda serve. Versão velha continua nas mãos das pessoas
       por meses, então rota usada pelo aplicativo só muda de forma compatível.
-- [ ] Revisão: `security-auditor` e `db-migration-checker`.
+- [x] Revisão: `security-auditor` e `db-migration-checker`.
 
 ### 3. Aplicativo mínimo
 - [ ] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
