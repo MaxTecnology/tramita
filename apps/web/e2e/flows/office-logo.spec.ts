@@ -11,9 +11,10 @@ test.describe.serial('Logo do escritório', () => {
 
   test('o cliente vê o logo no portal', async ({ clientPage: page }) => {
     await page.goto('/portal/home')
-    const logo = page.getByRole('complementary').getByRole('img').first()
+    const logo = page.getByRole('complementary').locator('img')
     await expect(logo).toBeVisible({ timeout: 10_000 })
-    expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    // Visible comes before loaded
+    await expect.poll(() => logo.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0)
   })
 
   test('o administrador remove o logo', async ({ orgAdminPage: page }) => {
