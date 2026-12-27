@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import { app } from '@/test/setup'
 import * as asaas from '@/lib/asaas'
+import * as mailer from '@/lib/mailer'
 import { createTestPlan, createTestOrg, createMasterUser, getAuthHeader, generateValidCnpj } from '@/test/helpers'
 import { createOrganizationByMaster, listOrganizations } from './organizations.service'
 import { getRevenue } from '@/modules/master/revenue.service'
 
 beforeEach(() => {
+  vi.spyOn(mailer, 'sendEmail').mockResolvedValue()
   vi.spyOn(asaas, 'createCustomer').mockResolvedValue({ id: 'cus_1', name: 'X', email: 'x@x.com' })
   vi.spyOn(asaas, 'createSubscription').mockResolvedValue({ id: 'sub_1', status: 'ACTIVE' })
 })

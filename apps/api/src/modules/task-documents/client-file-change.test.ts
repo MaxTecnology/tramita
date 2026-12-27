@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   enqueued = []
   vi.spyOn(b2Module, 'uploadFile').mockResolvedValue(undefined)
+  vi.spyOn(b2Module, 'deleteFile').mockResolvedValue(undefined)
   vi.spyOn(b2Module, 'getSignedDownloadUrl').mockResolvedValue('https://signed-url')
   vi.spyOn(queue, 'enqueueNotification').mockImplementation(async (job: { event: string }) => { enqueued.push(job) })
 })
@@ -205,6 +206,7 @@ describe('revisão final', () => {
     expect(await c.req()).toMatchObject({ status: 'APPROVED', attachmentId: v1 })
     expect((await prisma.attachment.findUniqueOrThrow({ where: { id: v1 } })).reviewStatus).toBe('APPROVED')
     expect(await prisma.attachment.count({ where: { taskId: c.task.id, filename: 'v2.pdf' } })).toBe(0)
+    expect(b2Module.deleteFile).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/v2\.pdf$/))
   })
 
   it('a file the client removed does not show to the company in the portal attachments (the office still sees it)', async () => {
