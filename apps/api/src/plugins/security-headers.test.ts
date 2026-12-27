@@ -9,3 +9,9 @@ it('every response carries the security headers (no sniffing, no framing, HTTPS 
   expect(res.headers['cross-origin-resource-policy']).toBe('same-site')
   expect(res.headers['x-powered-by']).toBeUndefined()
 })
+
+it('no answer stays stored in the browser or in the phone: guides and amounts outlive the sign-out there', async () => {
+  for (const url of ['/portal/home', '/health', '/does-not-exist']) {
+    expect((await app.inject({ method: 'GET', url })).headers['cache-control'], url).toBe('no-store')
+  }
+})

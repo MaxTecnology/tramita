@@ -60,7 +60,8 @@ export function attachSSESubscriber(
   raw.writeHead(200, {
     ...reply.getHeaders(),
     'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache',
+    // Same key as the default of server.ts, so that it is replaced and not sent twice
+    'cache-control': 'no-cache',
     'Connection': 'keep-alive',
     'X-Accel-Buffering': 'no',
   } as OutgoingHttpHeaders)
