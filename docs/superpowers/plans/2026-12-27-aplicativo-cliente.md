@@ -28,6 +28,7 @@ dentro dele aparece o logo da contabilidade. Usuário do escritório não entra 
 | Mesmo e-mail e senha em dois escritórios entram só no primeiro (`tryLogin`) | Perguntar em qual entrar |
 | Tarefa recorrente nova e documento pendente saem só por e-mail/WhatsApp, sem sino | Sino e push também: é o aviso mais comum do cliente |
 | Guia trocada pelo escritório não avisava no sino | Corrigido em 2026-12-27; o push sai do sino |
+| Escritório corrige só o valor ou o vencimento da guia, sem trocar o arquivo: o cliente não é avisado por canal nenhum | E-mail, sino e push, junto com a etapa 1 |
 | O sino é gravado depois da ação e uma falha só vai para o log | Push gravado na mesma transação do sino; falha não some calada |
 | O histórico de envios (`notification_logs`) só conhece WhatsApp e e-mail | Push também fica registrado, como prova |
 | Não existe lembrete de guia ou documento perto do vencimento | Rotina diária que avisa o cliente |
@@ -45,6 +46,7 @@ verdade, a parte de maior risco.
 - [ ] Sem o campo, nada muda (tela antiga aberta no navegador continua entrando).
 - [ ] Portal web usa a mesma escolha. Resolve o item do `tech-debt.md`.
 - [ ] Testes: senha que confere só em um, acesso desativado, código usado duas vezes ou vencido, limite de tentativas.
+- [ ] Valor ou vencimento da guia corrigido sem arquivo novo (`updateProtocolPayment`): avisar por e-mail e no sino.
 
 ### 2. Sessão do aplicativo (API)
 - [ ] Tabela `client_devices`: pessoa, escritório, plataforma, modelo, versão do aplicativo, token de push, hash da
