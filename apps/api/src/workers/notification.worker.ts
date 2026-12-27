@@ -27,6 +27,7 @@ const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
   REQUEST_COMMENT_ADDED: 'requestCommentAdded',
   REQUEST_CANCELLED: 'requestCancelled',
   PROTOCOL_CREATED: 'protocolCreated',
+  PROTOCOL_UPDATED: 'protocolCreated',
   TASK_ASSUMED: 'taskAssumed',
   APPROVAL_REQUESTED: 'approvalRequested',
   APPROVAL_CHANGES_REQUESTED: 'approvalChangesRequested',

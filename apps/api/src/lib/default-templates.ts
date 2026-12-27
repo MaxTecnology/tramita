@@ -75,7 +75,13 @@ export const DEFAULT_TEMPLATES: TemplateMap = {
   PROTOCOL_CREATED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! Você tem um novo documento: *{{protocolTitle}}*.{{paymentInfo}}\n\nAcesse o portal pra ver os detalhes: {{portalUrl}}' },
     EMAIL: { subject: 'Novo documento — {{protocolTitle}}', body: 'Olá, {{clientName}}!\n\nVocê tem um novo documento: *{{protocolTitle}}*.{{paymentInfo}}\n\nAcesse o portal pra ver os detalhes: {{portalUrl}}' },
-  },  // Client: the office asks them to approve a file (e.g. payroll preview)
+  },
+  // Client: new file, amount or due date in a document they already have
+  PROTOCOL_UPDATED: {
+    WHATSAPP: { body: 'Olá, {{clientName}}! O documento *{{protocolTitle}}* foi atualizado.{{paymentInfo}}\n\nUse sempre a versão que está no portal: {{portalUrl}}' },
+    EMAIL: { subject: 'Documento atualizado — {{protocolTitle}}', body: 'Olá, {{clientName}}!\n\nO documento *{{protocolTitle}}* foi atualizado.{{paymentInfo}}\n\nUse sempre a versão que está no portal: {{portalUrl}}' },
+  },
+  // Client: the office asks them to approve a file (e.g. payroll preview)
   APPROVAL_REQUESTED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! O escritório pede a sua aprovação: *{{approvalTitle}}*.\n\nVeja e responda no portal: {{portalUrl}}' },
     EMAIL: { subject: 'Aprovação pendente — {{approvalTitle}}', body: 'Olá, {{clientName}}!\n\nO escritório pede a sua aprovação: *{{approvalTitle}}*.\n\nVeja e responda no portal: {{portalUrl}}' },

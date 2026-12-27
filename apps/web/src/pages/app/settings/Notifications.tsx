@@ -69,6 +69,7 @@ const EVENT_LABEL: Record<string, string> = {
   REQUEST_COMMENT_ADDED: 'Comentário em solicitação',
   REQUEST_CANCELLED: 'Solicitação cancelada (pós-aprovação)',
   PROTOCOL_CREATED: 'Protocolo criado',
+  PROTOCOL_UPDATED: 'Protocolo atualizado',
   SLA_DIGEST: 'Resumo diário de prazos',
   TASK_ASSUMED: 'Tarefa assumida por um colega',
   APPROVAL_REQUESTED: 'Pedido de aprovação ao cliente',
@@ -419,8 +420,8 @@ export default function Notifications() {
 
           <Section title="Avisos de protocolos">
             <SwitchRow
-              label="Protocolo criado"
-              description="Notifica o cliente quando um protocolo formal é criado"
+              label="Protocolo criado ou atualizado"
+              description="Notifica o cliente quando recebe um documento novo e quando o arquivo, o valor ou o vencimento muda"
               checked={form.protocolCreated ?? false}
               onChange={(v) => edit({ protocolCreated: v })}
             />

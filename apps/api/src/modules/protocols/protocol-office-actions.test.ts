@@ -7,7 +7,7 @@ import { multipartBody } from '@/test/multipart'
 import { deliverDocument } from '@/modules/task-documents/task-documents.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
-  serveClientDepartment, createTestBoard, createTestColumn, createTestTask, getAuthHeader,
+  serveClientDepartment, createTestBoard, createTestColumn, createTestTask, getAuthHeader, createTestClientUser, grantClientAccess,
 } from '@/test/helpers'
 
 const pdf = (name: string) => ({ filename: name, mimeType: 'application/pdf', size: 10, buffer: Buffer.from('x') })
@@ -119,7 +119,7 @@ describe('ações do escritório no protocolo', () => {
     expect(after.events.find((e) => e.type === 'REPLACED')?.previousAttachmentId).toBe(protocol.attachmentId)
     const d = await prisma.taskDeliverable.findUniqueOrThrow({ where: { id: deliverable.id } })
     expect(d.attachmentId).toBe(after.attachmentId)
-    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_CREATED' }))
+    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_UPDATED' }))
   })
 
   it('replace and delivery refuse a forbidden file type before uploading anything', async () => {
@@ -171,6 +171,28 @@ describe('ações do escritório no protocolo', () => {
     expect(res.statusCode).toBe(200)
     const ev = await prisma.protocolEvent.findFirstOrThrow({ where: { protocolId: protocol.id, type: 'AMOUNT_CHANGED' } })
     expect(ev.detail).toBe('R$ 10,00 → R$ 12,00; vencimento 20/11/2026 → 25/11/2026')
+  })
+
+  it('a corrected amount or due date tells the client; saving the same values does not', async () => {
+    const { client, task, protocol, auth } = await setup()
+    const save = (payload: Record<string, string>) => app.inject({ method: 'PATCH', url: `/protocols/${protocol.id}/payment`, headers: { authorization: auth }, payload })
+    const { clientUser } = await createTestClientUser(protocol.organizationId)
+    await grantClientAccess(clientUser.id, client.id, task.departmentId)
+    await prisma.inAppNotification.deleteMany()
+
+    expect((await save({ amount: '10.00', dueDate: '2026-11-20' })).statusCode).toBe(200)
+    expect(queue.enqueueNotification).not.toHaveBeenCalled()
+    expect(await prisma.inAppNotification.count()).toBe(0)
+
+    expect((await save({ dueDate: '2026-11-25' })).statusCode).toBe(200)
+    expect(queue.enqueueNotification).toHaveBeenCalledOnce()
+    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'PROTOCOL_UPDATED', clientId: client.id, taskId: task.id,
+      metadata: { protocolTitle: 'Guia DAS', paymentInfo: '\nValor: R$ 10,00 — vencimento 25/11/2026' },
+    }))
+    expect(await prisma.inAppNotification.findMany({ where: { recipientClientUserId: clientUser.id } })).toEqual([
+      expect.objectContaining({ type: 'DOCUMENT_RECEIVED', title: 'Documento atualizado: Guia DAS', link: `/portal/documents/${protocol.id}` }),
+    ])
   })
 
   it('cancel requires reason, records CANCELLED and refuses a second cancel', async () => {

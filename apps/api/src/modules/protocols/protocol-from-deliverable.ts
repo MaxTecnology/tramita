@@ -1,9 +1,10 @@
+import type { Protocol } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { deleteFile } from '@/lib/b2'
 import { logger } from '@/lib/logger'
-import { onProtocolReplaced } from '@/modules/inbox/inbox-events'
+import { onProtocolUpdated } from '@/modules/inbox/inbox-events'
 import { buildPaymentInfo, insertProtocol } from './protocols.service'
 
 export const PAID_GUIDE_LOCKED =
@@ -39,6 +40,18 @@ export async function discardUploadedAttachment(attachmentId: string): Promise<v
 export function assertProtocolEditable(p: { paidAt: Date | null; cancelledAt: Date | null }) {
   if (p.cancelledAt) throw new AppError(409, CANCELLED_PROTOCOL_LOCKED)
   if (p.paidAt) throw new AppError(409, PAID_GUIDE_LOCKED)
+}
+
+// Message (e-mail/WhatsApp) and bell, neither depending on the other
+export async function tellClientProtocolChanged(protocol: Protocol, actor: { userId: string; name: string }): Promise<void> {
+  await enqueueNotification({
+    event: 'PROTOCOL_UPDATED',
+    organizationId: protocol.organizationId,
+    clientId: protocol.clientId,
+    taskId: protocol.taskId,
+    metadata: { protocolTitle: protocol.title, paymentInfo: buildPaymentInfo(protocol) },
+  })
+  await onProtocolUpdated(protocol.id, protocol.taskId, protocol.title, actor)
 }
 
 // Swaps the file of an existing protocol, keeping the previous one in the history (REPLACED). The
@@ -80,14 +93,7 @@ export async function replaceProtocolFileCore(
     return tx.protocol.findUniqueOrThrow({ where: { id: protocolId } })
   })
 
-  await enqueueNotification({
-    event: 'PROTOCOL_CREATED',
-    organizationId: updated.organizationId,
-    clientId: updated.clientId,
-    taskId: updated.taskId,
-    metadata: { protocolTitle: updated.title, paymentInfo: buildPaymentInfo(updated) },
-  })
-  await onProtocolReplaced(updated.id, updated.taskId, updated.title, { userId: actor.id, name: staff?.name ?? 'Escritório' })
+  await tellClientProtocolChanged(updated, { userId: actor.id, name: staff?.name ?? 'Escritório' })
   return updated
 }
 

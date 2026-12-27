@@ -5,7 +5,7 @@ import { actorScope, protocolWhere, actableTaskWhere } from '@/modules/staff-sco
 import { MUST_ASSUME } from '@/middlewares/staffScope'
 import { createAttachment } from '@/modules/attachments/attachments.service'
 import { trail, type UploadPayload } from '@/modules/task-documents/task-documents.service'
-import { assertProtocolEditable, replaceProtocolFileCore, lockedProtocolError, discardUploadedAttachment } from './protocol-from-deliverable'
+import { assertProtocolEditable, replaceProtocolFileCore, tellClientProtocolChanged, lockedProtocolError, discardUploadedAttachment } from './protocol-from-deliverable'
 
 export interface StaffActor {
   id: string
@@ -102,7 +102,7 @@ export async function updateProtocolPayment(
   if (dueDate !== undefined) changes.push(`vencimento ${fmtDate(protocol.dueDate)} → ${fmtDate(dueDate)}`)
 
   const staff = await prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, email: true } })
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const { count } = await tx.protocol.updateMany({
       where: { id: protocol.id, paidAt: null, cancelledAt: null },
       data: { ...(amount !== undefined ? { amount } : {}), ...(dueDate !== undefined ? { dueDate } : {}) },
@@ -122,6 +122,10 @@ export async function updateProtocolPayment(
     })
     return tx.protocol.findUniqueOrThrow({ where: { id: protocol.id } })
   })
+  // Saved again with the same values: nothing to tell
+  const changed = String(updated.amount) !== String(protocol.amount) || updated.dueDate?.getTime() !== protocol.dueDate?.getTime()
+  if (changed) await tellClientProtocolChanged(updated, { userId: actor.id, name: staff?.name ?? 'Escritório' })
+  return updated
 }
 
 // Exception path (document that should never exist, e.g. sent to the wrong client): leaves the

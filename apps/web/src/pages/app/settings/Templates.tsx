@@ -6,7 +6,7 @@ import { askConfirm } from '@/components/ui/app-dialogs'
 const EVENTS = [
   'TASK_CREATED', 'RECURRING_TASKS_CREATED', 'RECURRING_TASKS_ADJUSTED', 'TASK_MOVED', 'TASK_COMPLETED', 'TASK_COMMENT_ADDED', 'TASK_BLOCKED',
   'DOCUMENT_REJECTED', 'REQUEST_CREATED', 'REQUEST_APPROVED', 'REQUEST_REJECTED',
-  'REQUEST_NEEDS_INFO', 'REQUEST_COMMENT_ADDED', 'REQUEST_CANCELLED', 'PROTOCOL_CREATED',
+  'REQUEST_NEEDS_INFO', 'REQUEST_COMMENT_ADDED', 'REQUEST_CANCELLED', 'PROTOCOL_CREATED', 'PROTOCOL_UPDATED',
   'RECURRING_GENERATION_FAILED', 'SLA_DIGEST', 'TASK_ASSUMED', 'APPROVAL_REQUESTED', 'APPROVAL_CHANGES_REQUESTED',
 ] as const
 const CHANNELS = ['WHATSAPP', 'EMAIL'] as const
@@ -28,6 +28,7 @@ const EVENT_LABEL: Record<string, string> = {
   REQUEST_COMMENT_ADDED: 'Comentário em solicitação',
   REQUEST_CANCELLED: 'Solicitação cancelada (pós-aprovação)',
   PROTOCOL_CREATED: 'Protocolo criado',
+  PROTOCOL_UPDATED: 'Protocolo atualizado',
   RECURRING_GENERATION_FAILED: 'Falha na geração de tarefa recorrente',
   SLA_DIGEST: 'Resumo diário de prazos',
   TASK_ASSUMED: 'Tarefa assumida por um colega',

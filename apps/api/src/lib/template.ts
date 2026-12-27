@@ -72,6 +72,7 @@ export const EVENT_VARIABLES: Record<NotificationEvent, readonly TemplateVarKey[
   REQUEST_COMMENT_ADDED: [...CLIENT_BASE, 'requestTitle', 'commentText', 'commentAuthorName'],
   REQUEST_CANCELLED: [...CLIENT_BASE, 'requestTitle', 'rejectionReason'],
   PROTOCOL_CREATED: [...CLIENT_BASE, 'protocolTitle', 'paymentInfo'],
+  PROTOCOL_UPDATED: [...CLIENT_BASE, 'protocolTitle', 'paymentInfo'],
   APPROVAL_REQUESTED: [...CLIENT_BASE, 'taskTitle', 'approvalTitle', 'commentText'],
   // Office-side notices
   RECURRING_GENERATION_FAILED: ['orgName', 'portalUrl', 'templateTitle', 'errorMessage'],
