@@ -7,15 +7,15 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses = {
-  default: 'bg-accent text-accent-foreground hover:bg-accent-hover',
+  default: 'bg-button text-button-foreground hover:bg-button-hover',
   outline: 'border border-border bg-surface text-foreground hover:bg-neutral-bg',
   ghost: 'text-foreground hover:bg-neutral-bg',
   destructive: 'bg-danger-text text-danger-foreground hover:bg-danger-hover',
 }
 
 const sizeClasses = {
-  default: 'h-9 px-4 py-2 text-sm',
-  sm: 'h-7 px-3 text-xs',
+  default: 'h-[var(--control-h)] px-4 py-2 text-sm',
+  sm: 'h-[var(--control-h-sm)] px-3 text-[length:var(--control-text-sm)] leading-4',
   lg: 'h-11 px-6 text-base',
 }
 

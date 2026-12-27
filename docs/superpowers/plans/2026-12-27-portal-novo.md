@@ -14,9 +14,9 @@ Cada etapa fecha com testes, typecheck e commit próprios.
   - `POST /notifications/read-by-request`: abrir a conversa de uma solicitação marca as mensagens como lidas.
   - `GET /boards?clientId=` passa a valer para o cliente; empresa sem acesso → 404.
   - `GET /portal/protocols/:id` ganha `conversationTaskId` (nulo quando o cliente não vê a tarefa).
-- [ ] **2. Web: moldura e Início.** Menu lateral, barra de baixo com "Mais", troca de empresa, sino, lista única.
+- [x] **2. Web: moldura e Início.** Menu lateral, barra de baixo com "Mais", troca de empresa, sino, lista única.
 - [ ] **3. Web: Documentos, detalhe da guia e Enviar.** Inclui "Pedir guia atualizada".
-- [ ] **4. Web: Conversas.**
+- [x] **4. Web: Conversas.**
 - [ ] **5. Web: Processos, tarefa do processo, Solicitações, Notificações e Perfil.**
 - [ ] **6. Logo do escritório.** Migration aditiva, envio em Configurações, exibição no portal (nome sem logo).
 - [ ] **7. Fechamento.** Conferir a lista da spec item a item, e2e no computador e no celular, telas reais nos

@@ -39,6 +39,22 @@ export function diffDaysDateOnlyUTC(date: string | Date, now: Date = new Date())
   return Math.round((due - today) / (1000 * 60 * 60 * 24))
 }
 
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+
+/** Dia e mês abreviado de uma data "date-only", para a folhinha das listas do portal. */
+export function dayAndMonthUTC(date: string | Date): { day: string; month: string } {
+  const d = new Date(date)
+  return { day: String(d.getUTCDate()).padStart(2, '0'), month: MONTHS_SHORT[d.getUTCMonth()] }
+}
+
+/** "hoje", "amanhã" ou "28/12" — perto de hoje a palavra diz mais que a data. */
+export function nearDateLabel(date: string | Date, now: Date = new Date()): string {
+  const days = diffDaysDateOnlyUTC(date, now)
+  if (days === 0) return 'hoje'
+  if (days === 1) return 'amanhã'
+  return formatDateOnlyUTC(date).slice(0, 5)
+}
+
 /** Chave 'YYYY-MM-DD' estável pro dia UTC de uma data "date-only" — usada pra agrupar tarefas por
  * dia (calendário) sem deslocar pelo fuso local do navegador. */
 export function utcDateKey(date: string | Date): string {

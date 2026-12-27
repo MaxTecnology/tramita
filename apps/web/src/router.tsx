@@ -54,6 +54,8 @@ const PortalBoards = lazy(() => import('@/pages/portal/Boards'))
 const PortalBoard = lazy(() => import('@/pages/portal/Board'))
 const PortalProfile = lazy(() => import('@/pages/portal/Profile'))
 const PortalRequests = lazy(() => import('@/pages/portal/Requests'))
+const PortalConversations = lazy(() => import('@/pages/portal/Conversations'))
+const PortalMore = lazy(() => import('@/pages/portal/More'))
 const PortalNotifications = lazy(() => import('@/pages/portal/Notifications'))
 const AppNotifications = lazy(() => import('@/pages/app/Notifications'))
 const PortalHome = lazy(() => import('@/pages/portal/Home'))
@@ -371,6 +373,8 @@ export const router = createBrowserRouter([
       { path: 'board', element: <PortalBoards /> },
       { path: 'board/:boardId', element: <PortalBoard /> },
       { path: 'requests', element: <PortalRequests /> },
+      { path: 'conversations', element: <PortalConversations /> },
+      { path: 'more', element: <PortalMore /> },
       // Old screens: the task list left the portal; protocols became "Documentos recebidos"
       { path: 'tasks', element: <Navigate to="/portal/documents" replace /> },
       { path: 'protocols', element: <Navigate to="/portal/documents" replace /> },

@@ -50,6 +50,7 @@ export const notificationsApi = {
   unread: (id: string) => api.post(`/notifications/${id}/unread`),
   readAll: () => api.post('/notifications/read-all'),
   readByTask: (taskId: string) => api.post('/notifications/read-by-task', { taskId }),
+  readByRequest: (requestId: string) => api.post('/notifications/read-by-request', { requestId }),
 }
 
 export function timeAgo(iso: string, now = Date.now()): string {

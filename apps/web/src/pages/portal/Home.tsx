@@ -1,126 +1,132 @@
-import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Receipt, Send, LayoutGrid, CalendarClock, MessageSquare, FileCheck } from 'lucide-react'
-import { api } from '@/lib/api'
+import { useState } from 'react'
+import { CheckCheck, FileCheck, FileText, Receipt, Upload } from 'lucide-react'
+import { ChoiceGroup } from '@/components/ui/choice-group'
+import { LoadError, LoadNotice } from '@/components/ui/load-error'
+import { Avatar, Empty, Leaf, PortalPage, Panel, ProgressBar, Row, type Tone } from '@/components/portal/ui'
+import { isProcessOpen, processProgress, processStage, usePortalConversations, usePortalHome, usePortalProcesses, type TodoItem } from '@/components/portal/data'
 import { cn } from '@/lib/utils'
 import { formatBRL } from '@/lib/money'
-import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
+import { isPastDateOnlyUTC, nearDateLabel } from '@/lib/dates'
 import { usePortalClient } from './Layout'
-import { LoadError } from '@/components/ui/load-error'
 
-interface PortalHome {
-  unpaidGuides: { count: number; overdueCount: number }
-  documentsToSend: number
-  processesInProgress: number
-  unreadMessages: { count: number; link: string | null }
-  pendingApprovals: number
-  pendingApprovalLink: string | null
-  dueThisWeek: { kind: 'guide' | 'request'; id: string; title: string; dueDate: string; amount?: string }[]
+type Filter = 'all' | TodoItem['kind']
+const SHOWN_ASIDE = 3
+
+const KIND = {
+  guide: { icon: <Receipt size={22} />, action: 'Ver guia' },
+  document: { icon: <Upload size={22} />, action: 'Enviar' },
+  approval: { icon: <FileCheck size={22} />, action: 'Ver' },
+} as const
+
+function describe(t: TodoItem, late: boolean): string {
+  if (t.kind === 'guide') {
+    const when = !t.dueDate ? 'Guia a pagar' : late ? 'Guia vencida' : `Guia vence ${nearDateLabel(t.dueDate)}`
+    return t.amount ? `${when}, ${formatBRL(t.amount)}` : when
+  }
+  if (t.rejectionReason) return `Recusado: ${t.rejectionReason}`
+  if (t.kind === 'approval') return `${t.taskTitle}, falta sua aprovação`
+  if (!t.dueDate) return `${t.taskTitle}, falta enviar`
+  return late ? `${t.taskTitle}, era para ${nearDateLabel(t.dueDate)}` : `${t.taskTitle}, enviar até ${nearDateLabel(t.dueDate)}`
+}
+
+function TodoRow({ item }: { item: TodoItem }) {
+  const late = !!item.dueDate && isPastDateOnlyUTC(item.dueDate)
+  const urgent = late || !!item.rejectionReason
+  const tone: Tone = late ? 'danger' : 'info'
+  return (
+    <Row
+      to={item.link}
+      lead={<Leaf date={item.dueDate} tone={tone} icon={KIND[item.kind].icon} />}
+      title={item.title}
+      detail={describe(item, late)}
+      detailTone={urgent ? 'danger' : undefined}
+      right={(
+        <span className={cn('shrink-0 rounded-[10px] px-3 py-2 text-sm font-bold', late && item.kind === 'guide' ? 'bg-button text-button-foreground' : 'bg-info-bg text-info-text')}>
+          {item.rejectionReason ? 'Enviar outro' : KIND[item.kind].action}
+        </span>
+      )}
+    />
+  )
 }
 
 export default function PortalHomePage() {
-  const { clientId } = usePortalClient()
-  const dataQuery = useQuery<PortalHome>({
-    queryKey: ['portal-home', clientId],
-    queryFn: () => api.get('/portal/home', { params: { clientId } }).then((r) => r.data),
-    enabled: !!clientId,
-  })
-  const { data, isLoading } = dataQuery
+  const { clientId, clients } = usePortalClient()
+  const [filter, setFilter] = useState<Filter>('all')
+  const homeQuery = usePortalHome(clientId)
+  const conversationsQuery = usePortalConversations(clientId)
+  const processesQuery = usePortalProcesses(clientId)
+  const { data } = homeQuery
 
-  if (dataQuery.isLoadingError) return <LoadError what="o resumo" query={dataQuery} />
-  if (isLoading || !data) return <div className="p-6 text-sm text-muted-foreground">Carregando...</div>
+  if (homeQuery.isLoadingError) return <LoadError what="o resumo" query={homeQuery} />
+  if (!data) return <div className="p-6 text-sm text-muted-foreground">Carregando...</div>
 
-  const cards: { to: string; icon: typeof Receipt; label: string; value: number; hint: string | null; tone: string; hintTone?: string }[] = [
-    {
-      to: '/portal/documents?situacao=a-pagar',
-      icon: Receipt,
-      label: 'Guias a pagar',
-      value: data.unpaidGuides.count,
-      hint: data.unpaidGuides.overdueCount > 0 ? `${data.unpaidGuides.overdueCount} vencida${data.unpaidGuides.overdueCount > 1 ? 's' : ''}` : null,
-      tone: data.unpaidGuides.overdueCount > 0 ? 'border-danger-text' : 'border-warning-text',
-    },
-    { to: '/portal/send', icon: Send, label: 'Documentos a enviar', value: data.documentsToSend, hint: null, tone: 'border-accent-hover' },
-    { to: '/portal/board', icon: LayoutGrid, label: 'Processos em andamento', value: data.processesInProgress, hint: null, tone: 'border-success-text' },
-    // Goes straight to the oldest unread conversation
-    {
-      to: data.unreadMessages.link ?? '/portal/send',
-      icon: MessageSquare,
-      label: 'Mensagens do escritório',
-      value: data.unreadMessages.count,
-      hint: data.unreadMessages.count > 0 ? (data.unreadMessages.count > 1 ? 'conversas não lidas' : 'conversa não lida') : null,
-      tone: data.unreadMessages.count > 0 ? 'border-info-text' : 'border-border',
-      hintTone: 'text-info-text',
-    },
+  const { todo, newDocuments } = data
+  const count = (kind: TodoItem['kind']) => todo.filter((t) => t.kind === kind).length
+  const filters: { value: Filter; label: string }[] = [
+    { value: 'all', label: `Tudo, ${todo.length}` },
+    { value: 'guide', label: `Guias a pagar, ${count('guide')}` },
+    { value: 'document', label: `A enviar, ${count('document')}` },
+    { value: 'approval', label: `Aprovar, ${count('approval')}` },
   ]
+  const options = filters.filter((o) => o.value === 'all' || count(o.value) > 0)
+  // The last item of a kind may be done while it is the one filtered: back to everything
+  const active: Filter = options.some((o) => o.value === filter) ? filter : 'all'
+  const shown = todo.filter((t) => active === 'all' || t.kind === active)
+  const unread = conversationsQuery.data?.items.filter((c) => c.unread > 0) ?? []
+  const processes = processesQuery.data?.filter(isProcessOpen) ?? []
 
   return (
-    <div className="p-4 md:p-6 space-y-5">
-      <h1 className="text-lg md:text-xl font-bold text-foreground">Início</h1>
+    <PortalPage
+      band
+      title={todo.length === 0 ? 'Tudo em dia' : todo.length === 1 ? '1 item espera você' : `${todo.length} itens esperam você`}
+      subtitle={clients.find((c) => c.id === clientId)?.name}
+    >
+      <LoadNotice queries={[['as conversas', conversationsQuery], ['os processos', processesQuery]]} />
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {todo.length === 0 ? (
+            <Empty icon={<CheckCheck size={44} />} title="Nada esperando você agora">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Empty>
+          ) : (
+            <>
+              {options.length > 2 && <ChoiceGroup label="Mostrar" variant="pills" value={active} onChange={setFilter} options={options} />}
+              <ul aria-label="O que fazer" className="divide-y divide-border rounded-lg bg-surface px-4 py-1">
+                {shown.map((t) => <li key={`${t.kind}-${t.id}`}><TodoRow item={t} /></li>)}
+              </ul>
+            </>
+          )}
+        </div>
 
-      {/* Takes priority over the other cards: the office is waiting on the client */}
-      {data.pendingApprovals > 0 && (
-        <Link
-          to={data.pendingApprovalLink ?? '/portal/send'}
-          className="flex items-center gap-3 rounded-lg border-l-4 border-warning-text bg-warning-bg p-4 shadow-sm hover:opacity-90"
-        >
-          <FileCheck size={22} className="text-warning-text flex-shrink-0" />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-warning-text">Aguardando sua aprovação</p>
-            <p className="text-xs text-warning-text">
-              {data.pendingApprovals === 1 ? 'O escritório enviou 1 arquivo para você aprovar' : `O escritório enviou ${data.pendingApprovals} arquivos para você aprovar`}
-            </p>
-          </div>
-          <span className="ml-auto text-3xl font-bold text-warning-text">{data.pendingApprovals}</span>
-        </Link>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {cards.map(({ to, icon: Icon, label, value, hint, tone, hintTone }) => (
-          <Link key={label} to={to} className={cn('rounded-lg border-l-4 bg-surface p-4 shadow-sm hover:bg-neutral-bg', tone)}>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Icon size={16} />
-              {label}
-            </div>
-            <p className="mt-1 text-3xl font-bold text-foreground">{value}</p>
-            {hint && <p className={cn('text-xs font-medium', hintTone ?? 'text-danger-text')}>{hint}</p>}
-          </Link>
-        ))}
+        <div className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0 empty:hidden">
+          {unread.length > 0 && (
+            <Panel title="Mensagens novas">
+              {unread.slice(0, SHOWN_ASIDE).map((c) => (
+                <Row
+                  key={`${c.kind}-${c.id}`}
+                  to={`/portal/conversations?${c.kind}=${c.id}`}
+                  lead={<Avatar name={c.lastMessage?.authorName ?? c.title} />}
+                  title={c.title}
+                  detail={c.lastMessage && <span className="line-clamp-2">{c.lastMessage.authorName}: {c.lastMessage.content}</span>}
+                />
+              ))}
+            </Panel>
+          )}
+          {newDocuments.length > 0 && (
+            <Panel title="Chegou do escritório">
+              {newDocuments.map((d) => (
+                <Row key={d.id} to={`/portal/documents/${d.id}`} lead={<FileText size={24} aria-hidden className="shrink-0 text-accent" />} title={d.title} detail={new Date(d.createdAt).toLocaleDateString('pt-BR')} />
+              ))}
+            </Panel>
+          )}
+          {processes.length > 0 && (
+            <Panel title="Processos em andamento">
+              {processes.slice(0, SHOWN_ASIDE).map((p) => (
+                <Row key={p.id} to={`/portal/board/${p.id}`} title={p.title} detail={<><span className="mb-2 block">{processStage(p)}</span><ProgressBar value={processProgress(p)} /></>} />
+              ))}
+              {processes.length > SHOWN_ASIDE && <Row to="/portal/board" title={`Ver os ${processes.length} processos`} />}
+            </Panel>
+          )}
+        </div>
       </div>
-
-      <section className="rounded-lg bg-surface p-4 shadow-sm">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-          <CalendarClock size={16} />
-          Vencendo esta semana
-        </h2>
-        {data.dueThisWeek.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nada vencendo nos próximos 7 dias.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {data.dueThisWeek.map((item) => {
-              const overdue = isPastDateOnlyUTC(item.dueDate, new Date())
-              return (
-                <li key={`${item.kind}-${item.id}`}>
-                  <Link
-                    to={item.kind === 'guide' ? `/portal/documents/${item.id}` : '/portal/send'}
-                    className="flex items-center justify-between gap-3 py-2 hover:bg-neutral-bg"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm text-foreground">{item.title}</p>
-                      <p className="text-xs text-muted-foreground">{item.kind === 'guide' ? 'Guia a pagar' : 'Documento a enviar'}</p>
-                    </div>
-                    <div className="text-right">
-                      {item.amount && <p className="text-sm font-semibold text-foreground">{formatBRL(item.amount)}</p>}
-                      <p className={cn('text-xs', overdue ? 'font-medium text-danger-text' : 'text-muted-foreground')}>
-                        {overdue ? 'Venceu' : 'Vence'} {formatDateOnlyUTC(item.dueDate)}
-                      </p>
-                    </div>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
+    </PortalPage>
   )
 }
