@@ -27,7 +27,7 @@ export const updateConfigSchema = z.object({
   taskBlocked: z.boolean().optional(),
   recurringGenerationFailed: z.boolean().optional(),
   documentRejected: z.boolean().optional(),
-  maximizebotToken: z.string().trim().nullable().optional().describe('Token do MaximizeBot. Omitir ou enviar em branco mantém o salvo; null remove.'),
+  maximizebotToken: z.string().trim().max(2000, 'Token muito longo').nullable().optional().describe('Token do MaximizeBot. Omitir ou enviar em branco mantém o salvo; null remove.'),
   saveOnTicket: z.boolean().optional(),
   startChatbot: z.boolean().optional(),
 })

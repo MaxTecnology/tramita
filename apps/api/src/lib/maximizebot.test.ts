@@ -2,6 +2,7 @@
 import { vi, describe, it, expect, afterEach } from 'vitest'
 import axios from 'axios'
 import { sendWhatsApp } from '@/lib/maximizebot'
+import { sealSecret } from '@/lib/encryption'
 
 describe('sendWhatsApp', () => {
   afterEach(() => vi.restoreAllMocks())
@@ -28,6 +29,12 @@ describe('sendWhatsApp', () => {
       },
       { headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, timeout: 15_000 },
     )
+  })
+
+  it('opens the encrypted token only for the provider', async () => {
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
+    await sendWhatsApp(sealSecret('Bearer secreto'), { number: '5582999990001', body: 'x' })
+    expect(vi.mocked(axios.post).mock.calls[0][2]?.headers).toMatchObject({ Authorization: 'Bearer secreto' })
   })
 
   it('throws when axios rejects', async () => {

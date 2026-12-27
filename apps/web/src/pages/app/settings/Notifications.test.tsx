@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it } from 'vitest'
+import { Toaster } from 'sonner'
 import { server } from '@/test/server'
 import Notifications from './Notifications'
 
@@ -38,7 +39,7 @@ beforeEach(() => {
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><Notifications /></MemoryRouter>
+      <MemoryRouter><Notifications /><Toaster /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -128,20 +129,6 @@ it('while a new token is typed there is nothing to remove: it replaces the saved
   expect(screen.getByText(/substitui o salvo/i)).toBeInTheDocument()
 })
 
-it('a number erased while another change is being saved stays erased', async () => {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => { release = resolve })
-  server.use(http.patch(`${API}/notifications/config`, async () => { await held; taskMoved = false; return HttpResponse.json(config()) }))
-  renderPage()
-  await userEvent.click(await screen.findByRole('switch', { name: 'Tarefa movida' }))
-  await save()
-  const days = screen.getByLabelText('Aviso de meta (dias antes)')
-  await userEvent.clear(days)
-  release()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeEnabled())
-  expect(days).toHaveValue(null)
-})
-
 it('a switch turned off and on again is not sent', async () => {
   renderPage()
   const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
@@ -162,4 +149,85 @@ it('the removal cannot be undone while it is being saved', async () => {
   expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDisabled()
   release()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument())
+})
+
+it('a switch put back does not undo what another admin chose meanwhile', async () => {
+  sound = 'alerta.mp3'
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  await userEvent.click(moved)
+  await userEvent.click(moved)
+  taskMoved = false // the other admin
+  await userEvent.click(screen.getByRole('button', { name: 'Remover' })) // reads the settings again
+  await waitFor(() => expect(moved).toHaveAttribute('aria-checked', 'false'))
+})
+
+it('says why the API refused to save', async () => {
+  server.use(http.patch(`${API}/notifications/config`, () => HttpResponse.json({ message: 'Não foi possível guardar o token com segurança.' }, { status: 503 })))
+  renderPage()
+  await userEvent.type(await screen.findByLabelText('Bearer Token'), 'Bearer novo')
+  await save()
+  expect(await screen.findByText('Não foi possível guardar o token com segurança.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Bearer Token')).toHaveValue('Bearer novo')
+})
+
+it('nothing can be changed while saving, so no change is lost or left behind', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  server.use(http.patch(`${API}/notifications/config`, async () => { await gate; taskMoved = false; return HttpResponse.json(config()) }))
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  const fields = [moved, screen.getByLabelText('Aviso de meta (dias antes)'), screen.getByLabelText('Bearer Token')]
+  await userEvent.click(moved)
+  await save()
+  fields.forEach((field) => expect(field).toBeDisabled())
+  await userEvent.click(moved)
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+  release()
+  await waitFor(() => fields.forEach((field) => expect(field).toBeEnabled()))
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+})
+
+it('saved but the answer was lost: locked until the settings are read again, and nothing is left behind', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const sent: unknown[] = []
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  server.use(
+    http.get(`${API}/notifications/config`, async () => { await gate; return HttpResponse.json(config()) }),
+    http.patch(`${API}/notifications/config`, async ({ request }) => {
+      sent.push(await request.json())
+      taskMoved = false
+      preview = null
+      return sent.length === 1 ? HttpResponse.json({ message: 'Falhou' }, { status: 502 }) : HttpResponse.json(config())
+    }),
+  )
+  await userEvent.click(moved)
+  await userEvent.click(screen.getByRole('button', { name: 'Remover token' }))
+  await save()
+  await screen.findByText('Falhou')
+  expect(moved).toBeDisabled()
+  release()
+  await waitFor(() => expect(moved).toBeEnabled())
+  await userEvent.click(moved) // on again: a real change over what was saved
+  await save()
+  await waitFor(() => expect(sent).toEqual([{ taskMoved: false, maximizebotToken: null }, { taskMoved: true }]))
+})
+
+it('a change stays even if another admin made the same one and then undid it', async () => {
+  const reread = () => window.dispatchEvent(new Event('visibilitychange'))
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  await userEvent.click(moved)
+  taskMoved = false
+  sound = 'a.mp3'
+  reread()
+  await screen.findByText('a.mp3')
+  await userEvent.click(screen.getByRole('switch', { name: 'Tarefa criada' }))
+  taskMoved = true
+  sound = 'b.mp3'
+  reread()
+  await screen.findByText('b.mp3')
+  expect(moved).toHaveAttribute('aria-checked', 'false')
 })

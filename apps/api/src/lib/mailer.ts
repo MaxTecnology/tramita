@@ -27,7 +27,7 @@ export async function sendEmail(
   idempotencyKey?: string,
 ): Promise<void> {
   const { error } = await withTimeout(getResend().emails.send({
-    from: fromOverride ?? process.env.EMAIL_FROM ?? 'Tramita <notificacoes@autohubs.com.br>',
+    from: fromOverride || process.env.EMAIL_FROM || 'Tramita <notificacoes@autohubs.com.br>',
     to,
     subject,
     text: body,

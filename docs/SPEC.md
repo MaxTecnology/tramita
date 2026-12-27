@@ -818,14 +818,14 @@ Renderiza prévia do template com dados fictícios.
   "startChatbot": false
 }
 ```
-→ `maximizebotToken`: ausente ou em branco mantém o token salvo; `null` remove (os avisos por WhatsApp param). Resposta igual à do GET: o token nunca volta, só `maximizebotTokenPreview` mascarado. Escritório que nunca salvou nada recebe os valores padrão, que já valem para o envio dos avisos.
+→ `maximizebotToken`: ausente ou em branco mantém o token salvo; `null` remove (os avisos por WhatsApp param). Resposta igual à do GET: o token nunca volta, só `maximizebotTokenPreview` mascarado. No banco ele fica cifrado (AES-256-GCM); sem `ENCRYPTION_KEY` válida, salvar token responde 503. Escritório que nunca salvou nada recebe os valores padrão, que já valem para o envio dos avisos.
 
 ### POST `/notifications/config/test-whatsapp` _(ORG_ADMIN)_
 Envia mensagem de teste para validar configuração MaximizeBot.
 ```json
 { "number": "5582999999999" }
 ```
-→ `number` pode vir como a pessoa digita (`(82) 99999-1234`): é normalizado para o formato do MaximizeBot (só dígitos, com 55); número inválido → 400 sem chamar o provedor.
+→ `number` pode vir como a pessoa digita (`(82) 99999-1234`): é normalizado para o formato do MaximizeBot (só dígitos, com 55); número inválido → 400 sem chamar o provedor. Token salvo que o servidor não consegue ler → 503, também sem chamar o provedor.
 
 ### POST `/notifications/config/test-email` _(ORG_ADMIN)_
 Envia email de teste pelo remetente do Tramita (`notificacoes@autohubs.com.br`).
@@ -928,6 +928,7 @@ interface NotificationJob {
 | Falha | WhatsApp | E-mail |
 |---|---|---|
 | Conexão não feita, 429, 503 | tenta de novo | tenta de novo |
+| Token salvo ilegível (`ENCRYPTION_KEY` ausente ou trocada) | tenta de novo, nada saiu | não se aplica |
 | Sem resposta (tempo esgotado, conexão cortada), outros 5xx | `FAILED`, "Sem confirmação do provedor", **nunca reenvia** | tenta de novo (o Resend descarta a repetição pela chave `notice/<id do log>`) |
 | Recusado (outros 4xx: número ou e-mail inválido) | `FAILED` | `FAILED` |
 
@@ -941,13 +942,13 @@ interface NotificationJob {
 await axios.post(
   'https://app.maximizebot.com.br/backend/api/messages/send',
   {
-    number: client.whatsapp,
+    number: recipient.phone,
     body: renderedTemplate,
     saveOnTicket: config.saveOnTicket,
     startChatbot: config.startChatbot,
     linkPreview: true
   },
-  { headers: { Authorization: config.maximizebotToken } }
+  { headers: { Authorization: openSecret(config.maximizebotToken) } } // cifrado no banco
 )
 ```
 

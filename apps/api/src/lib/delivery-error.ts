@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { UnreadableSecretError } from '@/lib/encryption'
 import type { MessageChannel } from '@prisma/client'
 
 // The provider answered with an error (the e-mail SDK returns it instead of throwing)
@@ -37,6 +38,8 @@ function classifyEmail(err: unknown): DeliveryFailure {
 
 // MaximizeBot has no idempotency key: only what surely did not go out is repeated
 function classifyWhatsApp(err: unknown): DeliveryFailure {
+  // Nothing left the server, and fixing its key is enough
+  if (err instanceof UnreadableSecretError) return 'retry'
   if (!isAxiosError(err)) return 'final'
   const status = err.response?.status
   if (status === undefined) return NEVER_CONNECTED.has(err.code ?? '') ? 'retry' : 'unconfirmed'

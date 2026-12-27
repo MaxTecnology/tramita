@@ -11,6 +11,14 @@ describe('sendEmail', () => {
     await expect(sendEmail('cliente@exemplo.com', 'Assunto', 'Corpo')).resolves.not.toThrow()
   })
 
+  it('an empty EMAIL_FROM (what compose passes when it is not set) falls back to the Tramita address', async () => {
+    vi.stubEnv('EMAIL_FROM', '')
+    const post = vi.spyOn(Resend.prototype, 'post').mockResolvedValue({ data: { id: 'x' }, error: null, headers: null })
+    await sendEmail('cliente@exemplo.com', 'Assunto', 'Corpo')
+    vi.unstubAllEnvs()
+    expect(JSON.stringify(post.mock.calls[0][1])).toContain('notificacoes@autohubs.com.br')
+  })
+
   it('throws when Resend returns an error', async () => {
     vi.spyOn(Resend.prototype, 'post').mockResolvedValue({
       data: null,

@@ -321,7 +321,7 @@ model NotificationConfig {
   dueDateAlert         Boolean  @default(true)
   taskBlocked          Boolean  @default(true)
   // MaximizeBot
-  maximizebotToken     String?  // Bearer token da org no MaximizeBot
+  maximizebotToken     String?  // Bearer token da org no MaximizeBot, cifrado (enc:v1:)
   saveOnTicket         Boolean  @default(true)
   startChatbot         Boolean  @default(false)
   createdAt            DateTime @default(now())

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { app } from '@/test/setup'
+import { UnreadableSecretError } from '@/lib/encryption'
 import { prisma } from '@/lib/prisma'
 import { createTestPlan, createTestOrg, createTestUser, getAuthHeader } from '@/test/helpers'
 
@@ -37,6 +38,16 @@ describe('envio de teste com provedor recusando', () => {
     expect(JSON.parse(res.body).message).toBe(
       'Não foi possível enviar o e-mail de teste: o provedor recusou o envio (API key is invalid).',
     )
+  })
+
+  it('WhatsApp: a token the server cannot open is not blamed on MaximizeBot', async () => {
+    const { org, auth } = await adminAuth()
+    await prisma.notificationConfig.create({ data: { organizationId: org.id, maximizebotToken: 'Bearer x' } })
+    vi.mocked(sendWhatsApp).mockRejectedValueOnce(new UnreadableSecretError())
+    const res = await app.inject({ method: 'POST', url: '/notifications/config/test-whatsapp', headers: { authorization: auth }, payload: { number: '5582999999999' } })
+    expect(res.statusCode).toBe(503)
+    expect(JSON.parse(res.body).message).toMatch(/token salvo/)
+    expect(JSON.parse(res.body).message).not.toContain('MaximizeBot')
   })
 
   it('WhatsApp: responde 502 com mensagem clara quando o MaximizeBot recusa o token', async () => {
