@@ -21,6 +21,7 @@ import { createRequestAttachment } from '@/modules/requests/request-attachments.
 import { listProtocolsForClient, registerView, registerDownload } from '@/modules/protocols/protocols.service'
 import { listTaskDocuments, uploadForRequirement, setNotApplicable, removeClientFile } from '@/modules/task-documents/task-documents.service'
 import { getPortalHome, listDocumentRequestMonths, listDocumentRequestsByMonth } from './portal-overview.service'
+import { getOfficeIdentity } from '@/modules/organizations/org-logo.service'
 import { listConversations } from './portal-conversations.service'
 import { markProtocolPaid, unmarkProtocolPaid } from '@/modules/protocols/protocol-payment.service'
 import { readMultipartField } from '@/lib/multipart-fields'
@@ -42,6 +43,8 @@ export async function portalRoutes(app: FastifyInstance) {
   app.get('/clients', async (request, reply) => {
     return reply.send(await listAccessibleClients(request.user.sub))
   })
+
+  app.get('/office', async (request, reply) => reply.send(await getOfficeIdentity(request.user.organizationId!)))
 
   app.get('/tasks/:taskId/history', async (request, reply) => {
     const { taskId } = request.params as { taskId: string }

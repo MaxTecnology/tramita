@@ -46,6 +46,15 @@ export function usePortalHome(clientId: string) {
   })
 }
 
+// The link of the logo lasts one hour: renewed well before that
+export function usePortalOffice() {
+  return useQuery<{ name: string; logoUrl: string | null }>({
+    queryKey: ['portal-office'],
+    queryFn: () => api.get('/portal/office').then((r) => r.data),
+    staleTime: 30 * 60_000,
+  })
+}
+
 // `include`: one conversation that may still be empty (the person is about to write in it)
 export function usePortalConversations(clientId: string, include: { taskId?: string; requestId?: string } = {}) {
   return useQuery<{ items: Conversation[]; hasMore: boolean }>({

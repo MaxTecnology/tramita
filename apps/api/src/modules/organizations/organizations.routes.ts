@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import multipart from '@fastify/multipart'
 import { AppError } from '@/errors/AppError'
 import { prisma } from '@/lib/prisma'
 import {
@@ -12,6 +13,10 @@ import {
 } from '@/modules/organizations/organizations.schema'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import { requireRole } from '@/middlewares/requireRole'
+import { checkSubscription } from '@/middlewares/checkSubscription'
+import { multipartOptions } from '@/lib/multipart-limits'
+import { readUpload } from '@/lib/read-upload'
+import { getOfficeIdentity, LOGO_ACCEPT, LOGO_MAX_BYTES, removeOfficeLogo, saveOfficeLogo } from '@/modules/organizations/org-logo.service'
 
 // ── /master/organizations/* ───────────────────────────────────────────────────
 export async function masterOrgRoutes(app: FastifyInstance) {
@@ -68,6 +73,7 @@ export async function publicOrgRoutes(app: FastifyInstance) {
 
 // ── /org/* (ORG_ADMIN only) ───────────────────────────────────────────────────
 export async function orgRoutes(app: FastifyInstance) {
+  await app.register(multipart, multipartOptions(LOGO_MAX_BYTES))
   app.addHook('preHandler', verifyJWT)
   app.addHook('preHandler', requireRole('ORG_ADMIN'))
 
@@ -79,6 +85,18 @@ export async function orgRoutes(app: FastifyInstance) {
     const result = changePlanSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     await changePlan(request.user.organizationId!, result.data.planId)
+    return reply.status(204).send()
+  })
+
+  app.get('/logo', async (request, reply) => reply.send(await getOfficeIdentity(request.user.organizationId!)))
+
+  app.post('/logo', { preHandler: [checkSubscription] }, async (request, reply) => {
+    const { upload } = await readUpload(request, { maxBytes: LOGO_MAX_BYTES, accept: LOGO_ACCEPT })
+    return reply.status(201).send(await saveOfficeLogo(request.user.organizationId!, upload))
+  })
+
+  app.delete('/logo', { preHandler: [checkSubscription] }, async (request, reply) => {
+    await removeOfficeLogo(request.user.organizationId!)
     return reply.status(204).send()
   })
 }

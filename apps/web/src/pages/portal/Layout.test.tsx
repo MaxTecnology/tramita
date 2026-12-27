@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -12,11 +12,12 @@ vi.mock('@/hooks/useInboxStream', () => ({ useInboxStream: () => undefined }))
 const API = 'http://localhost:3000'
 const Page = () => <p>empresa {usePortalClient().clientId}</p>
 
-function show(clients = [{ id: 'c1', name: 'Padaria' }, { id: 'c2', name: 'Café' }]) {
+function show(clients = [{ id: 'c1', name: 'Padaria' }, { id: 'c2', name: 'Café' }], logoUrl: string | null = null) {
   localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Ana Ribeiro', role: 'CLIENT', organizationId: 'o1', orgName: 'Horizonte' }))
   localStorage.setItem('accessToken', 'x')
   server.use(
     http.get(`${API}/portal/clients`, () => HttpResponse.json(clients)),
+    http.get(`${API}/portal/office`, () => HttpResponse.json({ name: 'Horizonte', logoUrl })),
     http.get(`${API}/portal/home`, () => HttpResponse.json({ todo: [{ kind: 'guide' }, { kind: 'document' }, { kind: 'document' }, { kind: 'approval' }], newDocuments: [] })),
     http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items: [{ unread: 3 }, { unread: 0 }, { unread: 1 }], hasMore: false })),
     http.get(`${API}/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
@@ -66,6 +67,15 @@ describe('moldura do portal', () => {
     await screen.findByText('empresa c1')
     expect(screen.queryByRole('combobox', { name: 'Empresa' })).toBeNull()
     expect(screen.getAllByText('Padaria').length).toBeGreaterThan(0)
+  })
+
+  it('shows the office logo, and its name again if the image does not open', async () => {
+    show(undefined, 'https://f/logo.png')
+    const logos = await screen.findAllByRole('img', { name: 'Horizonte' })
+    expect(logos[0]).toHaveAttribute('src', 'https://f/logo.png')
+    logos.forEach((l) => fireEvent.error(l))
+    expect(screen.queryByRole('img', { name: 'Horizonte' })).toBeNull()
+    expect(screen.getAllByText('Horizonte').length).toBeGreaterThan(0)
   })
 
   it('the portal theme leaves with the portal', async () => {

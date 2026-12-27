@@ -32,6 +32,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /municipalities': { summary: 'Cidades de um estado (IBGE)', description: 'Código IBGE e nome, em ordem alfabética. Usado no cadastro do cliente e nas exceções de vencimento.', querystring: listMunicipalitiesQuerySchema },
 
   'GET /portal/clients': { summary: 'Empresas que posso acompanhar', description: 'Portal: um usuário pode acompanhar mais de uma empresa.' },
+  'GET /portal/office': { summary: 'Nome e logo do escritório', description: '`{ name, logoUrl }`; `logoUrl` é um link temporário, ou nulo quando o escritório não enviou logo.' },
   'GET /portal/home': { summary: 'Início do portal', description: 'Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.', querystring: portalClientQuerySchema },
   'GET /portal/departments': { summary: 'Departamentos que posso acompanhar' },
   'GET /portal/tasks/:taskId/history': { summary: 'Andamento da tarefa (versão do cliente)', description: 'Só os eventos que fazem sentido para o cliente.' },

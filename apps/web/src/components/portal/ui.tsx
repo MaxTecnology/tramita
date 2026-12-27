@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -130,11 +130,16 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   )
 }
 
-// The office the client talks to: its name until it sends a logo
-export function OfficeMark({ name, className }: { name: string | null | undefined; className?: string }) {
+// The office the client talks to: its logo, or the name when there is none (or it does not open).
+// Always on white: logos are made for paper.
+export function OfficeMark({ name, logoUrl, className }: { name: string | null | undefined; logoUrl?: string | null; className?: string }) {
+  const [broken, setBroken] = useState<string | null>(null)
+  const label = name || 'Seu escritório'
   return (
     <span className={cn('inline-flex min-h-11 max-w-full items-center rounded-[10px] bg-white px-3 py-1.5 text-sm font-bold leading-5 text-[#0B1F3F]', className)}>
-      <span className="line-clamp-2 break-words">{name || 'Seu escritório'}</span>
+      {logoUrl && broken !== logoUrl
+        ? <img src={logoUrl} alt={label} onError={() => setBroken(logoUrl)} className="h-8 w-auto max-w-[180px] object-contain" />
+        : <span className="line-clamp-2 break-words">{label}</span>}
     </span>
   )
 }

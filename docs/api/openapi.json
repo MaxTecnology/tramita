@@ -866,6 +866,88 @@
         "description": "**Quem pode:** Admin"
       }
     },
+    "/org/logo": {
+      "get": {
+        "summary": "Nome e logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "Como os clientes veem o escritório no portal: `{ name, logoUrl }`. `logoUrl` é um link temporário, ou nulo sem logo.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Enviar o logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "Substitui o anterior. Aparece no portal dos clientes no lugar do nome.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PNG, JPG ou WebP de até 1 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      },
+      "delete": {
+        "summary": "Remover o logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "O portal volta a mostrar o nome.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
     "/webhooks/asaas": {
       "post": {
         "summary": "Eventos de cobrança do Asaas",
@@ -4659,6 +4741,28 @@
           "Portal do cliente"
         ],
         "description": "Portal: um usuário pode acompanhar mais de uma empresa.\n\n**Quem pode:** Cliente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Cliente"
+        ]
+      }
+    },
+    "/portal/office": {
+      "get": {
+        "summary": "Nome e logo do escritório",
+        "tags": [
+          "Portal do cliente"
+        ],
+        "description": "`{ name, logoUrl }`; `logoUrl` é um link temporário, ou nulo quando o escritório não enviou logo.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []

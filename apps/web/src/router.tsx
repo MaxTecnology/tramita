@@ -25,6 +25,7 @@ import Templates from '@/pages/app/settings/Templates'
 import Notifications from '@/pages/app/settings/Notifications'
 import AppSubscription from '@/pages/app/settings/Subscription'
 import Profile from '@/pages/app/settings/Profile'
+import OfficeLogo from '@/pages/app/settings/OfficeLogo'
 import Departments from '@/pages/app/settings/Departments'
 import Holidays from '@/pages/app/settings/Holidays'
 import OSModels from '@/pages/app/settings/OSModels'
@@ -186,6 +187,14 @@ export const router = createBrowserRouter([
             element: (
               <ProtectedRoute allowedRoles={ADMIN_ROLES}>
                 <Holidays />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: 'settings/office-logo',
+            element: (
+              <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+                <OfficeLogo />
               </ProtectedRoute>
             ),
           },

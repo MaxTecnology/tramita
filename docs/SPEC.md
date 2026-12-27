@@ -230,6 +230,9 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### PATCH `/org/settings` — atualizar nome, email, telefone
 ### GET `/org/subscription` — status Asaas, próxima cobrança, histórico
 ### POST `/org/subscription/change-plan` — `{ "planId": "string" }`
+### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
+### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
+### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome
 
 ---
 
@@ -742,6 +745,7 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 → `phone` (não mais `whatsapp`) — regex `\d{10,15}`
 
 ### GET `/portal/clients` _(CLIENT)_ — `{ id, name }[]` — empresas acessíveis pelo `ClientUser` logado
+### GET `/portal/office` _(CLIENT)_ — `{ name, logoUrl }` — nome e logo do escritório; sem logo, `logoUrl` nulo e o portal mostra o nome
 
 ### GET `/portal/departments` _(CLIENT)_ — departamentos da organização, pra o formulário de nova solicitação
 

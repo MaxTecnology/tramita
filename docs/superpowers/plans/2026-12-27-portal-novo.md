@@ -18,6 +18,6 @@ Cada etapa fecha com testes, typecheck e commit próprios.
 - [x] **3. Web: Documentos, detalhe da guia e Enviar.** Inclui "Pedir guia atualizada".
 - [x] **4. Web: Conversas.**
 - [x] **5. Web: Processos, tarefa do processo, Solicitações, Notificações e Perfil.**
-- [ ] **6. Logo do escritório.** Migration aditiva, envio em Configurações, exibição no portal (nome sem logo).
+- [x] **6. Logo do escritório.** Migration aditiva, envio em Configurações, exibição no portal (nome sem logo).
 - [ ] **7. Fechamento.** Conferir a lista da spec item a item, e2e no computador e no celular, telas reais nos
   dois temas, guia em `apps/docs`, `docs/SPEC.md`, resumo em `docs/novidades/`, revisão de código e segurança.

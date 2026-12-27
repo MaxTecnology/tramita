@@ -8,7 +8,7 @@ import { ClipboardList, FileText, Home, LayoutGrid, LogOut, Menu, MessageSquare,
 import { NotificationBell } from '@/components/shared/NotificationBell'
 import { useInboxStream } from '@/hooks/useInboxStream'
 import { CountBadge, OfficeMark } from '@/components/portal/ui'
-import { usePortalConversations, usePortalHome } from '@/components/portal/data'
+import { usePortalConversations, usePortalHome, usePortalOffice } from '@/components/portal/data'
 import { useLogout } from '@/components/portal/useLogout'
 import type { InAppNotification } from '@/components/shared/notifications'
 import { TramitaLogo } from '@/components/brand/TramitaLogo'
@@ -82,6 +82,8 @@ export default function PortalLayout() {
     if (n.clientId && accessibleClients.some((c) => c.id === n.clientId)) setSelectedClientId(n.clientId)
   }
 
+  // load-error: without the logo, the name of the office is shown
+  const { data: office } = usePortalOffice()
   // load-error: counters on the menu; the pages they open say what failed
   const { data: home } = usePortalHome(validClientId)
   // load-error: counter on the menu; the page it opens says what failed
@@ -120,7 +122,7 @@ export default function PortalLayout() {
       <div className="flex h-dvh bg-background text-foreground">
         {/* Computer: everything in the side menu */}
         <aside className="hidden w-[248px] shrink-0 flex-col gap-5 overflow-y-auto bg-band px-4 py-5 text-white md:flex">
-          <OfficeMark name={user?.orgName} className="self-start" />
+          <OfficeMark name={user?.orgName} logoUrl={office?.logoUrl} className="self-start" />
           <div>
             <p className="mb-1.5 text-[13px] text-band-muted">Empresa</p>
             {companyPicker('company-menu') || <p className="break-words text-sm font-bold">{accessibleClients[0]?.name}</p>}
@@ -153,7 +155,7 @@ export default function PortalLayout() {
           {/* Phone: office, company and bell on every page */}
           <div className="sticky top-0 z-40 flex shrink-0 flex-col gap-3 bg-band px-4 py-2.5 text-white md:hidden">
             <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">{onHome ? <OfficeMark name={user?.orgName} /> : companyPicker('company-bar') || <OfficeMark name={user?.orgName} />}</div>
+              <div className="min-w-0 flex-1">{onHome ? <OfficeMark name={user?.orgName} logoUrl={office?.logoUrl} /> : companyPicker('company-bar') || <OfficeMark name={user?.orgName} logoUrl={office?.logoUrl} />}</div>
               <NotificationBell base="/portal" onOpen={openNotification} align="right" buttonClassName="flex h-11 w-11 items-center justify-center rounded-xl bg-band-active text-white hover:bg-band-active hover:text-white" />
             </div>
             {onHome && companyPicker('company-home')}
