@@ -1,3 +1,5 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # The app has its own lockfile: its packages must never reach the API, web and docs images
+  - '!apps/mobile'

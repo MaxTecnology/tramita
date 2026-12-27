@@ -19,5 +19,7 @@ apps/web/playwright-report
 .superpowers
 .claude
 docs
+# The client's app is built by Expo, never in these images
+apps/mobile
 **/*.test.ts
 **/*.test.tsx

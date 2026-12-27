@@ -1,6 +1,6 @@
 # Aplicativo do cliente (iPhone e Android)
 
-**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em produção; etapa 2 feita, aguardando subir. Plano revisado contra o código e as regras das lojas no mesmo dia.
+**Estado:** aprovado pelo Max em 2026-12-27; etapas 1 e 2 em produção; etapa 3 com o código pronto, falta rodar em aparelho. Plano revisado contra o código e as regras das lojas no mesmo dia.
 **Branch:** `feat/aplicativo`.
 **Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Aplicativo".
 
@@ -60,19 +60,24 @@ verdade, a parte de maior risco.
 - [x] Revisão: `security-auditor` e `db-migration-checker`.
 
 ### 3. Aplicativo mínimo
-- [ ] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
-- [ ] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
+- [x] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
+- [x] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
       (`expo-secure-store`); a biometria só abre o aplicativo.
-- [ ] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
-- [ ] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
+- [x] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
+      Dentro do workspace o Expo levava o `terser` e mais seis pacotes para as três; por isso `apps/mobile` tem lockfile
+      próprio, fora do workspace da raiz.
+- [x] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
       ao login (429, 5xx e falta de internet são passageiros).
-- [ ] CI com typecheck e testes do aplicativo. Rodar no Android e nos dois iPhones.
+- [x] CI com typecheck, testes e geração do pacote do aplicativo.
+- [ ] Rodar no Android e nos dois iPhones.
 
 ### 4. Push
 - [x] Sino para guia trocada ("Documento atualizado").
 - [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
+- [ ] Sair sem internet: o aplicativo apaga a sessão do celular, mas a API não fica sabendo. O aviso de saída precisa ficar
+      guardado e ser reenviado, ou o push continuaria chegando a quem saiu.
 - [ ] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
       pessoa: senha nova e desativação não limpam a linha na hora. O mesmo `pushToken` em mais de uma linha não pode
       avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
