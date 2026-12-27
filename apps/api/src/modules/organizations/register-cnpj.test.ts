@@ -4,7 +4,9 @@ import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import * as asaas from '@/lib/asaas'
-import { createTestPlan, generateValidCnpj } from '@/test/helpers'
+import { createTestOrg, createTestPlan, createTestUser, generateValidCnpj } from '@/test/helpers'
+import { createOrganizationByMaster } from './organizations.service'
+import { createOrgByMasterSchema } from './organizations.schema'
 
 beforeEach(() => {
   vi.stubEnv('PUBLIC_SIGNUP_ENABLED', 'true')
@@ -85,5 +87,28 @@ describe('cadastro público desligado (padrão: o escritório é cadastrado pela
     expect(JSON.parse((await app.inject({ method: 'GET', url: '/organizations/signup-status' })).body)).toEqual({ enabled: false })
     vi.stubEnv('PUBLIC_SIGNUP_ENABLED', 'true')
     expect(JSON.parse((await app.inject({ method: 'GET', url: '/organizations/signup-status' })).body)).toEqual({ enabled: true })
+  })
+})
+
+describe('cadastro do escritório — e-mail', () => {
+  it('is stored in lower case, for the office and its admin', async () => {
+    const plan = await createTestPlan({ name: 'Pro' })
+    const tag = Date.now()
+    const res = await register(body(plan.id, { cnpj: generateValidCnpj(11), email: ` Contato${tag}@Test.com ` }))
+    expect(res.statusCode).toBe(201)
+    expect(await prisma.user.count({ where: { email: `contato${tag}@test.com` } })).toBe(1)
+    expect(await prisma.organization.count({ where: { email: `contato${tag}@test.com` } })).toBe(1)
+  })
+
+  it('of someone of another office, in any case, is refused before anything is created', async () => {
+    const plan = await createTestPlan({ name: 'Pro' })
+    const staff = await createTestUser((await createTestOrg(plan.id)).id, { email: `Equipe${Date.now()}@test.com` })
+    const email = staff.email.toUpperCase()
+    const res = await register(body(plan.id, { cnpj: generateValidCnpj(12), email }))
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse(res.body).message).toBe('E-mail já cadastrado')
+    const byMaster = createOrgByMasterSchema.parse({ name: 'Horizonte', email, planId: plan.id, adminName: 'Admin', createAsaasSubscription: false })
+    await expect(createOrganizationByMaster(byMaster)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await prisma.organization.count()).toBe(1)
   })
 })

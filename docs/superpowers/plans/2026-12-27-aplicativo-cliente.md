@@ -41,12 +41,12 @@ Cada etapa termina com testes, revisão e commit. O aplicativo mínimo vem antes
 verdade, a parte de maior risco.
 
 ### 1. Entrar em mais de uma contabilidade (API e portal)
-- [ ] `POST /auth/login` ganha `chooseOffice` (opcional). Com ele, se mais de um acesso conferir, responde a lista de
+- [x] `POST /auth/login` ganha `chooseOffice` (opcional). Com ele, se mais de um acesso conferir, responde a lista de
       contabilidades e um código de uso único, curto, guardado no Redis; `POST /auth/login/office` troca o código pela sessão.
-- [ ] Sem o campo, nada muda (tela antiga aberta no navegador continua entrando).
-- [ ] Portal web usa a mesma escolha. Resolve o item do `tech-debt.md`.
-- [ ] Testes: senha que confere só em um, acesso desativado, código usado duas vezes ou vencido, limite de tentativas.
-- [ ] Valor ou vencimento da guia corrigido sem arquivo novo (`updateProtocolPayment`): avisar por e-mail e no sino.
+- [x] Sem o campo, nada muda (tela antiga aberta no navegador continua entrando).
+- [x] Portal web usa a mesma escolha. Resolve o item do `tech-debt.md`.
+- [x] Testes: senha que confere só em um, acesso desativado, código usado duas vezes ou vencido, limite de tentativas.
+- [x] Valor ou vencimento da guia corrigido sem arquivo novo (`updateProtocolPayment`): avisar por e-mail e no sino.
 
 ### 2. Sessão do aplicativo (API)
 - [ ] Tabela `client_devices`: pessoa, escritório, plataforma, modelo, versão do aplicativo, token de push, hash da

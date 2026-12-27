@@ -5,7 +5,7 @@ import { actorScope, protocolWhere, actableTaskWhere } from '@/modules/staff-sco
 import { MUST_ASSUME } from '@/middlewares/staffScope'
 import { createAttachment } from '@/modules/attachments/attachments.service'
 import { trail, type UploadPayload } from '@/modules/task-documents/task-documents.service'
-import { assertProtocolEditable, replaceProtocolFileCore, lockedProtocolError, discardUploadedAttachment } from './protocol-from-deliverable'
+import { assertProtocolEditable, replaceProtocolFileCore, tellClientProtocolChanged, lockedProtocolError, discardUploadedAttachment } from './protocol-from-deliverable'
 
 export interface StaffActor {
   id: string
@@ -97,12 +97,14 @@ export async function updateProtocolPayment(
   const dueDate = input.dueDate ? parseDueDate(input.dueDate) : undefined
   if (amount === undefined && dueDate === undefined) throw new AppError(400, 'Informe o valor ou o vencimento')
 
-  const changes: string[] = []
-  if (amount !== undefined) changes.push(`${protocol.amount ? formatBRL(protocol.amount) : '—'} → ${formatBRL(amount)}`)
-  if (dueDate !== undefined) changes.push(`vencimento ${fmtDate(protocol.dueDate)} → ${fmtDate(dueDate)}`)
-
   const staff = await prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, email: true } })
-  return prisma.$transaction(async (tx) => {
+  const { before, updated } = await prisma.$transaction(async (tx) => {
+    // Two saves at once: the second waits and compares with what the first left
+    await tx.$queryRaw`SELECT id FROM protocols WHERE id = ${protocol.id} FOR NO KEY UPDATE`
+    const before = await tx.protocol.findUniqueOrThrow({ where: { id: protocol.id }, select: { amount: true, dueDate: true } })
+    const changes: string[] = []
+    if (amount !== undefined) changes.push(`${before.amount ? formatBRL(before.amount) : '—'} → ${formatBRL(amount)}`)
+    if (dueDate !== undefined) changes.push(`vencimento ${fmtDate(before.dueDate)} → ${fmtDate(dueDate)}`)
     const { count } = await tx.protocol.updateMany({
       where: { id: protocol.id, paidAt: null, cancelledAt: null },
       data: { ...(amount !== undefined ? { amount } : {}), ...(dueDate !== undefined ? { dueDate } : {}) },
@@ -120,8 +122,12 @@ export async function updateProtocolPayment(
         actorName: staff?.name ?? null, actorEmail: staff?.email ?? null, detail: changes.join('; '),
       },
     })
-    return tx.protocol.findUniqueOrThrow({ where: { id: protocol.id } })
+    return { before, updated: await tx.protocol.findUniqueOrThrow({ where: { id: protocol.id } }) }
   })
+  // Saved again with the same values: nothing to tell
+  const changed = String(updated.amount) !== String(before.amount) || fmtDate(updated.dueDate) !== fmtDate(before.dueDate)
+  if (changed) await tellClientProtocolChanged(updated, { userId: actor.id, name: staff?.name ?? 'Escritório' })
+  return updated
 }
 
 // Exception path (document that should never exist, e.g. sent to the wrong client): leaves the

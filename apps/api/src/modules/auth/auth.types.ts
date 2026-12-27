@@ -13,3 +13,9 @@ export interface LoginResponse {
   refreshToken: string
   user: AuthUser
 }
+
+// More than one access under the same e-mail and password: the person picks one
+export interface OfficeChoice {
+  choiceToken: string
+  accounts: Pick<AuthUser, 'id' | 'role' | 'orgName'>[]
+}

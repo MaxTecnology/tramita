@@ -21,7 +21,7 @@ Ligue ou desligue cada um:
 
 **Avisos de solicitações**: **Solicitação criada** (para a equipe), **Solicitação aprovada**, **Solicitação rejeitada**, **Precisa de mais informação**, **Solicitação cancelada** (já aprovada, cancelada pelo escritório), **Comentário em solicitação**.
 
-**Avisos de protocolos**: **Protocolo criado**.
+**Avisos de protocolos**: **Protocolo criado ou atualizado** (documento novo, ou arquivo, valor ou vencimento corrigido).
 
 **Avisos de aprovação do cliente**: **Pedido de aprovação** (ao cliente) e **Cliente pediu ajuste** (a quem pediu a aprovação).
 

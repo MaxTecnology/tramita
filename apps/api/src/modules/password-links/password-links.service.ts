@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { isAxiosError } from 'axios'
 import type { PasswordLinkKind, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { sameEmail } from '@/lib/email-match'
 import { redis } from '@/lib/redis'
 import { logger } from '@/lib/logger'
 import { appUrl } from '@/lib/app-url'
@@ -293,7 +294,7 @@ export async function deliverPasswordReset(
   opts: { alreadySent?: string[]; onSent?: (subjectId: string) => Promise<void> } = {},
 ): Promise<void> {
   const skip = new Set(opts.alreadySent ?? [])
-  const match = { email: { equals: email, mode: 'insensitive' as const }, isActive: true }
+  const match = { email: sameEmail(email), isActive: true }
   const [users, clientUsers] = await Promise.all([
     prisma.user.findMany({ where: match, select: { id: true } }),
     prisma.clientUser.findMany({ where: match, select: { id: true } }),
@@ -365,7 +366,7 @@ export async function usePasswordLink(token: string, password: string): Promise<
 
   // A new password ends the sessions opened with the old one
   await revokeSessions(person.id)
-  await clearLoginAttempts(person.email)
+  await clearLoginAttempts(person.id, person.email)
   // Read again after the cutoff above: the role may have changed, or the access ended, while the password was
   // being saved
   const readAtMs = Date.now()

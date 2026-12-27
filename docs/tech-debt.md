@@ -914,8 +914,18 @@ Para quando a tela for mexida (push como terceiro canal):
   outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
 - O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.
 
-## Cliente de duas contabilidades só entra em uma (encontrado em 2026-12-27)
+## Login: pontos da auditoria de 2026-12-27 que ficaram
 
-`tryLogin` (`auth.service.ts`) abre a sessão do primeiro cadastro cuja senha confere. Com o mesmo e-mail **e** a mesma senha em
-dois escritórios, a pessoa nunca chega ao segundo. Resolver junto com a base do aplicativo: quando mais de um conferir,
-perguntar em qual contabilidade entrar.
+- **Senha digitada pelo escritório (decisão do Max):** quem digitou a senha de um cliente pode tentar a mesma em outro
+  escritório que atenda o mesmo e-mail; com a escolha no login, vê o nome dele. Recomendado: só a própria pessoa cria a
+  senha, pelo convite.
+- **Tempo de resposta:** cada acesso com o mesmo e-mail custa uma conferência de senha (~100 ms), então o tempo de um login
+  errado indica que o e-mail tem mais de um acesso. Não diz em quais escritórios. Igualar custaria CPU em todo login.
+- **Convite não aceito em outro escritório:** a linha fica ativa sem senha conhecida, então o login certo da pessoa conta
+  como tentativa (429 no 11º em 15 minutos). Ignorar essas linhas exige garantir que `passwordSetAt` vazio nunca tem senha real.
+- **Senhas diferentes no mesmo e-mail:** quem usa uma senha em cada escritório também gasta uma tentativa por login certo
+  (10 a cada 15 minutos), e criar nova senha não destrava. Usar a mesma senha nos dois resolve. É o preço de fechar os
+  palpites entre escritórios.
+- **Trocar a senha estando logado:** a senha atual não tem limite de tentativas próprio, só o geral por pessoa. Exige uma
+  sessão já aberta; vale um contador por pessoa.
+- **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.

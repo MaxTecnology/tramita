@@ -1222,6 +1222,7 @@ enum NotificationEvent {
   REQUEST_COMMENT_ADDED
   REQUEST_CANCELLED
   PROTOCOL_CREATED
+  PROTOCOL_UPDATED // new file, amount or due date in a document the client already has
   TASK_ASSUMED
   APPROVAL_REQUESTED
   APPROVAL_CHANGES_REQUESTED

@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
+import { sameEmail } from '@/lib/email-match'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword } from '@/modules/auth/auth.service'
 import * as asaas from '@/lib/asaas'
@@ -34,9 +35,15 @@ function publicUser(user: { id: string; name: string; email: string; role: strin
   return { id: user.id, name: user.name, email: user.email, role: user.role }
 }
 
+// Of another office or of someone of its staff (older rows may have upper case letters)
+async function assertEmailFree(email: string): Promise<void> {
+  const where = { email: sameEmail(email) }
+  const [offices, staff] = await Promise.all([prisma.organization.count({ where }), prisma.user.count({ where })])
+  if (offices + staff > 0) throw new AppError(409, 'E-mail já cadastrado')
+}
+
 export async function register(data: RegisterOrgBody) {
-  const existing = await prisma.organization.findUnique({ where: { email: data.email } })
-  if (existing) throw new AppError(409, 'E-mail já cadastrado')
+  await assertEmailFree(data.email)
 
   // Public signup is always a paid plan with its Asaas subscription (no public trial: it never
   // expired). Courtesy or manually billed offices are created by the Master.
@@ -96,8 +103,7 @@ export async function register(data: RegisterOrgBody) {
 
 export async function createOrganizationByMaster(data: CreateOrgByMasterInput) {
   const access = data.access ?? 'invite'
-  const existing = await prisma.organization.findUnique({ where: { email: data.email } })
-  if (existing) throw new AppError(409, 'E-mail já cadastrado')
+  await assertEmailFree(data.email)
 
   const plan = await prisma.plan.findUnique({ where: { id: data.planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')

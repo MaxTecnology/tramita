@@ -206,7 +206,7 @@ export function onDocumentRejected(taskId: string, actor: Actor, documentName: s
   })
 }
 
-// A document for the client: new, or a new file in one they already had (recalculated guide)
+// A document for the client: new, or a new file, amount or due date in one they already had
 function documentForClient(heading: string, protocolId: string, taskId: string, title: string, actor: Actor) {
   return safe('DOCUMENT_RECEIVED', async () => {
     const t = await taskContext(taskId)
@@ -222,7 +222,7 @@ function documentForClient(heading: string, protocolId: string, taskId: string, 
 export const onProtocolCreated = (protocolId: string, taskId: string, title: string, actor: Actor) =>
   documentForClient('Novo documento', protocolId, taskId, title, actor)
 
-export const onProtocolReplaced = (protocolId: string, taskId: string, title: string, actor: Actor) =>
+export const onProtocolUpdated = (protocolId: string, taskId: string, title: string, actor: Actor) =>
   documentForClient('Documento atualizado', protocolId, taskId, title, actor)
 
 export function onTaskAssumed(taskId: string, previousAssigneeId: string, actor: Actor) {

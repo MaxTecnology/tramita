@@ -97,7 +97,7 @@ export interface InsertProtocolInput {
 }
 
 // "Valor: R$ 1.234,56 — vencimento 20/11/2026" for payment guides, '' otherwise (template var
-// {{paymentInfo}} of PROTOCOL_CREATED).
+// {{paymentInfo}} of PROTOCOL_CREATED and PROTOCOL_UPDATED).
 export function buildPaymentInfo(p: { requiresPayment: boolean; amount: { toString(): string } | null; dueDate: Date | null }): string {
   if (!p.requiresPayment || !p.amount) return ''
   const due = p.dueDate ? ` — vencimento ${p.dueDate.toLocaleDateString('pt-BR', { timeZone: 'UTC' })}` : ''

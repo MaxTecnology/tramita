@@ -136,6 +136,20 @@ async function main() {
     create: { clientUserId: clientUser.id, clientId: client.id, departmentId: department.id },
   })
 
+  // A client of two offices with the same e-mail and password: the login asks which one to enter
+  const secondOffice = await prisma.organization.upsert({
+    where: { slug: 'meridiano-e2e' },
+    update: {},
+    create: { name: 'Meridiano Contabilidade', slug: 'meridiano-e2e', email: 'contato@meridiano.exemplo.com.br', planId: plan.id, subscriptionStatus: 'ACTIVE' },
+  })
+  for (const organizationId of [org.id, secondOffice.id]) {
+    await prisma.clientUser.upsert({
+      where: { email_organizationId: { email: 'dois-escritorios@exemplo.com.br', organizationId } },
+      update: {},
+      create: { name: 'Ana Ribeiro', email: 'dois-escritorios@exemplo.com.br', passwordHash: await bcrypt.hash('Mesma@2026', 10), passwordSetAt: new Date(), organizationId },
+    })
+  }
+
   // Someone invited to the portal who has not created the password yet: the e2e opens the invite
   // link with this known token (each run starts with the invite open again)
   const invited = await prisma.clientUser.upsert({

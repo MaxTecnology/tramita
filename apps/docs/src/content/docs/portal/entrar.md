@@ -35,6 +35,8 @@ Uma frase curta com um número e um símbolo é fácil de lembrar e difícil de 
 ## Entrar
 Na tela de login, e-mail e senha. O olho no campo de senha também mostra o que foi digitado. Depois de muitas tentativas erradas seguidas, a conta espera alguns minutos antes de aceitar de novo — a tela avisa.
 
+Se o mesmo e-mail e a mesma senha servem em mais de uma contabilidade, a tela pergunta em qual entrar. Para trocar, saia e entre de novo. Com senhas diferentes, entra direto na contabilidade da senha digitada.
+
 ## Esqueci minha senha
 Em **Esqueci minha senha**, digite o e-mail. Se ele estiver cadastrado, chega um link para criar uma nova senha, válido por **60 minutos**. A tela responde sempre do mesmo jeito (por segurança, não diz se o e-mail existe); se nada chegar em alguns minutos, olhe o spam ou peça ao escritório para conferir o e-mail cadastrado.
 

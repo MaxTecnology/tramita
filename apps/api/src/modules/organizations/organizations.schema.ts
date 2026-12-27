@@ -18,7 +18,7 @@ export const registerOrgSchema = z.object({
   name: z.string().min(2, 'Nome obrigatório'),
   // Digits only; mandatory for a paid plan (the billing — Asaas — refuses a customer without it)
   cnpj: z.string().trim().transform((v) => soDigitos(v)).optional(),
-  email: z.string().email('E-mail inválido'),
+  email: z.string().trim().toLowerCase().email('E-mail inválido'),
   phone: z.string().optional(),
   adminName: z.string().min(2, 'Nome do admin obrigatório'),
   adminPassword: newPasswordSchema,
@@ -38,7 +38,7 @@ export const changePlanSchema = z.object({
 export const createOrgByMasterSchema = z
   .object({
     name: z.string().min(2, 'Nome obrigatório'),
-    email: z.string().email('E-mail inválido'),
+    email: z.string().trim().toLowerCase().email('E-mail inválido'),
     phone: z.string().optional(),
     cnpj: z.string().optional(),
     planId: z.string().min(1, 'Plano obrigatório'),

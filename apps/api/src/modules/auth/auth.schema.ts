@@ -4,6 +4,13 @@ import { z } from 'zod'
 export const loginBodySchema = z.object({
   email: z.string().email('E-mail inválido'),
   password: z.string().min(1, 'Senha obrigatória'),
+  // The caller knows how to ask which office to enter; without it, the first match signs in
+  chooseOffice: z.boolean().optional(),
+})
+
+export const enterOfficeSchema = z.object({
+  choiceToken: z.string().uuid('Código inválido'),
+  accountId: z.string().min(1, 'Escolha uma contabilidade'),
 })
 
 export const refreshBodySchema = z.object({

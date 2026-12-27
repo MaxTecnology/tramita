@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **256**
-- Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
+- Rotas: **257**
+- Públicas (sem login): **12** — `POST /auth/login`, `POST /auth/login/office`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
 - Sem uso no web nem chamador externo conhecido: **7**
-- Sem teste de rota: **73**
+- Sem teste de rota: **72**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -56,12 +56,13 @@
 |---|---|---|---|---|
 | POST | `/auth/change-password` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | POST | `/auth/login` | **público** | web | sim |
+| POST | `/auth/login/office` | **público** | web | sim |
 | POST | `/auth/logout` | **público** | web | sim |
 | GET | `/auth/me` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | PATCH | `/auth/me` | Admin, Gerente, Membro, Cliente, Master | web | **não** |
 | POST | `/auth/password/forgot` | **público** | web | sim |
 | GET | `/auth/password/link-validity` | **público** | web | sim |
-| POST | `/auth/password/token` | **público** | web | **não** |
+| POST | `/auth/password/token` | **público** | web | sim |
 | POST | `/auth/password/token/inspect` | **público** | web | sim |
 | POST | `/auth/password/token/renew` | **público** | web | sim |
 | POST | `/auth/refresh` | **público** | web (auth-refresh, fetch direto) | sim |

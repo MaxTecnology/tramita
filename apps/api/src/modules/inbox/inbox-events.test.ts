@@ -139,7 +139,7 @@ describe('guia atualizada', () => {
     expect(others).toEqual([])
     expect(notice).toMatchObject({ type: 'DOCUMENT_RECEIVED', title: 'Documento atualizado: Guia DAS', body: 'Apuração', link: `/portal/documents/${protocol.id}`, protocolId: protocol.id, actorName: 'Carla' })
     expect(await types({ recipientClientUserId: c.rh.id })).toEqual([])
-    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_CREATED', clientId: c.acme.id }))
+    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_UPDATED', clientId: c.acme.id }))
   })
 
   it('a task hidden since then stays silent for the client', async () => {

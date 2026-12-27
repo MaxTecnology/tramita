@@ -33,7 +33,7 @@
         "tags": [
           "Autenticação"
         ],
-        "description": "Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar.\n\n**Quem pode:** público",
+        "description": "Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar. Aceita 30 logins por minuto do mesmo endereço IP (configurável). Com `chooseOffice: true`, se o mesmo e-mail e senha abrirem mais de um acesso, a resposta traz `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão.\n\n**Quem pode:** público",
         "requestBody": {
           "required": true,
           "content": {
@@ -48,11 +48,57 @@
                   "password": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "chooseOffice": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "email",
                   "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/login/office": {
+      "post": {
+        "summary": "Entrar na contabilidade escolhida",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública. Troca o `choiceToken` do login pela sessão do acesso escolhido em `accounts`. O código vale 5 minutos e uma única vez; 401 se venceu, já foi usado ou o acesso mudou nesse meio-tempo.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "choiceToken": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "choiceToken",
+                  "accountId"
                 ],
                 "additionalProperties": false
               }
@@ -4422,6 +4468,7 @@
                       "REQUEST_COMMENT_ADDED",
                       "REQUEST_CANCELLED",
                       "PROTOCOL_CREATED",
+                      "PROTOCOL_UPDATED",
                       "TASK_ASSUMED",
                       "APPROVAL_REQUESTED",
                       "APPROVAL_CHANGES_REQUESTED"
@@ -7155,6 +7202,7 @@
         "tags": [
           "Protocolos"
         ],
+        "description": "Avisa o cliente (\"Documento atualizado\") no sino e pelos canais ligados.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -7199,8 +7247,7 @@
           "Admin",
           "Gerente",
           "Membro"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro"
+        ]
       }
     },
     "/protocols/{id}/payment": {
@@ -7209,6 +7256,7 @@
         "tags": [
           "Protocolos"
         ],
+        "description": "Corrige o valor ou o vencimento. Se algo mudou de fato, avisa o cliente (\"Documento atualizado\") no sino e pelos canais ligados.\n\n**Quem pode:** Admin, Gerente, Membro",
         "requestBody": {
           "required": true,
           "content": {
@@ -7252,8 +7300,7 @@
           "Admin",
           "Gerente",
           "Membro"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro"
+        ]
       }
     },
     "/protocols/{id}/cancel": {
