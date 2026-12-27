@@ -33,8 +33,8 @@ export default function PortalConversations() {
   const taskId = params.get('task') ?? undefined
   const requestId = taskId ? undefined : params.get('request') ?? undefined
   const openId = taskId ?? requestId
-  // The conversation the page was opened with may have no message yet; the ones chosen in the list do
-  const [asked] = useState({ taskId, requestId })
+  // The conversation the page was opened with may have no message yet, so it is asked for by id
+  const [asked, setAsked] = useState({ taskId, requestId })
   const query = usePortalConversations(clientId, asked)
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
 
@@ -44,6 +44,13 @@ export default function PortalConversations() {
   const active = unread.length > 0 ? filter : 'all'
   const shown = active === 'unread' ? items.filter((c) => c.unread > 0 || c.id === openId) : items
   const open = items.find((c) => c.id === openId && (c.kind === 'task') === !!taskId)
+
+  // One chosen in the list leaves it when its only message is removed: asked for by id from then on
+  const missing = !!query.data && !!openId && !open && openId !== (asked.taskId ?? asked.requestId)
+  useEffect(() => { if (missing) setAsked({ taskId, requestId }) }, [missing])
+  // After the last unread one is read, a new message doesn't bring the filter back by itself
+  const allRead = !!query.data && unread.length === 0
+  useEffect(() => { if (allRead) setFilter('all') }, [allRead])
 
   // Opening it reads the office messages; one arriving while it is open is read too
   const toRead = !!open && open.unread > 0

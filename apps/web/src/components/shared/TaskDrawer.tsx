@@ -42,6 +42,8 @@ interface Props {
   boardDueDate?: string | null
   /** cliente do processo — o seletor de departamento só oferece os que atendem esse cliente */
   clientId?: string
+  /** which part opens first (a link to something that waits in "Documentos") */
+  initialTab?: Tab
   onClose: () => void
 }
 
@@ -154,9 +156,9 @@ const documentsEndpoint = (taskId: string, role: DrawerRole) =>
     ? `/portal/tasks/${taskId}/documents`
     : `/tasks/${taskId}/documents`
 
-export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, onClose }: Props) {
+export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, initialTab = 'comments', onClose }: Props) {
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<Tab>('comments')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(task.title)
   // Follow changes that arrive while the drawer is open (SSE, refetch) unless the person is editing
@@ -914,6 +916,14 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
           {tab === 'documents' && documentsQuery.isLoadingError && <LoadError what="os documentos" query={documentsQuery} />}
           {tab === 'documents' && documents && (
             <div className="space-y-5">
+              {!isStaff && !!documents.approvals?.length && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold text-foreground">Aprovações</h4>
+                  <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                    {documents.approvals.map((a) => <PortalApproval key={a.id} approval={a} onChanged={refreshDocuments} />)}
+                  </div>
+                </div>
+              )}
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">A cobrar do cliente</p>
                 {documents.requirements.length === 0 && <p className="text-sm text-muted-foreground">Nenhum documento a cobrar.</p>}
@@ -1076,14 +1086,6 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                 ))}
               </div>
 
-              {!isStaff && !!documents?.approvals?.length && (
-                <div>
-                  <h4 className="mb-2 text-sm font-semibold text-foreground">Aprovações</h4>
-                  <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-                    {documents.approvals.map((a) => <PortalApproval key={a.id} approval={a} onChanged={refreshDocuments} />)}
-                  </div>
-                </div>
-              )}
               {isStaff && <ApprovalsSection taskId={task.id} canEdit={canEdit} visibleToClient={task.visibleToClient} />}
             </div>
           )}

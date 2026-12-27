@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useBoardStream } from '@/hooks/useBoardStream'
@@ -19,6 +19,8 @@ export default function PortalBoard() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [titleSearch, setTitleSearch] = useState('')
   const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null)
+  // What waits for the client (document, approval) is answered in "Documentos"
+  const initialTab = useSearchParams()[0].get('tab') === 'documents' ? 'documents' : undefined
   const clearLinkedTask = useLinkedItem('task', setLinkedTaskId)
 
   const boardQuery = useQuery<Board>({
@@ -105,6 +107,8 @@ export default function PortalBoard() {
 
       {selectedTask && (
         <TaskDrawer
+          key={`${selectedTask.id}-${initialTab ?? ''}`}
+          initialTab={initialTab}
           task={selectedTask}
           // A message of the client belongs to the company
           currentUserId={board.clientId ?? ''}

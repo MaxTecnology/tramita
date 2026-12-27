@@ -1,6 +1,5 @@
 # Débito Técnico — Tramita
 
-
 ## Blindagem de produção (2026-12-19)
 
 Resolvidos: índices nas FKs quentes, limpeza das filas por idade, erro de worker logado, timeout nas

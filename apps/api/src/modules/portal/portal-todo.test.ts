@@ -81,7 +81,7 @@ describe('GET /portal/home — lista do que fazer', () => {
 
     const { body } = await get(`/portal/home?clientId=${c.acme.id}`, c.anaAuth)
 
-    const taskLink = (id: string) => `/portal/board/${c.a.board.id}?task=${id}`
+    const taskLink = (id: string) => `/portal/board/${c.a.board.id}?task=${id}&tab=documents`
     expect(body.todo[0]).toEqual({ kind: 'guide', id: guide.id, title: 'DAS', taskTitle: 'Fechamento', dueDate: day(5).toISOString(), amount: '100', rejectionReason: null, link: `/portal/documents/${guide.id}` })
     expect(body.todo.slice(1, 3)).toEqual(expect.arrayContaining([
       { kind: 'document', id: refused.id, title: 'Notas', taskTitle: 'Fechamento', dueDate: day(10).toISOString(), amount: null, rejectionReason: 'Foto cortada', link: taskLink(early.id) },
@@ -228,6 +228,30 @@ describe('processo de outro departamento', () => {
     for (const key of ['tags', 'assigneeId', 'creatorId']) expect(task).not.toHaveProperty(key)
   })
 
+  it('the list and the address agree when some tasks are hidden from the client', async () => {
+    const c = await setup()
+    const both = async (id: string) => [
+      (await get('/boards', c.anaAuth)).body.some((b: { id: string }) => b.id === id), (await get(`/boards/${id}`, c.anaAuth)).status,
+    ]
+    // Fiscal takes part with an internal task; what the client sees is of Folha
+    await c.mk(c.a.column.id, 'Interna', c.fiscal.id, { visibleToClient: false })
+    await c.mk(c.a.column.id, 'Da folha', c.folha.id)
+    expect(await both(c.a.board.id)).toEqual([true, 200])
+    const { body } = await get(`/boards/${c.a.board.id}`, c.anaAuth)
+    expect(JSON.stringify(body)).not.toMatch(/Interna|Da folha/)
+    // Only a hidden task, of Folha
+    await c.mk(c.b.column.id, 'Desligamento', c.folha.id, { visibleToClient: false })
+    expect(await both(c.b.board.id)).toEqual([false, 404])
+  })
+
+  it('stays reachable from the request that opened it', async () => {
+    const c = await setup()
+    await c.mk(c.a.column.id, 'Da folha', c.folha.id)
+    await prisma.request.create({ data: { organizationId: c.org.id, clientId: c.acme.id, departmentId: c.fiscal.id, title: 'Alvará', boardId: c.a.board.id } })
+    expect((await get(`/boards/${c.a.board.id}`, c.anaAuth)).status).toBe(200)
+    expect((await get('/boards', c.anaAuth)).body.map((b: { id: string }) => b.id)).toContain(c.a.board.id)
+  })
+
   it('a process that has no task yet is still shown', async () => {
     const c = await setup()
     expect((await get(`/boards/${c.a.board.id}`, c.anaAuth)).status).toBe(200)
@@ -245,6 +269,9 @@ describe('aprovação dentro de um processo', () => {
     expect(body.approvals).toMatchObject([{ title: 'Minuta', fileName: 'minuta.pdf' }])
     expect(JSON.stringify(body)).not.toContain('print-interno')
     expect(body.approvals[0]).not.toHaveProperty('proofUrl')
+    const files = async (auth: string) => (await get(`/tasks/${t.id}/attachments`, auth)).body.map((a: { filename: string }) => a.filename)
+    expect(await files(c.anaAuth)).toEqual(['minuta.pdf'])
+    expect(await files(c.carlaAuth)).toEqual(['minuta.pdf', 'print-interno.pdf'])
   })
 })
 

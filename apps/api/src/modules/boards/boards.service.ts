@@ -7,6 +7,7 @@ import { AppError } from '@/errors/AppError'
 import type { CreateBoardBody, UpdateBoardBody, SearchQuery } from './boards.schema'
 import { todayInBRT, startOfTodayInBRT } from '@/lib/date-only'
 import { boardWhere, clientWhere, loadStaffScope, type StaffScope } from '@/modules/staff-scope/staff-scope'
+import { canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
 
 const DEFAULT_COLUMNS = [
@@ -106,6 +107,15 @@ async function withProcessDeadline<B extends ClockBoard>(boards: B[], organizati
       targetDate: b.targetDate, completedAt: b.completedAt, pauses,
     }, now, holidays, warnDays),
   }))
+}
+
+// Processes opened from a request of a department this person follows: "Ver processo" leads there
+export async function boardsFromRequests(organizationId: string, scope: ClientAccessScope): Promise<Set<string>> {
+  const rows = await prisma.request.findMany({
+    where: { organizationId, clientId: { in: scope.clientIds }, boardId: { not: null } },
+    select: { boardId: true, clientId: true, departmentId: true },
+  })
+  return new Set(rows.flatMap((r) => (r.boardId && canSeeTask(scope, r.clientId, r.departmentId) ? [r.boardId] : [])))
 }
 
 export async function getBoardById(

@@ -17,9 +17,11 @@ const items = [
 ]
 let read: { url: string; body: unknown }[] = []
 let asked: string[] = []
+let qc: QueryClient
 
 function show(entry: string | { pathname: string; search: string; state: unknown } = '/portal/conversations', list: object[] = items) {
   read = []; asked = []
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Ana', role: 'CLIENT', organizationId: 'o1', orgName: 'Horizonte' }))
   server.use(
     http.get(`${API}/portal/conversations`, ({ request }) => { asked.push(new URL(request.url).search); return HttpResponse.json({ items: list, hasMore: false }) }),
@@ -28,7 +30,7 @@ function show(entry: string | { pathname: string; search: string; state: unknown
     http.post(`${API}/notifications/:what`, async ({ request, params }) => { read.push({ url: String(params.what), body: await request.json() }); return HttpResponse.json({ count: 1 }) }),
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[entry]}><Routes><Route path="/portal/conversations" element={<PortalConversations />} /></Routes></MemoryRouter>
     </QueryClientProvider>,
   )
@@ -64,6 +66,19 @@ describe('Conversas do portal', () => {
     server.use(http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items: items.map((i) => ({ ...i, unread: 0 })), hasMore: false })))
     await userEvent.click(screen.getByRole('link', { name: /Fechamento fiscal/ }))
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Conversas' })).getAllByRole('link')).toHaveLength(2))
+  })
+
+  it('a conversation chosen in the list stays open when its only message is removed', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('link', { name: /Certidão/ }))
+    server.use(
+      http.get(`${API}/portal/conversations`, ({ request }) => HttpResponse.json({ items: new URL(request.url).searchParams.get('requestId') === 'r1' ? [items[0], { ...items[1], lastMessage: null }] : [items[0]], hasMore: false })),
+      http.get(`${API}/requests/:id/comments`, () => HttpResponse.json([{ id: 'm9', content: 'Minha', authorType: 'CLIENT', user: null, client: { id: 'c1', name: 'Padaria Central' }, createdAt: msg.createdAt, deletedAt: null }])),
+      http.delete(`${API}/:any*`, () => HttpResponse.json({})),
+    )
+    qc.invalidateQueries()
+    await waitFor(() => expect(screen.getByText('Nenhuma mensagem ainda')).toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Certidão' })).toBeInTheDocument()
   })
 
   it('removing a message refreshes the list beside it', async () => {

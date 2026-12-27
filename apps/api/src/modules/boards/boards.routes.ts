@@ -6,7 +6,7 @@ import { staffScope, param } from '@/middlewares/staffScope'
 import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { createBoardSchema, updateBoardSchema, searchQuerySchema, listBoardsQuerySchema } from './boards.schema'
-import { listBoards, getBoardById, updateBoard, searchTasks } from './boards.service'
+import { listBoards, getBoardById, boardsFromRequests, updateBoard, searchTasks } from './boards.service'
 import { openProcess } from '@/modules/os/os.service'
 import { getClientAccessScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 
@@ -34,10 +34,12 @@ function filterBoardTasksForClient<
   }
 }
 
-// A process whose tasks are all of departments this person doesn't follow is not theirs to know about
-function followsBoard(board: { clientId: string; columns: { tasks: { departmentId: string }[] }[] }, scope: ClientAccessScope): boolean {
+// A process whose tasks are all of departments this person doesn't follow is not theirs to know about,
+// unless a request of theirs opened it. `board` carries every task, also the ones hidden from the
+// client: the list and the address must agree.
+function followsBoard(board: { id: string; clientId: string; columns: { tasks: { departmentId: string }[] }[] }, scope: ClientAccessScope, fromRequests: Set<string>): boolean {
   const tasks = board.columns.flatMap((c) => c.tasks)
-  return tasks.length === 0 || tasks.some((t) => canSeeTask(scope, board.clientId, t.departmentId))
+  return tasks.length === 0 || fromRequests.has(board.id) || tasks.some((t) => canSeeTask(scope, board.clientId, t.departmentId))
 }
 
 export async function boardsRoutes(app: FastifyInstance) {
@@ -58,7 +60,8 @@ export async function boardsRoutes(app: FastifyInstance) {
       const { clientId } = rawQuery.data
       if (clientId && !scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
       const boards = await listBoards(organizationId!, { clientId: clientId ?? scope.clientIds })
-      return reply.send(boards.filter((board) => followsBoard(board, scope)).map((board) => filterBoardTasksForClient(board, scope)))
+      const fromRequests = await boardsFromRequests(organizationId!, scope)
+      return reply.send(boards.filter((board) => followsBoard(board, scope, fromRequests)).map((board) => filterBoardTasksForClient(board, scope)))
     }
 
     // Office staff: scope by role and department (staff-scope)
@@ -83,9 +86,9 @@ export async function boardsRoutes(app: FastifyInstance) {
     }
 
     const scope = await getClientAccessScope(request.user.sub)
-    const board = await getBoardById(id, request.user.organizationId!, true, scope.clientIds)
+    const board = await getBoardById(id, request.user.organizationId!, false, scope.clientIds)
 
-    if (!followsBoard(board, scope)) throw new AppError(404, 'Board não encontrado')
+    if (!followsBoard(board, scope, await boardsFromRequests(request.user.organizationId!, scope))) throw new AppError(404, 'Board não encontrado')
     return reply.send(filterBoardTasksForClient(board, scope))
   })
 

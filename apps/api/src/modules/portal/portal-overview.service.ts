@@ -50,7 +50,7 @@ const homeTaskSelect = {
 } satisfies Prisma.TaskSelect
 
 const homeTaskLink = (t: Prisma.TaskGetPayload<{ select: typeof homeTaskSelect }>) =>
-  clientTaskLink({ id: t.id, competence: t.competence, boardId: t.column.board.id, boardType: t.column.board.type })
+  clientTaskLink({ id: t.id, competence: t.competence, boardId: t.column.board.id, boardType: t.column.board.type }, true)
 
 export async function getPortalHome(organizationId: string, clientId: string, clientUserId: string, now: Date = new Date()) {
   const departmentIds = await departmentsInScope(clientId, clientUserId)

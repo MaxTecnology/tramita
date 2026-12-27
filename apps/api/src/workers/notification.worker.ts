@@ -173,7 +173,7 @@ function clientPortalUrl(
 ): string {
   const appBase = appUrl()
   if (!task || !TASK_DEEP_LINK_EVENTS.has(event)) return `${appBase}/portal`
-  return `${appBase}${clientTaskLink({ id: task.id, competence: task.competence, boardId: task.column.board.id, boardType: task.column.board.type })}`
+  return `${appBase}${clientTaskLink({ id: task.id, competence: task.competence, boardId: task.column.board.id, boardType: task.column.board.type }, event !== 'TASK_COMMENT_ADDED')}`
 }
 
 // Events about one task open that task in the panel; requests open Requests; the rest the panel home
