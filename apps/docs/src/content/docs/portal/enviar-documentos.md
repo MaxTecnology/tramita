@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-**Enviar documentos** mostra o que o escritório pediu para a empresa, organizado **por mês** (competência). O mês atual abre primeiro; os meses com algo pendente aparecem destacados no seletor de mês.
+**Enviar documentos** mostra o que o escritório pediu para a empresa, organizado **por mês** (competência). O mês atual abre primeiro; o seletor de mês diz quantos faltam em cada um.
 
 Os pedidos vêm agrupados pelo trabalho a que pertencem (a obrigação do mês, uma ordem de serviço, um processo).
 
@@ -37,4 +37,4 @@ O escritório vê no histórico da tarefa que o arquivo foi removido, e continua
 Quando o escritório começa a conferir — aprova o documento, muda a tarefa para **Iniciado** ou alguém da equipe assume a tarefa —, o cartão mostra *"O escritório já está conferindo. Para trocar o arquivo, fale na conversa."* A partir daí, peça a troca pela **Conversa**. Um documento **recusado** sempre aceita um arquivo novo (**Enviar outro arquivo**).
 
 ## Conversa
-Cada grupo tem uma **Conversa** com o escritório, com a contagem de mensagens não lidas. É o lugar para tirar dúvida sobre um pedido.
+Cada grupo tem uma **Conversa** com o escritório, com a contagem de mensagens não lidas. É o lugar para tirar dúvida sobre um pedido. A mesma conversa aparece em [Conversas](/portal/conversas/).

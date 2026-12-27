@@ -230,6 +230,9 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### PATCH `/org/settings` — atualizar nome, email, telefone
 ### GET `/org/subscription` — status Asaas, próxima cobrança, histórico
 ### POST `/org/subscription/change-plan` — `{ "planId": "string" }`
+### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
+### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
+### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome
 
 ---
 
@@ -350,7 +353,7 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 
 ## Boards
 
-### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio
+### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas
 ### GET `/boards/:id` — board com colunas e tarefas ordenadas por position
 ### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_
 ```json
@@ -642,7 +645,7 @@ ou
 
 ## Portal do Cliente — Documentos da Tarefa
 
-### GET `/portal/tasks/:taskId/documents` _(CLIENT)_ — mesmo formato de `GET /tasks/:id/documents`; 404 se a tarefa não pertence ao cliente ou não é `visibleToClient`
+### GET `/portal/tasks/:taskId/documents` _(CLIENT)_ — mesmo formato de `GET /tasks/:id/documents`, mais `approvals` (pedidos de aprovação da tarefa; é por aqui que o cliente responde aos de processo). O comprovante e a observação do escritório ao fechar uma aprovação nunca vão para o portal (nem em `GET /tasks/:id/attachments`). Os links de documento e aprovação em processo levam `&tab=documents`; 404 se a tarefa não pertence ao cliente ou não é `visibleToClient`
 ### POST `/portal/tasks/:taskId/documents/requests/:reqId/upload` _(CLIENT)_ — multipart, max 20MB — cliente envia o documento pedido pelo escritório
 → Documento já aprovado → 409 `'Este documento já foi aprovado pelo escritório'`; tarefa concluída/desconsiderada → 409 `'A tarefa já foi encerrada pelo escritório'`. A lista de documentos traz do arquivo só `id, filename, mimeType, size, reviewStatus, createdAt` e o `signedUrl` (nunca a chave do storage).
 ### POST / DELETE `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` _(CLIENT)_ — "Nada a enviar" (PENDING/REJECTED → `NOT_APPLICABLE`, conta como resolvido igual APPROVED) e desfazer (volta a PENDING; 409 `'A tarefa já foi concluída'` se a tarefa está DONE). O escritório pode recusar um `NOT_APPLICABLE` via `PATCH /tasks/:id/documents/requests/:reqId` `{ decision: 'REJECTED', rejectionReason }`.
@@ -660,13 +663,16 @@ ou
 
 ## Portal do Cliente — Documentos recebidos, Início e Enviar documentos (2026-11-12)
 
+Telas do portal desde 2026-12-27: `docs/superpowers/specs/2026-12-27-portal-novo-design.md` (Início em lista única, Conversas, Mais no celular, logo do escritório, "Pedir guia atualizada").
+
 Portal centrado em documentos (spec `docs/superpowers/specs/2026-11-12-portal-cliente-documentos-design.md`). Todo documento que o cliente recebe é um `Protocol`; a entrega (`TaskDeliverable`) concluída numa tarefa `visibleToClient` gera/atualiza o protocolo dela (1:1, `Protocol.deliverableId`). Documento enviado **nunca some** se a tarefa for ocultada depois; só o cancelamento (exceção) o tira do portal. Valores trafegam como string decimal com ponto (`"1234.56"`); o front converte do formato brasileiro.
 
-### GET `/portal/home?clientId=` _(CLIENT)_ — `{ unpaidGuides: { count, overdueCount }, documentsToSend, documentsToSendInProcesses, processesInProgress, dueThisWeek: { kind: 'guide'|'request', id, title, dueDate, amount? }[], unreadMessages: { count, link|null }, pendingApprovals, pendingApprovalLink|null }` — tudo no escopo de departamento do usuário. `unreadMessages.count` = conversas (tarefas) com comentário do escritório não lido no sino; `link` abre a mais antiga. `pendingApprovalLink` abre a aprovação pendente mais antiga
+### GET `/portal/home?clientId=` _(CLIENT)_ — `{ unpaidGuides: { count, overdueCount }, documentsToSend, documentsToSendInProcesses, processesInProgress, dueThisWeek: { kind: 'guide'|'request', id, title, dueDate, amount? }[], unreadMessages: { count, link|null }, pendingApprovals, pendingApprovalLink|null, todo: { kind: 'guide'|'document'|'approval', id, title, taskTitle, dueDate|null, amount|null, rejectionReason|null, link }[], newDocuments: { id, title, createdAt }[] }` — tudo no escopo de departamento do usuário. `unreadMessages.count` = conversas (tarefas) com comentário do escritório não lido no sino; `link` abre a mais antiga. `pendingApprovalLink` abre a aprovação pendente mais antiga. `todo` = tudo o que espera o cliente, por vencimento (sem data no fim); `newDocuments` = até 5 recebidos ainda não abertos, sem as guias que já estão em `todo`
 ### GET `/portal/protocols?clientId=&search=&competence=AAAA-MM&departmentId=&dueFrom=&dueTo=&paymentStatus=unpaid|paid` _(CLIENT)_ — lista sem `content`; inclui `competence, requiresPayment, amount, paidAt, paidAmount, fileUpdatedAt, departmentName`; exclui cancelados
 ### GET `/portal/protocols/:id` _(CLIENT)_ — registra `VIEWED`; devolve detalhe + `events` (`type, actorName, detail, createdAt`), `paidBy`, `paymentProof`. 404 fora do escopo ou cancelado
 ### POST `/portal/protocols/:id/pay` _(CLIENT)_ — JSON `{ amount }` ou multipart (`amount` antes do arquivo + comprovante opcional). Só em guia (`requiresPayment`, senão 422); 409 se já paga (escrita guardada: clique duplo gera um só `PAID`); marca `VIEWED` se ainda não visto
 ### DELETE `/portal/protocols/:id/pay` _(CLIENT)_ — desfaz (evento `UNPAID`); comprovante fica no histórico de anexos
+### GET `/portal/conversations?clientId=&taskId=&requestId=` _(CLIENT)_ — `{ items: { kind: 'task'|'request', id, title, departmentName, competence|null, process|null, unread, link, lastMessage: { content, authorName, fromClient, createdAt }|null }[], hasMore }` — da mensagem mais recente para a mais antiga, até 100. Nota interna e mensagem apagada nunca aparecem. `taskId`/`requestId` inclui uma conversa ainda vazia, se a pessoa puder vê-la. `GET /portal/protocols/:id` traz `conversationTaskId` (nulo se a conversa não aparece em Conversas: tarefa oculta, mês desconsiderado ou processo desativado)
 ### GET `/portal/document-requests/months?clientId=` _(CLIENT)_ — `{ competence: 'AAAA-MM', pending, total }[]` desc — meses com tarefa recorrente visível (board `RECURRING_SYSTEM`) que tenha pedido de documento, conversa ou aprovação; `pending/total` contam só os pedidos
 ### GET `/portal/document-requests?clientId=&competence=AAAA-MM` _(CLIENT)_ — agrupado por tarefa: `{ competence, tasks: { taskId, title, departmentName, requests: { id, taskId, name, status, rejectionReason, taskTitle, departmentName }[], approvals: Approval[], unreadMessages }[] }`. Tarefa recorrente visível aparece se tiver pedido, comentário ou aprovação; sem nada, não aparece
 
@@ -741,6 +747,7 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 → `phone` (não mais `whatsapp`) — regex `\d{10,15}`
 
 ### GET `/portal/clients` _(CLIENT)_ — `{ id, name }[]` — empresas acessíveis pelo `ClientUser` logado
+### GET `/portal/office` _(CLIENT)_ — `{ name, logoUrl }` — nome e logo do escritório; sem logo, `logoUrl` nulo e o portal mostra o nome
 
 ### GET `/portal/departments` _(CLIENT)_ — departamentos da organização, pra o formulário de nova solicitação
 
@@ -853,6 +860,7 @@ Destinatário pelo papel do token (CLIENT → usuário do cliente; equipe → us
 ### GET `/notifications/stream?ticket=` _(equipe | CLIENT, SSE)_
 Ticket de `POST /stream/ticket`. Canal da própria pessoa (`inbox:user:<id>` / `inbox:client:<id>`), evento `inbox:changed` (sem payload) a cada notificação nova e a cada leitura — o front recarrega contador, lista e conversas abertas. MASTER → 403.
 ### POST `/notifications/read-all` → `{ count }`
+### POST `/notifications/read-by-request` `{ requestId }` → `{ count }` — o mesmo para a conversa de uma solicitação (`REQUEST_COMMENT`)
 ### POST `/notifications/read-by-task` `{ taskId }` → `{ count }` — usado ao abrir a conversa da tarefa no portal; marca só as `TASK_COMMENT` daquela tarefa
 
 Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `inbox-purge` (3h30 BRT). Destinatários da equipe inativos são ignorados.

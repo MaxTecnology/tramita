@@ -30,6 +30,22 @@
   --color-highlight-text: #7E22CE;
   /* Tramita mark (BRAND.md navy); white on the dark theme */
   --color-brand: #0B1F3F;
+  /* Filled buttons: the accent, unless an area says otherwise */
+  --color-button: var(--color-accent);
+  --color-button-foreground: var(--color-accent-foreground);
+  --color-button-hover: var(--color-accent-hover);
+  /* Navigation band of the client portal */
+  --color-band: #0B1F3F;
+  --color-band-active: #1B3357;
+  --color-band-muted: #C6D3E6;
+  --color-count: #FFB74A;
+}
+
+/* Heights of the shared controls: an area made for fingers (the portal) raises them */
+:root {
+  --control-h: 2.25rem;
+  --control-h-sm: 1.75rem;
+  --control-text-sm: 0.75rem;
 }
 
 /* Dark theme: <html data-theme="dark"> — set before the app loads (index.html) from the user's
@@ -59,6 +75,63 @@
   --color-info-text: #93C5FD;
   --color-highlight-bg: #3B0764;
   --color-highlight-text: #D8B4FE;
+}
+
+/* Client portal: same screens on computer and phone, in the look of the app. Set on <html> by the portal
+   layout, so dialogs and toasts (rendered in <body>) follow too. The office side never has it. */
+:root[data-area="portal"] {
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 800;
+  --radius-md: 0.6875rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.125rem;
+  --control-h: 2.75rem;
+  --control-h-sm: 2.75rem;
+  --control-text-sm: 0.875rem;
+  --color-background: #F3F6FB;
+  --color-border: #DDE5EF;
+  --color-foreground: #0B1F3F;
+  --color-muted-foreground: #4A5D78;
+  --color-accent: #0B57A4;
+  --color-accent-hover: #084482;
+  --color-neutral-bg: #EAF0F8;
+  --color-neutral-text: #4A5D78;
+  --color-info-bg: #E4EEFA;
+  --color-info-text: #0B57A4;
+  --color-danger-bg: #FDEBE8;
+  --color-danger-text: #B42318;
+  --color-danger-hover: #8F1B12;
+  --color-warning-bg: #FFF0D4;
+  --color-warning-text: #854A00;
+  --color-success-bg: #DDF4EF;
+  --color-success-text: #0A655A;
+}
+:root[data-area="portal"][data-theme="dark"] {
+  --color-background: #0A1322;
+  --color-surface: #142036;
+  --color-border: #2A3A54;
+  --color-foreground: #F1F5F9;
+  --color-muted-foreground: #A9B8CD;
+  --color-accent: #8CC0F8;
+  --color-accent-hover: #B5D7FB;
+  --color-button: #1767C2;
+  --color-button-foreground: #FFFFFF;
+  --color-button-hover: #1F78DD;
+  --color-neutral-bg: #1D2C47;
+  --color-neutral-text: #A9B8CD;
+  --color-info-bg: #1B3154;
+  --color-info-text: #8CC0F8;
+  --color-danger-bg: #45191A;
+  --color-danger-text: #FF9C92;
+  --color-danger-hover: #FFC2BB;
+  --color-warning-bg: #43300F;
+  --color-warning-text: #FFCB75;
+  --color-success-bg: #103A36;
+  --color-success-text: #6FE0CF;
+  --color-band: #0F1D34;
+  --color-band-active: #223A60;
 }
 
 body {

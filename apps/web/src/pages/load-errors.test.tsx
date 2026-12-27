@@ -11,6 +11,7 @@ import PortalHome from './portal/Home'
 import PortalBoards from './portal/Boards'
 import PortalBoard from './portal/Board'
 import PortalRequests from './portal/Requests'
+import PortalConversations from './portal/Conversations'
 import ReceivedDocuments from './portal/ReceivedDocuments'
 import ReceivedDocumentDetail from './portal/ReceivedDocumentDetail'
 import SendDocuments from './portal/SendDocuments'
@@ -76,6 +77,7 @@ const portal: Case[] = [
   ['os processos', <PortalBoards />, '/portal/board'],
   ['o processo', <PortalBoard />, '/portal/board/:boardId', '/portal/board/b1'],
   ['as solicitações', <PortalRequests />, '/portal/requests'],
+  ['as conversas', <PortalConversations />, '/portal/conversations'],
   ['os documentos', <ReceivedDocuments />, '/portal/documents'],
   ['o documento', <ReceivedDocumentDetail />, '/portal/documents/:id', '/portal/documents/d1'],
   ['os meses', <SendDocuments />, '/portal/send'],
@@ -220,7 +222,7 @@ describe('the portal without the list of companies', () => {
     expect(screen.queryByText('Nenhum documento')).toBeNull()
     server.use(http.get(`${API}/portal/documents`, () => HttpResponse.json([])), http.get(`${API}/portal/documents/departments`, () => HttpResponse.json([])), companies)
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    expect(await screen.findByRole('heading', { name: 'Documentos recebidos' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Documentos' })).toBeInTheDocument()
   })
 })
 

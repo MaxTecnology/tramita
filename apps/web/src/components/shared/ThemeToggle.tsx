@@ -10,7 +10,7 @@ const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
 ]
 
 // Claro · Escuro · Automático (follows the operating system). Saved in this browser.
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className, showLabels = false }: { className?: string; showLabels?: boolean }) {
   const [pref, setPref] = useState<ThemePreference>(getThemePreference)
   return (
     <ChoiceGroup
@@ -19,7 +19,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       className={className}
       value={pref}
       onChange={(v) => { setThemePreference(v); setPref(v) }}
-      options={OPTIONS.map(({ value, label, icon: Icon }) => ({ value, label, iconOnly: true, icon: <Icon size={14} aria-hidden /> }))}
+      options={OPTIONS.map(({ value, label, icon: Icon }) => ({ value, label, iconOnly: !showLabels, icon: <Icon size={14} aria-hidden /> }))}
     />
   )
 }

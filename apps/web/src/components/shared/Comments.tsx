@@ -17,6 +17,8 @@ interface Props {
   // The office may write notes the client never sees (only on tasks the client sees: on a hidden
   // task everything is already internal)
   allowInternal?: boolean
+  // Message already written, waiting for the person to send it
+  initialContent?: string
 }
 
 const CAN_SEE_DELETED = new Set<DrawerRole>(['ORG_ADMIN', 'ORG_MANAGER'])
@@ -29,9 +31,9 @@ function deletePath(entityType: EntityType, commentId: string): string {
   return entityType === 'task' ? `/comments/${commentId}` : `/request-comments/${commentId}`
 }
 
-export function Comments({ entityType, entityId, currentUserId, role, allowInternal = false }: Props) {
+export function Comments({ entityType, entityId, currentUserId, role, allowInternal = false, initialContent = '' }: Props) {
   const queryClient = useQueryClient()
-  const [content, setContent] = useState('')
+  const [content, setContent] = useState(initialContent)
   const [internal, setInternal] = useState(false)
   const queryKey = [entityType === 'task' ? 'comments' : 'request-comments', entityId]
 
@@ -56,6 +58,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
         queryClient.invalidateQueries({ queryKey: ['portal-requests'] })
         queryClient.invalidateQueries({ queryKey: ['requests'] })
       }
+      if (role === 'CLIENT') queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
       setContent('')
       setInternal(false)
     },
@@ -68,6 +71,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
     onSuccess: () => {
       toast.success('Comentário removido')
       queryClient.invalidateQueries({ queryKey })
+      if (role === 'CLIENT') queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
     },
     onError: () => toast.error('Erro ao remover comentário'),
   })
@@ -93,14 +97,16 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
               key={c.id}
               className={cn(
                 'rounded-lg p-3 border-l-2',
-                isClient ? 'bg-blue-500/10 border-accent' : c.isInternal ? 'bg-warning-bg border-warning-text' : 'bg-violet-500/10 border-violet-400',
+                // The client reads it as a chat: theirs on the right, the office on the left
+                role === 'CLIENT' ? cn('max-w-[85%] w-fit border-l-0 rounded-2xl px-4', isClient ? 'ml-auto bg-info-bg' : 'bg-neutral-bg')
+                  : isClient ? 'bg-blue-500/10 border-accent' : c.isInternal ? 'bg-warning-bg border-warning-text' : 'bg-violet-500/10 border-violet-400',
                 isDeleted && 'opacity-60',
               )}
             >
-              <div className="flex items-center justify-between mb-1">
-                <span className={cn('text-xs font-semibold', isClient ? 'text-blue-700 dark:text-blue-300' : 'text-violet-700 dark:text-violet-300')}>
+              <div className="flex items-center justify-between gap-3 mb-1">
+                <span className={cn('text-xs font-semibold', role === 'CLIENT' ? 'text-foreground' : isClient ? 'text-blue-700 dark:text-blue-300' : 'text-violet-700 dark:text-violet-300')}>
                   {author?.name ?? (isClient ? 'Cliente' : 'Colaborador')}
-                  {isClient && <span className="ml-1 text-blue-500 dark:text-blue-400 font-normal">(cliente)</span>}
+                  {isClient && role !== 'CLIENT' && <span className="ml-1 text-blue-500 dark:text-blue-400 font-normal">(cliente)</span>}
                   {c.isInternal && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase bg-warning-text/15 text-warning-text">Interno</span>}
                 </span>
                 <div className="flex items-center gap-2">
@@ -134,7 +140,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-foreground">{c.content}</p>
+                <p className="text-sm text-foreground whitespace-pre-wrap break-words">{c.content}</p>
               )}
             </div>
           )

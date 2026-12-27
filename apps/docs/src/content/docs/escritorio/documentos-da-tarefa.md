@@ -27,7 +27,7 @@ Ao marcar a tarefa como **Desconsiderado** ou **Concluído**, o cliente deixa de
 **Rejeitar documento** pede o motivo (ex.: arquivo ilegível, falta a página 2). O escritório também pode enviar o arquivo em nome do cliente (**Enviar arquivo**), por exemplo quando ele mandou por e-mail.
 
 ## A entregar ao cliente
-São as entregas do escritório: guia, declaração, recibo, holerite. Vêm do modelo (ou adicione na hora pelo nome, ex.: Guia DAS). Em cada entrega, **Enviar arquivo** publica o documento para o cliente em [Documentos recebidos](/portal/documentos-recebidos/).
+São as entregas do escritório: guia, declaração, recibo, holerite. Vêm do modelo (ou adicione na hora pelo nome, ex.: Guia DAS). Em cada entrega, **Enviar arquivo** publica o documento para o cliente em [Documentos](/portal/documentos-recebidos/).
 
 - Marque **Exige pagamento** quando é uma guia: informe o **valor**; o vencimento acompanha. Ela passa a aparecer em [Guias não pagas](/escritorio/guias-e-protocolos/#guias-não-pagas) até o cliente marcar como paga.
 - **Substituir arquivo** troca o documento já entregue — *"Documento substituído — o cliente foi avisado"*.
@@ -41,4 +41,4 @@ Quando os documentos do cliente estão resolvidos e todas as entregas foram feit
 ## Pedir aprovação do cliente
 Para o "de acordo" do cliente (prévia da folha, minuta de contrato): **Pedir aprovação do cliente**, escolha o arquivo e escreva uma **mensagem (opcional)**. A tarefa mostra **Aguardando aprovação do cliente** e o cliente aprova ou **pede ajuste** pelo portal ([como o cliente vê](/portal/processos/#aprovar-um-arquivo)). Só existe em tarefa visível ao cliente.
 
-Se a resposta veio por fora (WhatsApp, telefone), **Fechar sem o portal** registra **como foi resolvido** — *Cliente aprovou fora da plataforma*, *Cliente mudou o pedido*, sem resposta — com um texto (ex.: "aprovado por WhatsApp em 12/11 às 15h").
+Se a resposta veio por fora (WhatsApp, telefone), **Fechar sem o portal** registra **como foi resolvido** — *Cliente aprovou fora da plataforma* ou *Sem resposta do cliente* — com um texto (ex.: "aprovado por WhatsApp em 12/11 às 15h"). O texto e o comprovante são internos: o cliente vê o motivo escolhido, quem fechou, a data e quantos dias o pedido esperou.

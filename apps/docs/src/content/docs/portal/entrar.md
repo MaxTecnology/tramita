@@ -41,7 +41,7 @@ Em **Esqueci minha senha**, digite o e-mail. Se ele estiver cadastrado, chega um
 Ao criar a senha nova, quem estava conectado com a antiga é desconectado.
 
 ## Mais de uma empresa
-Quem acompanha várias empresas escolhe a empresa no seletor do topo; o portal lembra a última escolhida. Cada empresa mostra só os departamentos a que a pessoa tem acesso.
+Quem acompanha várias empresas escolhe a empresa no seletor do menu (no celular, no topo da tela); o portal lembra a última escolhida. Cada empresa mostra só os departamentos a que a pessoa tem acesso.
 
 ## Perfil
-Em **Perfil**: nome e telefone (o e-mail não muda por aqui — é o login; peça ao escritório), a **Aparência** (claro, escuro ou automático) e **Alterar senha**, que pede a senha atual e a nova, com as mesmas regras. Trocar a senha encerra as outras sessões abertas.
+No computador, clique no seu nome, embaixo no menu; no celular, **Mais › Meus dados e senha**. Ali ficam: nome e telefone (o e-mail não muda por aqui — é o login; peça ao escritório), a **Aparência** (claro, escuro ou automático) e a **Senha**, que pede a senha atual e a nova, com as mesmas regras. Trocar a senha encerra as outras sessões abertas.

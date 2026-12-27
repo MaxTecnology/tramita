@@ -18,7 +18,8 @@ export function ChoiceGroup<T extends string | number>({ label, value, options, 
   onChange: (v: T) => void
   // 'chips': rounded tags (filters over a list); 'segmented': joined buttons; 'quiet': joined,
   // full width, the chosen one only tinted (the theme switch in the menu)
-  variant?: 'chips' | 'segmented' | 'quiet'
+  // 'pills': large separate buttons (portal filters)
+  variant?: 'chips' | 'segmented' | 'quiet' | 'pills'
   disabled?: boolean
   className?: string
 }) {
@@ -37,6 +38,7 @@ export function ChoiceGroup<T extends string | number>({ label, value, options, 
       aria-label={label}
       className={cn(
         variant === 'chips' ? 'flex flex-wrap gap-1.5'
+          : variant === 'pills' ? 'flex flex-wrap gap-2'
           : variant === 'quiet' ? 'flex rounded-md border border-border bg-surface p-0.5'
           : 'inline-flex flex-wrap rounded-md border border-border bg-surface p-0.5',
         disabled && 'opacity-50',
@@ -69,8 +71,10 @@ export function ChoiceGroup<T extends string | number>({ label, value, options, 
               'flex items-center justify-center gap-1.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
               variant === 'chips'
                 ? cn('rounded-full border px-3 py-1 text-xs', checked ? 'border-accent bg-accent text-accent-foreground' : 'border-border text-muted-foreground hover:text-foreground')
+                : variant === 'pills'
+                  ? cn('min-h-11 rounded-xl px-4 text-sm', checked ? 'bg-button text-button-foreground' : 'bg-surface text-foreground hover:bg-neutral-bg')
                 : variant === 'quiet'
-                  ? cn('flex-1 rounded py-1.5', checked ? 'bg-neutral-bg text-accent' : 'text-muted-foreground hover:text-foreground')
+                  ? cn('min-h-[calc(var(--control-h-sm)-0.125rem)] flex-1 rounded py-1.5', !o.iconOnly && 'text-sm', checked ? 'bg-neutral-bg text-accent' : 'text-muted-foreground hover:text-foreground')
                   : cn('rounded px-3 py-1.5 text-sm', checked ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-neutral-bg hover:text-foreground'),
             )}
           >

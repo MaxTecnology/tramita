@@ -1,7 +1,7 @@
 import type { RouteDocs } from '@/api-docs/types'
 import { clientBodySchema } from '@/modules/clients/clients.schema'
 import { listMunicipalitiesQuerySchema } from '@/modules/municipalities/municipalities.schema'
-import { documentRequestsQuerySchema, markPaidSchema, portalClientQuerySchema, portalProtocolsQuerySchema } from '@/modules/portal/portal.schema'
+import { documentRequestsQuerySchema, markPaidSchema, portalClientQuerySchema, conversationsQuerySchema, portalProtocolsQuerySchema } from '@/modules/portal/portal.schema'
 import { approveSchema, requestChangesSchema } from '@/modules/approvals/approvals.schema'
 import {
   approveRequestSchema, cancelApprovedRequestSchema, createRequestSchema, listRequestsQuerySchema, needsInfoRequestSchema, rejectRequestSchema,
@@ -32,14 +32,16 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /municipalities': { summary: 'Cidades de um estado (IBGE)', description: 'Código IBGE e nome, em ordem alfabética. Usado no cadastro do cliente e nas exceções de vencimento.', querystring: listMunicipalitiesQuerySchema },
 
   'GET /portal/clients': { summary: 'Empresas que posso acompanhar', description: 'Portal: um usuário pode acompanhar mais de uma empresa.' },
-  'GET /portal/home': { summary: 'Início do portal', description: 'Pendências, processos em andamento e guias a pagar da empresa escolhida.', querystring: portalClientQuerySchema },
+  'GET /portal/office': { summary: 'Nome e logo do escritório', description: '`{ name, logoUrl }`; `logoUrl` é um link temporário, ou nulo quando o escritório não enviou logo.' },
+  'GET /portal/home': { summary: 'Início do portal', description: 'Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.', querystring: portalClientQuerySchema },
   'GET /portal/departments': { summary: 'Departamentos que posso acompanhar' },
   'GET /portal/tasks/:taskId/history': { summary: 'Andamento da tarefa (versão do cliente)', description: 'Só os eventos que fazem sentido para o cliente.' },
-  'GET /portal/tasks/:taskId/documents': { summary: 'Documentos pedidos e entregues na tarefa' },
+  'GET /portal/tasks/:taskId/documents': { summary: 'Documentos pedidos e entregues na tarefa, e as aprovações dela' },
   'POST /portal/tasks/:taskId/documents/requests/:reqId/upload': { summary: 'Enviar documento pedido pelo escritório', upload: {} },
   'POST /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Avisar que o documento pedido não se aplica' },
   'DELETE /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Desfazer o "não se aplica"' },
   'DELETE /portal/tasks/:taskId/documents/requests/:reqId/file': { summary: 'Remover o arquivo enviado', description: 'O cliente tira um arquivo mandado por engano enquanto o escritório não começou a conferir: o pedido volta a Pendente, o arquivo fica guardado como removido pelo cliente e o histórico registra. 409 quando o documento foi aprovado, a tarefa está Iniciado (ou encerrada) ou foi assumida por alguém; 409 sem arquivo enviado.' },
+  'GET /portal/conversations': { summary: 'Conversas da empresa escolhida', description: 'Tarefas e solicitações com mensagem, da mais recente para a mais antiga (até 100; `hasMore` avisa que há mais). `taskId` ou `requestId` inclui uma conversa ainda sem mensagem.', querystring: conversationsQuerySchema },
   'GET /portal/document-requests/months': { summary: 'Meses com documentos pedidos', querystring: portalClientQuerySchema },
   'GET /portal/document-requests': { summary: 'Documentos pedidos no mês ("Enviar documentos")', querystring: documentRequestsQuerySchema },
   'GET /portal/services': { summary: 'Serviços que posso solicitar' },
@@ -49,7 +51,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'PATCH /portal/requests/:id/cancel': { summary: 'Cancelar solicitação ainda não analisada' },
   'POST /portal/requests/:id/attachments': { summary: 'Anexar arquivo à solicitação', upload: {} },
   'GET /portal/protocols': { summary: 'Guias e protocolos da empresa', querystring: portalProtocolsQuerySchema },
-  'GET /portal/protocols/:id': { summary: 'Abrir protocolo', description: 'Registra que o cliente visualizou.' },
+  'GET /portal/protocols/:id': { summary: 'Abrir protocolo', description: 'Registra que o cliente visualizou. `conversationTaskId` diz em qual conversa falar sobre o documento (nulo quando o cliente não vê a tarefa).' },
   'GET /portal/protocols/:id/download': { summary: 'Baixar arquivo do protocolo', description: 'Registra o download e devolve um link temporário.' },
   'POST /portal/protocols/:id/pay': { summary: 'Informar pagamento da guia', description: 'JSON `{ amount }`, ou multipart com `amount` antes do comprovante (opcional).', body: markPaidSchema },
   'DELETE /portal/protocols/:id/pay': { summary: 'Desfazer o pagamento informado' },

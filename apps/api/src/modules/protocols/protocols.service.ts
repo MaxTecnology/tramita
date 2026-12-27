@@ -342,7 +342,7 @@ export async function registerView(
       attachment: { select: { filename: true, mimeType: true } },
       paymentProof: { select: { filename: true } },
       paidBy: { select: { name: true } },
-      task: { select: { department: { select: { name: true } } } },
+      task: { select: { visibleToClient: true, status: true, department: { select: { name: true } }, column: { select: { board: { select: { type: true, isActive: true } } } } } },
       events: {
         orderBy: { createdAt: 'asc' },
         select: { type: true, actorName: true, actorType: true, detail: true, createdAt: true },
@@ -350,11 +350,15 @@ export async function registerView(
     },
   })
   const { task, amount, paidAmount, ...rest } = detail
+  const { board } = task.column
   return {
     ...rest,
     amount: amount?.toString() ?? null,
     paidAmount: paidAmount?.toString() ?? null,
     departmentName: task.department.name,
+    // Where the client may write about this document ("Pedir guia atualizada"); null: "Conversas" doesn't
+    // show the task (hidden, disregarded month or closed process)
+    conversationTaskId: task.visibleToClient && board.isActive && (task.status !== 'DISREGARDED' || board.type === 'PROCESS') ? detail.taskId : null,
   }
 }
 

@@ -14,6 +14,7 @@ export function useLinkedItem(param: 'task' | 'request', open: (id: string) => v
     if (!searchParams.has(param)) return
     const next = new URLSearchParams(searchParams)
     next.delete(param)
+    next.delete('tab') // which part of the item to open
     setSearchParams(next, { replace: true })
   }
 }

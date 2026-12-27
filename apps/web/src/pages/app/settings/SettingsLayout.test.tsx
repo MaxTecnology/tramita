@@ -37,7 +37,7 @@ describe('menu de Configurações', () => {
       expect(within(nav).getByText(group)).toBeInTheDocument()
     }
     expect(Array.from(nav.querySelectorAll('li a')).map((l) => l.textContent?.replace(/\d+$/, ''))).toEqual([
-      'Departamentos', 'Feriados', 'Assinatura', 'Acessos ao portal',
+      'Departamentos', 'Feriados', 'Assinatura', 'Acessos ao portal', 'Logo do escritório',
       'Tarefas recorrentes', 'Modelos de OS', 'Modelos de processo', 'Motivos de atraso', 'Geração manual',
       'Mensagens', 'Notificações', 'Modelos de documento',
     ])

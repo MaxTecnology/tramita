@@ -39,6 +39,9 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /organizations/register': { summary: 'Cadastrar escritório (autoatendimento)', description: 'Cria o escritório, o administrador e a assinatura no Asaas. Pode estar fechado (veja GET /organizations/signup-status).', body: registerOrgSchema },
   'GET /org/subscription': { summary: 'Assinatura do escritório' },
   'POST /org/subscription/change-plan': { summary: 'Trocar de plano', body: changePlanSchema },
+  'GET /org/logo': { summary: 'Nome e logo do escritório', description: 'Como os clientes veem o escritório no portal: `{ name, logoUrl }`. `logoUrl` é um link temporário, ou nulo sem logo.' },
+  'POST /org/logo': { summary: 'Enviar o logo do escritório', description: 'Substitui o anterior. Aparece no portal dos clientes no lugar do nome.', upload: { file: 'PNG, JPG ou WebP de até 1 MB.' } },
+  'DELETE /org/logo': { summary: 'Remover o logo do escritório', description: 'O portal volta a mostrar o nome.' },
 
   'POST /webhooks/asaas': { summary: 'Eventos de cobrança do Asaas', description: 'Chamado pelo Asaas com o token no header `asaas-access-token`. Atualiza a situação da assinatura; o mesmo evento repetido é ignorado.' },
 

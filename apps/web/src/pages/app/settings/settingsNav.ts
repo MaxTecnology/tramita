@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { AlarmClock, Bell, Building2, CalendarOff, CreditCard, FileStack, FileText, ListChecks, MessageSquareText, Repeat, UserCog, Zap } from 'lucide-react'
+import { AlarmClock, Bell, Building2, CalendarOff, CreditCard, FileStack, FileText, Image as ImageIcon, ListChecks, MessageSquareText, Repeat, UserCog, Zap } from 'lucide-react'
 
 // Every settings page in one place: the side menu (desktop) and the cards hub (phones) read it,
 // so names, order and who sees each page never drift apart.
@@ -34,6 +34,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: 'Portal do cliente',
     pages: [
       { to: '/app/settings/client-users', title: 'Acessos ao portal', description: 'Quem de cada cliente acompanha os processos', icon: UserCog, roles: ADMIN_AND_MANAGER },
+      { to: '/app/settings/office-logo', title: 'Logo do escritório', description: 'A marca que seus clientes veem no portal', icon: ImageIcon, roles: ADMIN_ONLY },
     ],
   },
   {

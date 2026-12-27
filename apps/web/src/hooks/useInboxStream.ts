@@ -4,7 +4,7 @@ import { useEventStream } from './useEventStream'
 import { UNREAD_KEY, LIST_KEY } from '@/components/shared/notifications'
 import { alertNewNotification, type NewNotice } from '@/lib/inbox-alert'
 
-const REFRESH_KEYS = [UNREAD_KEY, LIST_KEY, ['comments'], ['request-comments'], ['portal-requests-month'], ['portal-home'], ['task-approvals']]
+const REFRESH_KEYS = [UNREAD_KEY, LIST_KEY, ['comments'], ['request-comments'], ['portal-requests-month'], ['portal-home'], ['portal-conversations'], ['task-approvals']]
 
 function parseNotice(data: string): NewNotice | null {
   try {

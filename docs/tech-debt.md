@@ -1,5 +1,20 @@
 # Débito Técnico — Tramita
 
+## Portal novo: ajustes pequenos (2026-12-27)
+
+Achados da última revisão, sem perda de dado nem exposição:
+
+- **Mensagem que chega com a conversa já aberta** em Enviar, em Solicitações ou na tarefa do processo aparece na tela, mas
+  continua contada como não lida até fechar e abrir de novo. Em Conversas já é tratado. Caminho: chamar
+  `useReadConversation` de dentro do `Comments` (papel CLIENT), pelo id da última mensagem do escritório.
+- **Rascunho de "Pedir guia atualizada"** volta ao campo se a pessoa envia, troca de empresa e volta sem sair da
+  conversa. Caminho: limpar o rascunho no envio.
+- **`useReadConversation`** recarrega os contadores mesmo quando não havia nada a ler (`count: 0`).
+- **Teste e2e "sem logo, o cliente volta a ver o nome"** pode passar antes de `GET /portal/office` responder.
+  Caminho: esperar a resposta, conferir `logoUrl` nulo e o nome no menu.
+- **Processo sem tarefa visível** aparece em Processos, mas não em "Processos em andamento" do Início (igual à
+  contagem da API). Decidir se conta.
+
 ## Blindagem de produção (2026-12-19)
 
 Resolvidos: índices nas FKs quentes, limpeza das filas por idade, erro de worker logado, timeout nas
@@ -898,3 +913,9 @@ Para quando a tela for mexida (push como terceiro canal):
 - `Notifications.test.tsx`: "saved but the answer was lost" prova a trava e o descarte da remoção do token, não o descarte das
   outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
 - O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.
+
+## Cliente de duas contabilidades só entra em uma (encontrado em 2026-12-27)
+
+`tryLogin` (`auth.service.ts`) abre a sessão do primeiro cadastro cuja senha confere. Com o mesmo e-mail **e** a mesma senha em
+dois escritórios, a pessoa nunca chega ao segundo. Resolver junto com a base do aplicativo: quando mais de um conferir,
+perguntar em qual contabilidade entrar.

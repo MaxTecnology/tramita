@@ -15,20 +15,29 @@ test.describe.serial('Portal de documentos', () => {
     await expect(page.getByTestId('guide-row').filter({ hasText: 'Guia DAS E2E' })).toBeVisible()
   })
 
+  test('cliente pede a guia atualizada: a conversa abre com a mensagem pronta e ele envia', async ({ clientPage: page }) => {
+    await page.goto('/portal/documents?situacao=a-pagar')
+    await page.getByRole('link', { name: /Guia DAS E2E/ }).click()
+    const ask = page.getByRole('link', { name: 'Pedir guia atualizada' })
+    await expect(ask).toBeVisible({ timeout: 10_000 })
+    await ask.click()
+    await expect(page).toHaveURL(/\/portal\/conversations\?task=/)
+    await expect(page.getByPlaceholder('Adicionar comentário...')).toHaveValue(/Guia DAS E2E/)
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click()
+    await expect(page.getByRole('list', { name: 'Conversas' })).toContainText('Guia DAS E2E', { timeout: 8_000 })
+  })
+
   test('cliente sai do Início, abre a guia e marca como paga', async ({ clientPage: page }) => {
     await page.goto('/portal/home')
-    const card = page.getByRole('link', { name: /Guias a pagar/ })
-    await expect(card).toContainText('1', { timeout: 10_000 })
-    await card.click()
+    const guide = page.getByRole('list', { name: 'O que fazer' }).getByRole('link', { name: /Guia DAS E2E/ })
+    await expect(guide).toContainText('1.234,56', { timeout: 10_000 })
+    await guide.click()
 
-    await expect(page.getByRole('heading', { name: 'Documentos recebidos' })).toBeVisible()
-    await page.getByRole('link', { name: /Guia DAS E2E/ }).click()
-
-    await page.getByRole('button', { name: 'Marcar como pago' }).click()
+    await expect(page.getByRole('heading', { name: 'Guia DAS E2E' })).toBeVisible()
     await expect(page.getByLabel('Valor pago')).toHaveValue('1.234,56') // prefilled with the guide amount
-    await page.getByRole('dialog').getByRole('button', { name: 'Marcar como pago' }).click()
+    await page.getByRole('button', { name: 'Marcar como paga' }).click()
 
-    await expect(page.getByText(/Pago — R\$\s?1\.234,56/)).toBeVisible({ timeout: 8_000 })
+    await expect(page.getByText(/^Paga em /)).toBeVisible({ timeout: 8_000 })
   })
 
   test('a guia paga sai da lista do escritório', async ({ orgAdminPage: page }) => {

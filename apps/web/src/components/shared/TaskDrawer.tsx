@@ -21,6 +21,9 @@ import { withDelayReason, registerDelayReason } from './task-documents/delayReas
 import { DeadlineChip } from './DeadlineChip'
 import { ProtocolOfficeCard } from './task-documents/ProtocolOfficeCard'
 import { AddDeliverableForm } from './task-documents/AddDeliverableForm'
+import { useReadConversation } from '@/components/portal/useReadConversation'
+import { PortalApproval } from '@/components/portal/PortalApproval'
+import type { Approval } from './approvals'
 import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSection'
 import { askConfirm, askText } from '@/components/ui/app-dialogs'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
@@ -40,6 +43,8 @@ interface Props {
   boardDueDate?: string | null
   /** cliente do processo — o seletor de departamento só oferece os que atendem esse cliente */
   clientId?: string
+  /** which part opens first (a link to something that waits in "Documentos") */
+  initialTab?: Tab
   onClose: () => void
 }
 
@@ -152,9 +157,10 @@ const documentsEndpoint = (taskId: string, role: DrawerRole) =>
     ? `/portal/tasks/${taskId}/documents`
     : `/tasks/${taskId}/documents`
 
-export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, onClose }: Props) {
+export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, initialTab = 'comments', onClose }: Props) {
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<Tab>('comments')
+  const [tab, setTab] = useState<Tab>(initialTab)
+  useReadConversation('task', role === 'CLIENT' && tab === 'comments' ? task.id : null)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(task.title)
   // Follow changes that arrive while the drawer is open (SSE, refetch) unless the person is editing
@@ -335,12 +341,17 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
   })
   const { data: history = [] } = historyQuery
 
-  const documentsQuery = useQuery<{ requirements: TaskDocumentRequirement[]; deliverables: TaskDeliverable[] }>({
+  const documentsQuery = useQuery<{ requirements: TaskDocumentRequirement[]; deliverables: TaskDeliverable[]; approvals?: Approval[] }>({
     queryKey: ['task-documents', task.id],
     queryFn: () => api.get(documentsEndpoint(task.id, role)).then((r) => r.data),
     enabled: tab === 'documents',
   })
   const { data: documents } = documentsQuery
+  const refreshDocuments = () => {
+    queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+    // What waits for the client is counted in the menu of the portal
+    if (role === 'CLIENT') queryClient.invalidateQueries({ queryKey: ['portal-home'] })
+  }
 
   const addRequirementMutation = useMutation({
     mutationFn: (name: string) => api.post(`/tasks/${task.id}/documents/requests`, { name }),
@@ -367,12 +378,12 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     },
     onSuccess: () => {
       toast.success('Arquivo enviado')
-      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+      refreshDocuments()
     },
     // A refusal says why (the office started on it, the document changed meanwhile) and the list reloads
     onError: (err: unknown) => {
       toast.error(mensagemDeErro(err, 'Erro ao enviar arquivo'))
-      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+      refreshDocuments()
     },
   })
 
@@ -381,7 +392,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
       const url = `/portal/tasks/${task.id}/documents/requests/${reqId}/not-applicable`
       return value ? api.post(url) : api.delete(url)
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] }),
+    onSuccess: () => refreshDocuments(),
     onError: (err: unknown) => toast.error(mensagemDeErro(err, 'Erro ao atualizar documento')),
   })
 
@@ -403,11 +414,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
     mutationFn: (reqId: string) => api.delete(`/portal/tasks/${task.id}/documents/requests/${reqId}/file`),
     onSuccess: () => {
       toast.success('Arquivo removido — o documento voltou para pendente')
-      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+      refreshDocuments()
     },
     onError: (err: unknown) => {
       toast.error(mensagemDeErro(err, 'Não foi possível remover o arquivo'))
-      queryClient.invalidateQueries({ queryKey: ['task-documents', task.id] })
+      refreshDocuments()
     },
   })
 
@@ -853,7 +864,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
                   tab === t.id ? 'border-accent text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
-                {t.icon}
+                <span className={role === 'CLIENT' ? 'hidden sm:contents' : 'contents'}>{t.icon}</span>
                 {t.label}
               </button>
             ))}
@@ -907,6 +918,14 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
           {tab === 'documents' && documentsQuery.isLoadingError && <LoadError what="os documentos" query={documentsQuery} />}
           {tab === 'documents' && documents && (
             <div className="space-y-5">
+              {!isStaff && !!documents.approvals?.length && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold text-foreground">Aprovações</h4>
+                  <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                    {documents.approvals.map((a) => <PortalApproval key={a.id} approval={a} onChanged={refreshDocuments} />)}
+                  </div>
+                </div>
+              )}
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">A cobrar do cliente</p>
                 {documents.requirements.length === 0 && <p className="text-sm text-muted-foreground">Nenhum documento a cobrar.</p>}

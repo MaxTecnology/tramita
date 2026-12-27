@@ -42,11 +42,12 @@ const competenceParam = (d: Date | null) => (d ? `competence=${d.toISOString().s
 export const staffTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType'>) =>
   t.boardType === 'PROCESS' ? `/app/board/${t.boardId}?task=${t.id}` : `/app/tasks?task=${t.id}`
 
-export const clientTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType' | 'competence'>) =>
-  t.boardType === 'PROCESS' ? `/portal/board/${t.boardId}?task=${t.id}` : `/portal/send?${competenceParam(t.competence)}task=${t.id}`
+// `toAnswer`: a document or an approval waits for the client, answered in "Documentos" of the task
+export const clientTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType' | 'competence'>, toAnswer = false) =>
+  t.boardType === 'PROCESS' ? `/portal/board/${t.boardId}?task=${t.id}${toAnswer ? '&tab=documents' : ''}` : `/portal/send?${competenceParam(t.competence)}task=${t.id}`
 
 const staffRequestLink = (id: string) => `/app/requests?request=${id}`
-const clientRequestLink = (id: string) => `/portal/requests?request=${id}`
+export const clientRequestLink = (id: string) => `/portal/requests?request=${id}`
 
 // Who answers for the task on the office side: its assignee, else the department responsible
 async function taskOwners(t: TaskCtx): Promise<string[]> {
@@ -199,7 +200,7 @@ export function onDocumentRejected(taskId: string, actor: Actor, documentName: s
     if (!t) return
     await notifyInApp({
       organizationId: t.organizationId, type: 'DOCUMENT_REJECTED', title: `O escritório recusou "${documentName}"`,
-      body: excerpt(reason), link: clientTaskLink(t), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId },
+      body: excerpt(reason), link: clientTaskLink(t, true), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId },
       actorName: actor.name, to: { clientUserIds: await clientRecipientsForTask(t) },
     })
   })
@@ -303,7 +304,7 @@ export function onApprovalRequested(approvalId: string, actor: Actor) {
     if (!a || !t) return
     await notifyInApp({
       organizationId: t.organizationId, type: 'APPROVAL_REQUESTED', title: `Aguardando sua aprovação: ${a.title}`, body: t.title,
-      link: clientTaskLink(t), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId, approvalId: a.id }, actorName: actor.name,
+      link: clientTaskLink(t, true), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId, approvalId: a.id }, actorName: actor.name,
       to: { clientUserIds: await clientRecipientsForTask(t) },
     })
   })

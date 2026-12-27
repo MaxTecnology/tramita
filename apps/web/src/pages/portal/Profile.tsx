@@ -9,17 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/useAuth'
-import { Lock, Mail } from 'lucide-react'
+import { Panel, PortalPage } from '@/components/portal/ui'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { changePassword } from '@/lib/change-password'
 import { LoadNotice } from '@/components/ui/load-error'
 
 interface Profile {
   id: string; name: string; email: string; phone: string | null
-}
-
-function getInitials(name: string): string {
-  return name.split(' ').slice(0, 2).map((n) => n[0]).join('').toUpperCase()
 }
 
 export default function PortalProfile() {
@@ -77,111 +73,58 @@ export default function PortalProfile() {
   }
 
   return (
-    <div className="p-4 md:p-6 max-w-lg space-y-6">
-      <div>
-        <h1 className="text-lg md:text-xl font-bold text-foreground">Meu Perfil</h1>
-        <p className="text-sm text-muted-foreground mt-1">Gerencie suas informações pessoais e senha.</p>
-      </div>
-
-      {/* Tema (no celular o menu lateral não aparece: a escolha fica aqui) */}
-      <div className="bg-surface rounded-xl border border-border shadow-sm p-4 space-y-2">
-        <p className="text-sm font-semibold text-foreground">Aparência</p>
-        <p className="text-xs text-muted-foreground">Claro, escuro ou automático (segue o seu aparelho).</p>
-        <ThemeToggle className="max-w-xs" />
-      </div>
-
+    <PortalPage title="Meu perfil" subtitle={[user?.name, user?.orgName && `cliente de ${user.orgName}`].filter(Boolean).join(', ')}>
       <LoadNotice queries={[['seus dados', profileQuery]]} />
 
-      {/* Dados pessoais */}
-      <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="px-5 py-3 border-b border-border bg-neutral-bg">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Informações pessoais</p>
-        </div>
-        <div className="px-5 py-5 space-y-4">
-          <div className="flex items-center gap-4">
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center text-white font-semibold text-base flex-shrink-0"
-              style={{ backgroundColor: '#185FA5' }}
-            >
-              {user?.name ? getInitials(user.name) : '?'}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Panel title="Meus dados">
+          <form onSubmit={(e) => { e.preventDefault(); profileMutation.mutate() }} className="flex flex-col gap-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="p-name">Nome</Label>
+              <Input id="p-name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
-            <div>
-              <p className="text-sm font-semibold text-foreground">{profile?.name ?? user?.name}</p>
-              {user?.orgName && <p className="text-xs text-muted-foreground">{user.orgName}</p>}
+            <div className="space-y-1.5">
+              <Label htmlFor="p-email">E-mail (não pode ser alterado)</Label>
+              <Input id="p-email" value={profile?.email ?? ''} disabled className="cursor-not-allowed bg-neutral-bg text-muted-foreground" />
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="p-name">Nome</Label>
-            <Input id="p-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="p-email">E-mail</Label>
-            <div className="relative">
-              <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input id="p-email" value={profile?.email ?? ''} disabled className="pl-8 bg-neutral-bg text-muted-foreground cursor-not-allowed" />
+            <div className="space-y-1.5">
+              <Label htmlFor="p-phone">Telefone</Label>
+              <Input id="p-phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(82) 99999-9999" />
             </div>
-            <p className="text-xs text-muted-foreground">O e-mail não pode ser alterado.</p>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="p-phone">Telefone</Label>
-            <Input id="p-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(82) 99999-9999" />
-          </div>
-
-          <div className="flex justify-end pt-1">
-            <Button
-              onClick={() => profileMutation.mutate()}
-              disabled={!profile || profileMutation.isPending || !form.name}
-              className="bg-accent hover:bg-accent-hover text-accent-foreground"
-            >
+            <Button type="submit" disabled={!profile || profileMutation.isPending || !form.name}>
               {profileMutation.isPending ? 'Salvando...' : 'Salvar alterações'}
             </Button>
-          </div>
-        </div>
-      </div>
+          </form>
+        </Panel>
 
-      {/* Alterar senha */}
-      <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="px-5 py-3 border-b border-border bg-neutral-bg">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Alterar senha</p>
-        </div>
-        <div className="px-5 py-5 space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="pw-current">Senha atual</Label>
-            <div className="relative">
-              <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="pw-current"
-                type="password"
-                value={pwForm.currentPassword}
-                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                className="pl-8"
-              />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="pw-new">Nova senha</Label>
-            <PasswordField id="pw-new" autoComplete="new-password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} aria-describedby={pwForm.newPassword ? 'pw-rules' : undefined} />
-            {pwForm.newPassword && <PasswordRules id="pw-rules" password={pwForm.newPassword} />}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="pw-confirm">Confirmar nova senha</Label>
-            <Input id="pw-confirm" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} />
-          </div>
-          {pwError && <p role="alert" className="text-sm text-danger-text">{pwError}</p>}
-          <div className="flex justify-end pt-1">
-            <Button
-              onClick={handleChangePw}
-              disabled={pwMutation.isPending || !pwForm.currentPassword || !pwForm.newPassword}
-              className="bg-accent hover:bg-accent-hover text-accent-foreground"
-            >
-              {pwMutation.isPending ? 'Alterando...' : 'Alterar senha'}
-            </Button>
-          </div>
+        <div className="flex flex-col gap-5">
+          <Panel title="Senha">
+            <form onSubmit={(e) => { e.preventDefault(); handleChangePw() }} className="flex flex-col gap-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="pw-current">Senha atual</Label>
+                <Input id="pw-current" type="password" autoComplete="current-password" value={pwForm.currentPassword} onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pw-new">Nova senha</Label>
+                <PasswordField id="pw-new" autoComplete="new-password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} aria-describedby={pwForm.newPassword ? 'pw-rules' : undefined} />
+                {pwForm.newPassword && <PasswordRules id="pw-rules" password={pwForm.newPassword} />}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pw-confirm">Confirmar nova senha</Label>
+                <Input id="pw-confirm" type="password" autoComplete="new-password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} />
+              </div>
+              {pwError && <p role="alert" className="text-sm text-danger-text">{pwError}</p>}
+              <Button type="submit" variant="outline" className="text-accent" disabled={pwMutation.isPending || !pwForm.currentPassword || !pwForm.newPassword}>
+                {pwMutation.isPending ? 'Alterando...' : 'Alterar senha'}
+              </Button>
+            </form>
+          </Panel>
+          <Panel title="Aparência">
+            <p className="mb-3 text-sm text-muted-foreground">Claro, escuro ou automático (segue o seu aparelho).</p>
+            <ThemeToggle showLabels />
+          </Panel>
         </div>
       </div>
-    </div>
+    </PortalPage>
   )
 }

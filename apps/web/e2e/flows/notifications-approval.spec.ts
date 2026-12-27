@@ -37,11 +37,10 @@ test.describe.serial('Central de notificações, conversa e aprovação', () => 
     await expect(page.getByText('Conferido, pode seguir')).toBeVisible({ timeout: 8_000 })
   })
 
-  test('cliente aprova a prévia da folha pelo cartão do Início', async ({ clientPage: page }) => {
+  test('cliente aprova a prévia da folha pela lista do Início', async ({ clientPage: page }) => {
     await page.goto('/portal/home')
-    const card = page.getByRole('link', { name: /Aguardando sua aprovação/ })
-    await expect(card).toContainText('2', { timeout: 10_000 })
-    await card.click()
+    await page.getByRole('radio', { name: 'Aprovar, 2' }).click({ timeout: 10_000 })
+    await page.getByRole('link', { name: /Prévia da folha E2E/ }).click()
 
     const group = page.locator('section').filter({ hasText: 'Prévia da folha E2E' })
     await group.getByRole('button', { name: 'Aprovar' }).click()

@@ -13,7 +13,9 @@ const API = 'http://localhost:3000'
 it('a notification link scrolls to the request once, not again on every render', async () => {
   const scroll = vi.fn()
   Element.prototype.scrollIntoView = scroll
+  let read: unknown = null
   server.use(
+    http.post(`${API}/notifications/read-by-request`, async ({ request }) => { read = await request.json(); return HttpResponse.json({ count: 1 }) }),
     http.get(`${API}/portal/requests`, () => HttpResponse.json([
       { id: 'r1', title: 'Alterar endereço', description: null, status: 'PENDING', createdAt: '2026-11-10T12:00:00.000Z', department: { id: 'd1', name: 'Fiscal' }, comments: [] },
     ])),
@@ -25,6 +27,8 @@ it('a notification link scrolls to the request once, not again on every render',
   )
   await waitFor(() => expect(screen.getByText('Alterar endereço')).toBeInTheDocument())
   await waitFor(() => expect(scroll).toHaveBeenCalled())
+  // Its conversation is open: the office messages are read
+  await waitFor(() => expect(read).toEqual({ requestId: 'r1' }))
   await userEvent.click(screen.getByRole('button', { name: /Nova solicitação/ }))
   await userEvent.type(screen.getByLabelText('Título'), 'Outra coisa')
   expect(scroll).toHaveBeenCalledTimes(1)

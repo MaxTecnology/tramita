@@ -6,10 +6,10 @@
 
 ## Resumo
 
-- Rotas: **250**
+- Rotas: **256**
 - Públicas (sem login): **11** — `POST /auth/login`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
 - Sem uso no web nem chamador externo conhecido: **7**
-- Sem teste de rota: **70**
+- Sem teste de rota: **73**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
@@ -224,6 +224,7 @@
 | POST | `/notifications/config/test-whatsapp` | Admin | web | sim |
 | GET | `/notifications/logs` | Admin | web | **não** |
 | POST | `/notifications/read-all` | Admin, Gerente, Membro, Cliente | web | sim |
+| POST | `/notifications/read-by-request` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | POST | `/notifications/read-by-task` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | GET | `/notifications/stream` | token próprio (ticket/webhook) | web (indireto) | sim |
 | DELETE | `/notifications/templates/:event/:channel` | Admin | web | **não** |
@@ -236,6 +237,9 @@
 
 | Método | Rota | Quem passa | Usada por | Teste de rota |
 |---|---|---|---|---|
+| DELETE | `/org/logo` | Admin | web | sim |
+| GET | `/org/logo` | Admin | web | **não** |
+| POST | `/org/logo` | Admin | web | sim |
 | GET | `/org/subscription` | Admin | web | **não** |
 | POST | `/org/subscription/change-plan` | Admin | web | **não** |
 
@@ -271,10 +275,12 @@
 | POST | `/portal/approvals/:id/approve` | Cliente | web | **não** |
 | POST | `/portal/approvals/:id/request-changes` | Cliente | web | **não** |
 | GET | `/portal/clients` | Cliente | web | sim |
+| GET | `/portal/conversations` | Cliente | web | **não** |
 | GET | `/portal/departments` | Cliente | web | sim |
 | GET | `/portal/document-requests` | Cliente | web | sim |
 | GET | `/portal/document-requests/months` | Cliente | web | sim |
 | GET | `/portal/home` | Cliente | web | sim |
+| GET | `/portal/office` | Cliente | web | **não** |
 | GET | `/portal/protocols` | Cliente | web | sim |
 | GET | `/portal/protocols/:id` | Cliente | web | sim |
 | GET | `/portal/protocols/:id/download` | Cliente | web | sim |

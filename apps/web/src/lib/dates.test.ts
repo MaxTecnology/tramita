@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { utcDateKey } from './dates'
+import { utcDateKey, dayAndMonthUTC, nearDateLabel } from './dates'
 
 describe('utcDateKey', () => {
   it('retorna a data UTC independente do fuso local do processo', () => {
@@ -23,5 +23,17 @@ describe('formatCompetence', () => {
     const { formatCompetence } = await import('./dates')
     expect(formatCompetence('2026-03-01T00:00:00.000Z')).toBe('03/2026')
     expect(formatCompetence(new Date(Date.UTC(2025, 11, 1)))).toBe('12/2025')
+  })
+})
+
+describe('folhinha e data próxima (portal)', () => {
+  const now = new Date(2026, 11, 27, 22, 30)
+  it('dayAndMonthUTC não desloca o dia', () => {
+    expect(dayAndMonthUTC('2026-12-01T00:00:00.000Z')).toEqual({ day: '01', month: 'dez' })
+  })
+  it('nearDateLabel diz hoje e amanhã, e a data no resto', () => {
+    expect(nearDateLabel('2026-12-27T00:00:00.000Z', now)).toBe('hoje')
+    expect(nearDateLabel('2026-12-28T00:00:00.000Z', now)).toBe('amanhã')
+    expect(nearDateLabel('2026-12-21T00:00:00.000Z', now)).toBe('21/12')
   })
 })

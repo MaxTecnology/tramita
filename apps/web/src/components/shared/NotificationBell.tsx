@@ -14,9 +14,10 @@ interface Props {
   // Where the panel opens relative to the bell
   align?: 'left' | 'right'
   className?: string
+  buttonClassName?: string
 }
 
-export function NotificationBell({ base, onOpen, align = 'left', className }: Props) {
+export function NotificationBell({ base, onOpen, align = 'left', className, buttonClassName }: Props) {
   const [open, setOpen] = useState(false)
   const [soundOn, setSoundOn] = useState(inboxSoundOn)
   const [permission, setPermission] = useState(browserNoticePermission)
@@ -61,7 +62,7 @@ export function NotificationBell({ base, onOpen, align = 'left', className }: Pr
         aria-label={count > 0 ? `Notificações (${count} não lidas)` : 'Notificações'}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="relative p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={cn('relative p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent', buttonClassName)}
       >
         <Bell size={18} />
         {count > 0 && (

@@ -18,4 +18,6 @@ export const listNotificationsQuerySchema = z.object({
 
 export const readByTaskSchema = z.object({ taskId: z.string().min(1, 'Tarefa inválida') })
 
+export const readByRequestSchema = z.object({ requestId: z.string().min(1, 'Solicitação inválida') })
+
 export type ListNotificationsQuery = z.infer<typeof listNotificationsQuerySchema>

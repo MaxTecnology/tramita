@@ -128,8 +128,12 @@ export async function listAttachments(
 
   const attachments = await prisma.attachment.findMany({
     // A file the client took back or replaced (maybe another company's) is not shown to the company
-    // again; the office keeps seeing it, marked as removed/replaced
-    where: { taskId, ...(clientUserId ? { OR: [{ reviewStatus: null }, { reviewStatus: { notIn: ['REMOVED_BY_CLIENT', 'REPLACED'] } }] } : {}) },
+    // again; the office keeps seeing it, marked as removed/replaced.
+    // The proof the office attached when closing an approval is internal.
+    where: {
+      taskId,
+      ...(clientUserId ? { approvalProofOf: { is: null }, OR: [{ reviewStatus: null }, { reviewStatus: { notIn: ['REMOVED_BY_CLIENT', 'REPLACED'] } }] } : {}),
+    },
     orderBy: { createdAt: 'asc' },
     include: {
       uploader: { select: { name: true } },

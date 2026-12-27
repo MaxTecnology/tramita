@@ -866,6 +866,88 @@
         "description": "**Quem pode:** Admin"
       }
     },
+    "/org/logo": {
+      "get": {
+        "summary": "Nome e logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "Como os clientes veem o escritório no portal: `{ name, logoUrl }`. `logoUrl` é um link temporário, ou nulo sem logo.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Enviar o logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "Substitui o anterior. Aparece no portal dos clientes no lugar do nome.\n\n**Quem pode:** Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PNG, JPG ou WebP de até 1 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      },
+      "delete": {
+        "summary": "Remover o logo do escritório",
+        "tags": [
+          "Organização"
+        ],
+        "description": "O portal volta a mostrar o nome.\n\n**Quem pode:** Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin"
+        ]
+      }
+    },
     "/webhooks/asaas": {
       "post": {
         "summary": "Eventos de cobrança do Asaas",
@@ -2706,7 +2788,7 @@
         "tags": [
           "Processos"
         ],
-        "description": "A equipe vê os do seu escopo; o cliente, os dos clientes e departamentos a que tem acesso.\n\n**Quem pode:** Admin, Gerente, Membro, Cliente",
+        "description": "A equipe vê os do seu escopo; o cliente, os das empresas e departamentos a que tem acesso, ou só os da empresa em `clientId` (sem acesso a ela → 404).\n\n**Quem pode:** Admin, Gerente, Membro, Cliente",
         "parameters": [
           {
             "schema": {
@@ -4674,6 +4756,28 @@
         ]
       }
     },
+    "/portal/office": {
+      "get": {
+        "summary": "Nome e logo do escritório",
+        "tags": [
+          "Portal do cliente"
+        ],
+        "description": "`{ name, logoUrl }`; `logoUrl` é um link temporário, ou nulo quando o escritório não enviou logo.\n\n**Quem pode:** Cliente",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Cliente"
+        ]
+      }
+    },
     "/portal/tasks/{taskId}/history": {
       "get": {
         "summary": "Andamento da tarefa (versão do cliente)",
@@ -4708,7 +4812,7 @@
     },
     "/portal/tasks/{taskId}/documents": {
       "get": {
-        "summary": "Documentos pedidos e entregues na tarefa",
+        "summary": "Documentos pedidos e entregues na tarefa, e as aprovações dela",
         "tags": [
           "Portal do cliente"
         ],
@@ -5050,7 +5154,7 @@
         "tags": [
           "Portal do cliente"
         ],
-        "description": "Pendências, processos em andamento e guias a pagar da empresa escolhida.\n\n**Quem pode:** Cliente",
+        "description": "Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.\n\n**Quem pode:** Cliente",
         "parameters": [
           {
             "schema": {
@@ -5060,6 +5164,57 @@
             "in": "query",
             "name": "clientId",
             "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Cliente"
+        ]
+      }
+    },
+    "/portal/conversations": {
+      "get": {
+        "summary": "Conversas da empresa escolhida",
+        "tags": [
+          "Portal do cliente"
+        ],
+        "description": "Tarefas e solicitações com mensagem, da mais recente para a mais antiga (até 100; `hasMore` avisa que há mais). `taskId` ou `requestId` inclui uma conversa ainda sem mensagem.\n\n**Quem pode:** Cliente",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "clientId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "taskId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "requestId",
+            "required": false
           }
         ],
         "security": [
@@ -5460,7 +5615,7 @@
         "tags": [
           "Portal do cliente"
         ],
-        "description": "Registra que o cliente visualizou.\n\n**Quem pode:** Cliente",
+        "description": "Registra que o cliente visualizou. `conversationTaskId` diz em qual conversa falar sobre o documento (nulo quando o cliente não vê a tarefa).\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -12054,6 +12209,52 @@
                 },
                 "required": [
                   "taskId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "Admin",
+          "Gerente",
+          "Membro",
+          "Cliente",
+          "Master"
+        ],
+        "description": "**Quem pode:** Admin, Gerente, Membro, Cliente, Master"
+      }
+    },
+    "/notifications/read-by-request": {
+      "post": {
+        "summary": "Marcar como lidas as mensagens de uma solicitação",
+        "tags": [
+          "Notificações"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "requestId"
                 ],
                 "additionalProperties": false
               }

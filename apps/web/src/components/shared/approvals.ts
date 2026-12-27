@@ -18,8 +18,9 @@ export interface Approval {
   taskClosed: boolean
   fileName: string
   fileUrl: string
-  proofName: string | null
-  proofUrl: string | null
+  // Office only: the portal never receives the proof
+  proofName?: string | null
+  proofUrl?: string | null
 }
 
 export const CLOSE_REASON_LABEL: Record<CloseReason, string> = {

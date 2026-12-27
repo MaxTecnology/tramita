@@ -47,6 +47,8 @@ model Organization {
   recurringGenerationDay Int              @default(20)
   // When the last notice of new recurring tasks leaves: the next client waits a few seconds after it
   lastRecurringNoticeAt DateTime?
+  // Shown to the clients in the portal; without it they see the name
+  logoKey             String?
   isActive            Boolean             @default(true)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt

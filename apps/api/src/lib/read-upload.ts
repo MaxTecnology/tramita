@@ -16,6 +16,8 @@ export interface UploadedFile {
 interface ReadUploadOptions {
   maxBytes?: number
   optional?: boolean
+  // Narrower than the general policy, with its own message
+  accept?: { types: readonly string[]; message: string }
 }
 
 function limitLabel(bytes: number): string {
@@ -58,9 +60,9 @@ export async function readUpload(request: FastifyRequest, opts: ReadUploadOption
   }
 
   const mimeType = resolveUploadMimeType(file.filename)
-  if (!mimeType) {
+  if (!mimeType || (opts.accept && !opts.accept.types.includes(mimeType))) {
     await file.toBuffer().catch(() => {}) // drain the stream before answering
-    throw new AppError(422, UPLOAD_TYPE_NOT_ALLOWED)
+    throw new AppError(422, opts.accept?.message ?? UPLOAD_TYPE_NOT_ALLOWED)
   }
 
   let buffer: Buffer

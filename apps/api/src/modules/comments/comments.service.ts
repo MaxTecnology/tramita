@@ -187,7 +187,7 @@ export async function deleteComment(id: string, actor: CommentActor) {
   // this comment exists (same "never reveal" rule as listComments/createComment).
   if (actor.role === 'CLIENT') {
     const scope = await getClientAccessScope(actor.id)
-    if (comment.isInternal || !canSeeTask(scope, comment.task.column.board.clientId, comment.task.departmentId)) {
+    if (comment.isInternal || !comment.task.visibleToClient || !canSeeTask(scope, comment.task.column.board.clientId, comment.task.departmentId)) {
       throw new AppError(404, 'Comentário não encontrado')
     }
   }

@@ -46,5 +46,9 @@ test.describe('Portal do Cliente', () => {
     await page.getByRole('button', { name: 'Enviar' }).click()
 
     await expect(page.getByText('Comentário E2E do cliente')).toBeVisible({ timeout: 8_000 })
+
+    // Their own message can be taken back
+    await page.getByRole('button', { name: 'Remover', exact: true }).click()
+    await expect(page.getByText(/Comentário removido em/)).toBeVisible({ timeout: 8_000 })
   })
 })
