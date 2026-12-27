@@ -76,6 +76,9 @@ verdade, a parte de maior risco.
       1 minuto fora, celular sem código, reinstalação no iPhone, cache no disco depois de sair.
 
 ### 4. Push
+- [ ] Sobras da revisão da etapa 3, antes de tudo: teste do botão voltar com a trava ligada e do aviso quando a troca de
+      contabilidade falha; trava ligada no instante em que a última sessão termina fica para quem entrar depois; lista
+      corrompida com o cofre também falhando deixa o aplicativo sem abrir; aviso "Não foi possível sair" continua na trava seguinte.
 - [x] Sino para guia trocada ("Documento atualizado").
 - [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.

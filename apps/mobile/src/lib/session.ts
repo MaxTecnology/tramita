@@ -42,7 +42,8 @@ async function readAccounts(): Promise<Pick<SessionState, 'accounts' | 'activeId
   try {
     if (saved) return JSON.parse(saved) as Pick<SessionState, 'accounts' | 'activeId'>
   } catch {
-    // Damaged: signing in again is a way out, an app that never opens is not
+    // Damaged: signing in again is a way out, an app that never opens is not. Who enters next does not inherit the lock
+    await dropLock()
   }
   return { accounts: [], activeId: null }
 }
@@ -102,7 +103,9 @@ export async function enterOffice(choiceToken: string, accountId: string): Promi
   await add(await send<LoginAnswer>('/auth/app/login/office', { method: 'POST', body: { choiceToken, accountId, device: device() } }))
 }
 
-export const switchTo = (id: string) => inOrder(() => keep(state.accounts, id))
+export const switchTo = (id: string) => inOrder(async () => {
+  if (state.accounts.some((a) => a.id === id)) await keep(state.accounts, id)
+})
 export const dismissNotice = () => set({ notice: null })
 
 // Only from inside inOrder

@@ -239,6 +239,28 @@ describe('trava por biometria', () => {
     expect(ScreenCapture.enableAppSwitcherProtectionAsync).toHaveBeenCalled()
   })
 
+  it('the list of open apps hides the screen from the moment the lock is turned on, until it is turned off', async () => {
+    vault.delete('tramita.lock')
+    const user = await openApp()
+    await screen.findByText('DAS de novembro')
+    expect(ScreenCapture.enableAppSwitcherProtectionAsync).not.toHaveBeenCalled()
+    await user.press(screen.getByRole('button', { name: /^Mais/ }))
+    await fireEvent(await screen.findByRole('switch'), 'valueChange', true)
+    await waitFor(() => expect(ScreenCapture.enableAppSwitcherProtectionAsync).toHaveBeenCalled())
+    jest.mocked(ScreenCapture.disableAppSwitcherProtectionAsync).mockClear()
+    await fireEvent(screen.getByRole('switch'), 'valueChange', false)
+    await waitFor(() => expect(ScreenCapture.disableAppSwitcherProtectionAsync).toHaveBeenCalled())
+  })
+
+  it('opens the way in when the last session ends while locked', async () => {
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    await openApp()
+    await screen.findByText('O Tramita está bloqueado')
+    await act(async () => { await signOut('a') })
+    expect(await screen.findByLabelText('Senha')).toBeOnTheScreen()
+    expect(screen.queryByText('O Tramita está bloqueado')).toBeNull()
+  })
+
   it('locks again even if the phone froze the app right as it left', async () => {
     await openApp()
     await screen.findByText('DAS de novembro')

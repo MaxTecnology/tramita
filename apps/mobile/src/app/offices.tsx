@@ -1,4 +1,4 @@
-import { ScrollView } from 'react-native'
+import { Alert, ScrollView } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { dismissNotice, switchTo, useSession } from '@/lib/session'
@@ -12,8 +12,12 @@ export default function Offices() {
   const insets = useSafeAreaInsets()
   const { accounts, activeId, notice } = useSession()
   const open = async (id: string) => {
-    await switchTo(id)
-    router.dismissTo('/')
+    try {
+      await switchTo(id)
+      router.dismissTo('/')
+    } catch {
+      Alert.alert('Não foi possível trocar', 'Tente de novo.')
+    }
   }
 
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, AppState, Keyboard, Platform, StyleSheet, View } from 'react-native'
+import { Alert, AppState, BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import * as ScreenCapture from 'expo-screen-capture'
-import { isLockOn, loadLock, mustLock, unlock } from '@/lib/lock'
+import { isLockOn, loadLock, mustLock, unlock, useLockOn } from '@/lib/lock'
 import { getState, signOut, useSession } from '@/lib/session'
 import { Button, Notice, Txt } from '@/ui/kit'
 import { TramitaSymbol } from '@/ui/Icon'
@@ -47,8 +47,16 @@ export function LockGate({ children }: { children: ReactNode }) {
     return () => subscription.remove()
   }, [])
 
-  const lockOn = isLockOn()
-  useEffect(() => { hideInOpenApps(lockOn).catch(() => undefined) }, [lockOn, covered, accounts])
+  const lockOn = useLockOn()
+  useEffect(() => { hideInOpenApps(lockOn).catch(() => undefined) }, [lockOn])
+  // Nothing left to protect: the sessions ended while it was locked
+  useEffect(() => { if (locked && accounts.length === 0) setLocked(false) }, [locked, accounts])
+  // The back button of Android would still move the screens under the cover
+  useEffect(() => {
+    if (!locked) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => true)
+    return () => back.remove()
+  }, [locked])
   useEffect(() => { if (locked === false) setOpened(true) }, [locked])
 
   const open = async () => {

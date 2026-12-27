@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { Alert, ScrollView, Switch, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appVersion } from '@/lib/api'
-import { changeLock, isLockOn } from '@/lib/lock'
+import { changeLock, useLockOn } from '@/lib/lock'
 import { signOut, useSession } from '@/lib/session'
 import { Card, Row, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
@@ -15,7 +14,7 @@ export default function More() {
   const insets = useSafeAreaInsets()
   const { accounts, activeId } = useSession()
   const active = accounts.find((a) => a.id === activeId)
-  const [lockOn, setLockOn] = useState(isLockOn)
+  const lockOn = useLockOn()
 
   const switchLock = async (on: boolean) => {
     try {
@@ -24,7 +23,6 @@ export default function More() {
     } catch {
       Alert.alert('Não foi possível mudar', 'Tente de novo.')
     }
-    setLockOn(isLockOn())
   }
 
   const leave = () => {

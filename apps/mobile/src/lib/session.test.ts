@@ -115,7 +115,10 @@ describe('abrir o aplicativo de novo', () => {
   it('a damaged list does not close the app for ever: starts signed out', async () => {
     files.add('document/installed')
     vault.set('tramita.accounts', '{"accounts":[')
+    vault.set('tramita.lock', 'on')
     expect((await reopened()).getState()).toMatchObject({ status: 'ready', accounts: [], activeId: null })
+    // Who enters next does not inherit the lock
+    expect(vault.has('tramita.lock')).toBe(false)
   })
 
   it('the vault could not be read: says so and signs nobody out', async () => {
@@ -288,6 +291,14 @@ describe('trocar e sair', () => {
     jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
     await expect(session.signOut('a')).rejects.toThrow()
     expect(calls.at(-1)).toMatchObject({ path: '/auth/app/logout', body: { refreshToken: 'refresh-a' } })
+  })
+
+  it('switching to an office that has just left stays where it was', async () => {
+    const { session } = await signedIn(() => ({ status: 204 }))
+    answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('b', 'Meridiano') : { status: 204 }))
+    await session.signIn('ana@exemplo.com.br', 'senha')
+    await Promise.all([session.signOut('a'), session.switchTo('a')])
+    expect(session.getState()).toMatchObject({ accounts: [{ id: 'b' }], activeId: 'b' })
   })
 
   it('the lock leaves with the last office, not before', async () => {

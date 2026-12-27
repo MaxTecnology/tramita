@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { eraseVault, readVault, writeVault } from '@/lib/vault'
 
@@ -7,14 +8,24 @@ export const LOCK_AFTER_MS = 60_000
 
 // Known at once: when the app leaves the front there is no time to read the vault
 let on = false
+const listeners = new Set<() => void>()
 export const isLockOn = () => on
+function set(next: boolean): void {
+  on = next
+  for (const listener of listeners) listener()
+}
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+export const useLockOn = () => useSyncExternalStore(subscribe, isLockOn)
 
 // Unreadable: asks, instead of opening
 export async function loadLock(): Promise<void> {
-  on = await readVault(LOCK).then((saved) => saved === 'on', () => true)
+  set(await readVault(LOCK).then((saved) => saved === 'on', () => true))
 }
 export async function dropLock(): Promise<void> {
-  on = false
+  set(false)
   await eraseVault(LOCK)
 }
 
@@ -33,7 +44,7 @@ export async function changeLock(next: boolean): Promise<Unlock> {
   if (result !== 'ok') return result
   if (next) {
     await writeVault(LOCK, 'on')
-    on = true
+    set(true)
   } else await dropLock()
   return result
 }
