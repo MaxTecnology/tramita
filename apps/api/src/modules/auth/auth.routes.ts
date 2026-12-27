@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { AppError } from '@/errors/AppError'
-import { login, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
+import { login, loginOrChoose, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
+import { enterOffice } from '@/modules/auth/login-choice'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import {
   loginBodySchema,
+  enterOfficeSchema,
   refreshBodySchema,
   logoutBodySchema,
   changePasswordSchema,
@@ -16,8 +18,17 @@ export async function authRoutes(app: FastifyInstance) {
     if (!result.success) {
       throw new AppError(400, result.error.errors[0].message)
     }
-    const data = await login(result.data.email, result.data.password)
+    const { email, password, chooseOffice } = result.data
+    const data = await (chooseOffice ? loginOrChoose(email, password) : login(email, password))
     return reply.status(200).send(data)
+  })
+
+  app.post('/login/office', async (request, reply) => {
+    const result = enterOfficeSchema.safeParse(request.body)
+    if (!result.success) {
+      throw new AppError(400, result.error.errors[0].message)
+    }
+    return reply.status(200).send(await enterOffice(result.data.choiceToken, result.data.accountId))
   })
 
   app.post('/refresh', async (request, reply) => {

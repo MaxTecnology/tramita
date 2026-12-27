@@ -913,9 +913,3 @@ Para quando a tela for mexida (push como terceiro canal):
 - `Notifications.test.tsx`: "saved but the answer was lost" prova a trava e o descarte da remoção do token, não o descarte das
   outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
 - O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.
-
-## Cliente de duas contabilidades só entra em uma (encontrado em 2026-12-27)
-
-`tryLogin` (`auth.service.ts`) abre a sessão do primeiro cadastro cuja senha confere. Com o mesmo e-mail **e** a mesma senha em
-dois escritórios, a pessoa nunca chega ao segundo. Resolver junto com a base do aplicativo: quando mais de um conferir,
-perguntar em qual contabilidade entrar.

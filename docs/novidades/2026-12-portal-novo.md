@@ -22,7 +22,10 @@ O portal ganhou um visual novo, igual no computador e no celular, e ficou mais d
 **Guias**
 - O valor e o vencimento aparecem em destaque, em vermelho quando a guia venceu.
 - **Pedir guia atualizada** abre a conversa com a mensagem pronta. O cliente confere e envia.
-- Quando vocês trocam o arquivo de uma guia, o cliente vê o aviso **Documento atualizado** no sino. O e-mail continua saindo como antes.
+- Quando vocês trocam o arquivo de uma guia, ou corrigem só o valor ou o vencimento, o cliente recebe o aviso **Documento atualizado** no sino e por e-mail. Antes, corrigir só o valor ou o vencimento não avisava ninguém. O texto desse e-mail é novo e pode ser mudado em Configurações › Mensagens, em **Protocolo atualizado**.
+
+**Entrar**
+- Quem usa o mesmo e-mail e a mesma senha em duas contabilidades agora escolhe em qual entrar.
 
 **Processos**
 - Quem acompanha mais de uma empresa vê só os processos da empresa escolhida. Antes apareciam misturados.

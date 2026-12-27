@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { homeForRole } from '@/lib/homeForRole'
 import { AuthShell } from '@/components/auth/AuthShell'
+import { OfficeChoice, type OfficeChoiceData } from '@/components/auth/OfficeChoice'
 import { PasswordField } from '@/components/auth/PasswordField'
-import { saveSession } from '@/lib/session'
+import { saveSession, type SessionResponse } from '@/lib/session'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -18,15 +19,25 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [choice, setChoice] = useState<OfficeChoiceData | null>(null)
+
+  function enter(session: SessionResponse) {
+    saveSession(session)
+    navigate(homeForRole(session.user.role))
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const { data } = await api.post('/auth/login', { email, password })
-      saveSession(data)
-      navigate(homeForRole(data.user.role))
+      const { data } = await api.post<SessionResponse | OfficeChoiceData>('/auth/login', { email, password, chooseOffice: true })
+      if ('accounts' in data) {
+        setPassword('')
+        setChoice(data)
+      } else {
+        enter(data)
+      }
     } catch (err) {
       // Too many wrong tries: the account waits; saying so avoids sending the right password again
       setError(isAxiosError(err) && err.response?.status === 429
@@ -35,6 +46,14 @@ export default function Login() {
     } finally {
       setLoading(false)
     }
+  }
+
+  if (choice) {
+    return (
+      <AuthShell>
+        <OfficeChoice choice={choice} onEntered={enter} onBack={(message) => { setChoice(null); setError(message ?? '') }} />
+      </AuthShell>
+    )
   }
 
   return (

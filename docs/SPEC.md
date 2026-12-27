@@ -90,7 +90,7 @@ local `http://localhost:3000`.
 ### POST `/auth/login`
 Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_MANAGER`, `ORG_MEMBER`, `CLIENT`).
 
-**Body:** `{ "email": "string", "password": "string" }`
+**Body:** `{ "email": "string", "password": "string", "chooseOffice"?: true }`
 
 **Response:**
 ```json
@@ -108,6 +108,11 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 
 → Usuário da equipe desativado (`isActive=false`) não entra (401, como credencial inválida).
 → Senha errada conta por conta (e-mail): depois de `RATE_LIMIT_LOGIN_MAX` falhas (padrão 10) em 15 min → 429 `'Muitas tentativas de login. Tente de novo em alguns minutos.'`; login certo zera. E-mail inexistente faz a mesma conferência de senha (sem pista de tempo). Os limites por IP/usuário do plugin ficam no Redis.
+
+→ Mesmo e-mail e senha em mais de um acesso (cliente de dois escritórios, ou equipe de um e cliente de outro): com `chooseOffice: true` responde `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão, só com os acessos ativos cuja senha confere. Sem o campo (tela antiga aberta), entra no primeiro, equipe antes de cliente.
+
+### POST `/auth/login/office` — `{ choiceToken, accountId }` (pública)
+→ Mesma resposta do login. Código no Redis (`login-choice:`), 5 min, uso único. Fora da lista → 400 (o código continua valendo). Vencido, já usado, ou acesso desativado/com senha nova desde então → 401 `'A escolha expirou. Entre de novo com seu e-mail e senha.'`
 
 ### POST `/auth/refresh` — `{ "refreshToken": "string" }`
 → Equipe/Master: recarrega o usuário do banco — desativado → 401 (e as sessões dele caem); o novo access token sai com o papel e a organização **atuais** (um gerente rebaixado não mantém o papel antigo). CLIENT desativado → 401.
@@ -682,7 +687,7 @@ Portal centrado em documentos (spec `docs/superpowers/specs/2026-11-12-portal-cl
 ### POST `/tasks/:id/documents/deliveries/:reqId/upload` — multipart: `amount` (obrigatório se a entrega exige pagamento → 400 `'Informe o valor da guia'`), `paymentDueDate` (AAAA-MM-DD, padrão = prazo da tarefa) **antes** do arquivo. Gera/atualiza o protocolo e avisa o cliente (`PROTOCOL_CREATED`, variável `{{paymentInfo}}` com valor e vencimento). Reentregar guia já paga → 409
 ### POST `/tasks/:taskId/protocols` — aceita também `requiresPayment`, `amount`; grava `competence` da tarefa
 ### POST `/protocols/:id/replace` — multipart (arquivo + `amount?`/`paymentDueDate?`): substitui o arquivo no mesmo protocolo (evento `REPLACED` com `previousAttachmentId`), cliente é avisado de novo; 409 se paga ou cancelada
-### PATCH `/protocols/:id/payment` — `{ amount?, dueDate? }` (evento `AMOUNT_CHANGED` com antes → depois); 409 se paga
+### PATCH `/protocols/:id/payment` — `{ amount?, dueDate? }` (evento `AMOUNT_CHANGED` com antes → depois); 409 se paga. Se o valor ou o vencimento mudou de fato, avisa o cliente: `PROTOCOL_UPDATED` (e-mail/WhatsApp) + sino. Trocar o arquivo usa o mesmo aviso; os dois seguem a chave `protocolCreated`
 ### POST `/protocols/:id/cancel` — `{ reason }` (mín. 3): exceção (ex.: enviado ao cliente errado); sai do portal e dos indicadores; nunca apaga
 ### GET `/protocols/unpaid?clientId=&departmentId=&competence=AAAA-MM&situation=overdue|upcoming|paid` — guias não pagas (vencidas primeiro, por vencimento) ou pagas (`paidByName`, `paidAmount`)
 ### GET `/protocols/unpaid/summary` — `{ unpaidCount, unpaidTotal, overdueCount, overdueTotal }` (totais string decimal) — cartão "Guias não pagas" do Dashboard
@@ -874,7 +879,7 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `REQUEST_STATUS` | usuários do cliente (aprovada, recusada, precisa de info, cancelada) | `/portal/requests?request=` |
 | `DOCUMENT_UPLOADED` | responsável da tarefa | tarefa (equipe) |
 | `DOCUMENT_REJECTED` | usuários do cliente | tarefa (cliente) |
-| `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo, "Novo documento: …"; arquivo trocado, "Documento atualizado: …") | `/portal/documents/<protocolo>` |
+| `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo, "Novo documento: …"; arquivo, valor ou vencimento trocado, "Documento atualizado: …") | `/portal/documents/<protocolo>` |
 | `APPROVAL_REQUESTED` | usuários do cliente | tarefa (cliente) |
 | `APPROVAL_DECIDED` | quem pediu + responsável da tarefa | tarefa (equipe) |
 | `TASK_ASSUMED` | responsável anterior (em lote: 1 linha resumida) | tarefa / `/app/tasks` |
