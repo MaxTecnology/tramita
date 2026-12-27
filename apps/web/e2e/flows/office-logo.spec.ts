@@ -4,7 +4,7 @@ import { test, expect } from '../fixtures'
 test.describe.serial('Logo do escritório', () => {
   test('o administrador envia o logo em Configurações', async ({ orgAdminPage: page }) => {
     await page.goto('/app/settings/office-logo')
-    await page.getByLabel('Enviar logo').setInputFiles(new URL('../fixtures/office-logo.png', import.meta.url).pathname)
+    await page.getByLabel(/(Enviar|Trocar) logo/).setInputFiles(new URL('../fixtures/office-logo.png', import.meta.url).pathname)
     await expect(page.getByText('Logo salvo')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('button', { name: 'Remover logo' })).toBeVisible()
   })
@@ -16,13 +16,16 @@ test.describe.serial('Logo do escritório', () => {
     expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   })
 
-  test('removido, volta o nome', async ({ orgAdminPage: page, clientPage }) => {
+  test('o administrador remove o logo', async ({ orgAdminPage: page }) => {
     await page.goto('/app/settings/office-logo')
     await page.getByRole('button', { name: 'Remover logo' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Remover logo' }).click()
     await expect(page.getByLabel('Enviar logo')).toBeAttached({ timeout: 10_000 })
-    await clientPage.goto('/portal/home')
-    await expect(clientPage.getByRole('complementary').getByRole('link', { name: 'Início' })).toBeVisible({ timeout: 10_000 })
-    await expect(clientPage.getByRole('complementary').locator('img')).toHaveCount(0)
+  })
+
+  test('sem logo, o cliente volta a ver o nome', async ({ clientPage: page }) => {
+    await page.goto('/portal/home')
+    await expect(page.getByRole('complementary').getByRole('link', { name: 'Início' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('complementary').locator('img')).toHaveCount(0)
   })
 })
