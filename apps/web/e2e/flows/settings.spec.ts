@@ -38,7 +38,7 @@ test('Mensagens: só os campos do aviso, alerta de campo vazio, pede antes de de
   if (await back.isVisible()) {
     await back.click()
     await page.getByRole('dialog').getByRole('button', { name: 'Voltar ao padrão' }).click()
-    await expect(page.getByText('Texto padrão do sistema')).toBeVisible()
+    await expect(page.getByText('Texto padrão do sistema', { exact: true })).toBeVisible()
   }
 
   await expect(page.getByRole('button', { name: 'Nome do documento' })).toBeVisible()
@@ -68,7 +68,7 @@ test('Mensagens: só os campos do aviso, alerta de campo vazio, pede antes de de
 
   await page.getByRole('button', { name: 'Voltar ao texto padrão' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Voltar ao padrão' }).click()
-  await expect(page.getByText('Texto padrão do sistema')).toBeVisible()
+  await expect(page.getByText('Texto padrão do sistema', { exact: true })).toBeVisible()
 })
 
 test('gestor só vê em Configurações o que pode abrir', async ({ page, request }) => {
