@@ -94,3 +94,9 @@ do fallback já evita deixar o `.pem` esquecido no disco.
   comprometimento, e nesse caso é intencional forçar logout de todo mundo.
 - Backup, se necessário, só em formato cifrado (ex: gerenciador de senhas) —
   nunca em texto puro.
+
+## Efeito de trocar a chave
+
+- Tokens de acesso em uso (15 min) deixam de valer; o navegador renova sozinho.
+- Todos os celulares com o aplicativo do cliente saem da conta e precisam entrar de novo: a sessão do aplicativo é
+  assinada com uma chave derivada da `JWT_PRIVATE_KEY`.

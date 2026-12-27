@@ -118,7 +118,18 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 → Equipe/Master: recarrega o usuário do banco — desativado → 401 (e as sessões dele caem); o novo access token sai com o papel e a organização **atuais** (um gerente rebaixado não mantém o papel antigo). CLIENT desativado → 401.
 ### POST `/auth/logout` — invalida refresh token no Redis
 ### POST `/auth/change-password` — `{ currentPassword, newPassword, keepRefreshToken? }`
-→ Encerra as outras sessões da pessoa; mantém a do `keepRefreshToken` quando ele é dela.
+→ Encerra as outras sessões da pessoa; mantém a do `keepRefreshToken` (do portal ou do aplicativo) quando ele é dela.
+→ Senha atual errada: 400; depois de `RATE_LIMIT_LOGIN_MAX` tentativas da mesma pessoa em 15 min → 429.
+
+### Sessão do aplicativo do cliente (2026-12-27) — `/auth/app/*`, públicas
+Tabela `client_devices`: uma linha por celular e contabilidade. Fica no banco, não no Redis, e vale 90 dias a partir do último uso.
+- `POST /auth/app/login` — `{ email, password, device: { platform: IOS|ANDROID, model, appVersion } }` → como o login, ou `{ choiceToken, accounts }` com mais de uma contabilidade. Só acessos de cliente; senha que só abre acesso da equipe → 403. Mesmos limites de tentativas do login.
+- `POST /auth/app/login/office` — `{ choiceToken, accountId, device }`.
+- `POST /auth/app/refresh` — `{ refreshToken, appVersion }` → `{ accessToken, refreshToken }`, sempre com um refresh token novo. O token é `<aparelho>.<número>.<assinatura>`; o banco guarda só os números. O número anterior vale enquanto o novo não for usado: até 60 s devolve o mesmo token (duas renovações juntas), depois devolve outro (resposta perdida). Qualquer número mais antigo encerra a sessão e recusa os access tokens já emitidos (cópia em uso). O aplicativo deve renovar uma vez por vez, guardar o token novo antes de usar, desistir de uma renovação em bem menos de 60 s e tratar 429 e 5xx como passageiros (só 401 leva ao login).
+- `POST /auth/app/logout` — `{ refreshToken }` → 204; encerra só aquele celular naquela contabilidade.
+- `GET /auth/app/version?platform=&version=` → `{ supported, minimumVersion }` (`APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID`).
+- Senha nova, troca de e-mail e desativação encerram na hora (`sessionVersion`). Trocar a `JWT_PRIVATE_KEY` também encerra a sessão de todos os celulares.
+- Sessão encerrada ou vencida há mais de 90 dias é apagada pela rotina das 3h30.
 
 **Regra de senha (2026-11-30)** — vale para toda senha nova (troca, link, senha definida pelo escritório, cadastro do escritório): mínimo 8 caracteres, com pelo menos uma letra, um número e um caractere especial (qualquer símbolo que não seja letra, número ou espaço); máximo 72 bytes (o bcrypt ignora o resto). A mensagem de erro diz a primeira regra que falta. As regras ficam num lugar só, `packages/shared/src/password-policy.js` (`@tramita/shared`, JavaScript puro com tipos, sem build): a API usa no schema Zod (`apps/api/src/lib/password-policy.ts`) e a web mostra as mesmas regras ao vivo (`apps/web/src/lib/password-policy.ts`). Senhas geradas pelo servidor sempre cumprem a regra.
 

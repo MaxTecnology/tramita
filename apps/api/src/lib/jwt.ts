@@ -23,7 +23,7 @@ function decodeKey(raw: string): string {
   return Buffer.from(value, 'base64').toString('utf8')
 }
 
-function privateKey(): string {
+export function privateKey(): string {
   return decodeKey(process.env.JWT_PRIVATE_KEY ?? '')
 }
 

@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.spyOn(sse, 'publishBoardEvent').mockResolvedValue(undefined)
   vi.spyOn(sse, 'publishOrgEvent').mockResolvedValue(undefined)
   vi.spyOn(b2Module, 'uploadFile').mockResolvedValue(undefined)
+  vi.spyOn(b2Module, 'deleteFile').mockResolvedValue(undefined)
   vi.spyOn(b2Module, 'getSignedDownloadUrl').mockResolvedValue('https://signed.example/file')
 })
 
@@ -138,6 +139,7 @@ describe('débitos — aprovação', () => {
     const res = await app.inject({ method: 'POST', url: `/approvals/${id}/close`, headers: { authorization: c.daniAuth, ...mp.headers }, body: mp.body })
     expect(res.statusCode).toBe(409)
     expect(await prisma.attachment.count({ where: { taskId: c.task.id } })).toBe(before)
+    expect(b2Module.deleteFile).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/print\.png$/))
   })
 
   it('the approval file cannot be deleted from the attachments tab', async () => {

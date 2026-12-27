@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { purgeEndedDevices } from '@/modules/auth/app-session.service'
 import { JOB_RETENTION, observeWorker } from '@/lib/queue-hygiene'
 
 // Read notifications are history: after 180 days they go. Unread ones stay until someone reads them.
@@ -23,5 +24,6 @@ export async function startInboxPurgeCronWorker() {
   return observeWorker(new Worker('inbox-purge-cron', async () => {
     const count = await purgeReadNotifications()
     logger.info({ count }, 'Notificações lidas antigas removidas')
+    logger.info({ count: await purgeEndedDevices() }, 'Sessões encerradas do aplicativo removidas')
   }, { connection: bullmqRedis }), 'inbox-purge-cron')
 }

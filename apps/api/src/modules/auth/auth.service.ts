@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import { ACCESS_TOKEN_TTL_SECONDS, generateAccessToken } from '@/lib/jwt'
 import { sameEmail } from '@/lib/email-match'
+import { heldBy, readAppToken } from '@/modules/auth/app-token'
 import { AppError } from '@/errors/AppError'
 import type { ClientUser, User } from '@prisma/client'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
@@ -321,10 +322,15 @@ export async function changePassword(
     ? await prisma.clientUser.findUnique({ where: { id: sub }, select: { passwordHash: true } })
     : await prisma.user.findUnique({ where: { id: sub }, select: { passwordHash: true } })
   if (!person) throw new AppError(404, 'Usuário não encontrado')
+  // Same budget as the login, counted per person: whoever got hold of an open session must not guess the password
+  const attemptsKey = `password-attempts:${sub}`
+  if ((await countAttempt(attemptsKey)) > loginBudget()) throw new AppError(429, 'Muitas tentativas de trocar a senha. Tente de novo em alguns minutos.')
   if (!(await verifyPassword(currentPassword, person.passwordHash))) throw new AppError(400, 'Senha atual incorreta')
+  await redis.del(attemptsKey)
   const passwordHash = await hashPassword(newPassword)
   await refuseCurrentAccess(sub)
 
+  const phone = isClient && keepRefreshToken ? readAppToken(keepRefreshToken) : null
   const sessionVersion = await prisma.$transaction(async (tx) => {
     // Only over the password just checked: a reset made by the admin meanwhile must not be overwritten
     const where = { id: sub, passwordHash: person.passwordHash, isActive: true }
@@ -337,6 +343,9 @@ export async function changePassword(
     const now = isClient
       ? await tx.clientUser.findUniqueOrThrow({ where: { id: sub }, select })
       : await tx.user.findUniqueOrThrow({ where: { id: sub }, select })
+    // The app in use goes on with the new password: only when the phone is really this person's and the token is
+    // one it may still be holding
+    if (phone) await tx.clientDevice.updateMany({ where: { ...heldBy(phone), clientUserId: sub, sessionVersion: now.sessionVersion - 1 }, data: now })
     return now.sessionVersion
   })
   // A new password ends the other sessions (a stolen one included); the current one stays only when

@@ -25,7 +25,7 @@ export async function loginOrChoose(email: string, password: string): Promise<Lo
   return people.length > 1 ? offerChoice(people) : buildSession(people[0], readAtMs)
 }
 
-async function offerChoice(people: SessionPerson[]): Promise<OfficeChoice> {
+export async function offerChoice(people: SessionPerson[]): Promise<OfficeChoice> {
   const choiceToken = uuidv4()
   const stored: z.infer<typeof storedChoiceSchema> = people.map((p) => ({
     id: p.id, kind: p.role === 'CLIENT' ? 'CLIENT' : 'STAFF', sessionVersion: p.sessionVersion,
@@ -37,6 +37,12 @@ async function offerChoice(people: SessionPerson[]): Promise<OfficeChoice> {
 const expired = () => new AppError(401, 'A escolha expirou. Entre de novo com seu e-mail e senha.')
 
 export async function enterOffice(choiceToken: string, accountId: string): Promise<LoginResponse> {
+  const { person, readAtMs } = await takeChoice(choiceToken, accountId)
+  return buildSession(person, readAtMs)
+}
+
+// The person picked, read again now; the code is spent
+export async function takeChoice(choiceToken: string, accountId: string): Promise<{ person: SessionPerson; readAtMs: number }> {
   const raw = await redis.get(choiceKey(choiceToken))
   if (!raw) throw expired()
   const account = storedChoiceSchema.parse(JSON.parse(raw)).find((a) => a.id === accountId)
@@ -47,7 +53,7 @@ export async function enterOffice(choiceToken: string, accountId: string): Promi
   const readAtMs = Date.now()
   const person = account.kind === 'CLIENT' ? await activeClient(account.id) : await activeStaff(account.id)
   if (!person || person.sessionVersion !== account.sessionVersion) throw expired()
-  return buildSession(person, readAtMs)
+  return { person, readAtMs }
 }
 
 const organization = { select: { name: true } } as const

@@ -1,6 +1,6 @@
 # Aplicativo do cliente (iPhone e Android)
 
-**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em andamento. Plano revisado contra o código e as regras das lojas no mesmo dia.
+**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em produção; etapa 2 feita, aguardando subir. Plano revisado contra o código e as regras das lojas no mesmo dia.
 **Branch:** `feat/aplicativo`.
 **Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Aplicativo".
 
@@ -49,20 +49,23 @@ verdade, a parte de maior risco.
 - [x] Valor ou vencimento da guia corrigido sem arquivo novo (`updateProtocolPayment`): avisar por e-mail e no sino.
 
 ### 2. Sessão do aplicativo (API)
-- [ ] Tabela `client_devices`: pessoa, escritório, plataforma, modelo, versão do aplicativo, token de push, hash da
-      sessão, último uso, desligado em. O mesmo celular tem uma linha por contabilidade.
-- [ ] Sessão de 90 dias renovada pelo uso, guardada no banco (Redis perdido não derruba ninguém), com troca do refresh
-      token a cada renovação; token antigo reapresentado encerra a sessão, com tolerância curta para resposta perdida.
-- [ ] Vale só para `CLIENT`. Senha nova, desativação e troca de e-mail continuam encerrando tudo na hora.
-- [ ] Versão mínima: a API responde se o aplicativo instalado ainda serve. Versão velha continua nas mãos das pessoas
+- [x] Tabela `client_devices`: pessoa, escritório, plataforma, modelo, versão do aplicativo, token de push, número da
+      sessão (o token é assinado e nunca fica no banco), último uso, desligado em. O mesmo celular tem uma linha por contabilidade.
+- [x] Sessão de 90 dias renovada pelo uso, guardada no banco (Redis perdido não derruba ninguém), com troca do refresh
+      token a cada renovação; token antigo reapresentado encerra a sessão. Para a resposta perdida no caminho, o
+      anterior serve até o novo ser usado pela primeira vez, sem prazo: quem ficou sem sinal não é deslogado.
+- [x] Vale só para `CLIENT`. Senha nova, desativação e troca de e-mail continuam encerrando tudo na hora.
+- [x] Versão mínima: a API responde se o aplicativo instalado ainda serve. Versão velha continua nas mãos das pessoas
       por meses, então rota usada pelo aplicativo só muda de forma compatível.
-- [ ] Revisão: `security-auditor` e `db-migration-checker`.
+- [x] Revisão: `security-auditor` e `db-migration-checker`.
 
 ### 3. Aplicativo mínimo
 - [ ] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
 - [ ] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
       (`expo-secure-store`); a biometria só abre o aplicativo.
 - [ ] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
+- [ ] Renovar a sessão uma vez por vez, guardar o token novo antes de usar, tempo limite bem menor que 60 s; só 401 leva
+      ao login (429, 5xx e falta de internet são passageiros).
 - [ ] CI com typecheck e testes do aplicativo. Rodar no Android e nos dois iPhones.
 
 ### 4. Push
@@ -70,6 +73,9 @@ verdade, a parte de maior risco.
 - [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
+- [ ] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
+      pessoa: senha nova e desativação não limpam a linha na hora. O mesmo `pushToken` em mais de uma linha não pode
+      avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
 - [ ] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
 - [ ] Texto fixo por tipo, sem valor nem nome de documento; o toque abre o item na contabilidade certa.
 - [ ] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
@@ -94,6 +100,7 @@ verdade, a parte de maior risco.
 
 ### 7. Lojas e piloto
 - [ ] TestFlight e teste interno do Google Play com a TechBR.
+- [ ] Teste de segurança manual antes de publicar: token no celular, renovação com rede instável, destino do push.
 - [ ] Ficha das lojas, política de privacidade, conta de demonstração com dados fictícios (a Apple exige em aplicativo
       com login) e o servidor no ar durante a revisão.
 - [ ] Exclusão de conta: a Apple exige em aplicativo que cria conta. O nosso não cria (o acesso vem por convite), mas a

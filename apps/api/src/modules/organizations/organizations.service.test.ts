@@ -8,6 +8,7 @@ import * as asaas from '@/lib/asaas'
 import * as mailer from '@/lib/mailer'
 
 beforeEach(() => {
+  vi.spyOn(mailer, 'sendEmail').mockResolvedValue()
   vi.spyOn(asaas, 'createCustomer').mockResolvedValue({ id: 'cus_test123', name: 'Test', email: 'test@test.com' })
   vi.spyOn(asaas, 'createSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE' })
   vi.spyOn(asaas, 'cancelSubscription').mockResolvedValue(undefined)

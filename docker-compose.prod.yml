@@ -23,6 +23,11 @@ services:
       # Portal invites per office per day: the api answers how many go, the worker enforces it
       INVITE_BATCH_INTERVAL_MS: ${INVITE_BATCH_INTERVAL_MS:-10000}
       INVITE_DAILY_LIMIT: ${INVITE_DAILY_LIMIT:-500}
+      RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-10}
+      RATE_LIMIT_LOGIN_IP_MAX: ${RATE_LIMIT_LOGIN_IP_MAX:-30}
+      # Oldest version of the client's app that still works (e.g. 1.2.0); empty: every one
+      APP_MIN_VERSION_IOS: ${APP_MIN_VERSION_IOS:-}
+      APP_MIN_VERSION_ANDROID: ${APP_MIN_VERSION_ANDROID:-}
       MASTER_EMAIL: ${MASTER_EMAIL}
       MASTER_PASSWORD: ${MASTER_PASSWORD}
       NODE_ENV: production

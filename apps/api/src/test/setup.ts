@@ -1,3 +1,4 @@
+import { takeRefused } from './no-network' // first: before anything opens a connection
 import { generateKeyPairSync } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
@@ -14,8 +15,8 @@ process.env.RATE_LIMIT_LOGIN_MAX = '100000'
 process.env.RATE_LIMIT_LOGIN_IP_MAX = '100000'
 process.env.RATE_LIMIT_PASSWORD_MAX = '100000'
 
-// Dummy key — Resend real API is never called in tests (mocked via vi.spyOn on Resend.prototype.post)
-process.env.RESEND_API_KEY = process.env.RESEND_API_KEY ?? 're_test_dummy_key'
+// Always a dummy, never the one of the .env
+process.env.RESEND_API_KEY = 're_test_dummy_key'
 
 // Generate RS256 key pair for tests — must run before any module reads process.env for JWT
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -79,4 +80,5 @@ afterEach(async () => {
     prisma.plan.deleteMany(),
   ])
   // Redis never connected in tests (lazyConnect: true), so skip flushdb
+  expect(takeRefused(), 'external connections: mock the service').toEqual([])
 })

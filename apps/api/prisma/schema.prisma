@@ -57,6 +57,7 @@ model Organization {
   users                  User[]
   clients                Client[]
   clientUsers            ClientUser[]
+  clientDevices          ClientDevice[]
   boards                 Board[]
   requests               Request[]
   notificationConfig     NotificationConfig?
@@ -269,9 +270,45 @@ model ClientUser {
   paidProtocols    Protocol[]
   passwordLinks    PasswordLink[]
   inviteRunRecipients PortalInviteRunRecipient[]
+  devices             ClientDevice[]
 
   @@unique([email, organizationId])
   @@map("client_users")
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+}
+
+// The app of the client signed in on a phone: one row per sign-in, so the same phone has one per office.
+// It is also the 90-day session (app-session.service)
+model ClientDevice {
+  id                 String         @id @default(cuid())
+  organizationId     String
+  clientUserId       String
+  platform           DevicePlatform
+  model              String
+  appVersion         String
+  // Where the notices go; filled when the person allows them
+  pushToken          String?
+  // Refresh tokens carry a number: the one in force, the one it replaced and when. No token is stored
+  generation         Int            @default(1)
+  previousGeneration Int?
+  rotatedAt          DateTime       @default(now())
+  // ClientUser.sessionVersion when it was opened: a new password, e-mail or a deactivation ends it
+  sessionVersion     Int
+  expiresAt          DateTime
+  lastUsedAt         DateTime       @default(now())
+  endedAt            DateTime?
+  createdAt          DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientUser   ClientUser   @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  @@index([clientUserId])
+  @@index([organizationId])
+  @@map("client_devices")
 }
 
 model ClientUserAccess {
