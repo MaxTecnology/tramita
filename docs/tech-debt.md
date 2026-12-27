@@ -926,6 +926,4 @@ Para quando a tela for mexida (push como terceiro canal):
 - **Senhas diferentes no mesmo e-mail:** quem usa uma senha em cada escritório também gasta uma tentativa por login certo
   (10 a cada 15 minutos), e criar nova senha não destrava. Usar a mesma senha nos dois resolve. É o preço de fechar os
   palpites entre escritórios.
-- **Trocar a senha estando logado:** a senha atual não tem limite de tentativas próprio, só o geral por pessoa. Exige uma
-  sessão já aberta; vale um contador por pessoa.
 - **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.

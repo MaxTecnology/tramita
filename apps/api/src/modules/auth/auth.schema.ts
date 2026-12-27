@@ -2,8 +2,9 @@ import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
 
 export const loginBodySchema = z.object({
-  email: z.string().email('E-mail inválido'),
-  password: z.string().min(1, 'Senha obrigatória'),
+  // Capped: the e-mail becomes a key in Redis, and both arrive from anyone
+  email: z.string().email('E-mail inválido').max(254, 'E-mail muito longo'),
+  password: z.string().min(1, 'Senha obrigatória').max(1000, 'Senha muito longa'),
   // The caller knows how to ask which office to enter; without it, the first match signs in
   chooseOffice: z.boolean().optional(),
 })
@@ -24,8 +25,8 @@ export const logoutBodySchema = z.object({
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Senha atual obrigatória'),
   newPassword: newPasswordSchema,
-  // The session in use: kept when the other ones are ended
-  keepRefreshToken: z.string().uuid().optional(),
+  // The session in use (of the web or of the app): kept when the other ones are ended
+  keepRefreshToken: z.string().min(1).max(200).optional(),
 })
 
 export const updateProfileSchema = z.object({
@@ -33,6 +34,18 @@ export const updateProfileSchema = z.object({
   phone: z.string().optional(),
 })
 
+export const APP_VERSION = /^\d+\.\d+\.\d+$/
+const appVersion = z.string().max(20).regex(APP_VERSION, 'Versão inválida')
+const platform = z.enum(['IOS', 'ANDROID'], { errorMap: () => ({ message: 'Sistema do celular inválido' }) })
+const device = z.object({ platform, model: z.string().trim().min(1, 'Informe o modelo do celular').max(100), appVersion })
+
+export const appLoginSchema = loginBodySchema.pick({ email: true, password: true }).extend({ device })
+export const appEnterOfficeSchema = enterOfficeSchema.extend({ device })
+export const appRefreshSchema = z.object({ refreshToken: z.string().min(1, 'Refresh token obrigatório').max(200), appVersion })
+export const appVersionQuerySchema = z.object({ platform, version: appVersion })
+
+export type AppDevice = z.infer<typeof device>
+export type AppVersionQuery = z.infer<typeof appVersionQuerySchema>
 export type LoginBody = z.infer<typeof loginBodySchema>
 export type RefreshBody = z.infer<typeof refreshBodySchema>
 export type LogoutBody = z.infer<typeof logoutBodySchema>

@@ -43,11 +43,13 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 254
                   },
                   "password": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1000
                   },
                   "chooseOffice": {
                     "type": "boolean"
@@ -192,13 +194,284 @@
         ]
       }
     },
+    "/auth/app/login": {
+      "post": {
+        "summary": "Entrar pelo aplicativo do cliente",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública, só para clientes (403 para a equipe do escritório). Mesmos limites de tentativas do login. Abre a sessão do celular, que vale 90 dias a partir do último uso. Se o e-mail e a senha abrirem mais de uma contabilidade, a resposta traz `{ choiceToken, accounts }` no lugar da sessão.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "device": {
+                    "type": "object",
+                    "properties": {
+                      "platform": {
+                        "type": "string",
+                        "enum": [
+                          "IOS",
+                          "ANDROID"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "appVersion": {
+                        "type": "string",
+                        "maxLength": 20,
+                        "pattern": "^\\d+\\.\\d+\\.\\d+$"
+                      }
+                    },
+                    "required": [
+                      "platform",
+                      "model",
+                      "appVersion"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "email",
+                  "password",
+                  "device"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/app/login/office": {
+      "post": {
+        "summary": "Entrar na contabilidade escolhida, pelo aplicativo",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública. Troca o `choiceToken` pela sessão do celular naquela contabilidade. O código vale 5 minutos e uma única vez.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "choiceToken": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "device": {
+                    "type": "object",
+                    "properties": {
+                      "platform": {
+                        "type": "string",
+                        "enum": [
+                          "IOS",
+                          "ANDROID"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "appVersion": {
+                        "type": "string",
+                        "maxLength": 20,
+                        "pattern": "^\\d+\\.\\d+\\.\\d+$"
+                      }
+                    },
+                    "required": [
+                      "platform",
+                      "model",
+                      "appVersion"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "choiceToken",
+                  "accountId",
+                  "device"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/app/refresh": {
+      "post": {
+        "summary": "Renovar a sessão do aplicativo",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Devolve um novo `accessToken` e um novo `refreshToken`: o aplicativo guarda o novo no lugar do anterior. O anterior ainda serve enquanto o novo não for usado (resposta perdida no caminho). Um token já substituído que reaparece encerra a sessão. 401: entrar de novo.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^\\d+\\.\\d+\\.\\d+$"
+                  }
+                },
+                "required": [
+                  "refreshToken",
+                  "appVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/app/logout": {
+      "post": {
+        "summary": "Sair do aplicativo",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Encerra só a sessão daquele celular naquela contabilidade.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "refreshToken"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
+    "/auth/app/version": {
+      "get": {
+        "summary": "Conferir a versão do aplicativo",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Pública. `{ supported, minimumVersion }`: se a versão instalada ainda serve. Mínimas em `APP_MIN_VERSION_IOS` e `APP_MIN_VERSION_ANDROID`; sem elas, toda versão serve.\n\n**Quem pode:** público",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IOS",
+                "ANDROID"
+              ]
+            },
+            "in": "query",
+            "name": "platform",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            },
+            "in": "query",
+            "name": "version",
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
     "/auth/change-password": {
       "post": {
         "summary": "Trocar a própria senha",
         "tags": [
           "Autenticação"
         ],
-        "description": "Encerra as outras sessões do usuário.\n\n**Quem pode:** Admin, Gerente, Membro, Cliente, Master",
+        "description": "Encerra as outras sessões do usuário; mantém a do `keepRefreshToken` (portal ou aplicativo). Depois de 10 tentativas com a senha atual errada (configurável) em 15 minutos, 429.\n\n**Quem pode:** Admin, Gerente, Membro, Cliente, Master",
         "requestBody": {
           "required": true,
           "content": {
@@ -215,7 +488,8 @@
                   },
                   "keepRefreshToken": {
                     "type": "string",
-                    "format": "uuid"
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [

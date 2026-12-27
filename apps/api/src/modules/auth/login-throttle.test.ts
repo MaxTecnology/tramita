@@ -140,6 +140,26 @@ describe('falha do sistema no meio do login', () => {
   })
 })
 
+describe('tentativas na troca de senha', () => {
+  it('a session in the wrong hands does not get to guess the current password', async () => {
+    vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '3')
+    const user = await createTestUser((await createTestOrg((await createTestPlan()).id)).id)
+    const headers = { authorization: `Bearer ${JSON.parse((await login(user.email, 'Test@1234')).body).accessToken}` }
+    const change = async (currentPassword: string) =>
+      (await app.inject({ method: 'POST', url: '/auth/change-password', headers, payload: { currentPassword, newPassword: 'Nova@12345' } })).statusCode
+    expect([await change('a'), await change('b'), await change('c')]).toEqual([400, 400, 400])
+    expect(await change('Test@1234')).toBe(429)
+    // The login has its own count
+    expect((await login(user.email, 'Test@1234')).statusCode).toBe(200)
+  })
+
+  it('an e-mail or password of absurd size is refused before being counted', async () => {
+    const res = await login(`${'a'.repeat(300)}@test.com`, 'x')
+    expect(res.statusCode).toBe(400)
+    expect((await login('ana@test.com', 'x'.repeat(5000))).statusCode).toBe(400)
+  })
+})
+
 describe('limite de logins por endereço', () => {
   it('both sign-in routes have it', async () => {
     vi.stubEnv('RATE_LIMIT_LOGIN_IP_MAX', '2')

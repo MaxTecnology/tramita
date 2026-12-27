@@ -14,6 +14,9 @@ export interface LoginResponse {
   user: AuthUser
 }
 
+// The app renews its refresh token too, each time
+export type AppTokens = Pick<LoginResponse, 'accessToken' | 'refreshToken'>
+
 // More than one access under the same e-mail and password: the person picks one
 export interface OfficeChoice {
   choiceToken: string

@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify'
+import type { z } from 'zod'
 import { AppError } from '@/errors/AppError'
 import { login, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
 import { enterOffice, loginOrChoose } from '@/modules/auth/login-choice.service'
+import { appEnterOffice, appLogin, appLogout, checkAppVersion, refreshAppSession } from '@/modules/auth/app-session.service'
 import { signInRateLimit } from '@/plugins/rate-limit'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import {
@@ -11,7 +13,18 @@ import {
   logoutBodySchema,
   changePasswordSchema,
   updateProfileSchema,
+  appLoginSchema,
+  appEnterOfficeSchema,
+  appRefreshSchema,
+  appVersionQuerySchema,
 } from '@/modules/auth/auth.schema'
+
+// 400 with the first problem found
+function parsed<T extends z.ZodTypeAny>(schema: T, input: unknown): z.output<T> {
+  const result = schema.safeParse(input)
+  if (!result.success) throw new AppError(400, result.error.errors[0].message)
+  return result.data
+}
 
 export async function authRoutes(app: FastifyInstance) {
   const perAddress = { config: { rateLimit: signInRateLimit() } }
@@ -50,6 +63,31 @@ export async function authRoutes(app: FastifyInstance) {
     }
     await logout(result.data.refreshToken)
     return reply.status(204).send()
+  })
+
+  // The app of the client (iPhone and Android): its own session, 90 days since the last use
+  app.post('/app/login', perAddress, async (request, reply) => {
+    const { email, password, device } = parsed(appLoginSchema, request.body)
+    return reply.send(await appLogin(email, password, device))
+  })
+
+  app.post('/app/login/office', perAddress, async (request, reply) => {
+    const { choiceToken, accountId, device } = parsed(appEnterOfficeSchema, request.body)
+    return reply.send(await appEnterOffice(choiceToken, accountId, device))
+  })
+
+  app.post('/app/refresh', async (request, reply) => {
+    const { refreshToken, appVersion } = parsed(appRefreshSchema, request.body)
+    return reply.send(await refreshAppSession(refreshToken, appVersion))
+  })
+
+  app.post('/app/logout', async (request, reply) => {
+    await appLogout(parsed(logoutBodySchema, request.body).refreshToken)
+    return reply.status(204).send()
+  })
+
+  app.get('/app/version', async (request, reply) => {
+    return reply.send(checkAppVersion(parsed(appVersionQuerySchema, request.query)))
   })
 
   app.post('/change-password', { preHandler: verifyJWT }, async (request, reply) => {
