@@ -3,6 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { deleteFile } from '@/lib/b2'
 import { logger } from '@/lib/logger'
+import { onProtocolReplaced } from '@/modules/inbox/inbox-events'
 import { buildPaymentInfo, insertProtocol } from './protocols.service'
 
 export const PAID_GUIDE_LOCKED =
@@ -86,6 +87,7 @@ export async function replaceProtocolFileCore(
     taskId: updated.taskId,
     metadata: { protocolTitle: updated.title, paymentInfo: buildPaymentInfo(updated) },
   })
+  await onProtocolReplaced(updated.id, updated.taskId, updated.title, { userId: actor.id, name: staff?.name ?? 'Escritório' })
   return updated
 }
 
