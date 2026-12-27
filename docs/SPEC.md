@@ -874,7 +874,7 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `REQUEST_STATUS` | usuários do cliente (aprovada, recusada, precisa de info, cancelada) | `/portal/requests?request=` |
 | `DOCUMENT_UPLOADED` | responsável da tarefa | tarefa (equipe) |
 | `DOCUMENT_REJECTED` | usuários do cliente | tarefa (cliente) |
-| `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo) | `/portal/documents/<protocolo>` |
+| `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo, "Novo documento: …"; arquivo trocado, "Documento atualizado: …") | `/portal/documents/<protocolo>` |
 | `APPROVAL_REQUESTED` | usuários do cliente | tarefa (cliente) |
 | `APPROVAL_DECIDED` | quem pediu + responsável da tarefa | tarefa (equipe) |
 | `TASK_ASSUMED` | responsável anterior (em lote: 1 linha resumida) | tarefa / `/app/tasks` |

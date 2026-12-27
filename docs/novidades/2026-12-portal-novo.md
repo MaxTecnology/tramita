@@ -22,6 +22,7 @@ O portal ganhou um visual novo, igual no computador e no celular, e ficou mais d
 **Guias**
 - O valor e o vencimento aparecem em destaque, em vermelho quando a guia venceu.
 - **Pedir guia atualizada** abre a conversa com a mensagem pronta. O cliente confere e envia.
+- Quando vocês trocam o arquivo de uma guia, o cliente vê o aviso **Documento atualizado** no sino. O e-mail continua saindo como antes.
 
 **Processos**
 - Quem acompanha mais de uma empresa vê só os processos da empresa escolhida. Antes apareciam misturados.

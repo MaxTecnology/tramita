@@ -21,5 +21,7 @@ Marcou por engano? **Desfazer pagamento** volta a guia para "a pagar".
 ## Pedir guia atualizada
 Numa guia ainda não paga, **Pedir guia atualizada** abre a conversa com o escritório com a mensagem já escrita. Confira, mude o que quiser e toque em **Enviar**: nada vai sozinho. O botão não aparece quando a guia não tem uma conversa que o cliente possa abrir.
 
+Sempre que o escritório troca o arquivo de um documento, o aviso **Documento atualizado** aparece no sino.
+
 ## Histórico
 **Histórico** mostra a vida do documento: enviado pelo escritório, visualizado, marcado como pago, pagamento desfeito, valor ou vencimento corrigido pelo escritório, documento atualizado pelo escritório.

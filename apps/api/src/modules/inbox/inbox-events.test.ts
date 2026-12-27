@@ -6,6 +6,7 @@ import * as b2Module from '@/lib/b2'
 import { prisma } from '@/lib/prisma'
 import { multipartBody } from '@/test/multipart'
 import { insertProtocol } from '@/modules/protocols/protocols.service'
+import { replaceProtocolFileCore } from '@/modules/protocols/protocol-from-deliverable'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient,
   serveClientDepartment, createTestTask, createTestClientUser, grantClientAccess, getAuthHeader,
@@ -113,6 +114,40 @@ describe('documentos', () => {
     await app.inject({ method: 'PATCH', url: `/tasks/${c.task.id}/documents/requests/${req.id}`, headers: { authorization: c.carlaAuth }, payload: { decision: 'REJECTED', rejectionReason: 'Ilegível' } })
     await insertProtocol({ organizationId: c.org.id, clientId: c.acme.id, taskId: c.task.id, title: 'Guia DAS', content: 'x', createdById: c.carla.id })
     expect(await types({ recipientClientUserId: c.fin.id })).toEqual(['DOCUMENT_REJECTED', 'DOCUMENT_RECEIVED'])
+  })
+})
+
+describe('guia atualizada', () => {
+  async function guide(c: Awaited<ReturnType<typeof setup>>) {
+    const protocol = await insertProtocol({ organizationId: c.org.id, clientId: c.acme.id, taskId: c.task.id, title: 'Guia DAS', content: 'x', createdById: c.carla.id })
+    const file = await prisma.attachment.create({ data: { taskId: c.task.id, filename: 'das-novo.pdf', mimeType: 'application/pdf', size: 10, storageKey: `k-${protocol.id}`, uploadedBy: c.carla.id } })
+    await prisma.inAppNotification.deleteMany()
+    vi.mocked(queue.enqueueNotification).mockClear()
+    return { protocol, file }
+  }
+
+  it('the client asks in the conversation → the office is told; the new file → the client is told, bell and message', async () => {
+    const c = await setup()
+    const { protocol, file } = await guide(c)
+
+    await post(`/tasks/${c.task.id}/comments`, c.finAuth, { content: 'Preciso da guia recalculada' })
+    expect(await types({ recipientUserId: c.carla.id })).toEqual(['TASK_COMMENT'])
+    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'TASK_COMMENT_ADDED', recipientType: 'USER', userId: c.carla.id }))
+
+    await replaceProtocolFileCore(protocol.id, file.id, { id: c.carla.id })
+    const [notice, ...others] = await inbox({ recipientClientUserId: c.fin.id })
+    expect(others).toEqual([])
+    expect(notice).toMatchObject({ type: 'DOCUMENT_RECEIVED', title: 'Documento atualizado: Guia DAS', body: 'Apuração', link: `/portal/documents/${protocol.id}`, protocolId: protocol.id, actorName: 'Carla' })
+    expect(await types({ recipientClientUserId: c.rh.id })).toEqual([])
+    expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_CREATED', clientId: c.acme.id }))
+  })
+
+  it('a task hidden since then stays silent for the client', async () => {
+    const c = await setup()
+    const { protocol, file } = await guide(c)
+    await prisma.task.update({ where: { id: c.task.id }, data: { visibleToClient: false } })
+    await replaceProtocolFileCore(protocol.id, file.id, { id: c.carla.id })
+    expect(await types({ recipientClientUserId: c.fin.id })).toEqual([])
   })
 })
 

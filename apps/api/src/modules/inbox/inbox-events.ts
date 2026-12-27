@@ -206,17 +206,24 @@ export function onDocumentRejected(taskId: string, actor: Actor, documentName: s
   })
 }
 
-export function onProtocolCreated(protocolId: string, taskId: string, title: string, actor: Actor) {
+// A document for the client: new, or a new file in one they already had (recalculated guide)
+function documentForClient(heading: string, protocolId: string, taskId: string, title: string, actor: Actor) {
   return safe('DOCUMENT_RECEIVED', async () => {
     const t = await taskContext(taskId)
     if (!t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: 'DOCUMENT_RECEIVED', title: `Novo documento: ${title}`, body: t.title,
+      organizationId: t.organizationId, type: 'DOCUMENT_RECEIVED', title: `${heading}: ${title}`, body: t.title,
       link: `/portal/documents/${protocolId}`, refs: { protocolId, taskId: t.id, clientId: t.clientId }, actorName: actor.name,
       to: { clientUserIds: await clientRecipientsForTask(t) },
     })
   })
 }
+
+export const onProtocolCreated = (protocolId: string, taskId: string, title: string, actor: Actor) =>
+  documentForClient('Novo documento', protocolId, taskId, title, actor)
+
+export const onProtocolReplaced = (protocolId: string, taskId: string, title: string, actor: Actor) =>
+  documentForClient('Documento atualizado', protocolId, taskId, title, actor)
 
 export function onTaskAssumed(taskId: string, previousAssigneeId: string, actor: Actor) {
   return safe('TASK_ASSUMED', async () => {

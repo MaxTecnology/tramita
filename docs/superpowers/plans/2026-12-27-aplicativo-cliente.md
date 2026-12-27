@@ -1,0 +1,122 @@
+# Aplicativo do cliente (iPhone e Android)
+
+**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em andamento. Plano revisado contra o código e as regras das lojas no mesmo dia.
+**Branch:** `feat/aplicativo`.
+**Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Aplicativo".
+
+## Objetivo
+
+O cliente final faz no celular tudo o que faz no portal e recebe push. Um aplicativo só, "Tramita", em cada loja;
+dentro dele aparece o logo da contabilidade. Usuário do escritório não entra pelo aplicativo.
+
+## Decisões já tomadas
+
+- React Native + Expo, em `apps/mobile`, no mesmo monorepo. Regra de negócio continua na API.
+- Push é obrigatório no iPhone como recurso nosso. A Apple proíbe o contrário: o aplicativo tem de funcionar para quem
+  recusar o push (diretriz 4.5.4), e o texto não pode levar dado sensível.
+- Cada contabilidade é um acesso separado; "Minhas contabilidades" troca com um toque.
+- **E-mail e push são independentes (Max, 2026-12-27):** todo aviso ao cliente sai pelos dois; um nunca espera, substitui
+  ou cancela o outro. Muita gente vai usar só o portal ou só o e-mail. WhatsApp não será o canal de todos os avisos.
+- Só a pessoa desliga o push, no celular dela. As chaves do escritório valem para e-mail e WhatsApp, não para o sino nem o push.
+- Avisos: uma chave geral por celular; os assuntos são só informativos.
+
+## O que o código de hoje não atende
+
+| Hoje | Precisa |
+|---|---|
+| A sessão vence 7 dias depois do login, mesmo em uso, e fica só no Redis | Sessão do aplicativo no banco, renovada pelo uso |
+| Mesmo e-mail e senha em dois escritórios entram só no primeiro (`tryLogin`) | Perguntar em qual entrar |
+| Tarefa recorrente nova e documento pendente saem só por e-mail/WhatsApp, sem sino | Sino e push também: é o aviso mais comum do cliente |
+| Guia trocada pelo escritório não avisava no sino | Corrigido em 2026-12-27; o push sai do sino |
+| Escritório corrige só o valor ou o vencimento da guia, sem trocar o arquivo: o cliente não é avisado por canal nenhum | E-mail, sino e push, junto com a etapa 1 |
+| O sino é gravado depois da ação e uma falha só vai para o log | Push gravado na mesma transação do sino; falha não some calada |
+| O histórico de envios (`notification_logs`) só conhece WhatsApp e e-mail | Push também fica registrado, como prova |
+| Não existe lembrete de guia ou documento perto do vencimento | Rotina diária que avisa o cliente |
+| Empresa desativada some para o cliente (`getClientAccessScope`) | Histórico só leitura |
+| A foto do iPhone pode vir em HEIC, que a API não trata | Converter para JPEG no aplicativo antes de enviar |
+
+## Etapas
+
+Cada etapa termina com testes, revisão e commit. O aplicativo mínimo vem antes do push para provar cedo, em aparelho de
+verdade, a parte de maior risco.
+
+### 1. Entrar em mais de uma contabilidade (API e portal)
+- [ ] `POST /auth/login` ganha `chooseOffice` (opcional). Com ele, se mais de um acesso conferir, responde a lista de
+      contabilidades e um código de uso único, curto, guardado no Redis; `POST /auth/login/office` troca o código pela sessão.
+- [ ] Sem o campo, nada muda (tela antiga aberta no navegador continua entrando).
+- [ ] Portal web usa a mesma escolha. Resolve o item do `tech-debt.md`.
+- [ ] Testes: senha que confere só em um, acesso desativado, código usado duas vezes ou vencido, limite de tentativas.
+- [ ] Valor ou vencimento da guia corrigido sem arquivo novo (`updateProtocolPayment`): avisar por e-mail e no sino.
+
+### 2. Sessão do aplicativo (API)
+- [ ] Tabela `client_devices`: pessoa, escritório, plataforma, modelo, versão do aplicativo, token de push, hash da
+      sessão, último uso, desligado em. O mesmo celular tem uma linha por contabilidade.
+- [ ] Sessão de 90 dias renovada pelo uso, guardada no banco (Redis perdido não derruba ninguém), com troca do refresh
+      token a cada renovação; token antigo reapresentado encerra a sessão, com tolerância curta para resposta perdida.
+- [ ] Vale só para `CLIENT`. Senha nova, desativação e troca de e-mail continuam encerrando tudo na hora.
+- [ ] Versão mínima: a API responde se o aplicativo instalado ainda serve. Versão velha continua nas mãos das pessoas
+      por meses, então rota usada pelo aplicativo só muda de forma compatível.
+- [ ] Revisão: `security-auditor` e `db-migration-checker`.
+
+### 3. Aplicativo mínimo
+- [ ] `apps/mobile` com Expo, TypeScript strict e navegação; tema claro e escuro com as cores do desenho.
+- [ ] Entrar, escolher contabilidade, minhas contabilidades e um Início simples. Token no cofre do sistema
+      (`expo-secure-store`); a biometria só abre o aplicativo.
+- [ ] Uma dependência nova no `pnpm-lock.yaml` não pode entrar nas imagens de API, web e ajuda: validar os três builds.
+- [ ] CI com typecheck e testes do aplicativo. Rodar no Android e nos dois iPhones.
+
+### 4. Push
+- [x] Sino para guia trocada ("Documento atualizado").
+- [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
+      e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
+- [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
+- [ ] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
+- [ ] Texto fixo por tipo, sem valor nem nome de documento; o toque abre o item na contabilidade certa.
+- [ ] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
+- [ ] E-mail independente: sai igual, com ou sem aparelho, com o push aceito ou recusado. Teste dos dois lados: Expo fora
+      do ar não segura o e-mail; e-mail recusado não segura o push.
+- [ ] Pedido do cliente (guia nova, recálculo) continua avisando o responsável no escritório, no sino e por e-mail.
+- [ ] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado.
+
+### 5. Telas
+- [ ] Início, Documentos, guia, marcar como paga e desfazer, pedir guia atualizada.
+- [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
+- [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
+- [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
+- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar).
+- [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
+      digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
+
+### 6. Lembretes e empresa encerrada (API, portal e aplicativo)
+- [ ] Rotina diária: guia não paga e documento a enviar que vencem no dia seguinte. Uma vez por item, no sino, no push e por e-mail.
+- [ ] Empresa desativada pelo escritório: histórico só leitura para quem já tinha acesso, com escopo próprio e recusa em
+      toda rota que grava. Pessoa desativada continua sem entrar. Revisão do `security-auditor`.
+
+### 7. Lojas e piloto
+- [ ] TestFlight e teste interno do Google Play com a TechBR.
+- [ ] Ficha das lojas, política de privacidade, conta de demonstração com dados fictícios (a Apple exige em aplicativo
+      com login) e o servidor no ar durante a revisão.
+- [ ] Exclusão de conta: a Apple exige em aplicativo que cria conta. O nosso não cria (o acesso vem por convite), mas a
+      página dela não trata desse caso. Incluir em "Meus dados" um pedido de exclusão ao escritório e explicar na revisão.
+- [ ] Guia de ajuda e `docs/novidades/` para o Max repassar.
+
+## Aparelhos de teste
+- **iPhone 14** e **iPhone 8**: o 8 para no iOS 16, e o Expo atual exige iOS 16.4. Atualizar o 8 para a última versão
+  disponível. Ele é o piso: tela menor, botão físico e Touch ID; o 14 cobre tela com recorte e Face ID.
+- **Android**: celular de verdade para câmera, push e bateria; emulador só para outros tamanhos de tela.
+
+## Riscos
+- O Expo pode subir o iOS mínimo numa versão futura e o iPhone 8 deixar de servir: fixar a versão do SDK no início.
+- O texto do push passa pelos servidores do Expo, da Apple e do Google: por isso é fixo e sem dado do cliente.
+- Conta de empresa na Apple e no Google depende do número D-U-N-S, que pode demorar. Não trava as etapas 1 e 2; o iPhone
+  só entra depois da conta da Apple.
+- No Google, a exigência de 12 testadores por 14 dias é para conta pessoal nova: abrir como organização.
+
+## Fica para depois da primeira versão
+- Compartilhar o comprovante do aplicativo do banco direto para o Tramita: no iPhone exige uma extensão própria.
+- Filtros e busca nas notificações.
+
+## O que depende do Max
+- Contas da Apple e do Google Play como organização; conta do Expo e projeto do Firebase (push do Android).
+- Um celular Android para a etapa 3.
+- Política de privacidade publicada.
