@@ -21,10 +21,10 @@ export interface TemplateVars {
   taskCount?: string       // novo — quantidade total de tarefas em alerta (SLA_DIGEST)
   criticalCount?: string   // novo — quantidade em nível crítico (SLA_DIGEST)
   taskListText?: string    // novo — lista formatada em texto simples, uma tarefa por linha (SLA_DIGEST)
-  protocolTitle?: string   // novo — título do protocolo (PROTOCOL_CREATED)
+  protocolTitle?: string   // novo — título do protocolo (PROTOCOL_CREATED e PROTOCOL_UPDATED)
   approvalTitle?: string   // title of the approval request (APPROVAL_*)
   assumedByName?: string   // colleague who took over the task(s) (TASK_ASSUMED)
-  paymentInfo?: string     // "\nValor: R$ 1.234,56 — vencimento 20/11/2026" em guia de pagamento, '' nos demais (PROTOCOL_CREATED)
+  paymentInfo?: string     // "\nValor: R$ 1.234,56 — vencimento 20/11/2026" em guia de pagamento, '' nos demais (PROTOCOL_CREATED e PROTOCOL_UPDATED)
 }
 
 export const PREVIEW_VARS: TemplateVars = {

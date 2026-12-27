@@ -4,10 +4,10 @@ import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import { ACCESS_TOKEN_TTL_SECONDS, generateAccessToken } from '@/lib/jwt'
+import { sameEmail } from '@/lib/email-match'
 import { AppError } from '@/errors/AppError'
 import type { ClientUser, User } from '@prisma/client'
-import { offerChoice } from '@/modules/auth/login-choice'
-import type { LoginResponse, OfficeChoice, Role } from '@/modules/auth/auth.types'
+import type { LoginResponse, Role } from '@/modules/auth/auth.types'
 import type { UpdateProfileBody } from '@/modules/auth/auth.schema'
 
 const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
@@ -67,7 +67,7 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 // Failed logins per account (besides the per-IP limit of the rate-limit plugin): after the budget the
-// account answers 429 until the window passes; a successful login clears it
+// account answers 429 until the window passes; a login that opens every access of the e-mail clears it
 const LOGIN_WINDOW_SECONDS = 15 * 60
 const loginAttemptsKey = (email: string) => `login-attempts:${email.trim().toLowerCase()}`
 function loginBudget(): number {
@@ -81,40 +81,44 @@ export async function clearLoginAttempts(email: string): Promise<void> {
 const DUMMY_HASH = bcrypt.hashSync('tramita-dummy-password', 10)
 
 export async function login(email: string, password: string): Promise<LoginResponse> {
-  return countingFailures(email, async () => {
-    // Before reading anyone: checking the password takes ~100 ms, and it may change meanwhile
-    const readAtMs = Date.now()
-    const [person] = await peopleWithPassword(email, password, 'first')
-    return buildSession(person, readAtMs)
-  })
+  const { people, readAtMs } = await signIn(email, password)
+  return buildSession(people[0], readAtMs)
 }
 
-// For whoever can ask the person which office to enter: with more than one access under this e-mail and
-// password, answers the list instead of a session
-export async function loginOrChoose(email: string, password: string): Promise<LoginResponse | OfficeChoice> {
-  return countingFailures(email, async () => {
-    const readAtMs = Date.now()
-    const people = await peopleWithPassword(email, password, 'all')
-    return people.length > 1 ? offerChoice(people) : buildSession(people[0], readAtMs)
-  })
-}
-
-async function countingFailures<T>(email: string, signIn: () => Promise<T>): Promise<T> {
+// Checks the e-mail and password within the budget of tries of the account. people: every active access
+// they open, never empty (nobody → 401); readAtMs: the moment before reading them, for buildSession
+export async function signIn(email: string, password: string): Promise<{ people: SessionPerson[]; readAtMs: number }> {
   const attemptsKey = loginAttemptsKey(email)
-  if (Number((await redis.get(attemptsKey)) ?? 0) >= loginBudget()) {
+  // Counted before the password is checked (~100 ms): tries sent together cannot all find the counter low
+  if ((await countAttempt(attemptsKey)) > loginBudget()) {
     throw new AppError(429, 'Muitas tentativas de login. Tente de novo em alguns minutos.')
   }
+  // Before reading anyone: the password may change while it is checked
+  const readAtMs = Date.now()
   try {
-    const result = await signIn()
-    await redis.del(attemptsKey)
-    return result
+    const { people, all } = await peopleWithPassword(email, password)
+    // Only who opens every access of this e-mail clears the wrong tries: an office could otherwise create
+    // an access with a password it knows and use it to keep guessing the one of another office
+    if (all) await redis.del(attemptsKey)
+    else await giveAttemptBack(attemptsKey)
+    return { people, readAtMs }
   } catch (err) {
-    if (err instanceof AppError && err.statusCode === 401) {
-      const failures = await redis.incr(attemptsKey)
-      if (failures === 1) await redis.expire(attemptsKey, LOGIN_WINDOW_SECONDS)
-    }
+    if (!(err instanceof AppError && err.statusCode === 401)) await giveAttemptBack(attemptsKey)
     throw err
   }
+}
+
+// The key always starts with its expiry, in the same step
+async function countAttempt(key: string): Promise<number> {
+  const res = await redis.multi().set(key, '0', 'EX', LOGIN_WINDOW_SECONDS, 'NX').incr(key).exec()
+  const [error, count] = res?.[1] ?? []
+  if (error || typeof count !== 'number') throw error ?? new Error('login attempt not counted')
+  return count
+}
+
+// It was not a wrong password. Expired meanwhile: starts at 1 and goes to 0, never below
+async function giveAttemptBack(key: string): Promise<void> {
+  await redis.multi().set(key, '1', 'EX', LOGIN_WINDOW_SECONDS, 'NX').decr(key).exec()
 }
 
 type WithOrganization<T> = T & { organization: { name: string } | null }
@@ -129,38 +133,27 @@ export const clientSessionPerson = (clientUser: WithOrganization<ClientUser>): S
   orgName: clientUser.organization?.name ?? null, sessionVersion: clientUser.sessionVersion,
 })
 
-// The active people this e-mail and password open, staff first; nobody → 401
-async function peopleWithPassword(email: string, password: string, howMany: 'first' | 'all'): Promise<SessionPerson[]> {
-  const people: SessionPerson[] = []
-  // Try User table first
-  // E-mails are stored in lower case; the comparison ignores case for older rows typed otherwise
-  const user = await prisma.user.findFirst({
-    where: { email: { equals: email.trim(), mode: 'insensitive' } },
-    include: { organization: { select: { name: true } } },
-  })
-  // A deactivated staff member keeps the row (history, authorship) but never signs in again
-  if (user && (await verifyPassword(password, user.passwordHash)) && user.isActive) {
-    people.push(staffSessionPerson(user))
-    if (howMany === 'first') return people
-  }
-
+// The active people this e-mail and password open, staff first; nobody → 401. all: no other active access
+// has this e-mail with another password
+async function peopleWithPassword(email: string, password: string): Promise<{ people: SessionPerson[]; all: boolean }> {
+  const organization = { select: { name: true } }
   // ClientUser (portal login): the e-mail is unique per organization, not globally, so the same one can
   // belong to several offices (e.g. a company served by two of them), each with its own password
-  const clientUserCandidates = await prisma.clientUser.findMany({
-    where: { email: { equals: email.trim(), mode: 'insensitive' }, isActive: true },
-    include: { organization: { select: { name: true } } },
-  })
+  const [user, clientUsers] = await Promise.all([
+    prisma.user.findFirst({ where: { email: sameEmail(email) }, include: { organization } }),
+    prisma.clientUser.findMany({ where: { email: sameEmail(email), isActive: true }, include: { organization } }),
+  ])
   // Nobody with this e-mail: still one password check (same time as a real account)
-  if (!user && clientUserCandidates.length === 0) await verifyPassword(password, DUMMY_HASH)
-  for (const clientUser of clientUserCandidates) {
-    if (await verifyPassword(password, clientUser.passwordHash)) {
-      people.push(clientSessionPerson(clientUser))
-      if (howMany === 'first') return people
-    }
-  }
+  if (!user && clientUsers.length === 0) await verifyPassword(password, DUMMY_HASH)
 
+  const people: SessionPerson[] = []
+  // A deactivated staff member keeps the row (history, authorship) but never signs in again
+  if (user && (await verifyPassword(password, user.passwordHash)) && user.isActive) people.push(staffSessionPerson(user))
+  for (const clientUser of clientUsers) {
+    if (await verifyPassword(password, clientUser.passwordHash)) people.push(clientSessionPerson(clientUser))
+  }
   if (people.length === 0) throw new AppError(401, 'Credenciais inválidas')
-  return people
+  return { people, all: people.length === clientUsers.length + (user?.isActive ? 1 : 0) }
 }
 
 // What a refresh token points to. sessionVersion: the person's number when the session was opened, so

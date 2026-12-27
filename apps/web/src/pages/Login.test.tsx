@@ -85,6 +85,7 @@ describe('mais de uma contabilidade', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('A escolha expirou')
     expect(screen.getByLabelText('E-mail')).toHaveValue('ana@exemplo.com.br')
     expect(screen.getByLabelText('Senha')).toHaveValue('')
+    expect(screen.getByLabelText('Senha')).toHaveFocus()
   })
 
   it('without connection, the list stays to try again', async () => {
@@ -97,6 +98,7 @@ describe('mais de uma contabilidade', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Horizonte/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível entrar. Tente de novo.')
     expect(screen.getByRole('button', { name: /Meridiano/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Horizonte/ })).toHaveFocus()
   })
 
   it('"Usar outro e-mail" goes back to the form', async () => {

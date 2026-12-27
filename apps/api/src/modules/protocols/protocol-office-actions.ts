@@ -123,7 +123,7 @@ export async function updateProtocolPayment(
     return tx.protocol.findUniqueOrThrow({ where: { id: protocol.id } })
   })
   // Saved again with the same values: nothing to tell
-  const changed = String(updated.amount) !== String(protocol.amount) || updated.dueDate?.getTime() !== protocol.dueDate?.getTime()
+  const changed = String(updated.amount) !== String(protocol.amount) || fmtDate(updated.dueDate) !== fmtDate(protocol.dueDate)
   if (changed) await tellClientProtocolChanged(updated, { userId: actor.id, name: staff?.name ?? 'Escritório' })
   return updated
 }

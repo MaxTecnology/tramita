@@ -11,7 +11,9 @@ import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { deliver, type NoticeAttempt } from './notice-delivery'
 import { deliverRecurringNotice } from './recurring-notice-delivery'
 
-const EVENT_FLAG_MAP: Record<string, keyof NotificationConfig> = {
+// Each recurring task of the message follows its own switches (see deliverRecurringNotice)
+type SwitchedEvent = Exclude<NotificationEvent, 'RECURRING_TASKS_CREATED' | 'RECURRING_TASKS_ADJUSTED'>
+const EVENT_FLAG_MAP: Record<SwitchedEvent, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
   TASK_MOVED: 'taskMoved',
   TASK_COMPLETED: 'taskCompleted',
@@ -48,7 +50,11 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
   // é uma escolha explícita por coluna, não o aviso genérico de qualquer movimentação. Outras
   // configurações da org (token do WhatsApp, master switches whatsappEnabled/emailEnabled) ainda
   // se aplicam — só o gate por evento (config.taskMoved etc) é ignorado.
-  const isEnabled = (config[EVENT_FLAG_MAP[event]] as boolean | undefined) ?? false
+  const flags: Partial<Record<string, keyof NotificationConfig>> = EVENT_FLAG_MAP
+  const flag = flags[event]
+  // During a deploy the API may be newer than this worker: kept to be tried again, not dropped as switched off
+  if (!flag) throw new Error(`notice of an unknown event: ${event}`)
+  const isEnabled = config[flag] === true
   if (!isEnabled && !forceChannels) return false
 
   if (recipientType === 'USER') {

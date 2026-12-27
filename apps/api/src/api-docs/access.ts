@@ -11,7 +11,7 @@ import { updateSlaPreferenceSchema } from '@/modules/sla/sla.schema'
 
 // Login, accounts, the office subscription and the AutoHubs master panel
 export const ACCESS_DOCS: RouteDocs = {
-  'POST /auth/login': { summary: 'Entrar com e-mail e senha', description: 'Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar. Com `chooseOffice: true`, se o mesmo e-mail e senha abrirem mais de um acesso, a resposta traz `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão.', body: loginBodySchema },
+  'POST /auth/login': { summary: 'Entrar com e-mail e senha', description: 'Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar. Aceita 30 logins por minuto do mesmo endereço IP (configurável). Com `chooseOffice: true`, se o mesmo e-mail e senha abrirem mais de um acesso, a resposta traz `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão.', body: loginBodySchema },
   'POST /auth/login/office': { summary: 'Entrar na contabilidade escolhida', description: 'Pública. Troca o `choiceToken` do login pela sessão do acesso escolhido em `accounts`. O código vale 5 minutos e uma única vez; 401 se venceu, já foi usado ou o acesso mudou nesse meio-tempo.', body: enterOfficeSchema },
   'POST /auth/refresh': { summary: 'Renovar a sessão', description: 'Troca o `refreshToken` por um novo par de tokens. Recusa a sessão de usuário desativado ou com papel alterado.', body: refreshBodySchema },
   'POST /auth/logout': { summary: 'Sair', description: 'Invalida o `refreshToken` informado.', body: logoutBodySchema },

@@ -913,3 +913,12 @@ Para quando a tela for mexida (push como terceiro canal):
 - `Notifications.test.tsx`: "saved but the answer was lost" prova a trava e o descarte da remoção do token, não o descarte das
   outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
 - O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.
+
+## Login: pontos da auditoria de 2026-12-27 que ficaram
+
+- **Senha digitada pelo escritório (decisão do Max):** quem digitou a senha de um cliente pode tentar a mesma em outro
+  escritório que atenda o mesmo e-mail; com a escolha no login, vê o nome dele. Recomendado: só a própria pessoa cria a
+  senha, pelo convite.
+- **Tempo de resposta:** cada acesso com o mesmo e-mail custa uma conferência de senha (~100 ms), então o tempo de um login
+  errado indica que o e-mail tem mais de um acesso. Não diz em quais escritórios. Igualar custaria CPU em todo login.
+- **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.

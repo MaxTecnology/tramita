@@ -76,8 +76,8 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /protocols/unpaid': { summary: 'Guias não pagas', querystring: unpaidGuidesQuerySchema },
   'GET /protocols': { summary: 'Listar protocolos', querystring: listProtocolsQuerySchema },
   'GET /protocols/:id': { summary: 'Detalhe do protocolo' },
-  'POST /protocols/:id/replace': { summary: 'Trocar o arquivo do protocolo', upload: {} },
-  'PATCH /protocols/:id/payment': { summary: 'Atualizar pagamento da guia', body: updateProtocolPaymentSchema },
+  'POST /protocols/:id/replace': { summary: 'Trocar o arquivo do protocolo', description: 'Avisa o cliente ("Documento atualizado") no sino e pelos canais ligados.', upload: {} },
+  'PATCH /protocols/:id/payment': { summary: 'Atualizar pagamento da guia', description: 'Corrige o valor ou o vencimento. Se algo mudou de fato, avisa o cliente ("Documento atualizado") no sino e pelos canais ligados.', body: updateProtocolPaymentSchema },
   'POST /protocols/:id/cancel': { summary: 'Cancelar protocolo', body: cancelProtocolSchema },
   'GET /protocols/:id/receipt': { summary: 'Recibo do protocolo em PDF' },
 }

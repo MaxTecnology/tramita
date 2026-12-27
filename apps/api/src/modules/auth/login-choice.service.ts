@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import { AppError } from '@/errors/AppError'
-import { buildSession, clientSessionPerson, staffSessionPerson, type SessionPerson } from '@/modules/auth/auth.service'
+import { buildSession, clientSessionPerson, signIn, staffSessionPerson, type SessionPerson } from '@/modules/auth/auth.service'
 import type { LoginResponse, OfficeChoice } from '@/modules/auth/auth.types'
 
 // The same e-mail and password may open more than one access (a client of two offices). Who signs in
@@ -19,7 +19,13 @@ const storedChoiceSchema = z.array(z.object({
   sessionVersion: z.number(),
 }))
 
-export async function offerChoice(people: SessionPerson[]): Promise<OfficeChoice> {
+// For a caller that can ask: with one access only, straight in
+export async function loginOrChoose(email: string, password: string): Promise<LoginResponse | OfficeChoice> {
+  const { people, readAtMs } = await signIn(email, password)
+  return people.length > 1 ? offerChoice(people) : buildSession(people[0], readAtMs)
+}
+
+async function offerChoice(people: SessionPerson[]): Promise<OfficeChoice> {
   const choiceToken = uuidv4()
   const stored: z.infer<typeof storedChoiceSchema> = people.map((p) => ({
     id: p.id, kind: p.role === 'CLIENT' ? 'CLIENT' : 'STAFF', sessionVersion: p.sessionVersion,

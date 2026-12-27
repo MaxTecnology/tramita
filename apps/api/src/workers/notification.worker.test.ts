@@ -90,6 +90,29 @@ describe('deliverNotification — Column.notifyClient forceChannels', () => {
     expect(sentBody).toContain('Guia DARF outubro/2026')
   })
 
+  it('PROTOCOL_UPDATED goes out with its own text, and follows the "protocolCreated" switch', async () => {
+    const { org, client, task } = await setup(false)
+    const data: NotificationJob = {
+      event: 'PROTOCOL_UPDATED', organizationId: org.id, clientId: client.id, taskId: task.id,
+      metadata: { protocolTitle: 'Guia DAS', paymentInfo: '\nValor: R$ 12,00' },
+    }
+    await prisma.notificationConfig.update({ where: { organizationId: org.id }, data: { protocolCreated: false } })
+    await deliverNow(data)
+    expect(maximizebot.sendWhatsApp).not.toHaveBeenCalled()
+
+    await prisma.notificationConfig.update({ where: { organizationId: org.id }, data: { protocolCreated: true } })
+    await deliverNow(data)
+    expect(maximizebot.sendWhatsApp).toHaveBeenCalledTimes(1)
+    const body = (maximizebot.sendWhatsApp as ReturnType<typeof vi.fn>).mock.calls[0][1].body as string
+    expect(body).toContain('*Guia DAS* foi atualizado.\nValor: R$ 12,00')
+  })
+
+  it('an event this version does not know is an error (kept for another try), not a notice switched off', async () => {
+    const { org, client, task } = await setup(false)
+    const fromNewerApi = JSON.parse(JSON.stringify({ event: 'EVENT_OF_A_NEWER_VERSION', organizationId: org.id, clientId: client.id, taskId: task.id, metadata: {} }))
+    await expect(deliverNow(fromNewerApi)).rejects.toThrow('EVENT_OF_A_NEWER_VERSION')
+  })
+
   it('does nothing for TASK_MOVED when config.taskMoved is off and no forceChannels is present (no behavior change)', async () => {
     const { org, client, task } = await setup(false)
 

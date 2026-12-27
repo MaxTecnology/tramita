@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { sameEmail } from '@/lib/email-match'
 import { subscriptionStopped } from '@/lib/subscription'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
@@ -84,7 +85,7 @@ async function bodyFor(organizationId: string, data: Prisma.JsonValue): Promise<
   const departmentIds = departments.map((d) => d.departmentId)
 
   const existing = await prisma.clientUser.findFirst({
-    where: { organizationId, email: { equals: contact.email, mode: 'insensitive' } },
+    where: { organizationId, email: sameEmail(contact.email) },
     select: { id: true, isActive: true },
   })
   if (existing && !existing.isActive) return CONTACT_INACTIVE

@@ -286,7 +286,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - **Path:** `/auth/login`
 - **Tags:** Autenticação
 
-Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar. Com `chooseOffice: true`, se o mesmo e-mail e senha abrirem mais de um acesso, a resposta traz `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão.
+Devolve `accessToken` (15 min) e `refreshToken`. Depois de 10 tentativas erradas (configurável) numa janela de 15 minutos, a conta fica bloqueada até a janela acabar. Aceita 30 logins por minuto do mesmo endereço IP (configurável). Com `chooseOffice: true`, se o mesmo e-mail e senha abrirem mais de um acesso, a resposta traz `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão.
 
 **Quem pode:** público
 
@@ -5498,6 +5498,8 @@ no additional properties
 - **Path:** `/protocols/{id}/replace`
 - **Tags:** Protocolos
 
+Avisa o cliente ("Documento atualizado") no sino e pelos canais ligados.
+
 **Quem pode:** Admin, Gerente, Membro
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -5541,6 +5543,8 @@ no additional properties
 - **Method:** `PATCH`
 - **Path:** `/protocols/{id}/payment`
 - **Tags:** Protocolos
+
+Corrige o valor ou o vencimento. Se algo mudou de fato, avisa o cliente ("Documento atualizado") no sino e pelos canais ligados.
 
 **Quem pode:** Admin, Gerente, Membro
 

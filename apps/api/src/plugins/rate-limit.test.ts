@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
-import rateLimitPlugin, { importRateLimitKey, organizationRateLimit } from './rate-limit'
+import rateLimitPlugin, { importRateLimitKey, organizationRateLimit, signInRateLimit } from './rate-limit'
 import { generateAccessToken } from '@/lib/jwt'
 
 // A small budget to see the limit work: 2 per IP (no login), 3 per signed-in user
@@ -22,9 +22,12 @@ afterAll(async () => {
   process.env.RATE_LIMIT_USER_MAX = saved.user
 })
 
-const bearer = (sub: string) => `Bearer ${generateAccessToken({ sub, role: 'ORG_MEMBER', organizationId: 'org1' })}`
+// Counters live in Redis for a minute: people and address of this run only, so running again is not refused
+const run = Date.now()
+const address = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
+const bearer = (sub: string) => `Bearer ${generateAccessToken({ sub: `${sub}-${run}`, role: 'ORG_MEMBER', organizationId: 'org1' })}`
 const hit = (headers: Record<string, string> = {}, method: 'GET' | 'OPTIONS' = 'GET') =>
-  app.inject({ method, url: '/ping', headers, remoteAddress: '10.0.0.9' }).then((r) => r.statusCode)
+  app.inject({ method, url: '/ping', headers, remoteAddress: address }).then((r) => r.statusCode)
 
 describe('limite de requisições', () => {
   it('each signed-in person has their own budget, even behind the same IP (an office NAT)', async () => {
@@ -94,5 +97,27 @@ describe('limite por escritório (importação)', () => {
     process.env.RATE_LIMIT_IMPORT_FACTOR = 'abc'
     expect(() => organizationRateLimit(10, '1 hour', 't')).toThrow(/RATE_LIMIT_IMPORT_FACTOR/)
     process.env.RATE_LIMIT_IMPORT_FACTOR = '1'
+  })
+})
+
+describe('limite do login', () => {
+  it('counts by address even with valid tokens of several accounts, apart from the general budget', async () => {
+    const before = process.env.RATE_LIMIT_LOGIN_IP_MAX
+    process.env.RATE_LIMIT_LOGIN_IP_MAX = '2'
+    const loginApp = Fastify()
+    try {
+      await loginApp.register(rateLimitPlugin)
+      loginApp.post('/login', { config: { rateLimit: signInRateLimit() } }, async () => ({ ok: true }))
+      await loginApp.ready()
+      const attempt = (sub: string, remoteAddress = address) =>
+        loginApp.inject({ method: 'POST', url: '/login', headers: { authorization: bearer(sub) }, remoteAddress }).then((r) => r.statusCode)
+      expect([await attempt('ana'), await attempt('bia'), await attempt('caio')]).toEqual([200, 200, 429])
+      const refused = await loginApp.inject({ method: 'POST', url: '/login', remoteAddress: address })
+      expect(JSON.parse(refused.body).message).toBe('Muitas tentativas seguidas. Espere um minuto e tente de novo.')
+      expect(await attempt('ana', address.replace('10.', '11.'))).toBe(200)
+    } finally {
+      await loginApp.close()
+      process.env.RATE_LIMIT_LOGIN_IP_MAX = before
+    }
   })
 })

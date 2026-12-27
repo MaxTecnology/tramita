@@ -21,6 +21,9 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [choice, setChoice] = useState<OfficeChoiceData | null>(null)
 
+  // Back from the choice of office: the form is new on the screen, and the password was cleared
+  const [returned, setReturned] = useState(false)
+
   function enter(session: SessionResponse) {
     saveSession(session)
     navigate(homeForRole(session.user.role))
@@ -51,7 +54,7 @@ export default function Login() {
   if (choice) {
     return (
       <AuthShell>
-        <OfficeChoice choice={choice} onEntered={enter} onBack={(message) => { setChoice(null); setError(message ?? '') }} />
+        <OfficeChoice choice={choice} onEntered={enter} onBack={(message) => { setChoice(null); setReturned(true); setError(message ?? '') }} />
       </AuthShell>
     )
   }
@@ -86,6 +89,7 @@ export default function Login() {
           </div>
           <PasswordField
             id="password"
+            autoFocus={returned}
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

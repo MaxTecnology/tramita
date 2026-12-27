@@ -107,7 +107,7 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 ```
 
 → Usuário da equipe desativado (`isActive=false`) não entra (401, como credencial inválida).
-→ Senha errada conta por conta (e-mail): depois de `RATE_LIMIT_LOGIN_MAX` falhas (padrão 10) em 15 min → 429 `'Muitas tentativas de login. Tente de novo em alguns minutos.'`; login certo zera. E-mail inexistente faz a mesma conferência de senha (sem pista de tempo). Os limites por IP/usuário do plugin ficam no Redis.
+→ Senha errada conta por conta (e-mail): depois de `RATE_LIMIT_LOGIN_MAX` falhas (padrão 10) em 15 min → 429 `'Muitas tentativas de login. Tente de novo em alguns minutos.'`; a tentativa é contada antes de conferir a senha (rajada não passa do limite) e devolvida se a senha estava certa; só zera a contagem quem abre **todos** os acessos ativos daquele e-mail (o acesso de um escritório não serve para tentar a senha de outro). `/auth/login` e `/auth/login/office` têm limite próprio por IP, com ou sem token: `RATE_LIMIT_LOGIN_IP_MAX` por minuto (padrão 30). A busca do e-mail ignora maiúsculas, sem curingas (`src/lib/email-match.ts`). E-mail inexistente faz a mesma conferência de senha (sem pista de tempo). Os limites por IP/usuário do plugin ficam no Redis.
 
 → Mesmo e-mail e senha em mais de um acesso (cliente de dois escritórios, ou equipe de um e cliente de outro): com `chooseOffice: true` responde `{ choiceToken, accounts: [{ id, role, orgName }] }` no lugar da sessão, só com os acessos ativos cuja senha confere. Sem o campo (tela antiga aberta), entra no primeiro, equipe antes de cliente.
 
@@ -684,7 +684,7 @@ Portal centrado em documentos (spec `docs/superpowers/specs/2026-11-12-portal-cl
 ## Escritório — guias e ações no documento enviado (2026-11-12)
 
 ### POST `/tasks/:id/documents/deliveries` — body `{ name, requiresPayment? }`
-### POST `/tasks/:id/documents/deliveries/:reqId/upload` — multipart: `amount` (obrigatório se a entrega exige pagamento → 400 `'Informe o valor da guia'`), `paymentDueDate` (AAAA-MM-DD, padrão = prazo da tarefa) **antes** do arquivo. Gera/atualiza o protocolo e avisa o cliente (`PROTOCOL_CREATED`, variável `{{paymentInfo}}` com valor e vencimento). Reentregar guia já paga → 409
+### POST `/tasks/:id/documents/deliveries/:reqId/upload` — multipart: `amount` (obrigatório se a entrega exige pagamento → 400 `'Informe o valor da guia'`), `paymentDueDate` (AAAA-MM-DD, padrão = prazo da tarefa) **antes** do arquivo. Gera/atualiza o protocolo e avisa o cliente (`PROTOCOL_CREATED` no primeiro envio, `PROTOCOL_UPDATED` na reentrega, variável `{{paymentInfo}}` com valor e vencimento). Reentregar guia já paga → 409
 ### POST `/tasks/:taskId/protocols` — aceita também `requiresPayment`, `amount`; grava `competence` da tarefa
 ### POST `/protocols/:id/replace` — multipart (arquivo + `amount?`/`paymentDueDate?`): substitui o arquivo no mesmo protocolo (evento `REPLACED` com `previousAttachmentId`), cliente é avisado de novo; 409 se paga ou cancelada
 ### PATCH `/protocols/:id/payment` — `{ amount?, dueDate? }` (evento `AMOUNT_CHANGED` com antes → depois); 409 se paga. Se o valor ou o vencimento mudou de fato, avisa o cliente: `PROTOCOL_UPDATED` (e-mail/WhatsApp) + sino. Trocar o arquivo usa o mesmo aviso; os dois seguem a chave `protocolCreated`

@@ -3,11 +3,12 @@ import rateLimit from '@fastify/rate-limit'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { verifyAccessToken } from '@/lib/jwt'
 import { redis } from '@/lib/redis'
+import { AppError } from '@/errors/AppError'
 
 // Budgets per minute. Signed in: per person (an office shares one public IP — a per-IP budget would
 // throttle a whole team in normal use). Not signed in (login, sign-up, forged tokens): per IP and
 // tighter, against brute force. The E2E suite raises both (every spec runs from 127.0.0.1).
-function budget(name: 'RATE_LIMIT_MAX' | 'RATE_LIMIT_USER_MAX' | 'RATE_LIMIT_IMPORT_FACTOR', fallback: number): number {
+function budget(name: 'RATE_LIMIT_MAX' | 'RATE_LIMIT_USER_MAX' | 'RATE_LIMIT_IMPORT_FACTOR' | 'RATE_LIMIT_LOGIN_IP_MAX', fallback: number): number {
   const raw = process.env[name]
   const value = raw ? Number(raw) : fallback
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} inválido: ${raw}`)
@@ -57,6 +58,22 @@ export function organizationRateLimit(max: number, timeWindow: string, tag: stri
   }
 }
 
+// Signing in: always by address (a valid token of another account must not open a new budget) and tighter
+// than the general one; an office behind one address still signs a whole team in
+export function signInRateLimit() {
+  return {
+    max: budget('RATE_LIMIT_LOGIN_IP_MAX', 30),
+    timeWindow: '1 minute',
+    keyGenerator: (request: FastifyRequest) => `sign-in:${request.ip}`,
+  }
+}
+
+// Shown as it is by the screens (the login among them)
+function tooManyRequests(ttlMs: number): string {
+  const minutes = Math.max(1, Math.ceil(ttlMs / 60_000))
+  return `Muitas tentativas seguidas. Espere ${minutes === 1 ? 'um minuto' : `${minutes} minutos`} e tente de novo.`
+}
+
 export const REDIS_UNAVAILABLE = 'O sistema está ocupado agora. Tente de novo em instantes.'
 
 // ioredis gives up on a command after maxRetriesPerRequest when Redis cannot be reached
@@ -72,6 +89,7 @@ export default fp(async function (app: FastifyInstance) {
     redis,
     skipOnError: true,
     timeWindow: '1 minute',
+    errorResponseBuilder: (_request, { ttl }) => new AppError(429, tooManyRequests(ttl)),
     // CORS preflights carry no work and would halve the real budget
     allowList: (request) => request.method === 'OPTIONS',
     keyGenerator: (request) => {

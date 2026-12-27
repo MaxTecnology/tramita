@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { AppError } from '@/errors/AppError'
-import { login, loginOrChoose, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
-import { enterOffice } from '@/modules/auth/login-choice'
+import { login, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
+import { enterOffice, loginOrChoose } from '@/modules/auth/login-choice.service'
+import { signInRateLimit } from '@/plugins/rate-limit'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import {
   loginBodySchema,
@@ -13,7 +14,9 @@ import {
 } from '@/modules/auth/auth.schema'
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post('/login', async (request, reply) => {
+  const perAddress = { config: { rateLimit: signInRateLimit() } }
+
+  app.post('/login', perAddress, async (request, reply) => {
     const result = loginBodySchema.safeParse(request.body)
     if (!result.success) {
       throw new AppError(400, result.error.errors[0].message)
@@ -23,7 +26,7 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.status(200).send(data)
   })
 
-  app.post('/login/office', async (request, reply) => {
+  app.post('/login/office', perAddress, async (request, reply) => {
     const result = enterOfficeSchema.safeParse(request.body)
     if (!result.success) {
       throw new AppError(400, result.error.errors[0].message)

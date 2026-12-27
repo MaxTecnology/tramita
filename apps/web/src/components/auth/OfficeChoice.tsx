@@ -11,6 +11,9 @@ export interface OfficeChoiceData {
   accounts: { id: string; role: string; orgName: string | null }[]
 }
 
+const accessLabel = (role: string) =>
+  role === 'CLIENT' ? 'Portal do cliente' : role === 'MASTER' ? 'Administração do Tramita' : 'Equipe do escritório'
+
 interface Props {
   choice: OfficeChoiceData
   onEntered: (session: SessionResponse) => void
@@ -25,7 +28,12 @@ export function OfficeChoice({ choice, onEntered, onBack }: Props) {
   // The form is gone: whoever uses a screen reader or the keyboard lands on the new question
   useEffect(() => heading.current?.focus(), [])
 
-  async function enter(accountId: string) {
+  // The buttons go disabled while entering and lose the focus: a failed try gives it back
+  const tried = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => { if (error) tried.current?.focus() }, [error])
+
+  async function enter(accountId: string, button: HTMLButtonElement) {
+    tried.current = button
     setError('')
     setEntering(true)
     try {
@@ -51,12 +59,12 @@ export function OfficeChoice({ choice, onEntered, onBack }: Props) {
             <button
               type="button"
               disabled={entering}
-              onClick={() => enter(account.id)}
+              onClick={(e) => enter(account.id, e.currentTarget)}
               className="flex w-full items-center gap-3 rounded-md border border-border bg-card px-4 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
             >
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-medium text-foreground">{account.orgName ?? 'AutoHubs'}</span>{' '}
-                <span className="block text-sm text-muted-foreground">{account.role === 'CLIENT' ? 'Portal do cliente' : 'Equipe do escritório'}</span>
+                <span className="block text-sm text-muted-foreground">{accessLabel(account.role)}</span>
               </span>
               <ChevronRight size={18} aria-hidden className="shrink-0 text-muted-foreground" />
             </button>
