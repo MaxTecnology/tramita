@@ -921,4 +921,8 @@ Para quando a tela for mexida (push como terceiro canal):
   senha, pelo convite.
 - **Tempo de resposta:** cada acesso com o mesmo e-mail custa uma conferência de senha (~100 ms), então o tempo de um login
   errado indica que o e-mail tem mais de um acesso. Não diz em quais escritórios. Igualar custaria CPU em todo login.
+- **Convite não aceito em outro escritório:** a linha fica ativa sem senha conhecida, então o login certo da pessoa conta
+  como tentativa (429 no 11º em 15 minutos). Ignorar essas linhas exige garantir que `passwordSetAt` vazio nunca tem senha real.
+- **Trocar a senha estando logado:** a senha atual não tem limite de tentativas próprio, só o geral por pessoa. Exige uma
+  sessão já aberta; vale um contador por pessoa.
 - **Bloqueio de propósito:** 10 erros em 15 minutos bloqueiam o login daquele e-mail, venha de quem vier.

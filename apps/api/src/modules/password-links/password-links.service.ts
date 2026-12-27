@@ -366,7 +366,7 @@ export async function usePasswordLink(token: string, password: string): Promise<
 
   // A new password ends the sessions opened with the old one
   await revokeSessions(person.id)
-  await clearLoginAttempts(person.email)
+  await clearLoginAttempts(person.id, person.email)
   // Read again after the cutoff above: the role may have changed, or the access ended, while the password was
   // being saved
   const readAtMs = Date.now()

@@ -122,6 +122,16 @@ describe('ações do escritório no protocolo', () => {
     expect(queue.enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ event: 'PROTOCOL_UPDATED' }))
   })
 
+  it('the same payment saved twice at once tells the client once', async () => {
+    const { protocol, auth } = await setup()
+    vi.mocked(queue.enqueueNotification).mockClear()
+    const save = () => app.inject({
+      method: 'PATCH', url: `/protocols/${protocol.id}/payment`, headers: { authorization: auth }, payload: { amount: '321.09' },
+    })
+    expect((await Promise.all([save(), save(), save()])).map((r) => r.statusCode)).toEqual([200, 200, 200])
+    expect(queue.enqueueNotification).toHaveBeenCalledTimes(1)
+  })
+
   it('replace and delivery refuse a forbidden file type before uploading anything', async () => {
     const { protocol, task, deliverable, auth } = await setup()
     const html = () => multipartBody({}, { filename: 'pagina.html', contentType: 'application/pdf', content: '<script>' })

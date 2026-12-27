@@ -81,6 +81,31 @@ describe('tentativas de login por conta', () => {
       expect(statuses).toEqual([200, 200, 200, 429])
     })
 
+    it('the same against someone of the staff, who comes first in the login', async () => {
+      const { email, own } = await twoOffices()
+      const staff = await createTestUser((await createTestOrg((await createTestPlan()).id)).id)
+      await prisma.user.update({ where: { id: staff.id }, data: { email, passwordHash: await bcrypt.hash('Equipe@123', 10) } })
+      const statuses: number[] = []
+      for (const guess of ['Um@123456', 'Dois@12345', 'Tres@12345', 'Equipe@123']) {
+        await prisma.clientUser.update({ where: { id: own.id }, data: { passwordHash: await bcrypt.hash(guess, 10) } })
+        statuses.push((await login(email, guess)).statusCode)
+      }
+      expect(statuses).toEqual([200, 200, 200, 429])
+    })
+
+    it('nor when the own access is deactivated while its link is being used', async () => {
+      const { email, own } = await twoOffices()
+      for (let i = 0; i < 3; i++) await login(email, 'palpite')
+      // Lands between the new password being saved and the tries being cleared
+      const smembers = redis.smembers.bind(redis)
+      vi.spyOn(redis, 'smembers').mockImplementationOnce(async (key) => {
+        await prisma.clientUser.update({ where: { id: own.id }, data: { isActive: false } })
+        return smembers(key)
+      })
+      expect((await createByLink(own.id, 'Nova@12345')).statusCode).toBe(401)
+      expect((await login(email, 'SenhaB@123')).statusCode).toBe(429)
+    })
+
     const createByLink = async (clientUserId: string, password: string) => {
       const token = randomBytes(32).toString('base64url')
       await prisma.passwordLink.create({ data: { kind: 'INVITE', clientUserId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } })
@@ -104,6 +129,17 @@ describe('tentativas de login por conta', () => {
   })
 })
 
+describe('falha do sistema no meio do login', () => {
+  it('is not a wrong try', async () => {
+    vi.stubEnv('RATE_LIMIT_LOGIN_MAX', '2')
+    const user = await createTestUser((await createTestOrg((await createTestPlan()).id)).id)
+    const down = vi.spyOn(bcrypt, 'compare').mockImplementation(() => Promise.reject(new Error('down')))
+    for (let i = 0; i < 4; i++) expect((await login(user.email, 'Test@1234')).statusCode).toBe(500)
+    down.mockRestore()
+    expect((await login(user.email, 'Test@1234')).statusCode).toBe(200)
+  })
+})
+
 describe('limite de logins por endereço', () => {
   it('both sign-in routes have it', async () => {
     vi.stubEnv('RATE_LIMIT_LOGIN_IP_MAX', '2')
@@ -123,6 +159,16 @@ describe('limite de logins por endereço', () => {
 })
 
 describe('e-mail digitado no login', () => {
+  it('two staff rows that differ only in case (older sign-ups): each one enters with their own password', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const tag = Date.now()
+    const first = await createTestUser(org.id, { email: `Caixa${tag}@test.com`, password: 'Um@1234567' })
+    const second = await createTestUser(org.id, { email: `caixa${tag}@test.com`, password: 'Dois@123456' })
+    const idOf = (res: { body: string }) => JSON.parse(res.body).user.id
+    expect(idOf(await login(second.email, 'Um@1234567'))).toBe(first.id)
+    expect(idOf(await login(second.email, 'Dois@123456'))).toBe(second.id)
+  })
+
   it('ignores upper and lower case, but "_" and "%" are not wildcards', async () => {
     const org = await createTestOrg((await createTestPlan()).id)
     const tag = Date.now()

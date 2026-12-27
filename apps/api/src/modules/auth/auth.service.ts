@@ -74,11 +74,12 @@ function loginBudget(): number {
   const value = Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 10)
   return Number.isInteger(value) && value > 0 ? value : 10
 }
-// After creating a new password. Not when the e-mail has other accesses: the tries may be against those
-export async function clearLoginAttempts(email: string): Promise<void> {
-  const where = { email: sameEmail(email), isActive: true }
-  const [staff, clients] = await Promise.all([prisma.user.count({ where }), prisma.clientUser.count({ where })])
-  if (staff + clients > 1) return
+// After the person creates a new password. Only when theirs is the one active access of the e-mail: the tries
+// may be against another (theirs may also have been deactivated meanwhile, leaving just the other)
+export async function clearLoginAttempts(personId: string, email: string): Promise<void> {
+  const active = { where: { email: sameEmail(email), isActive: true }, select: { id: true } }
+  const [staff, clients] = await Promise.all([prisma.user.findMany(active), prisma.clientUser.findMany(active)])
+  if ([...staff, ...clients].some((access) => access.id !== personId)) return
   await redis.del(loginAttemptsKey(email))
 }
 // Compared when the e-mail does not exist, so the answer takes as long as for a real account
@@ -142,21 +143,24 @@ async function peopleWithPassword(email: string, password: string): Promise<{ pe
   const organization = { select: { name: true } }
   // ClientUser (portal login): the e-mail is unique per organization, not globally, so the same one can
   // belong to several offices (e.g. a company served by two of them), each with its own password
-  const [user, clientUsers] = await Promise.all([
-    prisma.user.findFirst({ where: { email: sameEmail(email) }, include: { organization } }),
+  // User: one per e-mail, but older sign-ups may have the same one in another case
+  const [users, clientUsers] = await Promise.all([
+    prisma.user.findMany({ where: { email: sameEmail(email) }, include: { organization }, orderBy: { createdAt: 'asc' } }),
     prisma.clientUser.findMany({ where: { email: sameEmail(email), isActive: true }, include: { organization } }),
   ])
   // Nobody with this e-mail: still one password check (same time as a real account)
-  if (!user && clientUsers.length === 0) await verifyPassword(password, DUMMY_HASH)
+  if (users.length === 0 && clientUsers.length === 0) await verifyPassword(password, DUMMY_HASH)
 
   const people: SessionPerson[] = []
   // A deactivated staff member keeps the row (history, authorship) but never signs in again
-  if (user && (await verifyPassword(password, user.passwordHash)) && user.isActive) people.push(staffSessionPerson(user))
+  for (const user of users) {
+    if ((await verifyPassword(password, user.passwordHash)) && user.isActive) people.push(staffSessionPerson(user))
+  }
   for (const clientUser of clientUsers) {
     if (await verifyPassword(password, clientUser.passwordHash)) people.push(clientSessionPerson(clientUser))
   }
   if (people.length === 0) throw new AppError(401, 'Credenciais inválidas')
-  return { people, all: people.length === clientUsers.length + (user?.isActive ? 1 : 0) }
+  return { people, all: people.length === clientUsers.length + users.filter((user) => user.isActive).length }
 }
 
 // What a refresh token points to. sessionVersion: the person's number when the session was opened, so
