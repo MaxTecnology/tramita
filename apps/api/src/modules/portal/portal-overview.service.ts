@@ -3,9 +3,9 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { getClientAccessScope } from '@/modules/client-users/client-access'
-import { approvalInclude, presentApproval } from '@/modules/approvals/approvals.service'
+import { approvalInclude, listApprovalsForClient, presentApprovalForClient } from '@/modules/approvals/approvals.service'
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
-import { clientCanChangeFile } from '@/modules/task-documents/task-documents.service'
+import { clientCanChangeFile, listTaskDocuments } from '@/modules/task-documents/task-documents.service'
 
 const OPEN_REQUEST = ['PENDING', 'REJECTED'] as const
 // A task the office concluded or disregarded asks for nothing more (the client upload is refused too)
@@ -66,7 +66,7 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
   const [guides, openRequests, processesInProgress, unreadComments, pendingApprovals, newDocuments] = await Promise.all([
     prisma.protocol.findMany({
       where: unpaidGuidesWhere(organizationId, clientId, departmentIds),
-      select: { id: true, title: true, dueDate: true, amount: true, task: { select: { title: true } } },
+      select: { id: true, title: true, dueDate: true, amount: true, task: { select: { title: true, visibleToClient: true } } },
       orderBy: { dueDate: 'asc' },
     }),
     prisma.taskDocumentRequirement.findMany({
@@ -131,7 +131,9 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
   // One list of everything that waits for the client, by due date; what has no date comes last
   const todo = [
     ...guides.map((g) => ({
-      kind: 'guide' as const, id: g.id, title: g.title, taskTitle: g.task.title, dueDate: g.dueDate?.toISOString() ?? null,
+      kind: 'guide' as const, id: g.id, title: g.title,
+      // The guide stays when its task is hidden; the title of a hidden task is internal
+      taskTitle: g.task.visibleToClient ? g.task.title : null, dueDate: g.dueDate?.toISOString() ?? null,
       amount: g.amount?.toString() ?? null, rejectionReason: null, link: `/portal/documents/${g.id}`,
     })),
     ...openRequests.map((r) => ({
@@ -226,10 +228,16 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
         uploadedAt: attachment?.createdAt.toISOString() ?? null,
         clientCanChange: clientCanChangeFile(r.status, t.status, t.history.length > 0, !!attachment?.uploadedByClientUserId),
       }))),
-      approvals: await Promise.all(t.approvals.map(presentApproval)),
+      approvals: await Promise.all(t.approvals.map(presentApprovalForClient)),
       unreadMessages: unread.get(t.id) ?? 0,
     }))),
   }
+}
+
+// Documents of one task (an OS of a process), with the approvals that wait for the client in it
+export async function getPortalTaskDocuments(taskId: string, organizationId: string, clientUserId: string) {
+  const documents = await listTaskDocuments(taskId, organizationId, clientUserId)
+  return { ...documents, approvals: await listApprovalsForClient(taskId, organizationId, clientUserId) }
 }
 
 export async function listDocumentRequestMonths(organizationId: string, clientId: string, clientUserId: string) {

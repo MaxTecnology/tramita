@@ -26,6 +26,10 @@ O portal ganhou um visual novo, igual no computador e no celular, e ficou mais d
 **Processos**
 - Quem acompanha mais de uma empresa vê só os processos da empresa escolhida. Antes apareciam misturados.
 
+**Processos: aprovações**
+- Quando vocês pedem aprovação numa tarefa de processo, o cliente responde na própria tarefa, na aba Documentos, com **Aprovar** ou **Pedir ajuste**. Antes ele recebia o aviso e não tinha onde responder.
+- Quem acompanha só alguns departamentos não vê mais os processos que são inteiros de outro.
+
 **Mensagens**
 - O cliente consegue remover uma mensagem da empresa dele em qualquer tela. Em duas delas, o botão não aparecia.
 
@@ -42,5 +46,5 @@ O portal ganhou um visual novo, igual no computador e no celular, e ficou mais d
 
 - O endereço, o e-mail e a senha de cada pessoa.
 - O que cada pessoa vê: só as empresas e os departamentos que acompanha.
-- As telas do escritório, com exceção da página nova do logo.
+- As telas do escritório, com exceção da página nova do logo. Os comentários agora respeitam as quebras de linha.
 - Os avisos por WhatsApp e por e-mail.

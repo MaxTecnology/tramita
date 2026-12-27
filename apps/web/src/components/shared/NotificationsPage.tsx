@@ -15,7 +15,7 @@ const STATUS_TABS: { value: Status; label: string }[] = [
   { value: 'read', label: 'Lidas' },
 ]
 
-const field = 'rounded-md border border-border bg-surface text-foreground text-sm px-2 min-h-[var(--control-h)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const fieldBase = 'rounded-md border border-border bg-surface text-foreground text-sm px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; onOpen?: (n: InAppNotification) => void }) {
   const qc = useQueryClient()
@@ -46,6 +46,9 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
   })
 
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  // The portal has taller controls; the office keeps its own
+  const height = side === 'client' ? 'min-h-[var(--control-h)]' : 'py-1.5'
+  const field = cn(fieldBase, height)
   const types = side === 'staff' ? STAFF_TYPES : CLIENT_TYPES
 
   return (
@@ -56,7 +59,7 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
           type="button"
           onClick={() => readAll.mutate()}
           disabled={readAll.isPending}
-          className="rounded-md border border-border px-3 min-h-[var(--control-h)] text-sm text-foreground hover:bg-neutral-bg disabled:opacity-50"
+          className={cn('rounded-md border border-border px-3 text-sm text-foreground hover:bg-neutral-bg disabled:opacity-50', height)}
         >
           Marcar todas como lidas
         </button>
@@ -69,7 +72,7 @@ export function NotificationsPage({ side, onOpen }: { side: 'staff' | 'client'; 
             role="tab"
             aria-selected={status === t.value}
             onClick={() => setStatus(t.value)}
-            className={cn('rounded px-3 min-h-[calc(var(--control-h-sm)+0.125rem)] text-sm', status === t.value ? 'bg-neutral-bg text-accent font-medium' : 'text-muted-foreground hover:text-foreground')}
+            className={cn('rounded px-3 text-sm', side === 'client' ? 'min-h-[calc(var(--control-h-sm)+0.125rem)]' : 'py-1', status === t.value ? 'bg-neutral-bg text-accent font-medium' : 'text-muted-foreground hover:text-foreground')}
           >
             {t.label}
           </button>

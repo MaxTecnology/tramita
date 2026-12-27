@@ -156,6 +156,15 @@ export default function PortalRequests() {
                 </div>
 
                 <div className="flex gap-2 mt-2 items-center flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isExpanded ? null : r.id)}
+                    aria-expanded={isExpanded}
+                    className={cn('-ml-3 inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-accent hover:bg-neutral-bg', isExpanded && 'bg-neutral-bg')}
+                  >
+                    <MessageSquare size={18} aria-hidden />
+                    {r.status === 'NEEDS_INFO' ? 'Responder' : 'Conversa'}
+                  </button>
                   {(r.status === 'PENDING' || r.status === 'NEEDS_INFO') && (
                     <Button
                       variant="ghost"
@@ -177,15 +186,6 @@ export default function PortalRequests() {
                       Ver processo
                     </Link>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : r.id)}
-                    aria-expanded={isExpanded}
-                    className={cn('-order-1 -ml-3 inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-accent hover:bg-neutral-bg', isExpanded && 'bg-neutral-bg')}
-                  >
-                    <MessageSquare size={18} aria-hidden />
-                    {r.status === 'NEEDS_INFO' ? 'Responder' : 'Conversa'}
-                  </button>
                 </div>
 
                 {isExpanded && (

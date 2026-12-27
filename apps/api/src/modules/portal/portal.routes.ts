@@ -19,8 +19,8 @@ import {
 } from '@/modules/requests/requests.service'
 import { createRequestAttachment } from '@/modules/requests/request-attachments.service'
 import { listProtocolsForClient, registerView, registerDownload } from '@/modules/protocols/protocols.service'
-import { listTaskDocuments, uploadForRequirement, setNotApplicable, removeClientFile } from '@/modules/task-documents/task-documents.service'
-import { getPortalHome, listDocumentRequestMonths, listDocumentRequestsByMonth } from './portal-overview.service'
+import { uploadForRequirement, setNotApplicable, removeClientFile } from '@/modules/task-documents/task-documents.service'
+import { getPortalHome, listDocumentRequestMonths, listDocumentRequestsByMonth, getPortalTaskDocuments } from './portal-overview.service'
 import { getOfficeIdentity } from '@/modules/organizations/org-logo.service'
 import { listConversations } from './portal-conversations.service'
 import { markProtocolPaid, unmarkProtocolPaid } from '@/modules/protocols/protocol-payment.service'
@@ -55,10 +55,10 @@ export async function portalRoutes(app: FastifyInstance) {
     const { taskId } = request.params as { taskId: string }
     // task-documents.service.ts now resolves the ClientUser's full access scope (multiple
     // companies/departments) itself — pass the raw clientUserId, not a pre-resolved Client.id.
-    return reply.send(await listTaskDocuments(taskId, request.user.organizationId!, request.user.sub))
+    return reply.send(await getPortalTaskDocuments(taskId, request.user.organizationId!, request.user.sub))
   })
 
-  app.post('/tasks/:taskId/documents/requests/:reqId/upload', async (request, reply) => {
+  app.post('/tasks/:taskId/documents/requests/:reqId/upload', { preHandler: [checkSubscription] }, async (request, reply) => {
     const { taskId, reqId } = request.params as { taskId: string; reqId: string }
 
     const { upload } = await readUpload(request)

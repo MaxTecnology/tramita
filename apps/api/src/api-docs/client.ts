@@ -36,7 +36,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /portal/home': { summary: 'Início do portal', description: 'Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.', querystring: portalClientQuerySchema },
   'GET /portal/departments': { summary: 'Departamentos que posso acompanhar' },
   'GET /portal/tasks/:taskId/history': { summary: 'Andamento da tarefa (versão do cliente)', description: 'Só os eventos que fazem sentido para o cliente.' },
-  'GET /portal/tasks/:taskId/documents': { summary: 'Documentos pedidos e entregues na tarefa' },
+  'GET /portal/tasks/:taskId/documents': { summary: 'Documentos pedidos e entregues na tarefa, e as aprovações dela' },
   'POST /portal/tasks/:taskId/documents/requests/:reqId/upload': { summary: 'Enviar documento pedido pelo escritório', upload: {} },
   'POST /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Avisar que o documento pedido não se aplica' },
   'DELETE /portal/tasks/:taskId/documents/requests/:reqId/not-applicable': { summary: 'Desfazer o "não se aplica"' },

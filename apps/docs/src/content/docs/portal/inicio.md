@@ -24,7 +24,7 @@ No celular, estes blocos ficam embaixo:
 - **Processos em andamento** — a etapa e o andamento de cada um. Leva a [Processos](/portal/processos/).
 
 ## O menu
-No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**, **Conversas**, **Processos** e **Solicitações**. Embaixo ficam o nome da pessoa (que abre o [perfil](/portal/entrar/#perfil)) e **Sair**. O número ao lado de **Enviar** conta os documentos e as aprovações pendentes; ao lado de **Conversas**, as conversas não lidas.
+No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**, **Conversas**, **Processos** e **Solicitações**. Embaixo ficam o nome da pessoa (que abre o [perfil](/portal/entrar/#perfil)) e **Sair**. O número ao lado de **Enviar** conta os documentos e as aprovações pendentes; ao lado de **Processos**, os que esperam o cliente dentro de um processo; ao lado de **Conversas**, as conversas não lidas.
 
 No celular, a barra de baixo tem **Início**, **Documentos**, **Enviar**, **Conversas** e **Mais**. Em **Mais** estão Processos, Solicitações, Notificações, os dados e a senha, a aparência e **Sair**.
 

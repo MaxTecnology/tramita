@@ -3,13 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
 import ReceivedDocumentDetail from './ReceivedDocumentDetail'
 
+const setClientId = vi.fn()
+vi.mock('./Layout', () => ({ usePortalClient: () => ({ clientId: 'c1', clients: [], setClientId }) }))
+
 const API = 'http://localhost:3000'
 const doc = {
-  id: 'p1', number: '2026/0184', title: 'DAS de novembro', dueDate: '2020-01-21T00:00:00.000Z', status: 'VIEWED', attachmentId: 'a', createdAt: '2026-12-05T12:00:00.000Z',
+  id: 'p1', clientId: 'c2', number: '2026/0184', title: 'DAS de novembro', dueDate: '2020-01-21T00:00:00.000Z', status: 'VIEWED', attachmentId: 'a', createdAt: '2026-12-05T12:00:00.000Z',
   competence: '2026-11-01T00:00:00.000Z', requiresPayment: true, amount: '1284.6', paidAt: null, paidAmount: null, fileUpdatedAt: null, departmentName: 'Fiscal',
   content: 'Pagar até as 20h', attachment: { filename: 'das.pdf', mimeType: 'application/pdf' }, paymentProof: null, paidBy: null, conversationTaskId: 't1',
   events: [{ type: 'SENT', actorName: 'Marina', actorType: 'user', detail: null, createdAt: '2026-12-05T12:00:00.000Z' }],
@@ -40,6 +43,8 @@ describe('documento recebido', () => {
     expect(screen.getByText('Enviado pelo escritório')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('link', { name: 'Pedir guia atualizada' }))
     expect(screen.getByText('/portal/conversations?task=t1 A guia "DAS de novembro" venceu em 21/01/2020. Pode enviar uma atualizada?')).toBeInTheDocument()
+    // The conversation belongs to the company of the guide, whichever is selected
+    expect(setClientId).toHaveBeenCalledWith('c2')
   })
 
   it('without a conversation the client can open, there is no button to nowhere', async () => {

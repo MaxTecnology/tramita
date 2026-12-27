@@ -88,10 +88,15 @@ export default function PortalLayout() {
   const { data: home } = usePortalHome(validClientId)
   // load-error: counter on the menu; the page it opens says what failed
   const { data: conversations } = usePortalConversations(validClientId)
-  const toSend = home?.todo.filter((t) => t.kind !== 'guide').length ?? 0
+  // Each one is counted where it is answered: "Enviar" or inside its process
+  const pendingIn = (path: string) => home?.todo.filter((t) => t.link.startsWith(path)).length ?? 0
+  const pending = (count: number) => (count > 0 ? { count, text: count === 1 ? '1 pendente' : `${count} pendentes` } : undefined)
+  const inProcesses = pending(pendingIn('/portal/board'))
   const unread = conversations?.items.filter((c) => c.unread > 0).length ?? 0
   const waiting: Record<string, { count: number; text: string } | undefined> = {
-    '/portal/send': toSend > 0 ? { count: toSend, text: toSend === 1 ? '1 pendente' : `${toSend} pendentes` } : undefined,
+    '/portal/send': pending(pendingIn('/portal/send')),
+    '/portal/board': inProcesses,
+    '/portal/more': inProcesses,
     '/portal/conversations': unread > 0 ? { count: unread, text: unread === 1 ? '1 não lida' : `${unread} não lidas` } : undefined,
   }
   const nameOf = (to: string, label: string) => (waiting[to] ? `${label}, ${waiting[to].text}` : undefined)

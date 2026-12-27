@@ -71,6 +71,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
     onSuccess: () => {
       toast.success('Comentário removido')
       queryClient.invalidateQueries({ queryKey })
+      if (role === 'CLIENT') queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
     },
     onError: () => toast.error('Erro ao remover comentário'),
   })

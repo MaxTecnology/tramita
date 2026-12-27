@@ -353,7 +353,7 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 
 ## Boards
 
-### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio
+### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas
 ### GET `/boards/:id` — board com colunas e tarefas ordenadas por position
 ### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_
 ```json
@@ -645,7 +645,7 @@ ou
 
 ## Portal do Cliente — Documentos da Tarefa
 
-### GET `/portal/tasks/:taskId/documents` _(CLIENT)_ — mesmo formato de `GET /tasks/:id/documents`; 404 se a tarefa não pertence ao cliente ou não é `visibleToClient`
+### GET `/portal/tasks/:taskId/documents` _(CLIENT)_ — mesmo formato de `GET /tasks/:id/documents`, mais `approvals` (pedidos de aprovação da tarefa; é por aqui que o cliente responde aos de processo). O comprovante que o escritório anexa ao fechar uma aprovação nunca vai para o portal; 404 se a tarefa não pertence ao cliente ou não é `visibleToClient`
 ### POST `/portal/tasks/:taskId/documents/requests/:reqId/upload` _(CLIENT)_ — multipart, max 20MB — cliente envia o documento pedido pelo escritório
 → Documento já aprovado → 409 `'Este documento já foi aprovado pelo escritório'`; tarefa concluída/desconsiderada → 409 `'A tarefa já foi encerrada pelo escritório'`. A lista de documentos traz do arquivo só `id, filename, mimeType, size, reviewStatus, createdAt` e o `signedUrl` (nunca a chave do storage).
 ### POST / DELETE `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` _(CLIENT)_ — "Nada a enviar" (PENDING/REJECTED → `NOT_APPLICABLE`, conta como resolvido igual APPROVED) e desfazer (volta a PENDING; 409 `'A tarefa já foi concluída'` se a tarefa está DONE). O escritório pode recusar um `NOT_APPLICABLE` via `PATCH /tasks/:id/documents/requests/:reqId` `{ decision: 'REJECTED', rejectionReason }`.
@@ -672,7 +672,7 @@ Portal centrado em documentos (spec `docs/superpowers/specs/2026-11-12-portal-cl
 ### GET `/portal/protocols/:id` _(CLIENT)_ — registra `VIEWED`; devolve detalhe + `events` (`type, actorName, detail, createdAt`), `paidBy`, `paymentProof`. 404 fora do escopo ou cancelado
 ### POST `/portal/protocols/:id/pay` _(CLIENT)_ — JSON `{ amount }` ou multipart (`amount` antes do arquivo + comprovante opcional). Só em guia (`requiresPayment`, senão 422); 409 se já paga (escrita guardada: clique duplo gera um só `PAID`); marca `VIEWED` se ainda não visto
 ### DELETE `/portal/protocols/:id/pay` _(CLIENT)_ — desfaz (evento `UNPAID`); comprovante fica no histórico de anexos
-### GET `/portal/conversations?clientId=&taskId=&requestId=` _(CLIENT)_ — `{ items: { kind: 'task'|'request', id, title, departmentName, competence|null, process|null, unread, link, lastMessage: { content, authorName, fromClient, createdAt }|null }[], hasMore }` — da mensagem mais recente para a mais antiga, até 100. Nota interna e mensagem apagada nunca aparecem. `taskId`/`requestId` inclui uma conversa ainda vazia, se a pessoa puder vê-la. `GET /portal/protocols/:id` traz `conversationTaskId` (nulo se o cliente não vê a tarefa)
+### GET `/portal/conversations?clientId=&taskId=&requestId=` _(CLIENT)_ — `{ items: { kind: 'task'|'request', id, title, departmentName, competence|null, process|null, unread, link, lastMessage: { content, authorName, fromClient, createdAt }|null }[], hasMore }` — da mensagem mais recente para a mais antiga, até 100. Nota interna e mensagem apagada nunca aparecem. `taskId`/`requestId` inclui uma conversa ainda vazia, se a pessoa puder vê-la. `GET /portal/protocols/:id` traz `conversationTaskId` (nulo se a conversa não aparece em Conversas: tarefa oculta, mês desconsiderado ou processo desativado)
 ### GET `/portal/document-requests/months?clientId=` _(CLIENT)_ — `{ competence: 'AAAA-MM', pending, total }[]` desc — meses com tarefa recorrente visível (board `RECURRING_SYSTEM`) que tenha pedido de documento, conversa ou aprovação; `pending/total` contam só os pedidos
 ### GET `/portal/document-requests?clientId=&competence=AAAA-MM` _(CLIENT)_ — agrupado por tarefa: `{ competence, tasks: { taskId, title, departmentName, requests: { id, taskId, name, status, rejectionReason, taskTitle, departmentName }[], approvals: Approval[], unreadMessages }[] }`. Tarefa recorrente visível aparece se tiver pedido, comentário ou aprovação; sem nada, não aparece
 

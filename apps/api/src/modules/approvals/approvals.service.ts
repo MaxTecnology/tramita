@@ -62,6 +62,12 @@ export async function presentApproval(a: ApprovalRow) {
   }
 }
 
+// The proof attached when the office closes a request is internal: the portal never gets it
+export async function presentApprovalForClient(a: ApprovalRow) {
+  const { proofName: _name, proofUrl: _url, ...rest } = await presentApproval({ ...a, proof: null })
+  return rest
+}
+
 async function storeFile(organizationId: string, taskId: string, file: UploadedFile, folder: string, uploadedBy: string) {
   const storageKey = `${folder}/${await getOrgSlug(organizationId)}/${taskId}/${Date.now()}-${storageSafeName(file.filename)}`
   await uploadFile(storageKey, file.buffer, file.mimeType)
@@ -182,6 +188,12 @@ async function clientTask(taskId: string, organizationId: string, clientUserId: 
   return task
 }
 
+export async function listApprovalsForClient(taskId: string, organizationId: string, clientUserId: string) {
+  await clientTask(taskId, organizationId, clientUserId)
+  const rows = await prisma.taskApproval.findMany({ where: { taskId }, include: approvalInclude, orderBy: { requestedAt: 'desc' } })
+  return Promise.all(rows.map(presentApprovalForClient))
+}
+
 export async function decideAsClient(id: string, organizationId: string, clientUserId: string, decision: 'APPROVED' | 'CHANGES_REQUESTED', note?: string) {
   const approval = await prisma.taskApproval.findFirst({ where: { id, organizationId }, select: { taskId: true, title: true, requestedById: true } })
   if (!approval) throw new AppError(404, 'Aprovação não encontrada')
@@ -215,5 +227,5 @@ export async function decideAsClient(id: string, organizationId: string, clientU
   if (decision === 'APPROVED') await recalculateTaskStatus(task.id)
   else await syncPause(task.id)
   await publishBoardEvent(task.column.board.id, { event: 'task:updated', data: { taskId: task.id } })
-  return presentApproval(await prisma.taskApproval.findUniqueOrThrow({ where: { id }, include: approvalInclude }))
+  return presentApprovalForClient(await prisma.taskApproval.findUniqueOrThrow({ where: { id }, include: approvalInclude }))
 }

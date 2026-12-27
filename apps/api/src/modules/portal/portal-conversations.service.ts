@@ -48,6 +48,9 @@ async function unreadByRequest(clientUserId: string, requestIds: string[]): Prom
   return new Map(rows.map((r) => [r.requestId ?? '', r._count._all]))
 }
 
+// Same rule as "Enviar documentos": a disregarded month is not shown to the client
+const CONVERSATION_OPEN = { NOT: { status: 'DISREGARDED', column: { board: { type: { not: 'PROCESS' } } } } } satisfies Prisma.TaskWhereInput
+
 // Every conversation of the company this person may see, newest message first. `include` brings one
 // conversation even without messages yet: the client is about to write the first one.
 export async function listConversations(
@@ -61,7 +64,8 @@ export async function listConversations(
   if (departmentIds.length === 0) return { items: [], hasMore: false }
 
   const taskAccess: Prisma.TaskWhereInput = {
-    visibleToClient: true, departmentId: { in: departmentIds }, column: { board: { organizationId, clientId } },
+    visibleToClient: true, departmentId: { in: departmentIds }, ...CONVERSATION_OPEN,
+    column: { board: { organizationId, clientId, isActive: true } },
   }
   const requestAccess: Prisma.RequestWhereInput = { organizationId, clientId, departmentId: { in: departmentIds } }
 
@@ -70,12 +74,7 @@ export async function listConversations(
       by: ['taskId'],
       where: {
         ...SHOWN_TASK_MESSAGE,
-        task: {
-          ...taskAccess,
-          column: { board: { organizationId, clientId, isActive: true } },
-          // Same rule as "Enviar documentos": a disregarded month is not shown to the client
-          NOT: { status: 'DISREGARDED', column: { board: { type: { not: 'PROCESS' } } } },
-        },
+        task: taskAccess,
       },
       _max: { createdAt: true },
       orderBy: { _max: { createdAt: 'desc' } },

@@ -66,7 +66,7 @@ describe('Início do portal', () => {
     expect(await screen.findByRole('link', { name: /Alteração contratual/ })).toHaveAttribute('href', '/portal/board/b1')
   })
 
-  it('says it is all done when nothing waits, and one item is singular', async () => {
+  it('says it is all done when nothing waits', async () => {
     show({ todo: [], newDocuments: [] }, { conversations: [], boards: [] })
     expect(await screen.findByRole('heading', { name: 'Tudo em dia' })).toBeInTheDocument()
   })

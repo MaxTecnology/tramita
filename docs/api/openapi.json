@@ -4812,7 +4812,7 @@
     },
     "/portal/tasks/{taskId}/documents": {
       "get": {
-        "summary": "Documentos pedidos e entregues na tarefa",
+        "summary": "Documentos pedidos e entregues na tarefa, e as aprovações dela",
         "tags": [
           "Portal do cliente"
         ],

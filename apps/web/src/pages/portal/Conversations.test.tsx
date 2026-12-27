@@ -58,6 +58,29 @@ describe('Conversas do portal', () => {
     expect(within(screen.getByRole('list', { name: 'Conversas' })).getAllByRole('link')).toHaveLength(1)
   })
 
+  it('reading the last unread one brings the whole list back', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('radio', { name: 'Não lidas, 1' }))
+    server.use(http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items: items.map((i) => ({ ...i, unread: 0 })), hasMore: false })))
+    await userEvent.click(screen.getByRole('link', { name: /Fechamento fiscal/ }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Conversas' })).getAllByRole('link')).toHaveLength(2))
+  })
+
+  it('removing a message refreshes the list beside it', async () => {
+    show('/portal/conversations?task=t1')
+    server.use(
+      http.get(`${API}/tasks/:id/comments`, () => HttpResponse.json([{ id: 'm9', content: 'Minha', authorType: 'CLIENT', user: null, client: { id: 'c1', name: 'Padaria Central' }, createdAt: msg.createdAt, deletedAt: null }])),
+      http.delete(`${API}/comments/m9`, () => HttpResponse.json({})),
+    )
+    await screen.findByText('Minha')
+    await waitFor(() => expect(asked.length).toBeGreaterThan(1)) // the reload after marking as read
+    const before = asked.length
+    await userEvent.click(screen.getByRole('button', { name: /Remover/ }))
+    const confirm = screen.queryByRole('dialog')
+    if (confirm) await userEvent.click(within(confirm).getByRole('button', { name: /Remover/ }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before))
+  })
+
   it('"Pedir guia atualizada" arrives with the conversation asked for and the message ready to send', async () => {
     show({ pathname: '/portal/conversations', search: '?task=t7', state: { draft: 'Pode enviar a guia atualizada?' } }, [{ ...items[0], id: 't7', lastMessage: null, unread: 0 }])
     expect(await screen.findByPlaceholderText('Adicionar comentário...')).toHaveValue('Pode enviar a guia atualizada?')

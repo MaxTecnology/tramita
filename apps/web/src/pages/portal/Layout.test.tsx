@@ -18,7 +18,10 @@ function show(clients = [{ id: 'c1', name: 'Padaria' }, { id: 'c2', name: 'Café
   server.use(
     http.get(`${API}/portal/clients`, () => HttpResponse.json(clients)),
     http.get(`${API}/portal/office`, () => HttpResponse.json({ name: 'Horizonte', logoUrl })),
-    http.get(`${API}/portal/home`, () => HttpResponse.json({ todo: [{ kind: 'guide' }, { kind: 'document' }, { kind: 'document' }, { kind: 'approval' }], newDocuments: [] })),
+    http.get(`${API}/portal/home`, () => HttpResponse.json({ todo: [
+      { kind: 'guide', link: '/portal/documents/p1' }, { kind: 'document', link: '/portal/send?task=t1' }, { kind: 'approval', link: '/portal/send?task=t1' },
+      { kind: 'document', link: '/portal/board/b1?task=t2' },
+    ], newDocuments: [] })),
     http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items: [{ unread: 3 }, { unread: 0 }, { unread: 1 }], hasMore: false })),
     http.get(`${API}/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
   )
@@ -36,7 +39,9 @@ describe('moldura do portal', () => {
   it('the menu reaches every area, with what waits in each', async () => {
     show()
     const menu = await screen.findByRole('navigation', { name: 'Menu' })
-    await waitFor(() => expect(within(menu).getByRole('link', { name: 'Enviar, 3 pendentes' })).toBeInTheDocument())
+    await waitFor(() => expect(within(menu).getByRole('link', { name: 'Enviar, 2 pendentes' })).toBeInTheDocument())
+    // What a process waits for is answered inside it
+    expect(within(menu).getByRole('link', { name: 'Processos, 1 pendente' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: 'Conversas, 2 não lidas' })).toBeInTheDocument()
     expect(within(menu).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/portal/home', '/portal/documents', '/portal/send', '/portal/conversations', '/portal/board', '/portal/requests',
@@ -52,6 +57,7 @@ describe('moldura do portal', () => {
     expect(within(bar).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/portal/home', '/portal/documents', '/portal/send', '/portal/conversations', '/portal/more',
     ])
+    expect(await within(bar).findByRole('link', { name: 'Mais, 1 pendente' })).toBeInTheDocument()
   })
 
   it('switches company and remembers it on this device', async () => {

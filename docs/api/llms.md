@@ -3782,7 +3782,7 @@ Só os eventos que fazem sentido para o cliente.
 
 <a id="scalar-operation-get-portaltaskstaskiddocuments"></a>
 
-### Documentos pedidos e entregues na tarefa
+### Documentos pedidos e entregues na tarefa, e as aprovações dela
 
 - **Method:** `GET`
 - **Path:** `/portal/tasks/{taskId}/documents`

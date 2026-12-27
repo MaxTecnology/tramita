@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
 import { TaskDrawer } from './TaskDrawer'
 import type { Task } from '@/types'
@@ -28,6 +29,31 @@ it('the client sees plain words for the status and the portal never asks for the
   await new Promise((r) => setTimeout(r, 50))
   server.events.removeAllListeners()
   expect(asked).not.toContain('/users/me')
+})
+
+it('the client answers an approval of the process in the documents of the task', async () => {
+  const approval = {
+    id: 'a1', taskId: 't1', title: 'Minuta do contrato', message: null, status: 'PENDING', requestedAt: now, requestedByName: 'Bruna', decidedAt: null, decisionNote: null,
+    closeReason: null, waitedDays: null, decidedByName: null, decidedByClient: false, taskClosed: false, fileName: 'minuta.pdf', fileUrl: 'https://f/minuta.pdf',
+  }
+  let approved = false
+  server.use(
+    http.get(`${API}/portal/tasks/t1/documents`, () => HttpResponse.json({ requirements: [], deliverables: [], approvals: approved ? [] : [approval] })),
+    http.post(`${API}/portal/approvals/a1/approve`, () => { approved = true; return HttpResponse.json({}) }),
+  )
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const refreshed = vi.spyOn(qc, 'invalidateQueries')
+  render(
+    <QueryClientProvider client={qc}>
+      <TaskDrawer task={task} currentUserId="c1" role="CLIENT" onClose={() => {}} />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(screen.getByRole('tab', { name: 'Documentos' }))
+  expect(await screen.findByText('Minuta do contrato')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
+  await waitFor(() => expect(screen.queryByText('Minuta do contrato')).toBeNull())
+  // The counters of the menu follow
+  expect(refreshed).toHaveBeenCalledWith({ queryKey: ['portal-home'] })
 })
 
 it('the office keeps its own words', async () => {

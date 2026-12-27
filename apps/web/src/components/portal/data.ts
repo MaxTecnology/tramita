@@ -5,7 +5,7 @@ export interface TodoItem {
   kind: 'guide' | 'document' | 'approval'
   id: string
   title: string
-  taskTitle: string
+  taskTitle: string | null
   dueDate: string | null
   amount: string | null
   rejectionReason: string | null
@@ -52,6 +52,7 @@ export function usePortalOffice() {
     queryKey: ['portal-office'],
     queryFn: () => api.get('/portal/office').then((r) => r.data),
     staleTime: 30 * 60_000,
+    refetchInterval: 30 * 60_000,
   })
 }
 

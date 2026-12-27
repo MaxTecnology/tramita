@@ -40,7 +40,9 @@ export default function PortalConversations() {
 
   const items = query.data?.items ?? []
   const unread = items.filter((c) => c.unread > 0)
-  const shown = filter === 'unread' ? items.filter((c) => c.unread > 0 || c.id === openId) : items
+  // The last unread one was just read: back to everything
+  const active = unread.length > 0 ? filter : 'all'
+  const shown = active === 'unread' ? items.filter((c) => c.unread > 0 || c.id === openId) : items
   const open = items.find((c) => c.id === openId && (c.kind === 'task') === !!taskId)
 
   // Opening it reads the office messages; one arriving while it is open is read too
@@ -57,7 +59,7 @@ export default function PortalConversations() {
   const list = (
     <div className={cn('flex flex-col gap-3 lg:w-[340px] lg:shrink-0', openId && 'hidden lg:flex')}>
       {unread.length > 0 && (
-        <ChoiceGroup label="Mostrar" variant="pills" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Todas' }, { value: 'unread', label: `Não lidas, ${unread.length}` }]} />
+        <ChoiceGroup label="Mostrar" variant="pills" value={active} onChange={setFilter} options={[{ value: 'all', label: 'Todas' }, { value: 'unread', label: `Não lidas, ${unread.length}` }]} />
       )}
       <ul aria-label="Conversas" className="rounded-lg bg-surface px-4 py-2">
         {shown.map((c) => (

@@ -11,7 +11,7 @@ sidebar:
 O processo mostra as etapas e as tarefas visíveis ao cliente, com busca por título. Clicar numa tarefa abre os detalhes: situação, prazos, documentos pedidos e a conversa com o escritório.
 
 ## Aprovar um arquivo
-Quando o escritório precisa do "de acordo" do cliente (um contrato, uma minuta), a tarefa mostra **Aguardando sua aprovação** com o arquivo:
+Quando o escritório precisa do "de acordo" do cliente (um contrato, uma minuta), a tarefa mostra **Aguardando sua aprovação** com o arquivo. Num processo, fica na aba **Documentos** da tarefa; nos pedidos do mês, em [Enviar](/portal/enviar-documentos/):
 
 - **Aprovar** — confirma.
 - **Pedir ajuste** — escreva **o que precisa ser ajustado** e envie; o escritório recebe o pedido.

@@ -10,11 +10,13 @@ import { formatDateOnlyUTC, isPastDateOnlyUTC, formatCompetence } from '@/lib/da
 import { Button } from '@/components/ui/button'
 import { MarkPaidForm } from '@/components/portal/MarkPaidForm'
 import { Panel, PortalPage, Tag } from '@/components/portal/ui'
+import { usePortalClient } from './Layout'
 import { documentState, STATE_UI, type ReceivedDocument } from './receivedDocuments'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { LoadError, isNotFound } from '@/components/ui/load-error'
 
 interface DocumentDetail extends ReceivedDocument {
+  clientId: string
   content: string | null
   attachment: { filename: string; mimeType: string } | null
   paymentProof: { filename: string } | null
@@ -39,6 +41,7 @@ const EVENT_LABEL: Record<string, string> = {
 export default function ReceivedDocumentDetail() {
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
+  const { setClientId } = usePortalClient()
 
   // Opening the detail registers "Visualizado" (protocol semantics)
   const docQuery = useQuery<DocumentDetail>({
@@ -130,6 +133,8 @@ export default function ReceivedDocumentDetail() {
               <Link
                 to={`/portal/conversations?task=${doc.conversationTaskId}`}
                 state={{ draft: askDraft }}
+                // A link or a notice may open a guide of another company: its conversation is there
+                onClick={() => setClientId(doc.clientId)}
                 className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-bold text-accent hover:bg-neutral-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <MessageSquare size={18} aria-hidden /> Pedir guia atualizada

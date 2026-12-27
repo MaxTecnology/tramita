@@ -11,8 +11,8 @@ import { openProcess } from '@/modules/os/os.service'
 import { getClientAccessScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 
 // Office-only data never reaches the portal: delay reasons, the internal clock (business days,
-// office x client time) and the OS a task waits for (they may be internal tasks)
-const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate'] as const
+// office x client time), the OS a task waits for (they may be internal tasks), who holds it and its tags
+const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate', 'assigneeId', 'creatorId', 'tags'] as const
 
 function withoutInternal<T extends Record<string, unknown>>(row: T): Omit<T, (typeof INTERNAL_KEYS)[number]> {
   const copy: Record<string, unknown> = { ...row }
@@ -34,6 +34,12 @@ function filterBoardTasksForClient<
   }
 }
 
+// A process whose tasks are all of departments this person doesn't follow is not theirs to know about
+function followsBoard(board: { clientId: string; columns: { tasks: { departmentId: string }[] }[] }, scope: ClientAccessScope): boolean {
+  const tasks = board.columns.flatMap((c) => c.tasks)
+  return tasks.length === 0 || tasks.some((t) => canSeeTask(scope, board.clientId, t.departmentId))
+}
+
 export async function boardsRoutes(app: FastifyInstance) {
   app.addHook('preHandler', verifyJWT)
 
@@ -52,7 +58,7 @@ export async function boardsRoutes(app: FastifyInstance) {
       const { clientId } = rawQuery.data
       if (clientId && !scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
       const boards = await listBoards(organizationId!, { clientId: clientId ?? scope.clientIds })
-      return reply.send(boards.map((board) => filterBoardTasksForClient(board, scope)))
+      return reply.send(boards.filter((board) => followsBoard(board, scope)).map((board) => filterBoardTasksForClient(board, scope)))
     }
 
     // Office staff: scope by role and department (staff-scope)
@@ -79,6 +85,7 @@ export async function boardsRoutes(app: FastifyInstance) {
     const scope = await getClientAccessScope(request.user.sub)
     const board = await getBoardById(id, request.user.organizationId!, true, scope.clientIds)
 
+    if (!followsBoard(board, scope)) throw new AppError(404, 'Board não encontrado')
     return reply.send(filterBoardTasksForClient(board, scope))
   })
 

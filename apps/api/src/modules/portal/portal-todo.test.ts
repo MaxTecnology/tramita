@@ -93,6 +93,16 @@ describe('GET /portal/home — lista do que fazer', () => {
     expect(body).toMatchObject({ documentsToSend: 2, documentsToSendInProcesses: 2, pendingApprovals: 1, unpaidGuides: { count: 1 } })
   })
 
+  it('a guide whose task was hidden afterwards stays, without the title of the task', async () => {
+    const c = await setup()
+    const t = await c.mk(c.a.column.id, 'Título interno', c.fiscal.id)
+    await insertProtocol({ organizationId: c.org.id, clientId: c.acme.id, taskId: t.id, title: 'DAS', content: 'x', createdById: c.carla.id, requiresPayment: true, amount: '1.00' })
+    await prisma.task.update({ where: { id: t.id }, data: { visibleToClient: false } })
+    const { body } = await get(`/portal/home?clientId=${c.acme.id}`, c.anaAuth)
+    expect(body.todo).toMatchObject([{ kind: 'guide', title: 'DAS', taskTitle: null }])
+    expect(JSON.stringify(body)).not.toContain('Título interno')
+  })
+
   it('lists received documents not opened yet, without the guides that are already in the list', async () => {
     const c = await setup()
     const t = await c.mk(c.a.column.id, 'Contábil', c.fiscal.id)
@@ -146,6 +156,22 @@ describe('GET /portal/conversations', () => {
     expect((await get(url(outOfReach.id), c.anaAuth)).body.items).toEqual([])
   })
 
+  it('asked by id, a task the list would not show is not shown either', async () => {
+    const c = await setup()
+    const recurring = await createTestBoard(c.org.id, c.acme.id)
+    await prisma.board.update({ where: { id: recurring.id }, data: { type: 'RECURRING_SYSTEM' } })
+    const column = await createTestColumn(recurring.id)
+    const disregarded = await c.mk(column.id, 'Desconsiderada', c.fiscal.id, { status: 'DISREGARDED' })
+    const closed = await c.mk(c.a.column.id, 'De processo desativado', c.fiscal.id)
+    await prisma.board.update({ where: { id: c.a.board.id }, data: { isActive: false } })
+    for (const t of [disregarded, closed]) {
+      expect((await get(`/portal/conversations?clientId=${c.acme.id}&taskId=${t.id}`, c.anaAuth)).body.items).toEqual([])
+      // ... so its guide offers no conversation to open
+      const p = await insertProtocol({ organizationId: c.org.id, clientId: c.acme.id, taskId: t.id, title: 'DAS', content: 'x', createdById: c.carla.id, requiresPayment: true, amount: '1.00' })
+      expect((await get(`/portal/protocols/${p.id}`, c.anaAuth)).body.conversationTaskId).toBeNull()
+    }
+  })
+
   it('a deleted message is not the last one; 404 for a company without access; staff is refused', async () => {
     const c = await setup()
     const t = await c.mk(c.a.column.id, 'Fechamento', c.fiscal.id)
@@ -162,6 +188,8 @@ describe('GET /portal/conversations', () => {
 describe('POST /notifications/read-by-request', () => {
   it('reads the messages of that request only, for that person', async () => {
     const c = await setup()
+    const { clientUser: bia } = await createTestClientUser(c.org.id, { name: 'Bia' })
+    await grantClientAccess(bia.id, c.acme.id, c.fiscal.id)
     const mkReq = (title: string) => prisma.request.create({ data: { organizationId: c.org.id, clientId: c.acme.id, departmentId: c.fiscal.id, title } })
     const [r1, r2] = [await mkReq('Um'), await mkReq('Dois')]
     for (const r of [r1, r2]) await app.inject({ method: 'POST', url: `/requests/${r.id}/comments`, headers: { authorization: c.carlaAuth }, payload: { content: 'Oi' } })
@@ -170,6 +198,8 @@ describe('POST /notifications/read-by-request', () => {
     const { body } = await get(`/portal/conversations?clientId=${c.acme.id}`, c.anaAuth)
     const unread = (id: string) => body.items.find((i: { id: string }) => i.id === id).unread
     expect([unread(r1.id), unread(r2.id)]).toEqual([0, 1])
+    // The other person of the same company still has it unread
+    expect(await prisma.inAppNotification.count({ where: { recipientClientUserId: bia.id, requestId: r1.id, readAt: null } })).toBe(1)
   })
 })
 
@@ -182,6 +212,59 @@ describe('GET /boards — cliente com mais de uma empresa', () => {
     expect(await ids(`?clientId=${c.acme.id}`)).toEqual([c.a.board.id])
     expect(await ids('')).toEqual([c.a.board.id, c.b.board.id].sort())
     expect((await get(`/boards?clientId=${c.other.id}`, c.anaAuth)).status).toBe(404)
+  })
+})
+
+describe('processo de outro departamento', () => {
+  it('is not listed nor opened; one of the own department is, without office-only fields', async () => {
+    const c = await setup()
+    await c.mk(c.a.column.id, 'Desligamento', c.folha.id)
+    await c.mk(c.b.column.id, 'Alvará', c.fiscal.id, { tags: ['urgente'], assigneeId: c.carla.id })
+    const { body } = await get('/boards', c.anaAuth)
+    expect(body.map((b: { id: string }) => b.id)).toEqual([c.b.board.id])
+    expect((await get(`/boards/${c.a.board.id}`, c.anaAuth)).status).toBe(404)
+    const task = (await get(`/boards/${c.b.board.id}`, c.anaAuth)).body.columns[0].tasks[0]
+    expect(task.title).toBe('Alvará')
+    for (const key of ['tags', 'assigneeId', 'creatorId']) expect(task).not.toHaveProperty(key)
+  })
+
+  it('a process that has no task yet is still shown', async () => {
+    const c = await setup()
+    expect((await get(`/boards/${c.a.board.id}`, c.anaAuth)).status).toBe(200)
+  })
+})
+
+describe('aprovação dentro de um processo', () => {
+  it('comes with the documents of the task, without the internal proof of the office', async () => {
+    const c = await setup()
+    const t = await c.mk(c.a.column.id, 'Contrato', c.fiscal.id)
+    const file = (name: string) => prisma.attachment.create({ data: { taskId: t.id, filename: name, storageKey: `k/${name}`, mimeType: 'application/pdf', size: 10, uploadedBy: c.carla.id } })
+    const [doc, proof] = [await file('minuta.pdf'), await file('print-interno.pdf')]
+    await prisma.taskApproval.create({ data: { taskId: t.id, organizationId: c.org.id, title: 'Minuta', attachmentId: doc.id, requestedById: c.carla.id, status: 'CLOSED_BY_OFFICE', closeReason: 'APPROVED_OUTSIDE', proofAttachmentId: proof.id } })
+    const { body } = await get(`/portal/tasks/${t.id}/documents`, c.anaAuth)
+    expect(body.approvals).toMatchObject([{ title: 'Minuta', fileName: 'minuta.pdf' }])
+    expect(JSON.stringify(body)).not.toContain('print-interno')
+    expect(body.approvals[0]).not.toHaveProperty('proofUrl')
+  })
+})
+
+describe('mutações do cliente', () => {
+  it('the upload is refused while the subscription is suspended', async () => {
+    const c = await setup()
+    const t = await c.mk(c.a.column.id, 'Fechamento', c.fiscal.id)
+    const r = await prisma.taskDocumentRequirement.create({ data: { taskId: t.id, name: 'Notas', position: 0 } })
+    await prisma.organization.update({ where: { id: c.org.id }, data: { subscriptionStatus: 'SUSPENDED' } })
+    const res = await app.inject({ method: 'POST', url: `/portal/tasks/${t.id}/documents/requests/${r.id}/upload`, headers: { authorization: c.anaAuth } })
+    expect(res.statusCode).toBe(403)
+  })
+
+  it('a message of a task hidden afterwards cannot be removed by the client', async () => {
+    const c = await setup()
+    const t = await c.mk(c.a.column.id, 'Fechamento', c.fiscal.id)
+    const mine = JSON.parse((await comment(c, t.id, 'Minha', c.anaAuth)).body)
+    await prisma.task.update({ where: { id: t.id }, data: { visibleToClient: false } })
+    const res = await app.inject({ method: 'DELETE', url: `/comments/${mine.id}`, headers: { authorization: c.anaAuth } })
+    expect(res.statusCode).toBe(404)
   })
 })
 
