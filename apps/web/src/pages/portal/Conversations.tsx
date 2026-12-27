@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MessageSquare } from 'lucide-react'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { LoadError } from '@/components/ui/load-error'
 import { Comments } from '@/components/shared/Comments'
-import { LIST_KEY, notificationsApi, timeAgo, UNREAD_KEY } from '@/components/shared/notifications'
+import { timeAgo } from '@/components/shared/notifications'
 import { Avatar, CountBadge, Empty, PortalPage, Row } from '@/components/portal/ui'
 import { usePortalConversations, type Conversation } from '@/components/portal/data'
+import { useReadConversation } from '@/components/portal/useReadConversation'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import { usePortalClient } from './Layout'
@@ -27,15 +27,18 @@ function draftOf(state: unknown): string {
 export default function PortalConversations() {
   const { clientId } = usePortalClient()
   const { user } = useAuth()
-  const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const location = useLocation()
   const [params] = useSearchParams()
   const taskId = params.get('task') ?? undefined
   const requestId = taskId ? undefined : params.get('request') ?? undefined
   const openId = taskId ?? requestId
-  // The conversation the page was opened with may have no message yet, so it is asked for by id
-  const [asked, setAsked] = useState({ taskId, requestId })
-  const query = usePortalConversations(clientId, asked)
+  // The open one is asked for by id: it may have no message yet, or lose its only one
+  const query = usePortalConversations(clientId, { taskId, requestId })
+  // Kept here and taken out of the address history: reloading the page must not write it again
+  const [draft, setDraft] = useState({ id: openId, text: draftOf(location.state) })
+  useEffect(() => { if (draft.text) navigate(`${location.pathname}${location.search}`, { replace: true, state: null }) }, [])
+  useEffect(() => { if (openId !== draft.id) setDraft({ id: undefined, text: '' }) }, [openId])
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
 
   const items = query.data?.items ?? []
@@ -45,23 +48,12 @@ export default function PortalConversations() {
   const shown = active === 'unread' ? items.filter((c) => c.unread > 0 || c.id === openId) : items
   const open = items.find((c) => c.id === openId && (c.kind === 'task') === !!taskId)
 
-  // One chosen in the list leaves it when its only message is removed: asked for by id from then on
-  const missing = !!query.data && !!openId && !open && openId !== (asked.taskId ?? asked.requestId)
-  useEffect(() => { if (missing) setAsked({ taskId, requestId }) }, [missing])
   // After the last unread one is read, a new message doesn't bring the filter back by itself
   const allRead = !!query.data && unread.length === 0
   useEffect(() => { if (allRead) setFilter('all') }, [allRead])
 
   // Opening it reads the office messages; one arriving while it is open is read too
-  const toRead = !!open && open.unread > 0
-  useEffect(() => {
-    if (!open || !toRead) return
-    void (open.kind === 'task' ? notificationsApi.readByTask(open.id) : notificationsApi.readByRequest(open.id))
-      .then(() => {
-        for (const queryKey of [['portal-conversations'], ['portal-home'], ['portal-requests-month'], UNREAD_KEY, LIST_KEY]) queryClient.invalidateQueries({ queryKey })
-      })
-      .catch(() => undefined) // stays unread, and is tried again the next time it opens
-  }, [open?.id, toRead])
+  useReadConversation(open?.kind ?? 'task', open && open.unread > 0 ? open.id : null)
 
   const list = (
     <div className={cn('flex flex-col gap-3 lg:w-[340px] lg:shrink-0', openId && 'hidden lg:flex')}>
@@ -117,10 +109,10 @@ export default function PortalConversations() {
                   </div>
                   <Link to={open.link} className="inline-flex min-h-8 items-center text-sm font-bold text-accent hover:underline">{placeLabel(open)}</Link>
                 </div>
-                <Comments key={open.id} entityType={open.kind} entityId={open.id} currentUserId={clientId} role="CLIENT" initialContent={open.id === (asked.taskId ?? asked.requestId) ? draftOf(location.state) : ''} />
+                <Comments key={open.id} entityType={open.kind} entityId={open.id} currentUserId={clientId} role="CLIENT" initialContent={open.id === draft.id ? draft.text : ''} />
               </>
             ) : (
-              <p className="py-14 text-center text-sm text-muted-foreground">{openId ? 'Conversa não encontrada.' : 'Escolha uma conversa.'}</p>
+              <p className="py-14 text-center text-sm text-muted-foreground">{!openId ? 'Escolha uma conversa.' : query.isPlaceholderData ? 'Carregando...' : 'Conversa não encontrada.'}</p>
             )}
           </div>
         </div>

@@ -28,6 +28,7 @@ O portal ganhou um visual novo, igual no computador e no celular, e ficou mais d
 
 **Processos: aprovações**
 - Quando vocês pedem aprovação numa tarefa de processo, o cliente responde na própria tarefa, na aba Documentos, com **Aprovar** ou **Pedir ajuste**. Antes ele recebia o aviso e não tinha onde responder.
+- A observação e o comprovante de uma aprovação que vocês fecham sem o portal agora são só da equipe. Antes o cliente podia ver.
 - Quem acompanha só alguns departamentos não vê mais os processos que são inteiros de outro.
 
 **Mensagens**

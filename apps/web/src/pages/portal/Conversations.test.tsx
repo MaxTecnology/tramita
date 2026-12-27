@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
@@ -15,6 +15,7 @@ const items = [
   { kind: 'task', id: 't1', title: 'Fechamento fiscal', departmentName: 'Fiscal', competence: '2026-12', process: null, unread: 2, link: '/portal/send?competence=2026-12&task=t1', lastMessage: msg },
   { kind: 'request', id: 'r1', title: 'Certidão', departmentName: 'Societário', competence: null, process: null, unread: 0, link: '/portal/requests?request=r1', lastMessage: { ...msg, content: 'Qual o motivo?', authorName: 'Paulo' } },
 ]
+const State = () => <p data-testid="state">{JSON.stringify(useLocation().state)}</p>
 let read: { url: string; body: unknown }[] = []
 let asked: string[] = []
 let qc: QueryClient
@@ -31,7 +32,7 @@ function show(entry: string | { pathname: string; search: string; state: unknown
   )
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[entry]}><Routes><Route path="/portal/conversations" element={<PortalConversations />} /></Routes></MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}><Routes><Route path="/portal/conversations" element={<><PortalConversations /><State /></>} /></Routes></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -76,9 +77,12 @@ describe('Conversas do portal', () => {
       http.get(`${API}/requests/:id/comments`, () => HttpResponse.json([{ id: 'm9', content: 'Minha', authorType: 'CLIENT', user: null, client: { id: 'c1', name: 'Padaria Central' }, createdAt: msg.createdAt, deletedAt: null }])),
       http.delete(`${API}/:any*`, () => HttpResponse.json({})),
     )
+    // What was being written survives the reload
+    await userEvent.type(await screen.findByPlaceholderText('Adicionar comentário...'), 'Outra')
     qc.invalidateQueries()
     await waitFor(() => expect(screen.getByText('Nenhuma mensagem ainda')).toBeInTheDocument())
     expect(screen.getByRole('heading', { name: 'Certidão' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Adicionar comentário...')).toHaveValue('Outra')
   })
 
   it('removing a message refreshes the list beside it', async () => {
@@ -100,6 +104,8 @@ describe('Conversas do portal', () => {
     show({ pathname: '/portal/conversations', search: '?task=t7', state: { draft: 'Pode enviar a guia atualizada?' } }, [{ ...items[0], id: 't7', lastMessage: null, unread: 0 }])
     expect(await screen.findByPlaceholderText('Adicionar comentário...')).toHaveValue('Pode enviar a guia atualizada?')
     expect(asked[0]).toContain('taskId=t7')
+    // Reloading the page must not write it again
+    expect(screen.getByTestId('state')).toHaveTextContent('null')
   })
 
   it('a conversation that is not there says so and keeps the list', async () => {

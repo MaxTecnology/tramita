@@ -62,10 +62,11 @@ export async function presentApproval(a: ApprovalRow) {
   }
 }
 
-// The proof attached when the office closes a request is internal: the portal never gets it
+// What the office attaches and writes when it closes a request by itself is internal, as in the
+// history of the task: the portal gets neither
 export async function presentApprovalForClient(a: ApprovalRow) {
   const { proofName: _name, proofUrl: _url, ...rest } = await presentApproval({ ...a, proof: null })
-  return rest
+  return a.status === 'CLOSED_BY_OFFICE' ? { ...rest, decisionNote: null } : rest
 }
 
 async function storeFile(organizationId: string, taskId: string, file: UploadedFile, folder: string, uploadedBy: string) {

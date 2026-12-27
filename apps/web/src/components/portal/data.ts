@@ -62,6 +62,8 @@ export function usePortalConversations(clientId: string, include: { taskId?: str
     queryKey: ['portal-conversations', clientId, include.taskId ?? '', include.requestId ?? ''],
     queryFn: () => api.get('/portal/conversations', { params: { clientId, ...include } }).then((r) => r.data),
     enabled: !!clientId,
+    // Opening another conversation keeps the list on screen, never the one of another company
+    placeholderData: (previous, query) => (query?.queryKey[1] === clientId ? previous : undefined),
   })
 }
 
@@ -87,5 +89,7 @@ export function processProgress(p: Pick<ProcessSummary, 'columns'>): number {
 export const isProcessOpen = (p: Pick<ProcessSummary, 'columns'>) => p.columns.some((c) => c.tasks.some(isOpen))
 
 export function processStage(p: Pick<ProcessSummary, 'columns'>): string {
+  // Nothing the client can see yet: it has just begun, it is not at the last stage
+  if (p.columns.every((c) => c.tasks.length === 0)) return p.columns[0]?.title ?? '—'
   return (p.columns.find((c) => c.tasks.some(isOpen)) ?? p.columns.at(-1))?.title ?? '—'
 }

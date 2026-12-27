@@ -14,6 +14,7 @@ import type { ClientRequest, PortalService } from '@/types'
 import { toast } from 'sonner'
 import { Empty, PortalPage, Tag, type Tone } from '@/components/portal/ui'
 import { usePortalClient } from './Layout'
+import { useReadConversation } from '@/components/portal/useReadConversation'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { RequestAttachments, uploadRequestAttachment } from '@/components/requests/RequestAttachments'
@@ -46,6 +47,7 @@ export default function PortalRequests() {
   const [files, setFiles] = useState<File[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
   useLinkedItem('request', setExpandedId)
+  useReadConversation('request', expandedId)
 
   const requestsQuery = useQuery<ClientRequest[]>({
     queryKey: ['portal-requests', clientId],

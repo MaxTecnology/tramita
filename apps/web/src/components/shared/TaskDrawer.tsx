@@ -21,6 +21,7 @@ import { withDelayReason, registerDelayReason } from './task-documents/delayReas
 import { DeadlineChip } from './DeadlineChip'
 import { ProtocolOfficeCard } from './task-documents/ProtocolOfficeCard'
 import { AddDeliverableForm } from './task-documents/AddDeliverableForm'
+import { useReadConversation } from '@/components/portal/useReadConversation'
 import { PortalApproval } from '@/components/portal/PortalApproval'
 import type { Approval } from './approvals'
 import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSection'
@@ -159,6 +160,7 @@ const documentsEndpoint = (taskId: string, role: DrawerRole) =>
 export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, initialTab = 'comments', onClose }: Props) {
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>(initialTab)
+  useReadConversation('task', role === 'CLIENT' && tab === 'comments' ? task.id : null)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(task.title)
   // Follow changes that arrive while the drawer is open (SSE, refetch) unless the person is editing

@@ -264,9 +264,9 @@ describe('aprovação dentro de um processo', () => {
     const t = await c.mk(c.a.column.id, 'Contrato', c.fiscal.id)
     const file = (name: string) => prisma.attachment.create({ data: { taskId: t.id, filename: name, storageKey: `k/${name}`, mimeType: 'application/pdf', size: 10, uploadedBy: c.carla.id } })
     const [doc, proof] = [await file('minuta.pdf'), await file('print-interno.pdf')]
-    await prisma.taskApproval.create({ data: { taskId: t.id, organizationId: c.org.id, title: 'Minuta', attachmentId: doc.id, requestedById: c.carla.id, status: 'CLOSED_BY_OFFICE', closeReason: 'APPROVED_OUTSIDE', proofAttachmentId: proof.id } })
+    await prisma.taskApproval.create({ data: { taskId: t.id, organizationId: c.org.id, title: 'Minuta', attachmentId: doc.id, requestedById: c.carla.id, status: 'CLOSED_BY_OFFICE', closeReason: 'APPROVED_OUTSIDE', decisionNote: 'liguei 3x', proofAttachmentId: proof.id } })
     const { body } = await get(`/portal/tasks/${t.id}/documents`, c.anaAuth)
-    expect(body.approvals).toMatchObject([{ title: 'Minuta', fileName: 'minuta.pdf' }])
+    expect(body.approvals).toMatchObject([{ title: 'Minuta', fileName: 'minuta.pdf', decisionNote: null }])
     expect(JSON.stringify(body)).not.toContain('print-interno')
     expect(body.approvals[0]).not.toHaveProperty('proofUrl')
     const files = async (auth: string) => (await get(`/tasks/${t.id}/attachments`, auth)).body.map((a: { filename: string }) => a.filename)
