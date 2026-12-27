@@ -1,7 +1,7 @@
 # Aplicativo do cliente (iPhone e Android)
 
-**Estado:** desenho aprovado pelo Max em 2026-12-27; plano revisado contra o código e as regras das lojas no mesmo dia,
-aguardando a validação final dele. **Branch:** `feat/aplicativo`.
+**Estado:** aprovado pelo Max em 2026-12-27; etapa 1 em andamento. Plano revisado contra o código e as regras das lojas no mesmo dia.
+**Branch:** `feat/aplicativo`.
 **Desenho:** Claude Design "Tramita: aplicativo do cliente", página "Aplicativo".
 
 ## Objetivo
