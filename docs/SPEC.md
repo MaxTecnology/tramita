@@ -901,7 +901,7 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `TASK_ASSIGNED` | novo responsável (criação por pessoa, edição, transferência em lote resumida) — geração automática de recorrentes não notifica | tarefa / `/app/tasks` |
 | `BOARD_ASSIGNED` | responsável do processo novo | `/app/board/<id>` |
 
-Uma ação toca o sino do cliente uma vez só, com a notícia mais importante: pendência, depois conclusão, depois mudança de etapa. Ação do próprio cliente não avisa o cliente. Solicitação aprovada toca só a aprovação, a não ser que a tarefa criada peça documento. Tarefa sem nada a responder, fora de processo, abre o Início (o portal não tem página para ela). Fora "Tarefa movida", as chaves do escritório não valem para o sino.
+Tarefas recorrentes geradas juntas viram uma linha por pessoa, no mesmo horário da mensagem (8h quando a geração é automática), com ou sem mensagem ligada; ajuste ao modelo com "avisar o cliente" também toca ("tarefas atualizadas"). O aviso fica em `pending_notices` (`RECURRING_TASKS_BELL`) e a linha do sino é gravada na mesma transação que o apaga: não se perde nem se repete. Uma ação toca o sino do cliente uma vez só, com a notícia mais importante: pendência, depois conclusão, depois mudança de etapa. Ação do próprio cliente não avisa o cliente. Solicitação aprovada toca só a aprovação, a não ser que a tarefa criada peça documento. Tarefa sem nada a responder, fora de processo, abre o Início (o portal não tem página para ela). Fora "Tarefa movida", as chaves do escritório não valem para o sino.
 
 `GET /tasks?taskId=<id>` (equipe) devolve só essa tarefa, ignorando os filtros da tela e respeitando o escopo — usado pelo link da notificação. Os itens da lista trazem `awaitingApproval`.
 

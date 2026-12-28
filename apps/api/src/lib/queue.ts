@@ -47,6 +47,19 @@ export async function saveNotice(db: Prisma.TransactionClient, job: Notification
   return id
 }
 
+// The client's bell for the recurring tasks told together. A notice of its own, with the hour of the message:
+// neither waits for the other, and a message tried again does not ring twice
+export const RECURRING_BELL = 'RECURRING_TASKS_BELL'
+
+export async function saveRecurringNotice(
+  db: Prisma.TransactionClient, job: { event: 'RECURRING_TASKS_CREATED' | 'RECURRING_TASKS_ADJUSTED'; organizationId: string; clientId: string; taskIds: string[] }, sendAfter?: Date,
+): Promise<string[]> {
+  return [
+    await saveNotice(db, { ...job, metadata: {} }, sendAfter),
+    await saveNotice(db, { ...job, event: RECURRING_BELL, metadata: { adjusted: job.event === 'RECURRING_TASKS_ADJUSTED' ? 'true' : undefined } }, sendAfter),
+  ]
+}
+
 // Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
 // an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {

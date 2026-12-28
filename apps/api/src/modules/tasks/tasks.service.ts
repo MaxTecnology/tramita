@@ -395,7 +395,8 @@ export async function moveTask(
   // One action, one ring in the client's bell: the most important news
   async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
     if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
-    if (toColumn.statusEffect === 'DONE') return onTaskCompleted(taskId, actorName)
+    if (to === 'DISREGARDED') return
+    if (toColumn.statusEffect === 'DONE' && fromColumn.statusEffect !== 'DONE') return onTaskCompleted(taskId, actorName)
     return onTaskMoved(taskId, toColumn, organizationId, actorName)
   }
 }

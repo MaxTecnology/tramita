@@ -138,6 +138,35 @@ describe('etapa com documentos', () => {
   })
 })
 
+describe('o que não é notícia', () => {
+  it('from one finished stage to another: changed stage, not finished again', async () => {
+    const c = await setup()
+    const filed = await createTestColumn(c.board.id, { position: 4, statusEffect: 'DONE' })
+    const task = await c.quietTask()
+    await moveTask(task.id, c.org.id, { columnId: c.done.id, position: 0 }, c.actor)
+    await moveTask(task.id, c.org.id, { columnId: filed.id, position: 0 }, c.actor)
+    expect(await kinds(c.fin.id)).toEqual(['TASK_COMPLETED', 'TASK_MOVED'])
+  })
+
+  it('disregarded by moving: silent', async () => {
+    const c = await setup()
+    const dropped = await createTestColumn(c.board.id, { position: 4, statusEffect: 'DISREGARDED' })
+    const task = await c.quietTask()
+    await moveTask(task.id, c.org.id, { columnId: dropped.id, position: 0, reason: 'Aberta por engano' }, c.actor)
+    expect(await kinds(c.fin.id)).toEqual([])
+  })
+
+  it('one document approved with another still pending: the client already knows of it', async () => {
+    const c = await setup()
+    const task = await c.quietTask()
+    const file = await prisma.attachment.create({ data: { taskId: task.id, filename: 'rg.pdf', mimeType: 'application/pdf', size: 1, storageKey: `a-${task.id}`, uploadedBy: c.admin.id } })
+    const request = await prisma.taskDocumentRequirement.create({ data: { taskId: task.id, name: 'RG', position: 0, status: 'UPLOADED', attachmentId: file.id } })
+    await prisma.taskDocumentRequirement.create({ data: { taskId: task.id, name: 'CPF', position: 1 } })
+    await reviewDocumentRequirement(task.id, request.id, c.org.id, c.admin.id, 'APPROVED', undefined)
+    expect(await kinds(c.fin.id)).toEqual([])
+  })
+})
+
 describe('documento pendente', () => {
   it('stopped by hand, with nothing to send: says the task waits for the client', async () => {
     const c = await setup()

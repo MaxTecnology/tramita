@@ -25,9 +25,18 @@ export interface NotifyInput {
 // One row per recipient, always written (independent of the WhatsApp/e-mail toggles). Whoever caused
 // the event is never notified about it.
 export async function notifyInApp(input: NotifyInput): Promise<number> {
+  const saved = await saveInApp(prisma, input)
+  await ringInApp(saved)
+  return saved.length
+}
+
+type SavedNotice = { id: string; to: Recipient; title: string; body: string; link: string }
+
+// The rows alone, for who writes them together with something else; ringInApp goes after the commit
+export async function saveInApp(db: Prisma.TransactionClient, input: NotifyInput): Promise<SavedNotice[]> {
   const wanted = [...new Set(input.to.userIds ?? [])].filter((id) => id && id !== input.exclude?.userId)
   // Former staff (deactivated) never get new notifications
-  const userIds = wanted.length === 0 ? [] : (await prisma.user.findMany({
+  const userIds = wanted.length === 0 ? [] : (await db.user.findMany({
     where: { id: { in: wanted }, organizationId: input.organizationId, isActive: true },
     select: { id: true },
   })).map((u) => u.id)
@@ -40,18 +49,20 @@ export async function notifyInApp(input: NotifyInput): Promise<number> {
     ...userIds.map((recipientUserId) => ({ ...common, recipientUserId })),
     ...clientUserIds.map((recipientClientUserId) => ({ ...common, recipientClientUserId })),
   ]
-  if (data.length === 0) return 0
-  const created = await prisma.inAppNotification.createManyAndReturn({
+  if (data.length === 0) return []
+  const created = await db.inAppNotification.createManyAndReturn({
     data,
     select: { id: true, recipientUserId: true, recipientClientUserId: true },
   })
-  // Bell rings in real time for whoever has the app open
-  const notice = { title: input.title, body: input.body, link: input.link }
-  await Promise.all(created.map((n) => publishInboxEvent(
-    n.recipientUserId ? { kind: 'user', id: n.recipientUserId } : { kind: 'clientUser', id: n.recipientClientUserId ?? '' },
-    { id: n.id, ...notice },
-  )))
-  return created.length
+  return created.map((n) => ({
+    id: n.id, title: input.title, body: input.body, link: input.link,
+    to: n.recipientUserId ? { kind: 'user', id: n.recipientUserId } : { kind: 'clientUser', id: n.recipientClientUserId ?? '' },
+  }))
+}
+
+// Bell rings in real time for whoever has the app open
+export async function ringInApp(saved: SavedNotice[]): Promise<void> {
+  await Promise.all(saved.map(({ to, ...notice }) => publishInboxEvent(to, notice)))
 }
 
 // Active client users with access to the company AND the department of the item

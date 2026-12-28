@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
-import { queueNotice, saveNotice } from '@/lib/queue'
+import { queueNotice, saveRecurringNotice } from '@/lib/queue'
 import { retryOnDeadlock } from '@/lib/tx-retry'
 import { publishBoardEvent } from '@/lib/sse'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
@@ -99,25 +99,25 @@ async function adjust(input: ApplyInput): Promise<UpdateOutcome> {
     await tx.taskHistory.create({
       data: { taskId, action: 'adjusted_to_model', toValue: changes.map(sentence).join('; '), actorType: actor.type, actorId: actor.id, actorName },
     })
-    let noticeId: string | null = null
+    let noticeIds: string[] = []
     if (input.batchItemId) {
       await tx.recurringBatchItem.update({
         where: { id: input.batchItemId }, data: { status: 'UPDATED', taskId, errorMessage: null, noticeDueAt: input.notifyClient ? new Date() : null },
       })
     } else if (input.notifyClient) {
-      noticeId = await saveNotice(tx, { event: 'RECURRING_TASKS_ADJUSTED', organizationId, clientId: row.clientId, taskIds: [taskId], metadata: {} })
+      noticeIds = await saveRecurringNotice(tx, { event: 'RECURRING_TASKS_ADJUSTED', organizationId, clientId: row.clientId, taskIds: [taskId] })
     }
     await recordAudit(tx, toAuditActor(actor, actorName), {
       organizationId, action: 'task.adjusted', entityType: 'task', entityId: taskId, clientId: row.clientId,
       summary: `${actorName} ajustou a tarefa "${row.title}" ao modelo da recorrência`, snapshot: { changes, overwriteText: input.overwriteText, notifyClient: input.notifyClient ?? false },
     })
-    return { from: row.status, to: status, noticeId }
+    return { from: row.status, to: status, noticeIds }
   }, AUDITED_TX))
   if (!done) return { status: 'EQUAL', taskId }
 
-  if (done.noticeId) {
-    await queueNotice(done.noticeId).catch((err: unknown) => {
-      logger.warn({ noticeId: done.noticeId, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
+  for (const noticeId of done.noticeIds) {
+    await queueNotice(noticeId).catch((err: unknown) => {
+      logger.warn({ noticeId, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
     })
   }
   await tell(taskId, done.from, done.to, null)

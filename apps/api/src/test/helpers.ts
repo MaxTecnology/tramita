@@ -334,3 +334,6 @@ export async function createTestPortalRecipient(organizationId: string, clientId
   await grantClientAccess(clientUser.id, clientId, departmentId)
   return clientUser
 }
+
+// Pending notices that only ring the bell of recurring tasks: tests about the messages leave them out
+export const ONLY_BELL = { payload: { path: ['event'], equals: 'RECURRING_TASKS_BELL' } }

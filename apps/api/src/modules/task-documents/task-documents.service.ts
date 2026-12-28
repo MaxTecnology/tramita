@@ -364,7 +364,8 @@ export async function reviewDocumentRequirement(
     else await trail(taskId, 'document_rejected', reviewer, file ? `${requirement.name} — ${file.filename}` : requirement.name, rejectionReason ?? null)
   }
 
-  await recalculateTaskStatus(taskId, { bell: decision !== 'REJECTED' })
+  // Refused rings below; approved with others still pending is nothing new for the client
+  await recalculateTaskStatus(taskId, { bell: false })
 
   if (decision === 'REJECTED') {
     const task = await prisma.task.findUniqueOrThrow({
@@ -463,7 +464,8 @@ export async function deliverDocument(
   const action = options.source === 'robot' ? 'deliverable_delivered_robot' : warned ? 'deliverable_delivered_with_warnings' : 'deliverable_delivered'
   const toValue = warned ? `${payload.filename} — ${options.warnings!.join('; ')}` : payload.filename
   await trail(taskId, action, { type: 'user', id: actor.id }, deliverable.name, toValue)
-  await recalculateTaskStatus(taskId)
+  // The document delivered already rang
+  await recalculateTaskStatus(taskId, { bell: false })
 
   return { ...updated, completion: await completionAfterDelivery(taskId, statusBefore) }
 }

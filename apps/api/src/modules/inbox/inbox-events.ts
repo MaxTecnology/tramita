@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { HAS_SOMETHING_FOR_CLIENT } from '@/modules/portal/portal-month-tasks'
@@ -118,50 +119,62 @@ export function onTaskComment(taskId: string, actor: Actor, content: string, opt
   })
 }
 
-// New tasks of a client, told together: one notice per person, only with the departments they take care of.
-// fromRequestId: born from a request being approved. Who hears of the approval is not told of the tasks too,
-// unless they have documents to send
+// New tasks of a client, told together. fromRequestId: born from a request being approved. Who hears of the
+// approval is not told of the tasks too, unless they have documents to send
 export function onTasksCreated(taskIds: string[], actorName: string, { fromRequestId }: { fromRequestId?: string } = {}) {
   return safe('TASK_CREATED', async () => {
-    const tasks = await prisma.task.findMany({
-      where: { id: { in: taskIds }, visibleToClient: true },
-      orderBy: [{ createdAt: 'asc' }, { position: 'asc' }],
-      select: {
-        id: true, title: true, departmentId: true, competence: true,
-        column: { select: { board: { select: { id: true, type: true, organizationId: true, clientId: true, client: { select: { name: true } } } } } },
-        documentRequirements: { where: { status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } },
-      },
-    })
-    if (tasks.length === 0) return
-    const { board } = tasks[0].column
-    const departments = [...new Set(tasks.map((t) => t.departmentId))]
-    const byPerson = new Map<string, Set<string>>()
-    for (const departmentId of departments) {
-      for (const id of await clientUsersFor(board.clientId, departmentId)) byPerson.set(id, (byPerson.get(id) ?? new Set()).add(departmentId))
-    }
-    const request = fromRequestId ? await prisma.request.findUnique({ where: { id: fromRequestId }, select: { departmentId: true } }) : null
-    const hearOfApproval = new Set(request ? await clientUsersFor(board.clientId, request.departmentId) : [])
-    for (const [clientUserId, theirs] of byPerson) {
-      const mine = tasks.filter((t) => theirs.has(t.departmentId))
-      const asking = mine.filter((t) => t.documentRequirements.length > 0).length
-      if (asking === 0 && hearOfApproval.has(clientUserId)) continue
-      const common = { organizationId: board.organizationId, actorName, to: { clientUserIds: [clientUserId] } }
-      if (mine.length === 1) {
-        const [{ id, title, competence, documentRequirements }] = mine
-        await notifyInApp({
-          ...common, ...taskNews(title, board.client.name, documentRequirements.map((d) => d.name)),
-          link: await clientNewsLink({ id, boardId: board.id, boardType: board.type, competence }, documentRequirements.length > 0),
-          refs: { taskId: id, boardId: board.id, clientId: board.clientId },
-        })
-        continue
-      }
-      await notifyInApp({
-        ...common, type: asking > 0 ? 'DOCUMENT_REQUESTED' : 'TASK_CREATED', title: `${mine.length} tarefas novas${asking > 0 ? `, ${asking} com documento a enviar` : ''}`,
-        body: excerpt(`${board.client.name}: ${mine.map((t) => t.title).join(', ')}`),
-        link: board.type === 'PROCESS' ? `/portal/board/${board.id}` : '/portal/send', refs: { boardId: board.id, clientId: board.clientId },
-      })
-    }
+    for (const notice of await taskNotices({ id: { in: taskIds } }, { actorName, fromRequestId })) await notifyInApp(notice)
   })
+}
+
+// One notice per person, only with the departments they take care of. `where`: tasks of one client. What was
+// hidden, disregarded or finished is left out. adjusted: they had the tasks already, and something changed in them
+export async function taskNotices(where: Prisma.TaskWhereInput, opts: { actorName: string; fromRequestId?: string; adjusted?: boolean }): Promise<NotifyInput[]> {
+  const tasks = await prisma.task.findMany({
+    where: { AND: [where, { visibleToClient: true, status: { notIn: ['DONE', 'DISREGARDED'] } }] },
+    orderBy: [{ createdAt: 'asc' }, { position: 'asc' }],
+    select: {
+      id: true, title: true, departmentId: true, competence: true,
+      column: { select: { board: { select: { id: true, type: true, organizationId: true, clientId: true, client: { select: { name: true } } } } } },
+      documentRequirements: { where: { status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } },
+    },
+  })
+  if (tasks.length === 0) return []
+  const { board } = tasks[0].column
+  const byPerson = new Map<string, Set<string>>()
+  for (const departmentId of new Set(tasks.map((t) => t.departmentId))) {
+    for (const id of await clientUsersFor(board.clientId, departmentId)) byPerson.set(id, (byPerson.get(id) ?? new Set()).add(departmentId))
+  }
+  const request = opts.fromRequestId ? await prisma.request.findUnique({ where: { id: opts.fromRequestId }, select: { departmentId: true } }) : null
+  const hearOfApproval = new Set(request ? await clientUsersFor(board.clientId, request.departmentId) : [])
+
+  const notices: NotifyInput[] = []
+  for (const [clientUserId, theirs] of byPerson) {
+    const mine = tasks.filter((t) => theirs.has(t.departmentId))
+    const asking = mine.filter((t) => t.documentRequirements.length > 0)
+    if (asking.length === 0 && hearOfApproval.has(clientUserId)) continue
+    const common = { organizationId: board.organizationId, actorName: opts.actorName, to: { clientUserIds: [clientUserId] } }
+    if (mine.length === 1) {
+      const [{ id, title, competence, documentRequirements }] = mine
+      const news = documentRequirements.length > 0
+        ? documentsToSend(title, board.client.name, documentRequirements.map((d) => d.name))
+        : { type: 'TASK_CREATED' as const, title: `${opts.adjusted ? 'Tarefa atualizada' : 'Nova tarefa'}: "${title}"`, body: board.client.name }
+      notices.push({
+        ...common, ...news, link: await clientNewsLink({ id, boardId: board.id, boardType: board.type, competence }, documentRequirements.length > 0),
+        refs: { taskId: id, boardId: board.id, clientId: board.clientId },
+      })
+      continue
+    }
+    const month = asking[0]?.competence?.toISOString().slice(0, 7)
+    notices.push({
+      ...common, type: asking.length > 0 ? 'DOCUMENT_REQUESTED' : 'TASK_CREATED',
+      title: `${mine.length} tarefas ${opts.adjusted ? 'atualizadas' : 'novas'}${asking.length > 0 ? `, ${asking.length} com documento a enviar` : ''}`,
+      body: excerpt(`${board.client.name}: ${mine.map((t) => t.title).join(', ')}`),
+      link: board.type === 'PROCESS' ? `/portal/board/${board.id}` : month ? `/portal/send?competence=${month}` : '/portal/home',
+      refs: { boardId: board.id, clientId: board.clientId },
+    })
+  }
+  return notices
 }
 
 const documentsToSend = (title: string, clientName: string, documents: string[]) => ({
@@ -169,9 +182,6 @@ const documentsToSend = (title: string, clientName: string, documents: string[])
   title: `${documents.length === 1 ? 'Documento' : 'Documentos'} a enviar em "${title}"`,
   body: excerpt(`${clientName}: ${documents.join(', ')}`),
 })
-
-const taskNews = (title: string, clientName: string, documents: string[]) =>
-  documents.length > 0 ? documentsToSend(title, clientName, documents) : { type: 'TASK_CREATED' as const, title: `Nova tarefa: "${title}"`, body: clientName }
 
 function taskForClient(event: 'TASK_MOVED' | 'TASK_COMPLETED', taskId: string, actorName: string, title: (task: string) => string) {
   return safe(event, async () => {

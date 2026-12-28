@@ -3,8 +3,10 @@ import { z } from 'zod'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { NOTICE_QUEUE, queueNotice, type NotificationJob } from '@/lib/queue'
+import { NOTICE_QUEUE, RECURRING_BELL, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
+import { ringInApp, saveInApp } from '@/modules/inbox/inbox.service'
+import { taskNotices } from '@/modules/inbox/inbox-events'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { startTicker } from '@/lib/ticker'
 import { NoticeTakenOverError } from './notice-delivery'
@@ -58,7 +60,7 @@ export async function processNotice(id: string): Promise<void> {
 
   let again: boolean
   try {
-    again = await deliverNotification(payload.data, {
+    again = payload.data.event === RECURRING_BELL ? await ringRecurringTasks(mine, payload.data) : await deliverNotification(payload.data, {
       id,
       expired,
       last: notice.attempts >= MAX_ATTEMPTS,
@@ -83,6 +85,23 @@ export async function processNotice(id: string): Promise<void> {
   if (!again) return finish(mine)
   const wait = RETRY_WAITS_MS[Math.min(notice.attempts, RETRY_WAITS_MS.length) - 1]
   await prisma.pendingNotice.updateMany({ where: mine, data: { lockedUntil: null, nextAttemptAt: new Date(Date.now() + wait) } })
+}
+
+// Read when it goes out, like the message. The rows are written as the notice goes away: never lost, never twice
+async function ringRecurringTasks(mine: { id: string; attempts: number }, { organizationId, clientId, taskIds, metadata }: NotificationJob): Promise<false> {
+  if (!clientId || !taskIds) return false
+  const notices = await taskNotices(
+    { id: { in: taskIds }, column: { board: { organizationId, clientId, client: { isActive: true } } } },
+    { actorName: 'Sistema', adjusted: metadata.adjusted === 'true' },
+  )
+  const saved = await prisma.$transaction(async (tx) => {
+    if ((await tx.pendingNotice.deleteMany({ where: mine })).count === 0) throw new NoticeTakenOverError()
+    const rows = []
+    for (const notice of notices) rows.push(...await saveInApp(tx, notice))
+    return rows
+  })
+  await ringInApp(saved)
+  return false
 }
 
 // Whoever was still waiting (a channel turned off or an access removed meanwhile) must not stay pending
