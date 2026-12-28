@@ -43,7 +43,7 @@ async function readAccounts(): Promise<Pick<SessionState, 'accounts' | 'activeId
     if (saved) return JSON.parse(saved) as Pick<SessionState, 'accounts' | 'activeId'>
   } catch {
     // Damaged: signing in again is a way out, an app that never opens is not. Who enters next does not inherit the lock
-    await dropLock()
+    await dropLock().catch(() => undefined)
   }
   return { accounts: [], activeId: null }
 }
@@ -83,6 +83,8 @@ const endOnServer = (refreshToken: string) =>
   send('/auth/app/logout', { method: 'POST', body: { refreshToken } }).catch(() => undefined)
 
 const add = ({ user, accessToken, refreshToken }: LoginAnswer) => inOrder(async () => {
+  // Turned on just as the last session ended: it was of whoever left
+  if (state.accounts.length === 0) await dropLock().catch(() => undefined)
   const replaced = await readVault(tokenKey(user.id))
   await writeVault(tokenKey(user.id), refreshToken)
   access.set(user.id, accessToken)

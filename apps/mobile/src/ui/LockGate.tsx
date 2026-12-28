@@ -64,7 +64,10 @@ export function LockGate({ children }: { children: ReactNode }) {
     asking.current = true
     try {
       const result = await unlock()
-      if (result === 'ok') setLocked(false)
+      if (result === 'ok') {
+        setLocked(false)
+        setFailed(false)
+      }
       setUnavailable(result === 'unavailable')
     } catch {
       setUnavailable(false)

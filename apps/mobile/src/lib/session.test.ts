@@ -301,11 +301,28 @@ describe('trocar e sair', () => {
     expect(session.getState()).toMatchObject({ accounts: [{ id: 'b' }], activeId: 'b' })
   })
 
+  it('a lock left behind with no office is not inherited by who enters', async () => {
+    const session = openApp()
+    await session.load()
+    vault.set('tramita.lock', 'on')
+    answerWith(() => loginAnswer('a', 'Horizonte'))
+    await session.signIn('ana@exemplo.com.br', 'senha')
+    expect(vault.has('tramita.lock')).toBe(false)
+  })
+
+  it('a damaged list opens signed out even when the vault refuses to erase', async () => {
+    files.add('document/installed')
+    vault.set('tramita.accounts', '{"accounts":[')
+    jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    expect((await reopened()).getState().status).toBe('ready')
+  })
+
   it('the lock leaves with the last office, not before', async () => {
     const { session } = await signedIn(() => ({ status: 204 }))
+    vault.set('tramita.lock', 'on')
     answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('b', 'Meridiano') : { status: 204 }))
     await session.signIn('ana@exemplo.com.br', 'senha')
-    vault.set('tramita.lock', 'on')
+    expect(vault.has('tramita.lock')).toBe(true)
     await session.signOut('a')
     expect(vault.has('tramita.lock')).toBe(true)
     await session.signOut('b')
