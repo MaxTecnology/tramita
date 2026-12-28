@@ -1,8 +1,9 @@
-import { Alert, ScrollView, Switch, View } from 'react-native'
+import { Alert, Linking, ScrollView, Switch, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appVersion } from '@/lib/api'
 import { changeLock, useLockOn } from '@/lib/lock'
+import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { signOut, useSession } from '@/lib/session'
 import { Card, Row, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
@@ -22,6 +23,20 @@ export default function More() {
       if (result === 'unavailable') Alert.alert('Biometria indisponível', 'Cadastre a digital, o rosto ou um código nos ajustes do celular e tente de novo.')
     } catch {
       Alert.alert('Não foi possível mudar', 'Tente de novo.')
+    }
+  }
+
+  const push = usePushStatus()
+  const switchPush = async (on: boolean) => {
+    try {
+      const result = on ? await turnPushOn() : await turnPushOff()
+      if (result !== 'blocked') return
+      Alert.alert('Notificações bloqueadas no celular', 'Libere as notificações do Tramita nos ajustes do celular.', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
+      ])
+    } catch {
+      Alert.alert('Não foi possível mudar', 'Confira a internet e tente de novo.')
     }
   }
 
@@ -46,6 +61,16 @@ export default function More() {
       </View>
       <Card>
         <Row title="Minhas contabilidades" detail="Trocar ou entrar em outra" lead={<Icon name="swap" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/offices')} />
+        {push !== 'unavailable' && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <Icon name="bell" color={colors.accent} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt weight={700}>Notificações</Txt>
+              <Txt size={14} tone="muted">{push === 'blocked' ? 'Bloqueadas nos ajustes do celular' : 'De todas as suas contabilidades, neste celular'}</Txt>
+            </View>
+            <Switch accessibilityLabel="Notificações" value={push === 'on'} onValueChange={(on) => void switchPush(on)} trackColor={{ true: colors.button }} />
+          </View>
+        )}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60 }}>
           <Icon name="lock" color={colors.accent} />
           <View style={{ flex: 1, gap: 2 }}>

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, RECURRING_BELL, noticeQueue, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
+import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, RECURRING_BELL, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
 import { NotificationEvent, type Prisma } from '@prisma/client'
 import { CLIENT_PUSH_TEXT, type ClientEvent } from '@/lib/push-text'
@@ -126,19 +126,21 @@ async function finish(mine: { id: string; attempts: number }): Promise<void> {
   })
 }
 
-const isPush = (payload: Prisma.JsonValue) => typeof payload === 'object' && payload !== null && 'event' in payload && payload.event === CLIENT_PUSH
-
 // The database is what counts: this finds what Redis never heard of, lost, or has to be tried again
 export async function enqueueDueNotices(): Promise<number> {
   const now = new Date()
-  const due = await prisma.pendingNotice.findMany({
-    where: { nextAttemptAt: { lte: now }, ...isFree(now) },
+  const push: Prisma.PendingNoticeWhereInput = { payload: { path: ['event'], equals: CLIENT_PUSH } }
+  // Apart: hundreds of pushes waiting for Expo do not take the turn of the e-mails
+  const find = (which: Prisma.PendingNoticeWhereInput) => prisma.pendingNotice.findMany({
+    where: { nextAttemptAt: { lte: now }, ...isFree(now), AND: which },
     orderBy: { nextAttemptAt: 'asc' },
     take: TICK_BATCH,
-    select: { id: true, payload: true },
+    select: { id: true },
   })
-  for (const { id, payload } of due) await queueNotice(id, 0, isPush(payload) ? pushQueue : noticeQueue)
-  return due.length
+  const [messages, pushes] = [await find({ NOT: push }), await find(push)]
+  for (const { id } of messages) await queueNotice(id)
+  for (const { id } of pushes) await queueNotice(id, 0, pushQueue)
+  return messages.length + pushes.length
 }
 
 const startWorker = (queue: string) => observeWorker(new Worker<{ noticeId: string }>(queue, (job) => processNotice(job.data.noticeId), {

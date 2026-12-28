@@ -6,7 +6,7 @@ import * as SecureStore from 'expo-secure-store'
 import * as ScreenCapture from 'expo-screen-capture'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { getState, load, signOut } from '@/lib/session'
-import { answerWith, files, loginAnswer, vault, type Call } from '@/test/helpers'
+import { answerWith, files, loginAnswer, refuseTheList, vault, type Call } from '@/test/helpers'
 
 // The first one loads every screen
 jest.setTimeout(20_000)
@@ -255,7 +255,7 @@ describe('trava por biometria', () => {
     unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
     const user = await openApp()
     await screen.findByText('O Tramita está bloqueado')
-    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    refuseTheList()
     await user.press(screen.getByRole('button', { name: 'Sair e entrar com a senha' }))
     await screen.findByText(/Não foi possível sair/)
     unlock.mockResolvedValue({ success: true })
@@ -271,7 +271,7 @@ describe('trava por biometria', () => {
     unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
     const user = await openApp()
     await screen.findByText('O Tramita está bloqueado')
-    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    refuseTheList()
     await user.press(screen.getByRole('button', { name: 'Sair e entrar com a senha' }))
     expect(await screen.findByText(/Não foi possível sair/)).toBeOnTheScreen()
     expect(screen.queryByText('DAS de novembro')).toBeNull()
@@ -293,10 +293,10 @@ describe('trava por biometria', () => {
     await screen.findByText('DAS de novembro')
     expect(ScreenCapture.enableAppSwitcherProtectionAsync).not.toHaveBeenCalled()
     await user.press(screen.getByRole('button', { name: /^Mais/ }))
-    await fireEvent(await screen.findByRole('switch'), 'valueChange', true)
+    await fireEvent(await screen.findByRole('switch', { name: 'Entrar com biometria' }), 'valueChange', true)
     await waitFor(() => expect(ScreenCapture.enableAppSwitcherProtectionAsync).toHaveBeenCalled())
     jest.mocked(ScreenCapture.disableAppSwitcherProtectionAsync).mockClear()
-    await fireEvent(screen.getByRole('switch'), 'valueChange', false)
+    await fireEvent(screen.getByRole('switch', { name: 'Entrar com biometria' }), 'valueChange', false)
     await waitFor(() => expect(ScreenCapture.disableAppSwitcherProtectionAsync).toHaveBeenCalled())
   })
 
@@ -334,11 +334,11 @@ describe('trava por biometria', () => {
     await screen.findByText('DAS de novembro')
     await user.press(screen.getByRole('button', { name: /^Mais/ }))
     unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
-    await fireEvent(await screen.findByRole('switch'), 'valueChange', false)
+    await fireEvent(await screen.findByRole('switch', { name: 'Entrar com biometria' }), 'valueChange', false)
     await waitFor(() => expect(unlock).toHaveBeenCalledTimes(2))
     expect(vault.get('tramita.lock')).toBe('on')
     unlock.mockResolvedValue({ success: true })
-    await fireEvent(screen.getByRole('switch'), 'valueChange', false)
+    await fireEvent(screen.getByRole('switch', { name: 'Entrar com biometria' }), 'valueChange', false)
     await waitFor(() => expect(vault.has('tramita.lock')).toBe(false))
   })
 })

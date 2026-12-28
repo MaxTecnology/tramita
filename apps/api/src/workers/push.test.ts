@@ -211,6 +211,16 @@ describe('e-mail e push independentes', () => {
     expect(vi.mocked(noticeQueue.add).mock.calls.map(([, data]) => data)).toEqual([{ noticeId: email.id }])
   })
 
+  it('hundreds of pushes waiting do not take the turn of an e-mail', async () => {
+    const c = await setup()
+    const nextAttemptAt = new Date(Date.now() - MINUTE)
+    await prisma.pendingNotice.createMany({ data: Array.from({ length: 501 }, () => ({ organizationId: c.org.id, payload: { event: 'CLIENT_PUSH' }, nextAttemptAt })) })
+    const email = await mail(c)
+    await enqueueDueNotices()
+    expect(vi.mocked(noticeQueue.add).mock.calls.map(([, data]) => data)).toEqual([{ noticeId: email.id }])
+    expect(pushQueue.add).toHaveBeenCalledTimes(500)
+  })
+
   it('Expo down does not hold the e-mail', async () => {
     const c = await setup()
     await c.phone()

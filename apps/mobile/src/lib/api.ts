@@ -27,7 +27,7 @@ export const platform = Platform.OS === 'ios' ? 'IOS' : 'ANDROID'
 export const device = () => ({ platform, model: (Device.modelName ?? '').trim().slice(0, 100) || 'Celular', appVersion })
 
 export interface SendOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   params?: Record<string, string>
   body?: object
 }

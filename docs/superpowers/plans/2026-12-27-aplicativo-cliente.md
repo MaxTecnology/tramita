@@ -86,14 +86,17 @@ verdade, a parte de maior risco.
   avisar o cliente. Excesso faria a pessoa desligar todas as notificações. Os demais avisos saem sempre.
 - [x] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
-- [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
-- [ ] Sair sem internet: o aplicativo apaga a sessão do celular, mas a API não fica sabendo. O aviso de saída precisa ficar
+- [x] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
+- [x] Sair sem internet: o aplicativo apaga a sessão do celular, mas a API não fica sabendo. O aviso de saída precisa ficar
       guardado e ser reenviado, ou o push continuaria chegando a quem saiu.
 - [x] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
       pessoa: senha nova e desativação não limpam a linha na hora. O mesmo `pushToken` em mais de uma linha não pode
       avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
 - [x] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
-- [ ] Texto fixo por tipo, sem valor nem nome de documento; o toque abre o item na contabilidade certa.
+- [x] Texto fixo por tipo, sem valor nem nome de documento; o toque abre a contabilidade certa.
+- [ ] O toque abre o item: depende das telas da etapa 5 (o `link` do aviso já vai junto; aceitar só caminhos `/portal/`).
+- [ ] Envio real a um iPhone e a um Android: depende da conta do Expo (`EAS_PROJECT_ID`, `EXPO_ACCESS_TOKEN`, Enhanced
+      Security) e do Firebase (`GOOGLE_SERVICES_JSON`). Conferir troca de pessoa no mesmo celular, saída sem internet e reinstalação.
 - [x] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
 - [x] E-mail independente: sai igual, com ou sem aparelho, com o push aceito ou recusado. Teste dos dois lados: Expo fora
       do ar não segura o e-mail; e-mail recusado não segura o push.

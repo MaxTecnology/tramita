@@ -24,6 +24,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'br.com.autohubs.tramita',
+    // From the Firebase project; without it Android receives no push
+    googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     // Asked by libraries for functions the app does not use
     blockedPermissions: ['android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
     adaptiveIcon: { foregroundImage: './assets/icon-foreground.png', backgroundColor: BLUE },
@@ -34,7 +36,10 @@ const config: ExpoConfig = {
     ['expo-local-authentication', { faceIDPermission }],
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 120, backgroundColor: NAVY }],
     'expo-font',
+    ['expo-notifications', { icon: './assets/icon-foreground.png', color: BLUE, defaultChannel: 'default' }],
   ],
+  // Which project the push belongs to. Not a secret; without it the app hides everything about notifications
+  extra: { eas: { projectId: process.env.EAS_PROJECT_ID } },
 }
 
 export default config

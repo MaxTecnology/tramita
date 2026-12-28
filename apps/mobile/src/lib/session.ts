@@ -16,12 +16,19 @@ export interface SessionState {
   accounts: Account[]
   activeId: string | null
   notice: string | null
+  // How many times someone entered in this opening: entering again in the same office is another session
+  entries: number
 }
 
 const ACCOUNTS = 'tramita.accounts'
+// Sessions that left this phone and the server does not know yet
+const LEFT = 'tramita.left'
+const MAX_LEFT = 15
+// The choice about the notices (push.ts)
+export const PUSH_CHOICE = 'tramita.push'
 const tokenKey = (id: string) => `tramita.token.${id}`
 
-let state: SessionState = { status: 'loading', accounts: [], activeId: null, notice: null }
+let state: SessionState = { status: 'loading', accounts: [], activeId: null, notice: null, entries: 0 }
 const listeners = new Set<() => void>()
 const access = new Map<string, string>()
 const renewals = new Map<string, Promise<string>>()
@@ -37,13 +44,18 @@ function subscribe(listener: () => void): () => void {
 }
 export const useSession = () => useSyncExternalStore(subscribe, getState)
 
+async function forgetChoices(): Promise<void> {
+  await dropLock().catch(() => undefined)
+  await eraseVault(PUSH_CHOICE).catch(() => undefined)
+}
+
 async function readAccounts(): Promise<Pick<SessionState, 'accounts' | 'activeId'>> {
   const saved = await readVault(ACCOUNTS)
   try {
     if (saved) return JSON.parse(saved) as Pick<SessionState, 'accounts' | 'activeId'>
   } catch {
     // Damaged: signing in again is a way out, an app that never opens is not. Who enters next does not inherit the lock
-    await dropLock().catch(() => undefined)
+    await forgetChoices()
   }
   return { accounts: [], activeId: null }
 }
@@ -67,30 +79,67 @@ export async function load(): Promise<void> {
       const { accounts } = await readAccounts()
       for (const { id } of accounts) {
         const refreshToken = await readVault(tokenKey(id))
+        if (refreshToken) await noteLeaving(refreshToken)
         await eraseVault(tokenKey(id))
-        if (refreshToken) void endOnServer(refreshToken)
       }
       await eraseVault(ACCOUNTS)
+      await eraseVault(PUSH_CHOICE)
       await dropLock()
     })
     set({ status: 'ready', ...(await readAccounts()) })
+    void endPending()
   } catch {
     set({ status: 'failed' })
   }
 }
 
-const endOnServer = (refreshToken: string) =>
-  send('/auth/app/logout', { method: 'POST', body: { refreshToken } }).catch(() => undefined)
+async function readLeft(): Promise<string[]> {
+  const saved = await readVault(LEFT)
+  try {
+    const left: unknown = saved ? JSON.parse(saved) : []
+    return Array.isArray(left) ? left.filter((t) => typeof t === 'string') : []
+  } catch {
+    return []
+  }
+}
+const writeLeft = (left: string[]) => (left.length > 0 ? writeVault(LEFT, JSON.stringify(left.slice(-MAX_LEFT))) : eraseVault(LEFT))
+
+// Written down before the phone forgets the session: without internet the server would go on sending the notices
+// of who left to this phone. Not being able to write it does not hold the person
+const noteLeaving = async (refreshToken: string) => {
+  await readLeft().then((left) => writeLeft([...left, refreshToken])).catch(() => undefined)
+}
+
+// The API answers 204 even for a session it does not know, and 400 for what is not a token. Any other answer came from
+// something in between, and is worth another try later
+const isNotAToken = (error: unknown) => error instanceof ApiError && error.status === 400
+
+async function endOnServer(refreshToken: string): Promise<void> {
+  await send('/auth/app/logout', { method: 'POST', body: { refreshToken } }).catch((error: unknown) => { if (!isNotAToken(error)) throw error })
+  await inOrder(async () => {
+    const left = await readLeft()
+    if (left.includes(refreshToken)) await writeLeft(left.filter((t) => t !== refreshToken))
+  })
+}
+
+// When the app opens and when the person comes back to it
+export async function endPending(): Promise<void> {
+  // One without an answer waits for the next time, without holding the others
+  for (const refreshToken of await readLeft().catch(() => [])) await endOnServer(refreshToken).catch(() => undefined)
+}
 
 const add = ({ user, accessToken, refreshToken }: LoginAnswer) => inOrder(async () => {
-  // Turned on just as the last session ended: it was of whoever left
-  if (state.accounts.length === 0) await dropLock().catch(() => undefined)
+  // Left behind by whoever was here before
+  if (state.accounts.length === 0) await forgetChoices()
   const replaced = await readVault(tokenKey(user.id))
   await writeVault(tokenKey(user.id), refreshToken)
+  if (replaced) await noteLeaving(replaced)
   access.set(user.id, accessToken)
   const account = { id: user.id, name: user.name, orgName: user.orgName ?? 'Contabilidade' }
   await keep([...state.accounts.filter((a) => a.id !== user.id), account], user.id)
-  if (replaced) void endOnServer(replaced)
+  set({ entries: state.entries + 1 })
+  // There is internet now: also for who left without it, or their notices would go on arriving here
+  void (replaced ? endOnServer(replaced).catch(() => undefined) : Promise.resolve()).then(endPending)
 })
 
 // Returns the offices to choose from when the e-mail and password open more than one
@@ -119,16 +168,17 @@ async function remove(id: string, notice: string | null): Promise<void> {
   const accounts = state.accounts.filter((a) => a.id !== id)
   await keep(accounts, state.activeId === id ? accounts[0]?.id ?? null : state.activeId, notice)
   // The next person to enter does not inherit it, nor is anyone stuck if the phone lost its code
-  if (accounts.length === 0) await dropLock().catch(() => undefined)
+  if (accounts.length === 0) await forgetChoices()
 }
 
 // Leaves the phone first: without internet the person still gets out
 export const signOut = (id: string) => inOrder(async () => {
   const refreshToken = await readVault(tokenKey(id))
+  if (refreshToken) await noteLeaving(refreshToken)
   try {
     await remove(id, null)
   } finally {
-    if (refreshToken) void endOnServer(refreshToken)
+    if (refreshToken) endOnServer(refreshToken).catch(() => undefined)
   }
 })
 
@@ -136,6 +186,8 @@ const isOver = (error: unknown) => error instanceof ApiError && error.status ===
 const sessionOver = () => new ApiError(401, 'Sua sessão terminou. Entre de novo.')
 
 async function renew(id: string): Promise<string> {
+  // Without an answer, the server may already have replaced the token: until the next renewal none is trusted
+  access.delete(id)
   const refreshToken = await readVault(tokenKey(id))
   const held = async () => (await readVault(tokenKey(id))) === refreshToken
   try {
@@ -165,6 +217,18 @@ function renewOnce(id: string): Promise<string> {
   const renewal = renew(id).finally(() => renewals.delete(id))
   renewals.set(id, renewal)
   return renewal
+}
+
+// The refresh token in force of every office on this phone. Renewed first where this opening has not used it yet: one
+// whose last answer was lost is refused outside /refresh
+export async function heldTokens(): Promise<string[]> {
+  for (const { id } of [...state.accounts]) {
+    if (!access.has(id)) await renewOnce(id).catch((error: unknown) => { if (!isOver(error)) throw error })
+  }
+  return inOrder(async () => {
+    const tokens = await Promise.all(state.accounts.map((a) => readVault(tokenKey(a.id))))
+    return tokens.filter((t) => t !== null)
+  })
 }
 
 export async function request<T>(id: string, path: string, options?: SendOptions): Promise<T> {

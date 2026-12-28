@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError } from '@/lib/api'
 import { dayAndMonth, daysUntil, formatBRL, nearDate, shortDate } from '@/lib/format'
 import { useCompanies, useHome, useOffice, type TodoItem } from '@/lib/queries'
+import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { dismissNotice, useSession } from '@/lib/session'
 import { Button, Card, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
@@ -40,6 +41,20 @@ function heading(count: number | undefined): string {
   if (count === undefined) return 'Início'
   if (count === 0) return 'Tudo em dia'
   return count === 1 ? '1 item espera você' : `${count} itens esperam você`
+}
+
+// Before the question of the phone, which the iPhone asks a single time
+function AskForNotices() {
+  const colors = useColors()
+  if (usePushStatus() !== 'ask') return null
+  return (
+    <View style={[kit.card, { backgroundColor: colors.surface, paddingVertical: 16, gap: 10 }]}>
+      <Txt weight={700}>Quer receber os avisos neste celular?</Txt>
+      <Txt size={14} tone="muted">Quando chegar uma guia ou o escritório pedir um documento, você fica sabendo na hora.</Txt>
+      <Button label="Ativar notificações" onPress={() => { turnPushOn().catch(() => undefined) }} />
+      <Button kind="plain" label="Agora não" onPress={() => { turnPushOff().catch(() => undefined) }} />
+    </View>
+  )
 }
 
 export default function Home() {
@@ -85,6 +100,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
         {notice && <><Notice tone="warning">{notice}</Notice><Button kind="plain" label="Entendi" onPress={dismissNotice} /></>}
         {/* With data already on screen, a refresh that fails only warns */}
         {failed && <><Notice>{failed instanceof ApiError ? failed.message : 'Não foi possível carregar. Tente de novo.'}</Notice><Button label="Tentar de novo" onPress={refresh} /></>}
+        <AskForNotices />
         {!failed && companies.data?.length === 0 && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
         {!failed && !home.data && companies.data?.length !== 0 && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
         {home.data?.todo.length === 0 && <Txt tone="muted">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Txt>}

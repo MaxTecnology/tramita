@@ -1,3 +1,5 @@
+import * as SecureStore from 'expo-secure-store'
+
 // The objects the setup file keeps the vault and the disk in
 const shared = globalThis as typeof globalThis & { mockVault: Map<string, string>; mockFiles: Set<string>; mockFetch: unknown }
 export const vault = shared.mockVault
@@ -29,3 +31,14 @@ export const loginAnswer = (id: string, orgName: string) => ({
   status: 200,
   body: { accessToken: `access-${id}`, refreshToken: `refresh-${id}`, user: { id, name: 'Ana Ribeiro', role: 'CLIENT', organizationId: `org-${id}`, orgName } },
 })
+
+// The vault refuses to save the list of offices, once
+export function refuseTheList(): void {
+  const write = jest.mocked(SecureStore.setItemAsync)
+  const save = write.getMockImplementation()!
+  write.mockImplementation(async (key, value) => {
+    if (key !== 'tramita.accounts') return save(key, value)
+    write.mockImplementation(save)
+    throw new Error('keychain')
+  })
+}
