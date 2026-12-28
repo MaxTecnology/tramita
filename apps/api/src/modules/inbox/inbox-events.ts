@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { DOCUMENTS_BELL, dropMoreDocumentsNotice } from '@/lib/queue'
 import { HAS_SOMETHING_FOR_CLIENT } from '@/modules/portal/portal-month-tasks'
 import { notifyInApp, clientUsersFor, type NotifyInput } from './inbox.service'
 
@@ -211,17 +212,24 @@ export const onTaskCompleted = (taskId: string, actorName: string) => taskForCli
 // The task stopped waiting for the client: documents to send, or stopped by hand in the office
 export function onTaskBlocked(taskId: string) {
   return safe('DOCUMENT_REQUESTED', async () => {
-    const t = await taskContext(taskId)
-    if (!t) return
-    const documents = await prisma.taskDocumentRequirement.findMany({ where: { taskId, status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } })
-    const news = documents.length > 0
-      ? documentsToSend(t.title, t.clientName, documents.map((d) => d.name))
-      : { type: 'DOCUMENT_REQUESTED' as const, event: 'TASK_BLOCKED' as const, title: `"${t.title}" está com pendência`, body: t.clientName }
-    await notifyInApp({
-      ...news, organizationId: t.organizationId, link: await clientNewsLink(t, documents.length > 0),
-      refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, to: { clientUserIds: await clientRecipientsForTask(t) },
-    })
+    const notice = await blockedNotice(taskId)
+    if (!notice) return
+    await notifyInApp(notice)
+    await dropMoreDocumentsNotice(DOCUMENTS_BELL, { organizationId: notice.organizationId, taskId })
   })
+}
+
+export async function blockedNotice(taskId: string): Promise<NotifyInput | null> {
+  const t = await taskContext(taskId)
+  if (!t) return null
+  const documents = await prisma.taskDocumentRequirement.findMany({ where: { taskId, status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } })
+  const news = documents.length > 0
+    ? documentsToSend(t.title, t.clientName, documents.map((d) => d.name))
+    : { type: 'DOCUMENT_REQUESTED' as const, event: 'TASK_BLOCKED' as const, title: `"${t.title}" está com pendência`, body: t.clientName }
+  return {
+    ...news, organizationId: t.organizationId, link: await clientNewsLink(t, documents.length > 0),
+    refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, to: { clientUserIds: await clientRecipientsForTask(t) },
+  }
 }
 
 type RequestCtx = { id: string; title: string; organizationId: string; clientId: string; departmentId: string; clientName: string }

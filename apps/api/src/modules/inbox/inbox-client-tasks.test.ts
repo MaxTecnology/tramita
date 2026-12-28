@@ -267,7 +267,7 @@ describe('OS que esperava outra', () => {
     expect((await bell(c.fin.id)).map((n) => n.title)).toEqual(['Nova tarefa: "Contrato"'])
     await prisma.inAppNotification.deleteMany()
     await updateTask(first.id, c.org.id, { status: 'DONE' }, c.actor)
-    expect((await bell(c.fin.id)).map((n) => n.title)).toEqual(['Documento a enviar em "Inscrição"'])
+    expect((await bell(c.fin.id)).map((n) => n.title)).toEqual(['"Contrato" foi concluída', 'Documento a enviar em "Inscrição"'])
   })
 })
 

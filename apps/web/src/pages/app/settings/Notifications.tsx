@@ -341,7 +341,7 @@ export default function Notifications() {
             />
             <SwitchRow
               label="Tarefa concluída"
-              description="Notifica quando uma tarefa é finalizada"
+              description="Notifica quando uma tarefa é concluída, movendo de etapa, pela situação ou automaticamente"
               checked={form.taskCompleted ?? false}
               onChange={(v) => edit({ taskCompleted: v })}
             />
@@ -353,7 +353,7 @@ export default function Notifications() {
             />
             <SwitchRow
               label="Tarefa com impedimento"
-              description="Notifica o cliente quando uma tarefa dele fica com impedimento"
+              description="Notifica o cliente quando uma tarefa dele fica com impedimento ou ganha outro documento a enviar"
               checked={form.taskBlocked ?? false}
               onChange={(v) => edit({ taskBlocked: v })}
             />

@@ -939,13 +939,9 @@ Para quando a tela for mexida (push como terceiro canal):
 Não se repetiu em 6 execuções seguidas nem em 30 com a máquina carregada. Se voltar, abrir o trace da primeira tentativa
 (hoje só a repetição grava: `trace: 'on-first-retry'`) e ver a resposta de `/portal/boards`.
 
-## Avisos ao cliente: dois casos sem aviso (2026-12-27, esperando decisão do Max)
-
-- **Concluir pelo status, sem mover para a etapa de conclusão, ou por conclusão automática:** o cliente não é avisado por canal
-  nenhum. Avisar significa mais e-mails.
-- **Documento novo pedido numa tarefa que já estava com pendência:** nem o e-mail nem o sino avisam de novo.
-
 ## Aplicativo: avisos depois de sair sem internet (2026-12-27)
+
+Aceito pelo Max em 2026-12-28 até o teste em aparelho.
 
 Quem sai sem internet só deixa de receber avisos naquele celular quando o aplicativo consegue avisar o servidor: na próxima vez que
 ele for aberto com internet. No Android, até lá, os avisos podem continuar chegando (no iPhone o próprio celular deve parar na hora,
@@ -959,3 +955,8 @@ se não houver outra contabilidade; conferir em aparelho). O texto não traz val
   o aviso de quem saiu some da tela; sair sem internet, entrar com outra pessoa e ver se ela recebe.
 - **Raro:** com a lista de contabilidades danificada no cofre, as sessões antigas continuam abertas no servidor até vencerem (90 dias
   sem uso). O celular cancela o próprio registro, mas o servidor não é avisado.
+
+## Conclusão das recorrentes: volume de mensagens (2026-12-28, esperando decisão do Max, antes de subir)
+
+Concluir recorrentes pela situação manda uma mensagem por tarefa. Opções: juntar as do mesmo cliente (recomendado), não avisar, ou
+deixar uma por tarefa.

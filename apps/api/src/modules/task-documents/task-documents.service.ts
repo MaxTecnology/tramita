@@ -3,9 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { afterStatusChange, syncPause } from '@/modules/os/os-deadline.service'
 import { AppError } from '@/errors/AppError'
 import { uploadFile, getSignedDownloadUrl } from '@/lib/b2'
-import { enqueueNotification } from '@/lib/queue'
+import { dropMoreDocumentsNotice, enqueueNotification, saveMoreDocumentsNotice } from '@/lib/queue'
 import { publishBoardEvent } from '@/lib/sse'
-import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor, onTaskBlocked } from '@/modules/inbox/inbox-events'
+import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor, onTaskBlocked, onTaskCompleted } from '@/modules/inbox/inbox-events'
 import { resolveCompletedAt } from '@/lib/task-completion'
 import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
 import type { DocumentRequirementStatus, TaskStatus } from '@prisma/client'
@@ -143,12 +143,16 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
 }
 
 export async function addDocumentRequirement(taskId: string, organizationId: string, name: string, actorId: string) {
-  await verifyTaskAccess(taskId, organizationId)
+  const task = await verifyTaskAccess(taskId, organizationId)
   const position = await prisma.taskDocumentRequirement.count({ where: { taskId } })
   const requirement = await prisma.taskDocumentRequirement.create({ data: { taskId, name, position } })
   await trail(taskId, 'document_requested', { type: 'user', id: actorId }, null, name)
 
   await recalculateTaskStatus(taskId)
+  // Already stopped: its status does not change, and the client would never hear of this one
+  if (task.status === 'BLOCKED' && task.visibleToClient) {
+    await saveMoreDocumentsNotice({ organizationId, clientId: task.column.board.clientId, taskId })
+  }
 
   return requirement
 }
@@ -464,8 +468,8 @@ export async function deliverDocument(
   const action = options.source === 'robot' ? 'deliverable_delivered_robot' : warned ? 'deliverable_delivered_with_warnings' : 'deliverable_delivered'
   const toValue = warned ? `${payload.filename} — ${options.warnings!.join('; ')}` : payload.filename
   await trail(taskId, action, { type: 'user', id: actor.id }, deliverable.name, toValue)
-  // The document delivered already rang
-  await recalculateTaskStatus(taskId, { bell: false })
+  // The document delivered is already told, by the bell and by the message
+  await recalculateTaskStatus(taskId, { bell: false, finished: false })
 
   return { ...updated, completion: await completionAfterDelivery(taskId, statusBefore) }
 }
@@ -499,7 +503,19 @@ export async function notifyIfBlocked(
     taskId,
     metadata: {},
   })
+  await dropMoreDocumentsNotice('TASK_BLOCKED', { organizationId, taskId })
   if (opts.bell !== false) await onTaskBlocked(taskId)
+}
+
+// The other end: finished, whoever or whatever did it. Told when it happens, so moving the card later is only a move.
+// Brought back from disregarded is silent, like everywhere else
+export async function notifyIfCompleted(
+  task: { id: string; title: string; visibleToClient: boolean }, previousStatus: TaskStatus, newStatus: TaskStatus,
+  clientId: string, organizationId: string, actorName: string,
+): Promise<void> {
+  if (newStatus !== 'DONE' || previousStatus === 'DONE' || previousStatus === 'DISREGARDED' || !task.visibleToClient) return
+  await enqueueNotification({ event: 'TASK_COMPLETED', organizationId, clientId, taskId: task.id, metadata: { taskTitle: task.title } })
+  await onTaskCompleted(task.id, actorName)
 }
 
 // After a delivery: did it finish the task? AUTO_COMPLETED (the template completes it by itself),
@@ -525,8 +541,9 @@ async function completionAfterDelivery(taskId: string, statusBefore: TaskStatus)
 }
 
 // silentToClient: the change came from the client's own action (e.g. taking back a file), so the
-// "your task is blocked" notice to the client is not sent. bell false: whoever calls rings it, with better news
-export async function recalculateTaskStatus(taskId: string, opts: { silentToClient?: boolean; bell?: boolean } = {}) {
+// "your task is blocked" notice to the client is not sent. bell false: whoever calls rings it, with better news.
+// Finishing the task is told in any case, as nobody asked for it; finished false: the client already hears of what finished it
+export async function recalculateTaskStatus(taskId: string, opts: { silentToClient?: boolean; bell?: boolean; finished?: boolean } = {}) {
   const task = await prisma.task.findUniqueOrThrow({
     where: { id: taskId },
     include: {
@@ -595,6 +612,9 @@ export async function recalculateTaskStatus(taskId: string, opts: { silentToClie
           taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
           task.visibleToClient, { bell: opts.bell },
         )
+      }
+      if (opts.finished !== false) {
+        await notifyIfCompleted(task, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId, 'Sistema')
       }
       await afterStatusChange(taskId, task.status, nextStatus, null)
     }

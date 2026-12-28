@@ -3,13 +3,13 @@ import { z } from 'zod'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, RECURRING_BELL, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
+import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, DOCUMENTS_BELL, RECURRING_BELL, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
 import { NotificationEvent, type Prisma } from '@prisma/client'
 import { CLIENT_PUSH_TEXT, type ClientEvent } from '@/lib/push-text'
 import { deliverPush } from './push-delivery'
-import { ringInApp, saveInApp } from '@/modules/inbox/inbox.service'
-import { taskNotices } from '@/modules/inbox/inbox-events'
+import { ringInApp, saveInApp, type NotifyInput } from '@/modules/inbox/inbox.service'
+import { blockedNotice, taskNotices } from '@/modules/inbox/inbox-events'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { startTicker } from '@/lib/ticker'
 import { NoticeTakenOverError } from './notice-delivery'
@@ -43,6 +43,7 @@ const payloadSchema: z.ZodType<NotificationJob, z.ZodTypeDef, unknown> = z.objec
   push: z.object({ event: clientEvent, clientUserId: z.string(), notificationId: z.string(), link: z.string() }).optional(),
 })
 
+const NOTHING_MISSING = 'Não enviado: não faltava mais documento'
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')
 const isFree = (now: Date) => ({ OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] })
 
@@ -67,6 +68,8 @@ export async function processNotice(id: string): Promise<void> {
   try {
     const job = payload.data
     if (job.event === RECURRING_BELL) return await ringRecurringTasks(mine, job)
+    if (job.metadata.onlyIfMissing && !(await isMissingDocuments(job))) return await finish(mine, NOTHING_MISSING)
+    if (job.event === DOCUMENTS_BELL) return await ringDocuments(mine, job)
     const send = job.event === CLIENT_PUSH ? deliverPush : deliverNotification
     again = await send(job, {
       id,
@@ -95,14 +98,34 @@ export async function processNotice(id: string): Promise<void> {
   await prisma.pendingNotice.updateMany({ where: mine, data: { lockedUntil: null, nextAttemptAt: new Date(Date.now() + wait) } })
 }
 
-// Read when it goes out, like the message. After a long outage it still rings: only what is open now is in it.
-// The rows are written as the notice goes away: never lost, never twice
+// Read when it goes out, like the message. After a long outage it still rings: only what is open now is in it
 async function ringRecurringTasks(mine: { id: string; attempts: number }, { organizationId, clientId, taskIds, metadata }: NotificationJob): Promise<void> {
   if (!clientId || !taskIds) return finish(mine)
   const notices = await taskNotices(
     { id: { in: taskIds }, column: { board: { organizationId, clientId, client: { isActive: true } } } },
     { actorName: 'Sistema', adjusted: metadata.adjusted === 'true' },
   )
+  await ring(mine, notices)
+}
+
+// Asked again when it goes out: the client may have sent everything, or the office closed the task
+async function isMissingDocuments({ organizationId, clientId, taskId }: NotificationJob): Promise<boolean> {
+  if (!clientId || !taskId) return false
+  return (await prisma.task.count({
+    where: {
+      id: taskId, status: { notIn: ['DONE', 'DISREGARDED'] }, visibleToClient: true, column: { board: { organizationId, clientId, client: { isActive: true } } },
+      documentRequirements: { some: { status: { in: ['PENDING', 'REJECTED'] } } },
+    },
+  })) > 0
+}
+
+async function ringDocuments(mine: { id: string; attempts: number }, { taskId }: NotificationJob): Promise<void> {
+  const notice = taskId ? await blockedNotice(taskId) : null
+  await ring(mine, notice ? [notice] : [])
+}
+
+// The rows are written as the notice goes away: never lost, never twice
+async function ring(mine: { id: string; attempts: number }, notices: NotifyInput[]): Promise<void> {
   const saved = await prisma.$transaction(async (tx) => {
     if ((await tx.pendingNotice.deleteMany({ where: mine })).count === 0) throw new NoticeTakenOverError()
     const rows = []
@@ -113,7 +136,7 @@ async function ringRecurringTasks(mine: { id: string; attempts: number }, { orga
 }
 
 // Whoever was still waiting (a channel turned off or an access removed meanwhile) must not stay pending
-async function finish(mine: { id: string; attempts: number }): Promise<void> {
+async function finish(mine: { id: string; attempts: number }, reason?: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     if ((await tx.pendingNotice.deleteMany({ where: mine })).count === 0) return
     const waiting = { noticeId: mine.id, status: 'PENDING' as const }
@@ -122,7 +145,7 @@ async function finish(mine: { id: string; attempts: number }): Promise<void> {
       where: { ...waiting, sendingSince: { not: null } },
       data: { status: 'FAILED', error: UNCONFIRMED, sendingSince: null },
     })
-    await tx.notificationLog.updateMany({ where: waiting, data: { status: 'FAILED' } })
+    await tx.notificationLog.updateMany({ where: waiting, data: { status: 'FAILED', ...(reason && { error: reason }) } })
   })
 }
 

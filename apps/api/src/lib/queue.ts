@@ -71,6 +71,46 @@ export async function saveRecurringNotice(
   ]
 }
 
+// One more document asked for in a task that already waited for the client. Several asked for in a row are told
+// together: the notice waits a little, and what is still missing is read when it goes out. Message and bell apart,
+// like the recurring tasks
+export const DOCUMENTS_BELL = 'TASK_DOCUMENTS_BELL'
+const TOGETHER_MS = 5 * 60_000
+
+const moreDocumentsWaiting = ({ organizationId, taskId }: { organizationId: string; taskId: string }, event: string): Prisma.PendingNoticeWhereInput => ({
+  organizationId, attempts: 0, nextAttemptAt: { gt: new Date() },
+  AND: [
+    { payload: { path: ['event'], equals: event } }, { payload: { path: ['taskId'], equals: taskId } },
+    { payload: { path: ['metadata', 'onlyIfMissing'], equals: 'true' } },
+  ],
+})
+
+// The client was just told of everything still missing: what was waiting would only repeat it. Message and bell each
+// drop their own, after they went: one never cancels the other
+export async function dropMoreDocumentsNotice(event: 'TASK_BLOCKED' | typeof DOCUMENTS_BELL, job: { organizationId: string; taskId: string }): Promise<void> {
+  try {
+    await prisma.pendingNotice.deleteMany({ where: moreDocumentsWaiting(job, event) })
+  } catch (err) {
+    logger.warn({ organizationId: job.organizationId, taskId: job.taskId, error: errorName(err) }, 'notice of more documents not dropped; it may repeat')
+  }
+}
+
+export async function saveMoreDocumentsNotice(job: { organizationId: string; clientId: string; taskId: string }): Promise<void> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Two documents asked for at the same instant
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('more-documents'), hashtext(${job.taskId}))`
+      for (const event of ['TASK_BLOCKED', DOCUMENTS_BELL]) {
+        // Not yet taken by a worker: it will tell this one too
+        const waiting = await tx.pendingNotice.count({ where: moreDocumentsWaiting(job, event) })
+        if (waiting === 0) await saveNotice(tx, { ...job, event, metadata: { onlyIfMissing: 'true' } }, new Date(Date.now() + TOGETHER_MS))
+      }
+    })
+  } catch (err) {
+    logger.error({ organizationId: job.organizationId, taskId: job.taskId, error: errorName(err) }, 'notice of more documents not saved')
+  }
+}
+
 // Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
 // an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {

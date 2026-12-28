@@ -1,11 +1,11 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { enqueueNotification } from '@/lib/queue'
+import { dropMoreDocumentsNotice, enqueueNotification } from '@/lib/queue'
 import { onTaskAssigned, onTaskBlocked, onTaskCompleted, onTaskMoved, onTasksCreated } from '@/modules/inbox/inbox-events'
 import { assertNoPendingApproval } from '@/modules/approvals/approval-gate'
 import { publishBoardEvent } from '@/lib/sse'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
-import { recalculateTaskStatus, notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
+import { recalculateTaskStatus, notifyIfBlocked, notifyIfCompleted } from '@/modules/task-documents/task-documents.service'
 import { Prisma, type TaskStatus } from '@prisma/client'
 import { resolveCompletedAt } from '@/lib/task-completion'
 import { retryOnDeadlock } from '@/lib/tx-retry'
@@ -346,7 +346,8 @@ export async function moveTask(
     metadata: { taskTitle: task.title, fromColumn: fromColumn.title, toColumn: toColumn.title },
   })
 
-  if (!quiet && toColumn.statusEffect === 'DONE') {
+  // Finished before (by its status, or by itself): already told then
+  if (!quiet && nextStatus === 'DONE' && before.status !== 'DONE') {
     await enqueueNotification({
       event: 'TASK_COMPLETED',
       taskId,
@@ -384,6 +385,11 @@ export async function moveTask(
       // documentos genuinamente bloqueante precisa vencer um status como STARTED, não o contrário.
       await recalculateTaskStatus(taskId, { bell: false })
       const now = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      // Already stopped before the move: nothing above told the client of these documents
+      if (!quiet && before.status === 'BLOCKED' && nextStatus === 'BLOCKED' && now.status === 'BLOCKED' && now.visibleToClient) {
+        await enqueueNotification({ event: 'TASK_BLOCKED', organizationId, clientId: toColumn.board.clientId, taskId, metadata: {} })
+        await dropMoreDocumentsNotice('TASK_BLOCKED', { organizationId, taskId })
+      }
       if (!quiet) await ringMove({ from: before.status, to: now.status, asksDocuments: now.status === 'BLOCKED' })
       return now
     }
@@ -396,7 +402,7 @@ export async function moveTask(
   async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
     if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
     if (to === 'DISREGARDED') return
-    if (toColumn.statusEffect === 'DONE' && !(from === 'DONE' && fromColumn.statusEffect === 'DONE')) return onTaskCompleted(taskId, actorName)
+    if (to === 'DONE' && from !== 'DONE') return onTaskCompleted(taskId, actorName)
     return onTaskMoved(taskId, toColumn, organizationId, actorName)
   }
 }
@@ -646,6 +652,7 @@ export async function updateTask(
   if (data.status !== undefined) {
     // Reconsidered: back without notices to the client
     if (before.status !== 'DISREGARDED') await notifyIfBlocked(id, before.status, data.status, clientId, organizationId, updated.visibleToClient)
+    await notifyIfCompleted(updated, before.status, data.status, clientId, organizationId, actorName)
     if (finishing(before.status)) await applyDelayReasons(id, delayPlan, { id: actor.id, name: actorName })
     await afterStatusChange(id, before.status, data.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
   }
