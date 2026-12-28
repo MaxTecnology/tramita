@@ -74,6 +74,8 @@ services:
       B2_BUCKET_REGION: ${B2_BUCKET_REGION}
       B2_ENDPOINT: ${B2_ENDPOINT}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      # Notices on the client's phone; empty: push off
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       RESEND_API_KEY: ${RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM}
       APP_URL: ${APP_URL}

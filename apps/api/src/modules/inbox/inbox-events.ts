@@ -112,7 +112,7 @@ export function onTaskComment(taskId: string, actor: Actor, content: string, opt
     // An internal note is only for the office
     if (actor.userId && !opts.internal) {
       await notifyInApp({
-        ...base, title: `Novo comentário do escritório em "${t.title}"`, link: clientTaskLink(t),
+        ...base, event: 'TASK_COMMENT_ADDED', title: `Novo comentário do escritório em "${t.title}"`, link: clientTaskLink(t),
         to: { clientUserIds: await clientRecipientsForTask(t) },
       })
     }
@@ -158,7 +158,7 @@ export async function taskNotices(where: Prisma.TaskWhereInput, opts: { actorNam
       const [{ id, title, competence, documentRequirements }] = mine
       const news = documentRequirements.length > 0
         ? documentsToSend(title, board.client.name, documentRequirements.map((d) => d.name))
-        : { type: 'TASK_CREATED' as const, title: `${opts.adjusted ? 'Tarefa atualizada' : 'Nova tarefa'}: "${title}"`, body: board.client.name }
+        : { type: 'TASK_CREATED' as const, event: opts.adjusted ? 'RECURRING_TASKS_ADJUSTED' as const : 'TASK_CREATED' as const, title: `${opts.adjusted ? 'Tarefa atualizada' : 'Nova tarefa'}: "${title}"`, body: board.client.name }
       notices.push({
         ...common, ...news, link: await clientNewsLink({ id, boardId: board.id, boardType: board.type, competence }, documentRequirements.length > 0),
         refs: { taskId: id, boardId: board.id, clientId: board.clientId },
@@ -167,7 +167,8 @@ export async function taskNotices(where: Prisma.TaskWhereInput, opts: { actorNam
     }
     const month = asking[0]?.competence?.toISOString().slice(0, 7)
     notices.push({
-      ...common, type: asking.length > 0 ? 'DOCUMENT_REQUESTED' : 'TASK_CREATED',
+      ...common, type: asking.length > 0 ? 'DOCUMENT_REQUESTED' : 'TASK_CREATED', taskIds: mine.map((t) => t.id),
+      event: asking.length > 0 ? 'TASK_BLOCKED' : opts.adjusted ? 'RECURRING_TASKS_ADJUSTED' : 'RECURRING_TASKS_CREATED',
       title: `${mine.length} tarefas ${opts.adjusted ? 'atualizadas' : 'novas'}${asking.length > 0 ? `, ${asking.length} com documento a enviar` : ''}`,
       body: excerpt(`${board.client.name}: ${mine.map((t) => t.title).join(', ')}`),
       link: board.type === 'PROCESS' ? `/portal/board/${board.id}` : month ? `/portal/send?competence=${month}` : '/portal/home',
@@ -179,6 +180,7 @@ export async function taskNotices(where: Prisma.TaskWhereInput, opts: { actorNam
 
 const documentsToSend = (title: string, clientName: string, documents: string[]) => ({
   type: 'DOCUMENT_REQUESTED' as const,
+  event: 'TASK_BLOCKED' as const,
   title: `${documents.length === 1 ? 'Documento' : 'Documentos'} a enviar em "${title}"`,
   body: excerpt(`${clientName}: ${documents.join(', ')}`),
 })
@@ -188,7 +190,7 @@ function taskForClient(event: 'TASK_MOVED' | 'TASK_COMPLETED', taskId: string, a
     const t = await taskContext(taskId)
     if (!t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: event, title: title(t.title), body: t.clientName, link: await clientNewsLink(t),
+      organizationId: t.organizationId, type: event, event, title: title(t.title), body: t.clientName, link: await clientNewsLink(t),
       refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, actorName, to: { clientUserIds: await clientRecipientsForTask(t) },
     })
   })
@@ -214,7 +216,7 @@ export function onTaskBlocked(taskId: string) {
     const documents = await prisma.taskDocumentRequirement.findMany({ where: { taskId, status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } })
     const news = documents.length > 0
       ? documentsToSend(t.title, t.clientName, documents.map((d) => d.name))
-      : { type: 'DOCUMENT_REQUESTED' as const, title: `"${t.title}" está com pendência`, body: t.clientName }
+      : { type: 'DOCUMENT_REQUESTED' as const, event: 'TASK_BLOCKED' as const, title: `"${t.title}" está com pendência`, body: t.clientName }
     await notifyInApp({
       ...news, organizationId: t.organizationId, link: await clientNewsLink(t, documents.length > 0),
       refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, to: { clientUserIds: await clientRecipientsForTask(t) },
@@ -256,7 +258,7 @@ export function onRequestComment(requestId: string, actor: Actor, content: strin
       })
     } else {
       await notifyInApp({
-        ...common, title: `Novo comentário do escritório na solicitação "${r.title}"`, link: clientRequestLink(r.id),
+        ...common, event: 'REQUEST_COMMENT_ADDED', title: `Novo comentário do escritório na solicitação "${r.title}"`, link: clientRequestLink(r.id),
         to: { clientUserIds: await clientUsersFor(r.clientId, r.departmentId) }, exclude: { userId: actor.userId },
       })
     }
@@ -275,7 +277,7 @@ export function onRequestStatus(requestId: string, status: keyof typeof REQUEST_
     const r = await requestContext(requestId)
     if (!r) return
     await notifyInApp({
-      organizationId: r.organizationId, type: 'REQUEST_STATUS', title: `Sua solicitação "${r.title}" ${REQUEST_STATUS_TEXT[status]}`,
+      organizationId: r.organizationId, type: 'REQUEST_STATUS', event: `REQUEST_${status}`, title: `Sua solicitação "${r.title}" ${REQUEST_STATUS_TEXT[status]}`,
       body: detail ? excerpt(detail) : '', link: clientRequestLink(r.id), refs: { requestId: r.id, clientId: r.clientId },
       actorName: actor.name, to: { clientUserIds: await clientUsersFor(r.clientId, r.departmentId) },
     })
@@ -311,7 +313,7 @@ export function onDocumentRejected(taskId: string, actor: Actor, documentName: s
     const t = await taskContext(taskId)
     if (!t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: 'DOCUMENT_REJECTED', title: `O escritório recusou "${documentName}"`,
+      organizationId: t.organizationId, type: 'DOCUMENT_REJECTED', event: 'DOCUMENT_REJECTED', title: `O escritório recusou "${documentName}"`,
       body: excerpt(reason), link: clientTaskLink(t, true), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId },
       actorName: actor.name, to: { clientUserIds: await clientRecipientsForTask(t) },
     })
@@ -319,12 +321,12 @@ export function onDocumentRejected(taskId: string, actor: Actor, documentName: s
 }
 
 // A document for the client: new, or a new file, amount or due date in one they already had
-function documentForClient(heading: string, protocolId: string, taskId: string, title: string, actor: Actor) {
+function documentForClient(event: 'PROTOCOL_CREATED' | 'PROTOCOL_UPDATED', heading: string, protocolId: string, taskId: string, title: string, actor: Actor) {
   return safe('DOCUMENT_RECEIVED', async () => {
     const t = await taskContext(taskId)
     if (!t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: 'DOCUMENT_RECEIVED', title: `${heading}: ${title}`, body: t.title,
+      organizationId: t.organizationId, type: 'DOCUMENT_RECEIVED', event, title: `${heading}: ${title}`, body: t.title,
       link: `/portal/documents/${protocolId}`, refs: { protocolId, taskId: t.id, clientId: t.clientId }, actorName: actor.name,
       to: { clientUserIds: await clientRecipientsForTask(t) },
     })
@@ -332,10 +334,10 @@ function documentForClient(heading: string, protocolId: string, taskId: string, 
 }
 
 export const onProtocolCreated = (protocolId: string, taskId: string, title: string, actor: Actor) =>
-  documentForClient('Novo documento', protocolId, taskId, title, actor)
+  documentForClient('PROTOCOL_CREATED', 'Novo documento', protocolId, taskId, title, actor)
 
 export const onProtocolUpdated = (protocolId: string, taskId: string, title: string, actor: Actor) =>
-  documentForClient('Documento atualizado', protocolId, taskId, title, actor)
+  documentForClient('PROTOCOL_UPDATED', 'Documento atualizado', protocolId, taskId, title, actor)
 
 export function onTaskAssumed(taskId: string, previousAssigneeId: string, actor: Actor) {
   return safe('TASK_ASSUMED', async () => {
@@ -422,7 +424,7 @@ export function onApprovalRequested(approvalId: string, actor: Actor) {
     const t = a && (await taskContext(a.taskId))
     if (!a || !t) return
     await notifyInApp({
-      organizationId: t.organizationId, type: 'APPROVAL_REQUESTED', title: `Aguardando sua aprovação: ${a.title}`, body: t.title,
+      organizationId: t.organizationId, type: 'APPROVAL_REQUESTED', event: 'APPROVAL_REQUESTED', title: `Aguardando sua aprovação: ${a.title}`, body: t.title,
       link: clientTaskLink(t, true), refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId, approvalId: a.id }, actorName: actor.name,
       to: { clientUserIds: await clientRecipientsForTask(t) },
     })

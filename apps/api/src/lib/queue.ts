@@ -2,7 +2,9 @@ import { Queue } from 'bullmq'
 import { queueRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import type { MessageChannel, Prisma } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
+import type { TextChannel } from '@/lib/default-templates'
+import type { ClientEvent } from '@/lib/push-text'
 
 export interface NotificationJob {
   event: string
@@ -15,21 +17,30 @@ export interface NotificationJob {
   taskIds?: string[]
   requestId?: string
   metadata: Record<string, string | undefined>
-  channels?: MessageChannel[]  // quando presente, restringe os canais além do que a organização já habilita (interseção, nunca força um canal que a org desligou)
+  channels?: TextChannel[]  // quando presente, restringe os canais além do que a organização já habilita (interseção, nunca força um canal que a org desligou)
   // quando presente, ignora o toggle global do evento (config.taskMoved etc) e envia exatamente
   // nesses canais — usado por Column.notifyClient (Template de OS) pra notificar o cliente numa
   // fase específica mesmo com o aviso genérico de "Tarefa movida" desligado na organização.
-  forceChannels?: MessageChannel[]
+  forceChannels?: TextChannel[]
+  // CLIENT_PUSH only: the notice of the bell that goes to the phones of this person
+  push?: { event: ClientEvent; clientUserId: string; notificationId: string; link: string }
 }
+
+// The bell on the phone. A notice of its own: the e-mail about the same thing neither waits for it nor is held by it
+export const CLIENT_PUSH = 'CLIENT_PUSH'
 
 // Says "send this notice": the notice itself is in the database (pending_notices), so losing Redis loses
 // nothing.
 export const NOTICE_QUEUE = 'notice-queue'
 export const noticeQueue = new Queue<{ noticeId: string }>(NOTICE_QUEUE, { connection: queueRedis })
 
+// A line of its own: with Expo slow, the e-mails do not wait for the phones
+export const PUSH_QUEUE = 'push-queue'
+export const pushQueue = new Queue<{ noticeId: string }>(PUSH_QUEUE, { connection: queueRedis })
+
 // One job per notice at a time (same id: BullMQ ignores the second). Attempts are counted in the database.
-export async function queueNotice(noticeId: string, delay = 0): Promise<void> {
-  await noticeQueue.add('notice', { noticeId }, { jobId: `notice-${noticeId}`, removeOnComplete: true, removeOnFail: true, ...(delay > 0 && { delay }) })
+export async function queueNotice(noticeId: string, delay = 0, queue = noticeQueue): Promise<void> {
+  await queue.add('notice', { noticeId }, { jobId: `notice-${noticeId}`, removeOnComplete: true, removeOnFail: true, ...(delay > 0 && { delay }) })
 }
 
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')

@@ -22,7 +22,15 @@ export type DeliveryFailure = 'retry' | 'unconfirmed' | 'final'
 const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'])
 
 export function classifyDeliveryFailure(err: unknown, channel: MessageChannel): DeliveryFailure {
+  if (channel === 'PUSH') return classifyPush(err)
   return channel === 'EMAIL' ? classifyEmail(err) : classifyWhatsApp(err)
+}
+
+// Sent twice, the second replaces the first on the screen: only a clear refusal is final
+function classifyPush(err: unknown): DeliveryFailure {
+  if (err instanceof ProviderError) return err.code === 'MessageRateExceeded' || err.statusCode === null ? 'retry' : 'final'
+  const status = isAxiosError(err) ? err.response?.status : undefined
+  return status === undefined || status === 429 || status >= 500 ? 'retry' : 'final'
 }
 
 // Every attempt carries the same idempotency key, so the provider drops a repetition: anything it did not

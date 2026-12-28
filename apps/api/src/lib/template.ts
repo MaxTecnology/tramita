@@ -1,5 +1,6 @@
 // apps/api/src/lib/template.ts
-import type { NotificationEvent, MessageChannel } from '@prisma/client'
+import type { TextChannel } from '@/lib/default-templates'
+import type { NotificationEvent } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { DEFAULT_TEMPLATES } from '@/lib/default-templates'
 
@@ -88,7 +89,7 @@ export function renderTemplate(body: string, vars: TemplateVars): string {
 export async function getTemplate(
   organizationId: string,
   event: NotificationEvent,
-  channel: MessageChannel,
+  channel: TextChannel,
 ): Promise<{ body: string; subject?: string | null }> {
   const custom = await prisma.messageTemplate.findUnique({
     where: { organizationId_event_channel: { organizationId, event, channel } },

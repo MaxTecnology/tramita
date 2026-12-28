@@ -141,4 +141,19 @@ describe('sino das tarefas recorrentes', () => {
     await o.send()
     expect(live).toHaveBeenCalledWith({ kind: 'clientUser', id: o.fin.id }, expect.objectContaining({ title: 'Nova tarefa: "DAS"' }))
   })
+
+  it('taken over by another worker meanwhile: the slow one writes nothing', async () => {
+    const o = await office({ emailEnabled: false })
+    await o.task('DAS')
+    await o.tell()
+    const real = inboxEvents.taskNotices
+    vi.spyOn(inboxEvents, 'taskNotices').mockImplementation(async (...args) => {
+      const notices = await real(...args)
+      await prisma.pendingNotice.updateMany({ data: { attempts: { increment: 1 } } })
+      return notices
+    })
+    await o.send()
+    expect(await bell(o.fin.id)).toEqual([])
+    expect(await o.waiting()).not.toEqual([])
+  })
 })

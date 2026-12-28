@@ -91,6 +91,7 @@ const STATUS_BADGE: Record<string, string> = {
 const CHANNEL_LABEL: Record<string, string> = {
   WHATSAPP: 'WhatsApp',
   EMAIL: 'E-mail',
+  PUSH: 'Aplicativo',
 }
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {

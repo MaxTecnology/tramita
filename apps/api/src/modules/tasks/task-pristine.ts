@@ -79,6 +79,8 @@ function movementChecks(tx: Prisma.TransactionClient, ids: string[], opts: Prist
         if (opts.countSentNotices === false) return []
         const sent = await tx.notificationLog.findMany({
           where: {
+            // The push is the bell on the phone, and the bell does not count: it goes even with every notice turned off
+            channel: { not: 'PUSH' },
             AND: [
               { OR: [{ taskId }, { tasks: { some: { taskId } } }] },
               { OR: [{ status: 'SENT' }, { sendingSince: { not: null } }, { error: { startsWith: UNCONFIRMED } }] },

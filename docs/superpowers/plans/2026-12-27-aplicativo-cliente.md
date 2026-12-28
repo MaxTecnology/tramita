@@ -84,21 +84,21 @@ verdade, a parte de maior risco.
 - [x] Sino para guia trocada ("Documento atualizado").
 - **Tarefa movida (decisão do Max, 2026-12-27):** sino e push só com a chave "Tarefa movida" ligada ou a etapa marcada para
   avisar o cliente. Excesso faria a pessoa desligar todas as notificações. Os demais avisos saem sempre.
-- [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
+- [x] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
 - [ ] Sair sem internet: o aplicativo apaga a sessão do celular, mas a API não fica sabendo. O aviso de saída precisa ficar
       guardado e ser reenviado, ou o push continuaria chegando a quem saiu.
-- [ ] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
+- [x] Só recebe push o aparelho com `endedAt` vazio, `expiresAt` no futuro, pessoa ativa e `sessionVersion` igual ao da
       pessoa: senha nova e desativação não limpam a linha na hora. O mesmo `pushToken` em mais de uma linha não pode
       avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
-- [ ] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
+- [x] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
 - [ ] Texto fixo por tipo, sem valor nem nome de documento; o toque abre o item na contabilidade certa.
-- [ ] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
-- [ ] E-mail independente: sai igual, com ou sem aparelho, com o push aceito ou recusado. Teste dos dois lados: Expo fora
+- [x] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
+- [x] E-mail independente: sai igual, com ou sem aparelho, com o push aceito ou recusado. Teste dos dois lados: Expo fora
       do ar não segura o e-mail; e-mail recusado não segura o push.
-- [ ] Pedido do cliente (guia nova, recálculo) continua avisando o responsável no escritório, no sino e por e-mail.
-- [ ] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado.
+- [x] Pedido do cliente (guia nova, recálculo) continua avisando o responsável no escritório, no sino e por e-mail.
+- [x] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado.
 
 ### 5. Telas
 - [ ] Início, Documentos, guia, marcar como paga e desfazer, pedir guia atualizada.

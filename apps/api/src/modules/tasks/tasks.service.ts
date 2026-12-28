@@ -396,7 +396,7 @@ export async function moveTask(
   async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
     if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
     if (to === 'DISREGARDED') return
-    if (toColumn.statusEffect === 'DONE' && fromColumn.statusEffect !== 'DONE') return onTaskCompleted(taskId, actorName)
+    if (toColumn.statusEffect === 'DONE' && !(from === 'DONE' && fromColumn.statusEffect === 'DONE')) return onTaskCompleted(taskId, actorName)
     return onTaskMoved(taskId, toColumn, organizationId, actorName)
   }
 }

@@ -12,7 +12,8 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
   `All migrations have been successfully applied` ou `No pending migrations to apply`.
 - **Antes de um deploy com migration**: rodar o backup manual do Postgres no Dokploy (§4) e as checagens
   que a entrega pedir (ex.: contar linhas de tabelas que ganham índice). Fazer o deploy em horário de pouco uso:
-  as migrations esperam no máximo 10 s por trava de tabela e desistem se não conseguirem.
+  uma migration que espera a trava de uma tabela segura quem vier depois dela. Só as da trilha de auditoria desistem
+  sozinhas (10 s).
 - **Se a migration falhar**, a api não sobe e entra em reinício. O banco fica no estado anterior (o script da
   migration roda inteiro ou nada), **mas o Prisma marca a migration como falha** e todo deploy seguinte para
   com o erro `P3009` até alguém liberar. Subir de novo sem liberar não resolve.
@@ -42,6 +43,14 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
     ```sql
     UPDATE in_app_notifications SET type = 'REQUEST_STATUS'
     WHERE type IN ('TASK_CREATED', 'TASK_MOVED', 'TASK_COMPLETED', 'DOCUMENT_REQUESTED');
+    ```
+  - **Exceção, push do aplicativo (`20261228100000_push_notices`):** a versão anterior não conhece o canal `PUSH`, e o histórico de
+    notificações do escritório dá erro 500 se houver linha dele (só há depois de ligar o `EXPO_ACCESS_TOKEN`). Ao voltar para antes
+    dela: backup, parar a `api` e o `worker`, rodar o comando abaixo (guarda uma cópia do histórico de push antes de tirar) e só
+    então subir a versão antiga.
+    ```sql
+    CREATE TABLE notification_logs_push_backup AS SELECT * FROM notification_logs WHERE channel = 'PUSH';
+    DELETE FROM notification_logs WHERE channel = 'PUSH';
     ```
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).
@@ -84,6 +93,10 @@ Se um dia for preciso recuperar esses links, basta incluir de novo o domínio `a
   - Durante o deploy, não cadastrar token: o worker antigo, ainda no ar por instantes, não lê o token já cifrado.
   - Backups feitos antes da cifragem guardam o token em texto puro até saírem da retenção. Para eliminar o risco, depois do deploy
     gerar, para cada escritório, um token novo no MaximizeBot, confirmar que o antigo deixou de valer e cadastrar o novo **em seguida** na tela de Notificações: aviso enviado no intervalo falha de vez.
+- `EXPO_ACCESS_TOKEN` (só no `worker`) liga o push do aplicativo do cliente. Sem ele, nenhum push sai (log `Push desligado`) e o
+  sino, o e-mail e o WhatsApp seguem iguais. Recusas da Apple e do Google aparecem no log como `Push não entregue`, com o código.
+  Na conta do Expo, ligar **Enhanced Security for Push Notifications**: sem isso, quem tiver o token de notificação de um celular
+  manda aviso a ele sem a nossa chave.
 - B2, Resend e Asaas ausentes viram aviso no log (`environment variables missing or invalid`). O resto funciona.
 - **Valor com `$` (ex.: chave do Asaas `$aact_...`)**: o Docker Compose trata `$` como variável e troca
   por vazio. No painel, escrever `$$aact_...` (dois cifrões) ou pôr o valor entre aspas simples. Se a

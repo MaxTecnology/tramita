@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import '@/test/setup'
 import * as queue from '@/lib/queue'
 import * as sse from '@/lib/sse'
+import * as b2 from '@/lib/b2'
 import { prisma } from '@/lib/prisma'
 import { createTask, moveTask, updateTask } from '@/modules/tasks/tasks.service'
-import { reviewDocumentRequirement, setNotApplicable } from '@/modules/task-documents/task-documents.service'
+import { deliverDocument, reviewDocumentRequirement, setNotApplicable } from '@/modules/task-documents/task-documents.service'
 import { decideAsClient } from '@/modules/approvals/approvals.service'
 import { approveRequest } from '@/modules/requests/requests.service'
 import { addOSToProcess, openOS, openProcess } from '@/modules/os/os.service'
@@ -146,6 +147,26 @@ describe('o que não é notícia', () => {
     await moveTask(task.id, c.org.id, { columnId: c.done.id, position: 0 }, c.actor)
     await moveTask(task.id, c.org.id, { columnId: filed.id, position: 0 }, c.actor)
     expect(await kinds(c.fin.id)).toEqual(['TASK_COMPLETED', 'TASK_MOVED'])
+  })
+
+  it('reopened by status in a finished stage, then moved to another one: finished again', async () => {
+    const c = await setup()
+    const filed = await createTestColumn(c.board.id, { position: 4, statusEffect: 'DONE' })
+    const task = await c.quietTask()
+    await moveTask(task.id, c.org.id, { columnId: c.done.id, position: 0 }, c.actor)
+    await updateTask(task.id, c.org.id, { status: 'STARTED' }, c.actor)
+    await moveTask(task.id, c.org.id, { columnId: filed.id, position: 0 }, c.actor)
+    expect(await kinds(c.fin.id)).toEqual(['TASK_COMPLETED', 'TASK_COMPLETED'])
+  })
+
+  it('a document delivered while the client still owes one: only the new document is told', async () => {
+    const c = await setup()
+    vi.spyOn(b2, 'uploadFile').mockResolvedValue(undefined)
+    const task = await c.quietTask()
+    await prisma.taskDocumentRequirement.create({ data: { taskId: task.id, name: 'CPF', position: 0 } })
+    const guide = await prisma.taskDeliverable.create({ data: { taskId: task.id, name: 'Guia', position: 0 } })
+    await deliverDocument(task.id, guide.id, c.org.id, { id: c.admin.id }, { filename: 'guia.pdf', mimeType: 'application/pdf', size: 4, buffer: Buffer.from('%PDF') })
+    expect(await kinds(c.fin.id)).toEqual(['DOCUMENT_RECEIVED'])
   })
 
   it('disregarded by moving: silent', async () => {

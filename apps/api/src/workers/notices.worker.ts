@@ -3,8 +3,11 @@ import { z } from 'zod'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { NOTICE_QUEUE, RECURRING_BELL, queueNotice, type NotificationJob } from '@/lib/queue'
+import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, RECURRING_BELL, noticeQueue, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
+import { NotificationEvent, type Prisma } from '@prisma/client'
+import { CLIENT_PUSH_TEXT, type ClientEvent } from '@/lib/push-text'
+import { deliverPush } from './push-delivery'
 import { ringInApp, saveInApp } from '@/modules/inbox/inbox.service'
 import { taskNotices } from '@/modules/inbox/inbox-events'
 import { observeWorker } from '@/lib/queue-hygiene'
@@ -24,7 +27,8 @@ const TICK_MS = MINUTE
 const TICK_BATCH = 500
 
 const channels = z.array(z.enum(['WHATSAPP', 'EMAIL'])).optional()
-const payloadSchema: z.ZodType<NotificationJob> = z.object({
+const clientEvent = z.nativeEnum(NotificationEvent).refine((e): e is ClientEvent => e in CLIENT_PUSH_TEXT)
+const payloadSchema: z.ZodType<NotificationJob, z.ZodTypeDef, unknown> = z.object({
   event: z.string(),
   organizationId: z.string(),
   recipientType: z.enum(['CLIENT', 'USER']).optional(),
@@ -36,6 +40,7 @@ const payloadSchema: z.ZodType<NotificationJob> = z.object({
   metadata: z.record(z.string().optional()),
   channels,
   forceChannels: channels,
+  push: z.object({ event: clientEvent, clientUserId: z.string(), notificationId: z.string(), link: z.string() }).optional(),
 })
 
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'unknown')
@@ -60,7 +65,10 @@ export async function processNotice(id: string): Promise<void> {
 
   let again: boolean
   try {
-    again = payload.data.event === RECURRING_BELL ? await ringRecurringTasks(mine, payload.data) : await deliverNotification(payload.data, {
+    const job = payload.data
+    if (job.event === RECURRING_BELL) return await ringRecurringTasks(mine, job)
+    const send = job.event === CLIENT_PUSH ? deliverPush : deliverNotification
+    again = await send(job, {
       id,
       expired,
       last: notice.attempts >= MAX_ATTEMPTS,
@@ -87,9 +95,10 @@ export async function processNotice(id: string): Promise<void> {
   await prisma.pendingNotice.updateMany({ where: mine, data: { lockedUntil: null, nextAttemptAt: new Date(Date.now() + wait) } })
 }
 
-// Read when it goes out, like the message. The rows are written as the notice goes away: never lost, never twice
-async function ringRecurringTasks(mine: { id: string; attempts: number }, { organizationId, clientId, taskIds, metadata }: NotificationJob): Promise<false> {
-  if (!clientId || !taskIds) return false
+// Read when it goes out, like the message. After a long outage it still rings: only what is open now is in it.
+// The rows are written as the notice goes away: never lost, never twice
+async function ringRecurringTasks(mine: { id: string; attempts: number }, { organizationId, clientId, taskIds, metadata }: NotificationJob): Promise<void> {
+  if (!clientId || !taskIds) return finish(mine)
   const notices = await taskNotices(
     { id: { in: taskIds }, column: { board: { organizationId, clientId, client: { isActive: true } } } },
     { actorName: 'Sistema', adjusted: metadata.adjusted === 'true' },
@@ -101,7 +110,6 @@ async function ringRecurringTasks(mine: { id: string; attempts: number }, { orga
     return rows
   })
   await ringInApp(saved)
-  return false
 }
 
 // Whoever was still waiting (a channel turned off or an access removed meanwhile) must not stay pending
@@ -118,6 +126,8 @@ async function finish(mine: { id: string; attempts: number }): Promise<void> {
   })
 }
 
+const isPush = (payload: Prisma.JsonValue) => typeof payload === 'object' && payload !== null && 'event' in payload && payload.event === CLIENT_PUSH
+
 // The database is what counts: this finds what Redis never heard of, lost, or has to be tried again
 export async function enqueueDueNotices(): Promise<number> {
   const now = new Date()
@@ -125,17 +135,17 @@ export async function enqueueDueNotices(): Promise<number> {
     where: { nextAttemptAt: { lte: now }, ...isFree(now) },
     orderBy: { nextAttemptAt: 'asc' },
     take: TICK_BATCH,
-    select: { id: true },
+    select: { id: true, payload: true },
   })
-  for (const notice of due) await queueNotice(notice.id)
+  for (const { id, payload } of due) await queueNotice(id, 0, isPush(payload) ? pushQueue : noticeQueue)
   return due.length
 }
 
-export function startNoticesWorker() {
-  return observeWorker(new Worker<{ noticeId: string }>(NOTICE_QUEUE, (job) => processNotice(job.data.noticeId), {
-    connection: bullmqRedis,
-    concurrency: 5,
-  }), NOTICE_QUEUE)
-}
+const startWorker = (queue: string) => observeWorker(new Worker<{ noticeId: string }>(queue, (job) => processNotice(job.data.noticeId), {
+  connection: bullmqRedis,
+  concurrency: 5,
+}), queue)
+export const startNoticesWorker = () => startWorker(NOTICE_QUEUE)
+export const startPushWorker = () => startWorker(PUSH_QUEUE)
 
 export const startNoticesTicker = () => startTicker(TICK_MS, enqueueDueNotices, 'pending notices not queued; next try in a minute')

@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { appUrl } from '@/lib/app-url'
 import { getTemplate, renderTemplate, type TemplateVars } from '@/lib/template'
-import type { MessageChannel, NotificationConfig } from '@prisma/client'
+import type { TextChannel } from '@/lib/default-templates'
+import type { NotificationConfig } from '@prisma/client'
 import { deliver, type NoticeAttempt } from './notice-delivery'
 
 // One message for the recurring tasks a client got (or had adjusted) together. Read when it goes out, not when the tasks were
@@ -37,7 +38,7 @@ export async function deliverRecurringNotice(
     orderBy: { name: 'asc' },
   })
 
-  const channels: MessageChannel[] = []
+  const channels: TextChannel[] = []
   if (config.whatsappEnabled && config.maximizebotToken) channels.push('WHATSAPP')
   if (config.emailEnabled) channels.push('EMAIL')
 

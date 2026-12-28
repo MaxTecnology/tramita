@@ -426,6 +426,63 @@
         ]
       }
     },
+    "/auth/app/push": {
+      "put": {
+        "summary": "Ligar ou desligar as notificações do celular",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "O aplicativo manda o token de notificação do aparelho e o `refreshToken` de todas as contabilidades abertas nele. Os avisos passam a ir só para essas sessões: qualquer outra com o mesmo token é desligada. `pushToken: null` desliga. 401 se nenhuma das sessões vale.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pushToken": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]{10,100}\\]$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "refreshTokens": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "pushToken",
+                  "refreshTokens"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
     "/auth/app/version": {
       "get": {
         "summary": "Conferir a versão do aplicativo",
@@ -5035,7 +5092,8 @@
               "type": "string",
               "enum": [
                 "WHATSAPP",
-                "EMAIL"
+                "EMAIL",
+                "PUSH"
               ]
             },
             "in": "query",

@@ -6,20 +6,21 @@
 
 ## Resumo
 
-- Rotas: **262**
-- Públicas (sem login): **17** — `POST /auth/app/login`, `POST /auth/app/login/office`, `POST /auth/app/logout`, `POST /auth/app/refresh`, `GET /auth/app/version`, `POST /auth/login`, `POST /auth/login/office`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
-- Sem uso no web nem chamador externo conhecido: **12**
-- Sem teste de rota: **75**
+- Rotas: **263**
+- Públicas (sem login): **18** — `POST /auth/app/login`, `POST /auth/app/login/office`, `POST /auth/app/logout`, `PUT /auth/app/push`, `POST /auth/app/refresh`, `GET /auth/app/version`, `POST /auth/login`, `POST /auth/login/office`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
+- Sem uso no web nem chamador externo conhecido: **13**
+- Sem teste de rota: **73**
 - Cliente (portal) passa fora de /portal: **13** (rotas compartilhadas — o escopo dentro delas é revisado na auditoria de segurança)
 
 ## Sem uso
 
 | Método | Rota | Quem passa | Teste de rota |
 |---|---|---|---|
-| POST | `/auth/app/login` | **público** | não |
+| POST | `/auth/app/login` | **público** | sim |
 | POST | `/auth/app/login/office` | **público** | não |
 | POST | `/auth/app/logout` | **público** | sim |
-| POST | `/auth/app/refresh` | **público** | não |
+| PUT | `/auth/app/push` | **público** | sim |
+| POST | `/auth/app/refresh` | **público** | sim |
 | GET | `/auth/app/version` | **público** | sim |
 | POST | `/client-users/invites/runs/:id/cancel` | Admin, Gerente | não |
 | POST | `/client-users/invites/runs/:id/pause` | Admin, Gerente | não |
@@ -59,10 +60,11 @@
 
 | Método | Rota | Quem passa | Usada por | Teste de rota |
 |---|---|---|---|---|
-| POST | `/auth/app/login` | **público** | — | **não** |
+| POST | `/auth/app/login` | **público** | — | sim |
 | POST | `/auth/app/login/office` | **público** | — | **não** |
 | POST | `/auth/app/logout` | **público** | — | sim |
-| POST | `/auth/app/refresh` | **público** | — | **não** |
+| PUT | `/auth/app/push` | **público** | — | sim |
+| POST | `/auth/app/refresh` | **público** | — | sim |
 | GET | `/auth/app/version` | **público** | — | sim |
 | POST | `/auth/change-password` | Admin, Gerente, Membro, Cliente, Master | web | sim |
 | POST | `/auth/login` | **público** | web | sim |

@@ -1,8 +1,11 @@
 // apps/api/src/lib/default-templates.ts
-import type { NotificationEvent, MessageChannel } from '@prisma/client'
+import type { MessageChannel, NotificationEvent } from '@prisma/client'
+
+// The push of the app has no template: fixed text (push-text.ts)
+export type TextChannel = Exclude<MessageChannel, 'PUSH'>
 
 type TemplateEntry = { subject?: string; body: string }
-type TemplateMap = Record<NotificationEvent, Record<MessageChannel, TemplateEntry>>
+type TemplateMap = Record<NotificationEvent, Record<TextChannel, TemplateEntry>>
 
 export const DEFAULT_TEMPLATES: TemplateMap = {
   TASK_CREATED: {

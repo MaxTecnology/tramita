@@ -1,5 +1,5 @@
 import type { RouteDocs } from '@/api-docs/types'
-import { changePasswordSchema, loginBodySchema, enterOfficeSchema, appLoginSchema, appEnterOfficeSchema, appRefreshSchema, appVersionQuerySchema, logoutBodySchema, refreshBodySchema, updateProfileSchema } from '@/modules/auth/auth.schema'
+import { changePasswordSchema, loginBodySchema, enterOfficeSchema, appLoginSchema, appEnterOfficeSchema, appPushSchema, appRefreshSchema, appVersionQuerySchema, logoutBodySchema, refreshBodySchema, updateProfileSchema } from '@/modules/auth/auth.schema'
 import { changePlanSchema, createOrgByMasterSchema, registerOrgSchema, updateOrgSchema } from '@/modules/organizations/organizations.schema'
 import { createPlanSchema, updatePlanSchema } from '@/modules/plans/plans.schema'
 import { createUserSchema, listUsersQuerySchema, updateMyProfileSchema, updateUserSchema, userOptionsQuerySchema } from '@/modules/users/users.schema'
@@ -17,6 +17,7 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /auth/app/login/office': { summary: 'Entrar na contabilidade escolhida, pelo aplicativo', description: 'Pública. Troca o `choiceToken` pela sessão do celular naquela contabilidade. O código vale 5 minutos e uma única vez.', body: appEnterOfficeSchema },
   'POST /auth/app/refresh': { summary: 'Renovar a sessão do aplicativo', description: 'Devolve um novo `accessToken` e um novo `refreshToken`: o aplicativo guarda o novo no lugar do anterior. O anterior ainda serve enquanto o novo não for usado (resposta perdida no caminho). Um token já substituído que reaparece encerra a sessão. 401: entrar de novo.', body: appRefreshSchema },
   'POST /auth/app/logout': { summary: 'Sair do aplicativo', description: 'Encerra só a sessão daquele celular naquela contabilidade.', body: logoutBodySchema },
+  'PUT /auth/app/push': { summary: 'Ligar ou desligar as notificações do celular', description: 'O aplicativo manda o token de notificação do aparelho e o `refreshToken` de todas as contabilidades abertas nele. Os avisos passam a ir só para essas sessões: qualquer outra com o mesmo token é desligada. `pushToken: null` desliga. 401 se nenhuma das sessões vale.', body: appPushSchema },
   'GET /auth/app/version': { summary: 'Conferir a versão do aplicativo', description: 'Pública. `{ supported, minimumVersion }`: se a versão instalada ainda serve. Mínimas em `APP_MIN_VERSION_IOS` e `APP_MIN_VERSION_ANDROID`; sem elas, toda versão serve.', querystring: appVersionQuerySchema },
   'POST /auth/refresh': { summary: 'Renovar a sessão', description: 'Troca o `refreshToken` por um novo par de tokens. Recusa a sessão de usuário desativado ou com papel alterado.', body: refreshBodySchema },
   'POST /auth/logout': { summary: 'Sair', description: 'Invalida o `refreshToken` informado.', body: logoutBodySchema },

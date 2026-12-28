@@ -127,6 +127,7 @@ Tabela `client_devices`: uma linha por celular e contabilidade. Fica no banco, n
 - `POST /auth/app/login/office` — `{ choiceToken, accountId, device }`.
 - `POST /auth/app/refresh` — `{ refreshToken, appVersion }` → `{ accessToken, refreshToken }`, sempre com um refresh token novo. O token é `<aparelho>.<número>.<assinatura>`; o banco guarda só os números. O número anterior vale enquanto o novo não for usado: até 60 s devolve o mesmo token (duas renovações juntas), depois devolve outro (resposta perdida). Qualquer número mais antigo encerra a sessão e recusa os access tokens já emitidos (cópia em uso). O aplicativo deve renovar uma vez por vez, guardar o token novo antes de usar, desistir de uma renovação em bem menos de 60 s e tratar 429 e 5xx como passageiros (só 401 leva ao login).
 - `POST /auth/app/logout` — `{ refreshToken }` → 204; encerra só aquele celular naquela contabilidade.
+- `PUT /auth/app/push` — `{ pushToken: "ExponentPushToken[…]" | null, refreshTokens }` → 204. Liga ou desliga os avisos do celular para as contabilidades abertas nele (até 20). Qualquer outra sessão com o mesmo `pushToken` é desligada: quem usava o celular antes não recebe mais. Só valem sessões de pessoa ativa, com a senha atual, e o token em vigor (o anterior, por até 60 s): renovar antes de chamar, e chamar a cada abertura do aplicativo. Nenhuma sessão válida → 401.
 - `GET /auth/app/version?platform=&version=` → `{ supported, minimumVersion }` (`APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID`).
 - Senha nova, troca de e-mail e desativação encerram na hora (`sessionVersion`). Trocar a `JWT_PRIVATE_KEY` também encerra a sessão de todos os celulares.
 - Sessão encerrada ou vencida há mais de 90 dias é apagada pela rotina das 3h30.
@@ -966,6 +967,17 @@ interface NotificationJob {
 
 5. Novas tentativas após 1, 5, 15 e 60 min (5 no total); depois, `FAILED`.
 6. Aviso com mais de 24 h não sai: fica no histórico como `FAILED`, "Não enviado: o aviso passou de 24 horas na fila".
+
+**Push do aplicativo do cliente (`src/workers/push-delivery.ts`):** todo aviso do sino do cliente vai também para os celulares da pessoa.
+- Na mesma transação do sino é gravado um aviso próprio em `pending_notices` (`CLIENT_PUSH`), só para quem tem celular com notificação ligada. É separado do e-mail: um não espera, não repete e não cancela o outro. As chaves do escritório não valem para o push.
+- Na hora de enviar, só recebem as sessões não encerradas, dentro do prazo, com a senha atual, de pessoa ativa. O mesmo celular recebe uma vez; no máximo os 10 últimos celulares usados.
+- Fila própria (`push-queue`): com o Expo lento, os e-mails não esperam.
+- Push enviado não impede excluir nem refazer a tarefa, como o sino.
+- Texto fixo por tipo (`src/lib/push-text.ts`), com o nome do escritório no título: nunca valor, nome de documento nem de tarefa. `data` leva `notificationId`, `accountId` (a contabilidade) e `link`.
+- Expo fora do ar, 429 ou 5xx: tenta de novo nos mesmos intervalos. Repetir não duplica: o segundo toma o lugar do primeiro na tela.
+- 15 min depois o worker pergunta ao Expo se a Apple ou o Google aceitou (`receiptDueAt`); sem resposta, repete a cada 15 min por 24 h. `DeviceNotRegistered` desliga o aparelho. Recusa vira `FAILED` no histórico.
+- Histórico em `notification_logs`, canal `PUSH`, destinatário "e-mail (modelo do celular)". Sem `EXPO_ACCESS_TOKEN`, nada é enviado.
+- O sino das recorrentes toca mesmo depois de 24 h parado (só mostra o que ainda está aberto); o prazo de 24 h do push conta a partir do sino.
 
 **Envio MaximizeBot:**
 ```typescript

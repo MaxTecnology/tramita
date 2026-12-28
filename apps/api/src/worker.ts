@@ -1,7 +1,8 @@
 import './load-env'
 
 import { sealSavedTokens } from '@/workers/seal-tokens'
-import { startNoticesTicker, startNoticesWorker } from '@/workers/notices.worker'
+import { startNoticesTicker, startNoticesWorker, startPushWorker } from '@/workers/notices.worker'
+import { startPushReceiptsTicker } from '@/workers/push-delivery'
 import { startSlaDigestCronWorker } from '@/workers/sla-digest.cron'
 import { startRecurringTasksCronWorker } from '@/workers/recurring-tasks.cron'
 import { startDocumentReaderWorker } from '@/workers/document-reader.worker'
@@ -33,7 +34,9 @@ async function main() {
   await sealSavedTokens()
   const workers = [
     startNoticesWorker(),
+    startPushWorker(),
     startNoticesTicker(),
+    startPushReceiptsTicker(),
     startPasswordResetWorker(),
     await startSlaDigestCronWorker(),
     await startRecurringTasksCronWorker(),

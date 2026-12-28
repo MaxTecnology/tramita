@@ -1,5 +1,6 @@
 import { newPasswordSchema } from '@/lib/password-policy'
 import { z } from 'zod'
+import { PUSH_TOKEN } from '@/lib/expo-push'
 
 export const loginBodySchema = z.object({
   // Capped: the e-mail becomes a key in Redis, and both arrive from anyone
@@ -42,6 +43,11 @@ const device = z.object({ platform, model: z.string().trim().min(1, 'Informe o m
 export const appLoginSchema = loginBodySchema.pick({ email: true, password: true }).extend({ device })
 export const appEnterOfficeSchema = enterOfficeSchema.extend({ device })
 export const appRefreshSchema = z.object({ refreshToken: z.string().min(1, 'Refresh token obrigatório').max(200), appVersion })
+// The phone and every session it holds: the notices go to these and to no other session with the same token
+export const appPushSchema = z.object({
+  pushToken: z.string().max(200).regex(PUSH_TOKEN, 'Token de notificação inválido').nullable(),
+  refreshTokens: z.array(z.string().min(1).max(200)).min(1).max(20, 'Contabilidades demais no mesmo celular'),
+})
 export const appVersionQuerySchema = z.object({ platform, version: appVersion })
 
 export type AppDevice = z.infer<typeof device>

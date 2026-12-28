@@ -292,6 +292,8 @@ model ClientDevice {
   appVersion         String
   // Where the notices go; filled when the person allows them
   pushToken          String?
+  // When it was filled: the answer about an older send does not turn a newer token off
+  pushTokenAt        DateTime?
   // Refresh tokens carry a number: the one in force, the one it replaced and when. No token is stored
   generation         Int            @default(1)
   previousGeneration Int?
@@ -308,6 +310,7 @@ model ClientDevice {
 
   @@index([clientUserId])
   @@index([organizationId])
+  @@index([pushToken])
   @@map("client_devices")
 }
 
@@ -1268,6 +1271,8 @@ enum NotificationEvent {
 enum MessageChannel {
   WHATSAPP
   EMAIL
+  // The client's app. Fixed text (lib/push-text.ts): it has no message template
+  PUSH
 }
 
 model NotificationLog {
@@ -1290,6 +1295,11 @@ model NotificationLog {
   // PENDING only. Filled: handed to the provider and no answer recorded. Null: waiting for the next attempt
   sendingSince   DateTime?
   subject        String?
+  // PUSH only. The phone (no FK: the history outlives it), the ticket Expo gave, and when to ask whether Apple
+  // or Google took it (null: nothing more to ask)
+  deviceId       String?
+  pushTicketId   String?
+  receiptDueAt   DateTime?
 
   organization Organization          @relation(fields: [organizationId], references: [id])
   tasks        NotificationLogTask[]
@@ -1297,6 +1307,7 @@ model NotificationLog {
   @@unique([noticeId, channel, recipient])
   @@index([organizationId, createdAt])
   @@index([taskId])
+  @@index([receiptDueAt])
   @@map("notification_logs")
 }
 

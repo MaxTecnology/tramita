@@ -3,9 +3,10 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { sendWhatsApp } from '@/lib/maximizebot'
 import { sendEmail } from '@/lib/mailer'
+import { sendPush } from '@/lib/expo-push'
 import { wrapEmailHtml } from '@/lib/email-template'
-import { classifyDeliveryFailure, UNCONFIRMED } from '@/lib/delivery-error'
-import type { MessageChannel, NotificationConfig, NotificationEvent, NotificationLog, Prisma } from '@prisma/client'
+import { classifyDeliveryFailure, ProviderError, UNCONFIRMED } from '@/lib/delivery-error'
+import type { NotificationConfig, NotificationEvent, NotificationLog, Prisma } from '@prisma/client'
 
 // This worker stalled past its lock and another one took the notice: stop, it is theirs now
 export class NoticeTakenOverError extends Error {
@@ -25,7 +26,7 @@ export interface NoticeAttempt {
   keepAlive: () => Promise<void>
 }
 
-export interface Delivery {
+interface BaseDelivery {
   organizationId: string
   clientId?: string
   event: string
@@ -33,15 +34,28 @@ export interface Delivery {
   // Message about several tasks: recorded on each one
   taskIds?: string[]
   requestId?: string
-  channel: MessageChannel
   recipient: string
   subject: string
   message: string
+  notice: NoticeAttempt
+}
+
+interface MessageDelivery extends BaseDelivery {
+  channel: 'WHATSAPP' | 'EMAIL'
   portalUrl: string
   buttonLabel: string
   config: NotificationConfig
-  notice: NoticeAttempt
 }
+
+interface PushDelivery extends BaseDelivery {
+  channel: 'PUSH'
+  phone: { deviceId: string; token: string; notificationId: string; data: Record<string, string> }
+}
+
+export type Delivery = MessageDelivery | PushDelivery
+
+// Expo's advice: before that the receipt may not be ready
+const RECEIPT_AFTER_MS = 15 * 60_000
 
 export const EXPIRED = 'Não enviado: o aviso passou de 24 horas na fila'
 
@@ -52,11 +66,16 @@ export async function deliver(d: Delivery): Promise<boolean> {
   const log = await reserve(d)
   if (!log) return false
   const subject = log.subject ?? d.subject
+  let receipt: Prisma.NotificationLogUpdateInput = {}
   try {
     // The text of the first attempt: the e-mail provider refuses the same key with another content
     if (d.channel === 'EMAIL') {
       const html = wrapEmailHtml(subject, log.message, d.portalUrl, d.buttonLabel)
       await sendEmail(d.recipient, subject, log.message, html, undefined, sendKey(d, log))
+    } else if (d.channel === 'PUSH') {
+      const { token, notificationId, data } = d.phone
+      const pushTicketId = await sendPush({ to: token, title: subject, body: log.message, id: notificationId, data })
+      receipt = { pushTicketId, receiptDueAt: new Date(Date.now() + RECEIPT_AFTER_MS) }
     } else {
       await sendWhatsApp(d.config.maximizebotToken!, {
         number: d.recipient,
@@ -69,7 +88,7 @@ export async function deliver(d: Delivery): Promise<boolean> {
   } catch (err) {
     return recordFailure(d, log, err)
   }
-  await save(log.id, { status: 'SENT', sentAt: new Date(), error: null, sendingSince: null })
+  await save(log.id, { status: 'SENT', sentAt: new Date(), error: null, sendingSince: null, ...receipt })
   return false
 }
 
@@ -81,6 +100,7 @@ async function recordFailure(d: Delivery, log: NotificationLog, err: unknown): P
   const reason = err instanceof Error ? err.message : String(err)
   const failure = classifyDeliveryFailure(err, d.channel)
   const again = failure === 'retry' && !d.notice.last
+  if (d.channel === 'PUSH' && err instanceof ProviderError && err.code === 'DeviceNotRegistered') await turnPhoneOff(d.phone.deviceId, { pushToken: d.phone.token })
   // Recipient (phone/e-mail) stays out of the app log: it is in notification_logs
   logger.warn({ organizationId: d.organizationId, clientId: d.clientId, taskId: d.taskId, requestId: d.requestId, event: d.event, channel: d.channel, reason, again }, 'Falha ao enviar notificação')
   await save(log.id, {
@@ -90,6 +110,10 @@ async function recordFailure(d: Delivery, log: NotificationLog, err: unknown): P
   })
   return again
 }
+
+// The app was removed or the notices were refused in the phone: silent until it registers again
+// `as`: the phone as it was in that send, so that a token registered since then stays
+export const turnPhoneOff = (id: string, as: Prisma.ClientDeviceWhereInput) => prisma.clientDevice.updateMany({ where: { AND: [{ id }, as] }, data: { pushToken: null } })
 
 const save = (id: string, data: Prisma.NotificationLogUpdateInput) => prisma.notificationLog.update({ where: { id }, data })
 
@@ -106,7 +130,8 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
   })
   if (previous) {
     if (previous.status !== 'PENDING') return null
-    // The worker died with the message handed over: the e-mail key avoids a repetition, WhatsApp has none
+    // The worker died with the message handed over: the e-mail key avoids a repetition and a push replaces
+    // itself on the screen, WhatsApp has neither
     if (previous.sendingSince && (d.channel === 'WHATSAPP' || notice.expired)) {
       await save(previous.id, { status: 'FAILED', error: UNCONFIRMED, sendingSince: null })
       return null
@@ -130,7 +155,8 @@ async function reserve(d: Delivery): Promise<NotificationLog | null> {
     data: {
       organizationId: d.organizationId, clientId: d.clientId, event: d.event as NotificationEvent, channel: d.channel,
       taskId: d.taskId, requestId: d.requestId, recipient: d.recipient, message: d.message, noticeId: notice.id,
-      ...(d.channel === 'EMAIL' && { subject: d.subject }),
+      ...(d.channel !== 'WHATSAPP' && { subject: d.subject }),
+      ...(d.channel === 'PUSH' && { deviceId: d.phone.deviceId }),
       ...(d.taskIds && { tasks: { create: d.taskIds.map((taskId) => ({ taskId })) } }),
       ...(notice.expired ? { status: 'FAILED', error: EXPIRED } : { status: 'PENDING', sendingSince: new Date() }),
     },
