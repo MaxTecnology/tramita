@@ -1505,6 +1505,11 @@ enum InAppType {
   DOCUMENT_REJECTED
   REQUEST_STATUS
   OS_RELEASED
+  // To the client: tasks of theirs. DOCUMENT_REQUESTED: stopped, waiting for something from them
+  TASK_CREATED
+  TASK_MOVED
+  TASK_COMPLETED
+  DOCUMENT_REQUESTED
 }
 
 // Client approval of a file inside a task (e.g. payroll preview). The office may close it without the

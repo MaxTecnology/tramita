@@ -5,7 +5,7 @@ import { enqueueNotification } from '@/lib/queue'
 import { AppError } from '@/errors/AppError'
 import { addBusinessDays, businessDaysBetween, type HolidaySet } from '@/lib/business-days'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
-import { onOSReleased } from '@/modules/inbox/inbox-events'
+import { onOSReleased, onTasksCreated } from '@/modules/inbox/inbox-events'
 import { startOfTodayInBRT } from '@/lib/date-only'
 
 // Instants (release, pauses, now) count by the office's calendar day in Brasília, not the UTC day;
@@ -136,7 +136,8 @@ async function release(taskId: string, actor: { id: string; name: string } | nul
     await scheduleDeadline(taskId)
     // Now its documents count: pending ones block it (and pause the clock)
     const { recalculateTaskStatus } = await import('@/modules/task-documents/task-documents.service')
-    await recalculateTaskStatus(taskId)
+    // The bell rings once, below, with the task and its documents
+    await recalculateTaskStatus(taskId, { bell: false })
   } catch (err) {
     // Never half released (released with no target): back to waiting, a manager can release it
     await prisma.task.update({ where: { id: taskId }, data: { releasedAt: null } })
@@ -157,6 +158,7 @@ async function release(taskId: string, actor: { id: string; name: string } | nul
   } catch (err) {
     logger.warn({ taskId, reason: err instanceof Error ? err.message : String(err) }, 'Falha ao avisar o cliente da OS liberada')
   }
+  await onTasksCreated([taskId], actor?.name ?? 'Sistema')
   return true
 }
 

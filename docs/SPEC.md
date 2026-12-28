@@ -892,10 +892,16 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `DOCUMENT_REJECTED` | usuários do cliente | tarefa (cliente) |
 | `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo, "Novo documento: …"; arquivo, valor ou vencimento trocado, "Documento atualizado: …") | `/portal/documents/<protocolo>` |
 | `APPROVAL_REQUESTED` | usuários do cliente | tarefa (cliente) |
+| `TASK_CREATED` | usuários do cliente (tarefa ou OS nova visível; várias de uma vez, como num processo, viram uma linha por pessoa) | tarefa, ou o processo quando são várias |
+| `TASK_MOVED` | usuários do cliente; só com a chave "Tarefa movida" ligada ou a etapa marcada para avisar | tarefa (cliente) |
+| `TASK_COMPLETED` | usuários do cliente (tarefa movida para uma etapa de conclusão) | tarefa (cliente) |
+| `DOCUMENT_REQUESTED` | usuários do cliente (documento a enviar, ou tarefa parada por pendência) | tarefa (cliente), em "Documentos" se houver o que enviar |
 | `APPROVAL_DECIDED` | quem pediu + responsável da tarefa | tarefa (equipe) |
 | `TASK_ASSUMED` | responsável anterior (em lote: 1 linha resumida) | tarefa / `/app/tasks` |
 | `TASK_ASSIGNED` | novo responsável (criação por pessoa, edição, transferência em lote resumida) — geração automática de recorrentes não notifica | tarefa / `/app/tasks` |
 | `BOARD_ASSIGNED` | responsável do processo novo | `/app/board/<id>` |
+
+Uma ação toca o sino do cliente uma vez só, com a notícia mais importante: pendência, depois conclusão, depois mudança de etapa. Ação do próprio cliente não avisa o cliente. Solicitação aprovada toca só a aprovação, a não ser que a tarefa criada peça documento. Tarefa sem nada a responder, fora de processo, abre o Início (o portal não tem página para ela). Fora "Tarefa movida", as chaves do escritório não valem para o sino.
 
 `GET /tasks?taskId=<id>` (equipe) devolve só essa tarefa, ignorando os filtros da tela e respeitando o escopo — usado pelo link da notificação. Os itens da lista trazem `awaitingApproval`.
 

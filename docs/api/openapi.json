@@ -12382,7 +12382,11 @@
                 "BOARD_ASSIGNED",
                 "DOCUMENT_RECEIVED",
                 "DOCUMENT_REJECTED",
-                "REQUEST_STATUS"
+                "REQUEST_STATUS",
+                "TASK_CREATED",
+                "TASK_MOVED",
+                "TASK_COMPLETED",
+                "DOCUMENT_REQUESTED"
               ]
             },
             "in": "query",

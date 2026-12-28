@@ -225,7 +225,7 @@ export async function decideAsClient(id: string, organizationId: string, clientU
   }
   await onApprovalDecided(id, { clientUserId, name: clientUser.name })
   // A change request means work is still to be done: never let the checklist auto-complete it
-  if (decision === 'APPROVED') await recalculateTaskStatus(task.id)
+  if (decision === 'APPROVED') await recalculateTaskStatus(task.id, { silentToClient: true })
   else await syncPause(task.id)
   await publishBoardEvent(task.column.board.id, { event: 'task:updated', data: { taskId: task.id } })
   return presentApprovalForClient(await prisma.taskApproval.findUniqueOrThrow({ where: { id }, include: approvalInclude }))

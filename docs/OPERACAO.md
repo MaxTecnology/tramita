@@ -35,6 +35,14 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
   Migration que passe de ~150 s (60 s de `start_period` + 3 checagens de 30 s) faz a api ser marcada unhealthy e o
   deploy falhar mesmo dando certo no banco: para migration longa, subir o `start_period` antes.
   Migrations deste projeto são sempre aditivas: voltar o código para a versão anterior funciona sem desfazer a migration.
+  - **Exceção, avisos do sino (`20261228090000_client_task_notices`):** a versão anterior não conhece os tipos novos, e a lista
+    do sino do cliente dá erro 500 se houver um deles gravado (o resto do portal funciona). Ao voltar para antes dela: backup,
+    parar a `api` e o `worker`, rodar o comando abaixo e só então subir a versão antiga. O aviso continua com título, texto e
+    link; só o rótulo do tipo vira "Andamento de solicitação".
+    ```sql
+    UPDATE in_app_notifications SET type = 'REQUEST_STATUS'
+    WHERE type IN ('TASK_CREATED', 'TASK_MOVED', 'TASK_COMPLETED', 'DOCUMENT_REQUESTED');
+    ```
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).
 - Limites de memória: api 1 GB e worker 1,5 GB. Antes do primeiro deploy com limite, e de tempos em tempos, conferir o uso real:

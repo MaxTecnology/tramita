@@ -5,6 +5,7 @@ import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { getClientAccessScope } from '@/modules/client-users/client-access'
 import { approvalInclude, listApprovalsForClient, presentApprovalForClient } from '@/modules/approvals/approvals.service'
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
+import { HAS_SOMETHING_FOR_CLIENT } from '@/modules/portal/portal-month-tasks'
 import { clientCanChangeFile, listTaskDocuments } from '@/modules/task-documents/task-documents.service'
 
 const OPEN_REQUEST = ['PENDING', 'REJECTED'] as const
@@ -177,7 +178,7 @@ function monthTasksWhere(
     competence,
     // Recurring tasks and standalone OS live in system boards: their documents are asked here by month
     column: { board: { organizationId, clientId, isActive: true, type: { in: ['RECURRING_SYSTEM', 'SERVICE_SYSTEM'] } } },
-    OR: [{ documentRequirements: { some: {} } }, { comments: { some: { deletedAt: null, isInternal: false } } }, { approvals: { some: {} } }],
+    OR: HAS_SOMETHING_FOR_CLIENT.OR,
   }
 }
 

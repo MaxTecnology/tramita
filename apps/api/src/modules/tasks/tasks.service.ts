@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
-import { onTaskAssigned } from '@/modules/inbox/inbox-events'
+import { onTaskAssigned, onTaskBlocked, onTaskCompleted, onTaskMoved, onTasksCreated } from '@/modules/inbox/inbox-events'
 import { assertNoPendingApproval } from '@/modules/approvals/approval-gate'
 import { publishBoardEvent } from '@/lib/sse'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
@@ -147,6 +147,7 @@ export async function createTask(
   organizationId: string,
   data: CreateTaskBody,
   actor: Actor,
+  opts: { fromRequestId?: string } = {},
 ) {
   const column = await verifyColumnBelongsToOrg(columnId, organizationId)
   if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
@@ -198,6 +199,7 @@ export async function createTask(
     clientId: column.board.clientId,
     metadata: { taskTitle: task.title },
   })
+  await onTasksCreated([task.id], actorName, opts)
   // Recurring generation (system) fills every month: only a person handing work over rings the bell
   if (actor.type === 'user') await onTaskAssigned(task.id, { userId: actor.id, name: actorName })
 
@@ -354,7 +356,7 @@ export async function moveTask(
     })
   }
 
-  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient)
+  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient, { bell: false })
   if (finishing(before.status)) await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
   await afterStatusChange(taskId, before.status, nextStatus, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
 
@@ -380,12 +382,22 @@ export async function moveTask(
       })
       // Recalcula DEPOIS do statusEffect da coluna já ter sido aplicado acima — um conjunto de
       // documentos genuinamente bloqueante precisa vencer um status como STARTED, não o contrário.
-      await recalculateTaskStatus(taskId)
-      return prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      await recalculateTaskStatus(taskId, { bell: false })
+      const now = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      if (!quiet) await ringMove({ from: before.status, to: now.status, asksDocuments: now.status === 'BLOCKED' })
+      return now
     }
   }
 
+  if (!quiet) await ringMove({ from: before.status, to: nextStatus, asksDocuments: false })
   return updatedTask
+
+  // One action, one ring in the client's bell: the most important news
+  async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
+    if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
+    if (toColumn.statusEffect === 'DONE') return onTaskCompleted(taskId, actorName)
+    return onTaskMoved(taskId, toColumn, organizationId, actorName)
+  }
 }
 
 // Todo cliente com pelo menos uma Tarefa Recorrente vinculada precisa de uma "casa" pra essas

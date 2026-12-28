@@ -5,7 +5,7 @@ import { AppError } from '@/errors/AppError'
 import { uploadFile, getSignedDownloadUrl } from '@/lib/b2'
 import { enqueueNotification } from '@/lib/queue'
 import { publishBoardEvent } from '@/lib/sse'
-import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor } from '@/modules/inbox/inbox-events'
+import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor, onTaskBlocked } from '@/modules/inbox/inbox-events'
 import { resolveCompletedAt } from '@/lib/task-completion'
 import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
 import type { DocumentRequirementStatus, TaskStatus } from '@prisma/client'
@@ -230,7 +230,7 @@ export async function uploadForRequirement(
   }
   await trail(taskId, 'document_uploaded', actor.type === 'client' && clientUserId ? { type: 'client', clientUserId } : { type: 'user', id: actor.id }, requirement.name, payload.filename)
 
-  await recalculateTaskStatus(taskId)
+  await recalculateTaskStatus(taskId, { silentToClient: actor.type === 'client' })
   if (actor.type === 'client' && clientUserId) {
     await onDocumentUploaded(taskId, await clientActor(clientUserId), requirement.name)
   }
@@ -303,7 +303,7 @@ export async function setNotApplicable(
     await trail(taskId, 'document_not_applicable_undone', { type: 'client', clientUserId }, null, requirement.name)
   }
 
-  await recalculateTaskStatus(taskId)
+  await recalculateTaskStatus(taskId, { silentToClient: true })
   return prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: requirementId } })
 }
 
@@ -364,7 +364,7 @@ export async function reviewDocumentRequirement(
     else await trail(taskId, 'document_rejected', reviewer, file ? `${requirement.name} — ${file.filename}` : requirement.name, rejectionReason ?? null)
   }
 
-  await recalculateTaskStatus(taskId)
+  await recalculateTaskStatus(taskId, { bell: decision !== 'REJECTED' })
 
   if (decision === 'REJECTED') {
     const task = await prisma.task.findUniqueOrThrow({
@@ -486,6 +486,7 @@ export async function notifyIfBlocked(
   clientId: string,
   organizationId: string,
   visibleToClient: boolean,
+  opts: { bell?: boolean } = {},
 ): Promise<void> {
   if (newStatus !== 'BLOCKED' || previousStatus === 'BLOCKED') return
   if (!visibleToClient) return
@@ -496,6 +497,7 @@ export async function notifyIfBlocked(
     taskId,
     metadata: {},
   })
+  if (opts.bell !== false) await onTaskBlocked(taskId)
 }
 
 // After a delivery: did it finish the task? AUTO_COMPLETED (the template completes it by itself),
@@ -521,8 +523,8 @@ async function completionAfterDelivery(taskId: string, statusBefore: TaskStatus)
 }
 
 // silentToClient: the change came from the client's own action (e.g. taking back a file), so the
-// "your task is blocked" notice to the client is not sent
-export async function recalculateTaskStatus(taskId: string, opts: { silentToClient?: boolean } = {}) {
+// "your task is blocked" notice to the client is not sent. bell false: whoever calls rings it, with better news
+export async function recalculateTaskStatus(taskId: string, opts: { silentToClient?: boolean; bell?: boolean } = {}) {
   const task = await prisma.task.findUniqueOrThrow({
     where: { id: taskId },
     include: {
@@ -589,7 +591,7 @@ export async function recalculateTaskStatus(taskId: string, opts: { silentToClie
       if (!opts.silentToClient) {
         await notifyIfBlocked(
           taskId, task.status, nextStatus, task.column.board.clientId, task.column.board.organizationId,
-          task.visibleToClient,
+          task.visibleToClient, { bell: opts.bell },
         )
       }
       await afterStatusChange(taskId, task.status, nextStatus, null)

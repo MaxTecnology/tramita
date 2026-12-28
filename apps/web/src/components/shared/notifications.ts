@@ -3,6 +3,7 @@ import { api } from '@/lib/api'
 export type InAppType =
   | 'TASK_COMMENT' | 'REQUEST_CREATED' | 'REQUEST_COMMENT' | 'DOCUMENT_UPLOADED' | 'DOCUMENT_REMOVED' | 'APPROVAL_REQUESTED' | 'APPROVAL_DECIDED'
   | 'TASK_ASSUMED' | 'TASK_ASSIGNED' | 'BOARD_ASSIGNED' | 'DOCUMENT_RECEIVED' | 'DOCUMENT_REJECTED' | 'REQUEST_STATUS'
+  | 'TASK_CREATED' | 'TASK_MOVED' | 'TASK_COMPLETED' | 'DOCUMENT_REQUESTED'
 
 export interface InAppNotification {
   id: string
@@ -33,11 +34,15 @@ export const TYPE_LABEL: Record<InAppType, string> = {
   DOCUMENT_RECEIVED: 'Documento recebido',
   DOCUMENT_REJECTED: 'Documento recusado',
   REQUEST_STATUS: 'Andamento de solicitação',
+  TASK_CREATED: 'Tarefa nova',
+  TASK_MOVED: 'Mudança de etapa',
+  TASK_COMPLETED: 'Tarefa concluída',
+  DOCUMENT_REQUESTED: 'Pendência sua',
 }
 
 // Which types each side can receive (filter options)
 export const STAFF_TYPES: InAppType[] = ['TASK_COMMENT', 'REQUEST_CREATED', 'REQUEST_COMMENT', 'DOCUMENT_UPLOADED', 'DOCUMENT_REMOVED', 'APPROVAL_DECIDED', 'TASK_ASSUMED', 'TASK_ASSIGNED', 'BOARD_ASSIGNED']
-export const CLIENT_TYPES: InAppType[] = ['TASK_COMMENT', 'DOCUMENT_RECEIVED', 'APPROVAL_REQUESTED', 'DOCUMENT_REJECTED', 'REQUEST_STATUS', 'REQUEST_COMMENT']
+export const CLIENT_TYPES: InAppType[] = ['TASK_COMMENT', 'DOCUMENT_RECEIVED', 'APPROVAL_REQUESTED', 'DOCUMENT_REQUESTED', 'DOCUMENT_REJECTED', 'TASK_CREATED', 'TASK_MOVED', 'TASK_COMPLETED', 'REQUEST_STATUS', 'REQUEST_COMMENT']
 
 export const UNREAD_KEY = ['notifications-unread']
 export const LIST_KEY = ['notifications']

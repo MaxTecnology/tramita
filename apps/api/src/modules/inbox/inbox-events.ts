@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { HAS_SOMETHING_FOR_CLIENT } from '@/modules/portal/portal-month-tasks'
 import { notifyInApp, clientUsersFor, type NotifyInput } from './inbox.service'
 
 // Bell (in-app) side of every event. Callers fire these after their own write; a failure here is
@@ -45,6 +46,13 @@ export const staffTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType'>) 
 // `toAnswer`: a document or an approval waits for the client, answered in "Documentos" of the task
 export const clientTaskLink = (t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType' | 'competence'>, toAnswer = false) =>
   t.boardType === 'PROCESS' ? `/portal/board/${t.boardId}?task=${t.id}${toAnswer ? '&tab=documents' : ''}` : `/portal/send?${competenceParam(t.competence)}task=${t.id}`
+
+// News about a task that may have nothing to answer: the portal has a page for tasks of a process, and for the
+// others only while they have something for the client. Else the home
+async function clientNewsLink(t: Pick<TaskCtx, 'id' | 'boardId' | 'boardType' | 'competence'>, toAnswer = false): Promise<string> {
+  if (t.boardType !== 'PROCESS' && (await prisma.task.count({ where: { id: t.id, ...HAS_SOMETHING_FOR_CLIENT } })) === 0) return '/portal/home'
+  return clientTaskLink(t, toAnswer)
+}
 
 const staffRequestLink = (id: string) => `/app/requests?request=${id}`
 export const clientRequestLink = (id: string) => `/portal/requests?request=${id}`
@@ -107,6 +115,100 @@ export function onTaskComment(taskId: string, actor: Actor, content: string, opt
         to: { clientUserIds: await clientRecipientsForTask(t) },
       })
     }
+  })
+}
+
+// New tasks of a client, told together: one notice per person, only with the departments they take care of.
+// fromRequestId: born from a request being approved. Who hears of the approval is not told of the tasks too,
+// unless they have documents to send
+export function onTasksCreated(taskIds: string[], actorName: string, { fromRequestId }: { fromRequestId?: string } = {}) {
+  return safe('TASK_CREATED', async () => {
+    const tasks = await prisma.task.findMany({
+      where: { id: { in: taskIds }, visibleToClient: true },
+      orderBy: [{ createdAt: 'asc' }, { position: 'asc' }],
+      select: {
+        id: true, title: true, departmentId: true, competence: true,
+        column: { select: { board: { select: { id: true, type: true, organizationId: true, clientId: true, client: { select: { name: true } } } } } },
+        documentRequirements: { where: { status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } },
+      },
+    })
+    if (tasks.length === 0) return
+    const { board } = tasks[0].column
+    const departments = [...new Set(tasks.map((t) => t.departmentId))]
+    const byPerson = new Map<string, Set<string>>()
+    for (const departmentId of departments) {
+      for (const id of await clientUsersFor(board.clientId, departmentId)) byPerson.set(id, (byPerson.get(id) ?? new Set()).add(departmentId))
+    }
+    const request = fromRequestId ? await prisma.request.findUnique({ where: { id: fromRequestId }, select: { departmentId: true } }) : null
+    const hearOfApproval = new Set(request ? await clientUsersFor(board.clientId, request.departmentId) : [])
+    for (const [clientUserId, theirs] of byPerson) {
+      const mine = tasks.filter((t) => theirs.has(t.departmentId))
+      const asking = mine.filter((t) => t.documentRequirements.length > 0).length
+      if (asking === 0 && hearOfApproval.has(clientUserId)) continue
+      const common = { organizationId: board.organizationId, actorName, to: { clientUserIds: [clientUserId] } }
+      if (mine.length === 1) {
+        const [{ id, title, competence, documentRequirements }] = mine
+        await notifyInApp({
+          ...common, ...taskNews(title, board.client.name, documentRequirements.map((d) => d.name)),
+          link: await clientNewsLink({ id, boardId: board.id, boardType: board.type, competence }, documentRequirements.length > 0),
+          refs: { taskId: id, boardId: board.id, clientId: board.clientId },
+        })
+        continue
+      }
+      await notifyInApp({
+        ...common, type: asking > 0 ? 'DOCUMENT_REQUESTED' : 'TASK_CREATED', title: `${mine.length} tarefas novas${asking > 0 ? `, ${asking} com documento a enviar` : ''}`,
+        body: excerpt(`${board.client.name}: ${mine.map((t) => t.title).join(', ')}`),
+        link: board.type === 'PROCESS' ? `/portal/board/${board.id}` : '/portal/send', refs: { boardId: board.id, clientId: board.clientId },
+      })
+    }
+  })
+}
+
+const documentsToSend = (title: string, clientName: string, documents: string[]) => ({
+  type: 'DOCUMENT_REQUESTED' as const,
+  title: `${documents.length === 1 ? 'Documento' : 'Documentos'} a enviar em "${title}"`,
+  body: excerpt(`${clientName}: ${documents.join(', ')}`),
+})
+
+const taskNews = (title: string, clientName: string, documents: string[]) =>
+  documents.length > 0 ? documentsToSend(title, clientName, documents) : { type: 'TASK_CREATED' as const, title: `Nova tarefa: "${title}"`, body: clientName }
+
+function taskForClient(event: 'TASK_MOVED' | 'TASK_COMPLETED', taskId: string, actorName: string, title: (task: string) => string) {
+  return safe(event, async () => {
+    const t = await taskContext(taskId)
+    if (!t) return
+    await notifyInApp({
+      organizationId: t.organizationId, type: event, title: title(t.title), body: t.clientName, link: await clientNewsLink(t),
+      refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, actorName, to: { clientUserIds: await clientRecipientsForTask(t) },
+    })
+  })
+}
+
+// The office switch "Tarefa movida" holds this one, unlike the others: a task may change stages many times, and
+// too much of it makes people turn off every notice. A stage marked to tell the client always does
+export async function onTaskMoved(taskId: string, stage: { title: string; notifyClient: boolean }, organizationId: string, actorName: string) {
+  let tells = stage.notifyClient
+  await safe('TASK_MOVED', async () => {
+    tells ||= (await prisma.notificationConfig.findUnique({ where: { organizationId }, select: { taskMoved: true } }))?.taskMoved ?? true
+  })
+  if (tells) await taskForClient('TASK_MOVED', taskId, actorName, (task) => `"${task}" passou para ${stage.title}`)
+}
+
+export const onTaskCompleted = (taskId: string, actorName: string) => taskForClient('TASK_COMPLETED', taskId, actorName, (task) => `"${task}" foi concluída`)
+
+// The task stopped waiting for the client: documents to send, or stopped by hand in the office
+export function onTaskBlocked(taskId: string) {
+  return safe('DOCUMENT_REQUESTED', async () => {
+    const t = await taskContext(taskId)
+    if (!t) return
+    const documents = await prisma.taskDocumentRequirement.findMany({ where: { taskId, status: { in: ['PENDING', 'REJECTED'] } }, orderBy: { position: 'asc' }, select: { name: true } })
+    const news = documents.length > 0
+      ? documentsToSend(t.title, t.clientName, documents.map((d) => d.name))
+      : { type: 'DOCUMENT_REQUESTED' as const, title: `"${t.title}" está com pendência`, body: t.clientName }
+    await notifyInApp({
+      ...news, organizationId: t.organizationId, link: await clientNewsLink(t, documents.length > 0),
+      refs: { taskId: t.id, boardId: t.boardId, clientId: t.clientId }, to: { clientUserIds: await clientRecipientsForTask(t) },
+    })
   })
 }
 

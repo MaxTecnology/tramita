@@ -9170,7 +9170,7 @@ no additional properties
 #### Query parameters
 
 - **`status`**: `string`, possible values: `"all", "read", "unread"`
-- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS"`
+- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS", "TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "DOCUMENT_REQUESTED"`
 - **`clientId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`from`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`to`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`

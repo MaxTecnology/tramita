@@ -383,6 +383,7 @@ export async function approveRequest(
         ...((await userBelongsToDepartment(reviewerId, departmentId)) ? { assigneeId: reviewerId } : {}),
       },
       { id: reviewerId, type: 'user' },
+      { fromRequestId: id },
     )
   }
 

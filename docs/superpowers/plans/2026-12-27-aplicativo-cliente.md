@@ -82,6 +82,8 @@ verdade, a parte de maior risco.
       contabilidade falha; trava ligada no instante em que a última sessão termina fica para quem entrar depois; lista
       corrompida com o cofre também falhando deixa o aplicativo sem abrir; aviso "Não foi possível sair" continua na trava seguinte.
 - [x] Sino para guia trocada ("Documento atualizado").
+- **Tarefa movida (decisão do Max, 2026-12-27):** sino e push só com a chave "Tarefa movida" ligada ou a etapa marcada para
+  avisar o cliente. Excesso faria a pessoa desligar todas as notificações. Os demais avisos saem sempre.
 - [ ] Sino para tarefa recorrente nova (um aviso por lote), documento pendente e os demais avisos que hoje só saem por
       e-mail (tarefa criada, movida e concluída). Teste que percorre todos os avisos ao cliente e falha se um não tiver sino.
 - [ ] Registrar e desligar o aparelho; sair de uma contabilidade desliga só ela.
