@@ -72,11 +72,13 @@ verdade, a parte de maior risco.
 - [x] Revisões de código e de segurança: trava que não abre se a saída falhar, gravações do cofre uma por vez, tela
       escondida na lista de aplicativos abertos (`expo-screen-capture`; no Android também impede captura de tela, só para quem
       liga a biometria), respostas da API sem cache no celular, endereço da API fixo na versão publicada.
+- [x] Pacotes nativos na versão que o SDK espera: `reanimated`, `worklets`, `gesture-handler` e `react-dom` entravam por tabela
+      na mais nova, e só a compilação nativa acusava. Declarados no `package.json`, com teste que confere todos.
 - [ ] Rodar no Android e nos dois iPhones. Conferir no aparelho: miniatura na lista de aplicativos abertos, volta depois de
       1 minuto fora, celular sem código, reinstalação no iPhone, cache no disco depois de sair.
 
 ### 4. Push
-- [ ] Sobras da revisão da etapa 3, antes de tudo: teste do botão voltar com a trava ligada e do aviso quando a troca de
+- [x] Sobras da revisão da etapa 3, antes de tudo: teste do botão voltar com a trava ligada e do aviso quando a troca de
       contabilidade falha; trava ligada no instante em que a última sessão termina fica para quem entrar depois; lista
       corrompida com o cofre também falhando deixa o aplicativo sem abrir; aviso "Não foi possível sair" continua na trava seguinte.
 - [x] Sino para guia trocada ("Documento atualizado").

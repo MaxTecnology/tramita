@@ -13,6 +13,8 @@ const config: ExpoConfig = {
   // Follows the phone: light or dark
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
+  // No web version: without this, `expo export --platform all` asks for one
+  platforms: ['ios', 'android'],
   // These two never change after the first publication in the stores
   ios: {
     bundleIdentifier: 'br.com.autohubs.tramita',

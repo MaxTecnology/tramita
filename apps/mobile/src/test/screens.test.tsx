@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { renderRouter } from 'expo-router/testing-library'
 import { router } from 'expo-router'
-import { Alert, AppState } from 'react-native'
+import { Alert, AppState, BackHandler } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import * as ScreenCapture from 'expo-screen-capture'
 import * as LocalAuthentication from 'expo-local-authentication'
@@ -67,6 +67,7 @@ beforeEach(() => {
 })
 // The access tokens live in memory: gone with the session
 afterEach(async () => {
+  jest.mocked(BackHandler.addEventListener).mockRestore?.()
   answerWith(() => ({ status: 204 }))
   await act(async () => { for (const { id } of getState().accounts) await signOut(id) })
   jest.useRealTimers()
@@ -146,6 +147,21 @@ describe('contabilidades', () => {
   })
 })
 
+describe('trocar', () => {
+  it('says so when the change could not be saved, and stays where it was', async () => {
+    savedSessions('a', 'b')
+    answerWith(portal)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+    const user = await openApp()
+    await screen.findByText('DAS de novembro')
+    await user.press(screen.getByRole('button', { name: 'Trocar de contabilidade' }))
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    await user.press(await screen.findByRole('button', { name: /Meridiano/ }))
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Não foi possível trocar', 'Tente de novo.'))
+    expect(getState().activeId).toBe('a')
+  })
+})
+
 describe('sair', () => {
   it('nothing of that access stays in memory', async () => {
     savedSessions('a')
@@ -217,6 +233,38 @@ describe('trava por biometria', () => {
     await waitFor(() => expect(vault.has('tramita.token.a')).toBe(false))
     // And it is not asked again at every opening from then on
     expect(vault.has('tramita.lock')).toBe(false)
+  })
+
+  it('the back button of Android does nothing while locked, and works again afterwards', async () => {
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }))
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    const user = await openApp()
+    await screen.findByText('O Tramita está bloqueado')
+    const remove = listen.mock.results.at(-1)?.value.remove
+    const pressBack = listen.mock.calls.at(-1)?.[1] as (() => unknown) | undefined
+    expect(pressBack?.()).toBe(true)
+    expect(remove).not.toHaveBeenCalled()
+    unlock.mockResolvedValue({ success: true })
+    await user.press(screen.getByRole('button', { name: 'Desbloquear' }))
+    await screen.findByText('DAS de novembro')
+    expect(remove).toHaveBeenCalled()
+  })
+
+  it('a failure to leave is not shown again the next time it locks', async () => {
+    savedSessions('a', 'b')
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    const user = await openApp()
+    await screen.findByText('O Tramita está bloqueado')
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    await user.press(screen.getByRole('button', { name: 'Sair e entrar com a senha' }))
+    await screen.findByText(/Não foi possível sair/)
+    unlock.mockResolvedValue({ success: true })
+    await user.press(screen.getByRole('button', { name: 'Desbloquear' }))
+    await waitFor(() => expect(screen.queryByText('O Tramita está bloqueado')).toBeNull())
+    unlock.mockResolvedValue({ success: false, error: 'user_cancel' })
+    await comeBackAfter(60_000)
+    await screen.findByText('O Tramita está bloqueado')
+    expect(screen.queryByText(/Não foi possível sair/)).toBeNull()
   })
 
   it('stays locked when leaving fails', async () => {
