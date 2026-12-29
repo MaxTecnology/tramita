@@ -1,10 +1,13 @@
 import { crc32 } from 'node:zlib'
+import { logger } from './logger'
 
 // Photos carry where they were taken, the phone and its owner. These live in blocks apart from the image: they are
 // taken out without decoding or compressing it again, so a photographed document loses nothing. Only the turn of the
 // photo stays, or it would be shown on its side. A file that cannot be followed to the end is kept as it came: the
 // office must never lose a document because of this.
 const ORIENTATION = 0x0112
+// A photo has tens of blocks, a large PNG a few thousand. Millions of tiny ones are a file forged to stop the API
+const MAX_BLOCKS = 20_000
 const EXIF = Buffer.from('Exif\0\0', 'latin1')
 const startsWith = (b: Buffer, prefix: string) => b.toString('latin1', 0, prefix.length) === prefix
 
@@ -58,10 +61,14 @@ function cleanJpeg(b: Buffer): Buffer | null {
   const out = [b.subarray(0, 2)]
   let at = 2
   let scanned = false
-  while (at < b.length) {
-    if (b[at] !== 0xff) return null
+  for (let blocks = 0; at < b.length; blocks++) {
+    if (blocks > MAX_BLOCKS) return null
+    // Loose bytes between the blocks: readers skip them
+    if (b[at] !== 0xff) at = b.indexOf(0xff, at)
+    if (at === -1) break
     const marker = b.readUInt8(at + 1)
     if (marker === 0xff) { at++; continue }
+    if (marker === 0x00) { at += 2; continue }
     // What comes after the end is not this photo: a second one, a video, notes of the maker
     if (marker === 0xd9) return Buffer.concat([...out, b.subarray(at, at + 2)])
     const length = b.readUInt16BE(at + 2)
@@ -94,11 +101,13 @@ function cleanJpeg(b: Buffer): Buffer | null {
   return scanned ? Buffer.concat(out) : null
 }
 
-const PNG_NOTES = new Set(['tEXt', 'zTXt', 'iTXt', 'tIME'])
+// caBX: where the image came from (C2PA)
+const PNG_NOTES = new Set(['tEXt', 'zTXt', 'iTXt', 'tIME', 'caBX'])
 
 function cleanPng(b: Buffer): Buffer | null {
   const out = [b.subarray(0, 8)]
-  for (let at = 8; at < b.length;) {
+  for (let at = 8, blocks = 0; at < b.length; blocks++) {
+    if (blocks > MAX_BLOCKS) return null
     const end = at + 12 + b.readUInt32BE(at)
     if (end > b.length) return null
     const type = b.toString('latin1', at + 4, at + 8)
@@ -119,6 +128,7 @@ function cleanPng(b: Buffer): Buffer | null {
   return null
 }
 
+const WEBP_IMAGE = new Set(['VP8 ', 'VP8L', 'ANMF'])
 const WEBP_HAS_EXIF = 0x08
 const WEBP_HAS_XMP = 0x04
 
@@ -128,11 +138,15 @@ function cleanWebp(b: Buffer): Buffer | null {
   const chunks: Buffer[] = []
   let header: Buffer | null = null
   let turned = false
-  for (let at = 12; at < last;) {
+  let image = false
+  for (let at = 12, blocks = 0; at < last; blocks++) {
+    if (blocks > MAX_BLOCKS) return null
     const size = b.readUInt32LE(at + 4)
-    const end = at + 8 + size + (size % 2)
-    if (end > last) return null
+    if (at + 8 + size > last) return null
+    // Some writers leave out the filler byte of the last one
+    const end = Math.min(at + 8 + size + (size % 2), last)
     const type = b.toString('latin1', at, at + 4)
+    image ||= WEBP_IMAGE.has(type)
     if (type === 'EXIF') {
       const turn = onlyTheTurn(b.subarray(at + 8, at + 8 + size))
       if (turn) {
@@ -144,9 +158,11 @@ function cleanWebp(b: Buffer): Buffer | null {
     } else if (type === 'VP8X') {
       header = Buffer.from(b.subarray(at, end))
       chunks.push(header)
-    } else if (type !== 'XMP ') chunks.push(b.subarray(at, end))
+    } else if (type !== 'XMP ' && type !== 'C2PA') chunks.push(b.subarray(at, end))
     at = end
   }
+  // The size in the header is wrong: the image is somewhere after it
+  if (!image) return null
   if (header) header[8] = (header.readUInt8(8) & ~(WEBP_HAS_EXIF | WEBP_HAS_XMP)) | (turned ? WEBP_HAS_EXIF : 0)
   const start = Buffer.from(b.subarray(0, 12))
   start.writeUInt32LE(4 + chunks.reduce((sum, c) => sum + c.length, 0), 4)
@@ -155,11 +171,18 @@ function cleanWebp(b: Buffer): Buffer | null {
 
 const CLEANERS: Record<string, (b: Buffer) => Buffer | null> = { 'image/jpeg': cleanJpeg, 'image/png': cleanPng, 'image/webp': cleanWebp }
 
-export function withoutImageMetadata(mimeType: string, buffer: Buffer): Buffer {
+function clean(mimeType: string, buffer: Buffer): Buffer | null {
   try {
-    return CLEANERS[mimeType]?.(buffer) ?? buffer
+    return CLEANERS[mimeType](buffer)
   } catch (err) {
-    if (err instanceof RangeError) return buffer // read past the end: cut short or not what it says
+    if (err instanceof RangeError) return null // read past the end: cut short or not what it says
     throw err
   }
+}
+
+export function withoutImageMetadata(mimeType: string, buffer: Buffer): Buffer {
+  if (!(mimeType in CLEANERS)) return buffer
+  const cleaned = clean(mimeType, buffer)
+  if (!cleaned) logger.warn({ mimeType, size: buffer.length }, 'image kept with its metadata: not readable')
+  return cleaned ?? buffer
 }

@@ -102,6 +102,40 @@ describe('withoutImageMetadata', () => {
     expect(withoutImageMetadata('image/jpeg', cut)).toEqual(jpeg().subarray(0, -2))
   })
 
+  it('JPEG with loose bytes between the blocks, as readers accept: still cleaned', () => {
+    const dirty = Buffer.concat([SOI, text('xx'), segment(0xe1, Buffer.concat([text('Exif\0\0'), exif(null)])), text('yy'), jpeg().subarray(2)])
+    expect(withoutImageMetadata('image/jpeg', dirty)).toEqual(jpeg())
+  })
+
+  it('WebP whose size in the header is wrong is kept whole; one without the last filler byte is cleaned', () => {
+    const wrong = riff(['VP8 ', text('pixels')], ['EXIF', exif(1)])
+    wrong.writeUInt32LE(4, 4)
+    expect(withoutImageMetadata('image/webp', wrong)).toBe(wrong)
+    const short = riff(['VP8 ', text('pixels')], ['XMP ', text('odd')]).subarray(0, -1)
+    short.writeUInt32LE(short.length - 8, 4)
+    expect(withoutImageMetadata('image/webp', short)).toEqual(riff(['VP8 ', text('pixels')]))
+  })
+
+  // Any client can send one: following millions of blocks would stop the API for everyone
+  it('a file forged with millions of tiny blocks is left as it came, without following them', () => {
+    const MB20 = 20 * 1024 * 1024
+    const forged = (head: Buffer, unit: Buffer) => Buffer.concat([head, Buffer.alloc(MB20 - head.length, unit)])
+    const webp = Buffer.from('RIFF\0\0\0\0WEBP', 'latin1')
+    webp.writeUInt32LE(MB20 - 8, 4)
+    const files: [string, Buffer][] = [
+      ['image/jpeg', forged(SOI, Buffer.from([0xff, 0xdb, 0, 2]))],
+      ['image/jpeg', forged(SOI, segment(0xe1, text('Exif\0\0II')))],
+      ['image/jpeg', forged(SOI, Buffer.from([0xff]))],
+      ['image/png', forged(PNG_START, chunk('IDAT', Buffer.alloc(0)))],
+      ['image/webp', forged(webp, Buffer.from('EXIF\x02\0\0\0II', 'latin1'))],
+    ]
+    for (const [type, file] of files) {
+      const started = performance.now()
+      expect(withoutImageMetadata(type, file) === file).toBe(true)
+      expect(performance.now() - started).toBeLessThan(1000)
+    }
+  })
+
   it('what it does not understand is kept as it came: a document is never lost', () => {
     const good = jpeg(segment(0xe1, Buffer.concat([text('Exif\0\0'), exif(6)])))
     for (const cut of [good.subarray(0, 30), Buffer.concat([SOI, text('noise')])]) {
