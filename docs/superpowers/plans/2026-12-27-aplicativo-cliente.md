@@ -107,8 +107,10 @@ verdade, a parte de maior risco.
 - [x] Documentos (busca, situação, competência, departamento), guia (abrir o arquivo, marcar como paga, desfazer, histórico) e
       Início abrindo guias e documentos.
 - [x] Conversas (lista, não lidas, escrever, remover, atualiza sozinha enquanto aberta) e "Pedir guia atualizada".
-- [ ] Comprovante de pagamento (com a tela de Enviar: mesma câmera e arquivos).
-- [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
+- [x] Comprovante de pagamento, com câmera, galeria ou arquivo.
+- [x] Enviar (câmera, galeria e arquivo; foto em JPEG), nada a enviar, trocar, remover; aprovar e pedir ajuste. Os itens do Início abrem o mês certo. Bibliotecas do Expo: `expo-image-picker`, `expo-document-picker` e `expo-image-manipulator`.
+- [ ] Documentos pedidos dentro de processos: aviso em Enviar e itens do Início, junto com a tela de processos.
+- [ ] Em celular de verdade: foto (inclusive HEIC), galeria, PDF, comprovante com valor e envio com internet ruim.
 - [ ] Processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
 - [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.

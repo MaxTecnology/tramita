@@ -966,3 +966,32 @@ e quem ainda não tinha sido alcançado recebe duas vezes. Raro, e repetir é me
 Para dizer o que espera em cada empresa, o aplicativo faz um `GET /portal/home` por empresa. Com poucas não pesa. Quem tem 30 ou mais na
 mesma contabilidade gera rajadas e pode chegar ao limite de 300 por minuto (o aplicativo avisa que não conseguiu conferir). Se aparecer
 um cliente assim: endpoint único com a contagem por empresa.
+
+## Aplicativo: foto perdida se o Android fechar o aplicativo (2026-12-28)
+
+Com pouca memória, o Android pode fechar o Tramita enquanto a câmera está aberta. O aplicativo volta ao Início e a foto precisa ser tirada
+de novo; nada é enviado pela metade. Se acontecer no teste em aparelho: usar `getPendingResultAsync` do `expo-image-picker`, guardando
+antes qual documento estava sendo respondido. Para provocar: opção "Não manter atividades" nas opções do desenvolvedor.
+
+## Aplicativo: o que conferir em aparelho sobre arquivos (2026-12-28)
+
+Da auditoria de segurança da aba Enviar. O aplicativo apaga as cópias ao enviar, ao desistir, ao abrir e quando a última conta sai.
+A leitura do código não garante três lugares; olhar a pasta do aplicativo depois de enviar, desistir, fechar no meio e sair:
+
+- **iPhone, `tmp/<pacote>-Inbox`:** o seletor de arquivos passa por ali antes da pasta que o aplicativo limpa. Se sobrar cópia, apagar também.
+- **iPhone, raiz de `Caches`:** um erro da biblioteca da câmera pode gravar a foto fora da pasta `ImagePicker`.
+- **Android 10 em diante:** conferir no manifesto do pacote final se `WRITE_EXTERNAL_STORAGE` pode ficar limitada até o Android 9.
+
+Também com o aparelho: alertas e seletores do iPhone aparecem por cima da tela de bloqueio. Nenhum arquivo sai sem o botão "Enviar para",
+que fica coberto (o comprovante, sem "Marcar como paga"), mas uma confirmação que já estava aberta ainda pode ser tocada: "Remover",
+"Desfazer pagamento" e, a mais sensível, "Aprovar", que responde ao escritório.
+
+## Aplicativo: arquivo aberto fica no navegador (2026-12-28)
+
+Documentos, guias e anexos abrem no navegador por um link que vale 1 hora sem senha. O link fica no histórico e o arquivo pode ficar em
+Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicativo e mostrar dentro dele (pede visualizador de PDF).
+
+## Portal: foto enviada pelo navegador leva a localização (2026-12-28)
+
+JPEG e PNG são guardados como chegam, com a localização e o modelo do aparelho que a foto trouxer. O aplicativo já regrava a foto antes
+de enviar. Para cobrir o portal e o escritório: retirar esses dados na API, ao receber (pede biblioteca de imagem, como `sharp`).

@@ -39,7 +39,7 @@ function set(change: Partial<SessionState>): void {
   state = { ...state, ...change }
   for (const listener of listeners) listener()
 }
-function subscribe(listener: () => void): () => void {
+export function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }

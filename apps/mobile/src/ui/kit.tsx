@@ -12,17 +12,18 @@ export function Txt({ size = 16, weight = 500, tone = 'text', style, ...props }:
 
 export const Title = (props: TextProps & { tone?: keyof Colors }) => <Txt size={28} weight={800} accessibilityRole="header" {...props} />
 
-export function Button({ label, onPress, busy = false, kind = 'primary' }: { label: string; onPress: () => void; busy?: boolean; kind?: 'primary' | 'plain' }) {
+// name: what the screen reader says, when the label alone would repeat on the screen
+export function Button({ label, name = label, onPress, busy = false, kind = 'primary', align = 'center' }: { label: string; name?: string; onPress: () => void; busy?: boolean; kind?: 'primary' | 'plain' | 'outline'; align?: 'center' | 'start' }) {
   const colors = useColors()
   const primary = kind === 'primary'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={name}
       accessibilityState={{ disabled: busy, busy }}
       disabled={busy}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, primary ? { backgroundColor: colors.button } : null, { opacity: pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [styles.button, primary && { backgroundColor: colors.button }, kind === 'outline' && { borderWidth: 1.5, borderColor: colors.border }, align === 'start' && { alignSelf: 'flex-start', paddingHorizontal: 0 }, { opacity: pressed ? 0.8 : 1 }]}
     >
       {busy ? <ActivityIndicator color={primary ? colors.onButton : colors.accent} /> : <Txt weight={700} tone={primary ? 'onButton' : 'accent'}>{label}</Txt>}
     </Pressable>

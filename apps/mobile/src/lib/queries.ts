@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { focusManager, keepPreviousData, QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, appVersion, platform, send } from '@/lib/api'
+import { appVersion, isPassing, platform, send } from '@/lib/api'
+import { discard, type Picked } from '@/lib/files'
 import { request, useSession } from '@/lib/session'
 
 export interface TodoItem {
@@ -12,11 +13,10 @@ export interface TodoItem {
   dueDate: string | null
   amount: string | null
   rejectionReason: string | null
+  // Where it is in the portal
+  link?: string
 }
 export interface PortalHome { todo: TodoItem[]; newDocuments: { id: string; title: string; createdAt: string }[] }
-
-// Worth another try: the answer never came, or the server failed. A refusal is final
-const isPassing = (error: Error) => error instanceof ApiError && (error.status === null || error.status >= 500)
 
 export const createQueryClient = () => new QueryClient({
   defaultOptions: { queries: { retry: (count, error) => count < 2 && isPassing(error), staleTime: 30_000 } },
@@ -126,18 +126,31 @@ export function useDocument(accountId: string, id: string) {
   return query
 }
 
-// amount null: undo. Asked again even after an error: the answer may have been lost after the server had done it
+// null: undo. Asked again even after an error: the answer may have been lost after the server had done it
 export function usePayment(accountId: string, id: string) {
   const queries = useQueryClient()
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const refresh = () => {
     // Here too: the person may have left the document before the answer
     refreshLists(queries, accountId)
     return queries.invalidateQueries({ queryKey: [accountId, 'document', id] })
   }
   return useMutation({
-    mutationFn: (amount: string | null) => request(accountId, `${pathOf(id)}/pay`, amount === null ? { method: 'DELETE' } : { method: 'POST', body: { amount } }),
-    onSuccess: refresh,
-    onError: () => { void refresh() },
+    mutationFn: (paid: { amount: string; proof?: Picked } | null) =>
+      request(accountId, `${pathOf(id)}/pay`, paid ? { method: 'POST', body: { amount: paid.amount }, file: paid.proof } : { method: 'DELETE' }),
+    onSuccess: (_data, paid) => {
+      if (paid?.proof) discard(paid.proof)
+      return refresh()
+    },
+    onError: (_error, paid) => {
+      // Nobody is there to try again
+      if (paid?.proof && !mounted.current) discard(paid.proof)
+      void refresh()
+    },
   })
 }
 // The address of the file, good for one hour. Asking for it enters the history, and finds out about one that was cancelled

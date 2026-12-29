@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, errorText } from '@/lib/api'
 import { EVENTS, situationOf } from '@/lib/documents'
 import { competenceOf, dateAndTime, formatBRL, fullDay, shortDate, toApiAmount, toInputAmount } from '@/lib/format'
+import { discard, type Picked } from '@/lib/files'
 import { useDocument, useFile, usePayment, type PortalDocumentDetail } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
+import { PickFile } from '@/ui/PickFile'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -30,6 +32,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
+        testID="document"
         contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, gap: 16 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl {...pull} />}
@@ -51,6 +54,16 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
   const payment = usePayment(accountId, doc.id)
   const undoing = usePayment(accountId, doc.id)
   const file = useFile(accountId, doc.id, (url) => Linking.openURL(url))
+  // Here and not in the form, which starts over when the office corrects the amount
+  const [proof, setProof] = useState<Picked | null>(null)
+  // Left without paying: the file does not stay on the phone. One on its way is erased when it arrives
+  const waiting = useRef<Picked | null>(null)
+  waiting.current = payment.isPending ? null : proof
+  useEffect(() => () => { if (waiting.current) discard(waiting.current) }, [])
+  const takeOff = () => {
+    if (proof) discard(proof)
+    setProof(null)
+  }
   const undo = () => Alert.alert('Desfazer o pagamento desta guia?', 'A guia volta para "a pagar".', [
     { text: 'Cancelar', style: 'cancel' },
     { text: 'Desfazer', style: 'destructive', onPress: () => { payment.reset(); undoing.mutate(null) } },
@@ -84,7 +97,7 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
       {file.isError && <Notice>{file.error instanceof ApiError ? file.error.message : 'Não foi possível abrir o arquivo. Tente de novo.'}</Notice>}
       {talk && <Button kind="plain" label="Pedir guia atualizada" onPress={() => askForAnother(talk)} />}
       {/* Mounted again when the office corrects the amount: the one typed before was for the old one */}
-      {doc.requiresPayment && !doc.paidAt && <PayForm key={doc.amount} amount={doc.amount} payment={payment} onPay={(value) => { undoing.reset(); payment.mutate(value) }} />}
+      {doc.requiresPayment && !doc.paidAt && <PayForm key={doc.amount} amount={doc.amount} payment={payment} proof={proof} onProof={setProof} onTakeOff={takeOff} onPay={(value) => { undoing.reset(); payment.mutate({ amount: value, proof: proof ?? undefined }, { onSuccess: () => setProof(null) }) }} />}
       {doc.paidAt && (
         <>
           {undoing.isError && <Notice>{errorText(undoing.error)}</Notice>}
@@ -123,7 +136,9 @@ function Amount({ doc }: { doc: PortalDocumentDetail }) {
   )
 }
 
-function PayForm({ amount, payment, onPay }: { amount: string | null; payment: ReturnType<typeof usePayment>; onPay: (amount: string) => void }) {
+function PayForm({ amount, payment, proof, onProof, onTakeOff, onPay }: {
+  amount: string | null; payment: ReturnType<typeof usePayment>; proof: Picked | null; onProof: (proof: Picked) => void; onTakeOff: () => void; onPay: (amount: string) => void
+}) {
   const colors = useColors()
   const [typed, setTyped] = useState(amount ? toInputAmount(amount) : '')
   const [invalid, setInvalid] = useState(false)
@@ -138,6 +153,13 @@ function PayForm({ amount, payment, onPay }: { amount: string | null; payment: R
       <Txt size={15} tone="muted">Marque para o seu controle. O escritório também vê.</Txt>
       <Field label="Valor pago" value={typed} onChangeText={(text) => { setTyped(text); setInvalid(false) }} keyboardType="decimal-pad" />
       {invalid && <Notice>Valor inválido. Use o formato 1.234,56.</Notice>}
+      {proof ? (
+        <View>
+          <Txt size={14} weight={600}>Comprovante</Txt>
+          <Txt size={15} tone="muted">{proof.name}</Txt>
+          {!payment.isPending && <Button kind="plain" align="start" label="Tirar o comprovante" onPress={onTakeOff} />}
+        </View>
+      ) : <PickFile kind="outline" label="Anexar comprovante" onPicked={onProof} />}
       {payment.isError && <Notice>{errorText(payment.error)}</Notice>}
       <Button label="Marcar como paga" busy={payment.isPending} onPress={pay} />
     </View>

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { dayAndMonth, daysUntil, formatBRL, itemsWaiting, nearDate, shortDate } from '@/lib/format'
 import { useCompany, useHome, useOffice, useWaiting, type TodoItem } from '@/lib/queries'
+import { sendPlace } from '@/lib/sending'
 import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { chooseCompany, dismissNotice, useSession } from '@/lib/session'
 import { Button, Card, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
@@ -80,6 +81,11 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
   const unknown = others.filter((c) => waiting[c.id]?.failed)
   const openCompany = (id: string) => { chooseCompany(accountId, id).catch(() => Alert.alert('Não foi possível trocar', 'Tente de novo.')) }
   const openDocument = (id: string) => router.push({ pathname: '/document/[id]', params: { id } })
+  const openItem = (t: TodoItem): (() => void) | undefined => {
+    if (t.kind === 'guide') return () => openDocument(t.id)
+    const place = sendPlace(t.link)
+    return place ? () => router.navigate({ pathname: '/send', params: place }) : undefined
+  }
   const home = useHome(accountId, company?.id)
   const office = useOffice(accountId)
   const failed = companies.error ?? home.error
@@ -148,7 +154,8 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
           <Card title="Por vencimento">
             {home.data.todo.map((t, i, all) => {
               const late = t.dueDate !== null && daysUntil(t.dueDate) < 0
-              return <Row key={`${t.kind}-${t.id}`} lead={<Leaf item={t} late={late} />} title={t.title} detail={describe(t, late)} late={late || !!t.rejectionReason} last={i === all.length - 1} right={t.kind === 'guide' && chevron} onPress={t.kind === 'guide' ? () => openDocument(t.id) : undefined} />
+              const open = openItem(t)
+              return <Row key={`${t.kind}-${t.id}`} lead={<Leaf item={t} late={late} />} title={t.title} detail={describe(t, late)} late={late || !!t.rejectionReason} last={i === all.length - 1} right={open && chevron} onPress={open} />
             })}
           </Card>
         )}

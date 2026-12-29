@@ -10,6 +10,8 @@ import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/70
 import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient, useForgetWhoLeft, useIsSupported, useRefreshOnReturn } from '@/lib/queries'
+import { clearSending } from '@/lib/files'
+import '@/lib/uploads'
 import { usePush } from '@/lib/push'
 import { load, useSession } from '@/lib/session'
 import { LockGate } from '@/ui/LockGate'
@@ -65,7 +67,7 @@ export default function RootLayout() {
   // Without the font the app opens with the one of the phone
   const ready = (loaded || error !== null) && status !== 'loading'
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => { clearSending(); void load() }, [])
   useEffect(() => { if (ready) SplashScreen.hide() }, [ready])
 
   if (!ready) return null

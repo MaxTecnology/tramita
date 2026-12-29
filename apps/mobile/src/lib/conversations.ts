@@ -114,6 +114,7 @@ export function useMarkRead(accountId: string, kind: Kind, id: string, unread: n
       .then(() => {
         void queries.invalidateQueries({ queryKey: [accountId, 'conversations'] })
         void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
+        void queries.invalidateQueries({ queryKey: [accountId, 'sending'] })
       })
       .catch(() => undefined)
   }, [accountId, kind, id, newest, unread, seen, queries])

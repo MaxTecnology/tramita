@@ -1,4 +1,4 @@
-import type { ColorValue } from 'react-native'
+import { useWindowDimensions, type ColorValue } from 'react-native'
 import { Tabs } from 'expo-router/js-tabs'
 import { useUnread } from '@/lib/conversations'
 import { useSession } from '@/lib/session'
@@ -9,6 +9,8 @@ const tab = (title: string, icon: IconName) => ({ title, tabBarIcon: ({ color }:
 
 export default function TabsLayout() {
   const colors = useColors()
+  // Five names fit only if the label also takes the padding of its button (the margin below), and in the narrowest phones smaller
+  const narrow = useWindowDimensions().width < 360
   const unread = useUnread(useSession().activeId ?? '')
   return (
     <Tabs
@@ -17,11 +19,13 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: narrow ? 10 : 11, marginHorizontal: -5 },
+        tabBarItemStyle: narrow && { paddingHorizontal: 0 },
       }}
     >
       <Tabs.Screen name="index" options={tab('Início', 'home')} />
       <Tabs.Screen name="documents" options={tab('Documentos', 'doc')} />
+      <Tabs.Screen name="send" options={tab('Enviar', 'up')} />
       <Tabs.Screen
         name="conversations"
         options={{
