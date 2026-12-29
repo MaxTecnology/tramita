@@ -3658,6 +3658,7 @@ no additional properties
 - **`approvalRequested`**: `boolean`
 - **`commentAdded`**: `boolean`
 - **`documentRejected`**: `boolean`
+- **`dueReminder`**: `boolean`
 - **`emailEnabled`**: `boolean`
 - **`lateClosureThresholdDays`**: `integer`, minimum: `0`, maximum: `90`
 - **`maximizebotToken`**: `string | null`, maxLength: `2000`
@@ -3710,6 +3711,7 @@ no additional properties
   "taskAssumed": true,
   "approvalRequested": true,
   "approvalChangesRequested": true,
+  "dueReminder": true,
   "protocolWarningDays": 0,
   "taskBlocked": true,
   "recurringGenerationFailed": true,
@@ -3829,7 +3831,7 @@ no additional properties
 no additional properties
 
 - **`channel` (required)**: `string`, possible values: `"WHATSAPP", "EMAIL"`
-- **`event` (required)**: `string`, possible values: `"TASK_CREATED", "RECURRING_TASKS_CREATED", "RECURRING_TASKS_ADJUSTED", "RECURRING_TASKS_COMPLETED", "TASK_MOVED", "TASK_COMPLETED", "TASK_COMMENT_ADDED", "TASK_BLOCKED", "REQUEST_CREATED", "REQUEST_APPROVED", "REQUEST_REJECTED", "RECURRING_GENERATION_FAILED", "DOCUMENT_REJECTED", "SLA_DIGEST", "REQUEST_NEEDS_INFO", "REQUEST_COMMENT_ADDED", "REQUEST_CANCELLED", "PROTOCOL_CREATED", "PROTOCOL_UPDATED", "TASK_ASSUMED", "APPROVAL_REQUESTED", "APPROVAL_CHANGES_REQUESTED"`
+- **`event` (required)**: `string`, possible values: `"TASK_CREATED", "RECURRING_TASKS_CREATED", "RECURRING_TASKS_ADJUSTED", "RECURRING_TASKS_COMPLETED", "TASK_MOVED", "TASK_COMPLETED", "TASK_COMMENT_ADDED", "TASK_BLOCKED", "REQUEST_CREATED", "REQUEST_APPROVED", "REQUEST_REJECTED", "RECURRING_GENERATION_FAILED", "DOCUMENT_REJECTED", "SLA_DIGEST", "REQUEST_NEEDS_INFO", "REQUEST_COMMENT_ADDED", "REQUEST_CANCELLED", "PROTOCOL_CREATED", "PROTOCOL_UPDATED", "TASK_ASSUMED", "APPROVAL_REQUESTED", "APPROVAL_CHANGES_REQUESTED", "DUE_REMINDER"`
 - **`body`**: `string`
 
 <a id="scalar-example-45"></a>
@@ -9231,7 +9233,7 @@ no additional properties
 #### Query parameters
 
 - **`status`**: `string`, possible values: `"all", "read", "unread"`
-- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS", "TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "DOCUMENT_REQUESTED"`
+- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS", "TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "DOCUMENT_REQUESTED", "DUE_REMINDER"`
 - **`clientId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`from`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`to`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`

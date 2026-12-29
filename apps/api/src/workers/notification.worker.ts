@@ -10,10 +10,11 @@ import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { deliver, type NoticeAttempt } from './notice-delivery'
+import { deliverDueReminder } from './due-reminder-delivery'
 import { deliverRecurringNotice, type RecurringEvent } from './recurring-notice-delivery'
 
 // Each recurring task of the message follows its own switches (see deliverRecurringNotice)
-type SwitchedEvent = Exclude<NotificationEvent, RecurringEvent>
+type SwitchedEvent = Exclude<NotificationEvent, RecurringEvent | 'DUE_REMINDER'>
 const EVENT_FLAG_MAP: Record<SwitchedEvent, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
   TASK_MOVED: 'taskMoved',
@@ -45,6 +46,10 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
   // Several tasks, each following its own switches
   if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED' || event === 'RECURRING_TASKS_COMPLETED') {
     return clientId && data.taskIds ? deliverRecurringNotice(config, { event, organizationId, clientId, taskIds: data.taskIds, notice }) : false
+  }
+
+  if (event === 'DUE_REMINDER') {
+    return clientId && metadata.dueDate ? deliverDueReminder(config, { organizationId, clientId, day: metadata.dueDate, notice }) : false
   }
 
   // forceChannels (Column.notifyClient via Template de OS) bypassa o toggle global do evento —

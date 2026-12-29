@@ -146,6 +146,9 @@ export async function saveRecurringCompletedNotice({ organizationId, clientId, t
   }
 }
 
+// The bell of the reminder of the day before (DUE_REMINDER is its e-mail): neither waits for the other
+export const DUE_BELL = 'DUE_REMINDER_BELL'
+
 // Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
 // an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {

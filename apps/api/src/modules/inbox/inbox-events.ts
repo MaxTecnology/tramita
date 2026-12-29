@@ -82,7 +82,7 @@ async function safe(event: string, fn: () => Promise<unknown>): Promise<void> {
   }
 }
 
-const excerpt = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+export const excerpt = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 export type Actor = { userId?: string; clientUserId?: string; name: string }
 

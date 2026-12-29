@@ -5,12 +5,9 @@ import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { getClientAccessScope } from '@/modules/client-users/client-access'
 import { approvalInclude, listApprovalsForClient, presentApprovalForClient } from '@/modules/approvals/approvals.service'
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
-import { HAS_SOMETHING_FOR_CLIENT } from '@/modules/portal/portal-month-tasks'
+import { DOCUMENT_TO_SEND, HAS_SOMETHING_FOR_CLIENT, TASK_ASKING_CLIENT, UNPAID_GUIDE } from '@/modules/portal/portal-month-tasks'
 import { clientCanChangeFile, listTaskDocuments } from '@/modules/task-documents/task-documents.service'
 
-const OPEN_REQUEST = ['PENDING', 'REJECTED'] as const
-// A task the office concluded or disregarded asks for nothing more (the client upload is refused too)
-const CLOSED_TASK = ['DONE', 'DISREGARDED'] as const
 const DAY_MS = 24 * 60 * 60 * 1000
 
 async function departmentsInScope(clientId: string, clientUserId: string): Promise<string[]> {
@@ -20,7 +17,7 @@ async function departmentsInScope(clientId: string, clientUserId: string): Promi
 
 function unpaidGuidesWhere(organizationId: string, clientId: string, departmentIds: string[]): Prisma.ProtocolWhereInput {
   return {
-    organizationId, clientId, cancelledAt: null, requiresPayment: true, paidAt: null,
+    ...UNPAID_GUIDE, organizationId, clientId,
     task: { departmentId: { in: departmentIds } },
   }
 }
@@ -31,10 +28,9 @@ function openRequestsWhere(
   departmentIds: string[],
 ): Prisma.TaskDocumentRequirementWhereInput {
   return {
-    status: { in: [...OPEN_REQUEST] },
+    ...DOCUMENT_TO_SEND,
     task: {
-      status: { notIn: [...CLOSED_TASK] },
-      visibleToClient: true,
+      ...TASK_ASKING_CLIENT,
       departmentId: { in: departmentIds },
       column: { board: { organizationId, clientId, isActive: true } },
     },

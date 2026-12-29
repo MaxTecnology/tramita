@@ -28,6 +28,7 @@ interface Config {
   requestCancelled?: boolean
   protocolCreated?: boolean
   taskAssumed?: boolean
+  dueReminder?: boolean
   approvalRequested?: boolean
   approvalChangesRequested?: boolean
   protocolWarningDays?: number
@@ -71,6 +72,7 @@ const EVENT_LABEL: Record<string, string> = {
   REQUEST_CANCELLED: 'Solicitação cancelada (pós-aprovação)',
   PROTOCOL_CREATED: 'Protocolo criado',
   PROTOCOL_UPDATED: 'Protocolo atualizado',
+  DUE_REMINDER: 'Lembrete de vencimento',
   SLA_DIGEST: 'Resumo diário de prazos',
   TASK_ASSUMED: 'Tarefa assumida por um colega',
   APPROVAL_REQUESTED: 'Pedido de aprovação ao cliente',
@@ -420,12 +422,18 @@ export default function Notifications() {
             />
           </Section>
 
-          <Section title="Avisos de protocolos">
+          <Section title="Avisos de protocolos e vencimentos">
             <SwitchRow
               label="Protocolo criado ou atualizado"
               description="Notifica o cliente quando recebe um documento novo e quando o arquivo, o valor ou o vencimento muda"
               checked={form.protocolCreated ?? false}
               onChange={(v) => edit({ protocolCreated: v })}
+            />
+            <SwitchRow
+              label="Lembrete na véspera do vencimento"
+              description="Às 9h, um e-mail ao cliente com as guias não pagas e os documentos a enviar que vencem no dia seguinte. Não sai por WhatsApp"
+              checked={form.dueReminder ?? false}
+              onChange={(v) => edit({ dueReminder: v })}
             />
           </Section>
 

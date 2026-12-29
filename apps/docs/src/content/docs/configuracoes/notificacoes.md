@@ -21,7 +21,7 @@ Ligue ou desligue cada um:
 
 **Avisos de solicitações**: **Solicitação criada** (para a equipe), **Solicitação aprovada**, **Solicitação rejeitada**, **Precisa de mais informação**, **Solicitação cancelada** (já aprovada, cancelada pelo escritório), **Comentário em solicitação**.
 
-**Avisos de protocolos**: **Protocolo criado ou atualizado** (documento novo, ou arquivo, valor ou vencimento corrigido).
+**Avisos de protocolos e vencimentos**: **Protocolo criado ou atualizado** (documento novo, ou arquivo, valor ou vencimento corrigido) e **Lembrete na véspera do vencimento** (às 9h, um e-mail por empresa com as guias ainda não pagas e os documentos ainda não enviados que vencem no dia seguinte; não sai por WhatsApp. O que o cliente resolver antes não entra).
 
 **Avisos de aprovação do cliente**: **Pedido de aprovação** (ao cliente) e **Cliente pediu ajuste** (a quem pediu a aprovação).
 

@@ -4641,6 +4641,9 @@
                   "approvalChangesRequested": {
                     "type": "boolean"
                   },
+                  "dueReminder": {
+                    "type": "boolean"
+                  },
                   "protocolWarningDays": {
                     "type": "integer",
                     "minimum": 0,
@@ -4816,7 +4819,8 @@
                       "PROTOCOL_UPDATED",
                       "TASK_ASSUMED",
                       "APPROVAL_REQUESTED",
-                      "APPROVAL_CHANGES_REQUESTED"
+                      "APPROVAL_CHANGES_REQUESTED",
+                      "DUE_REMINDER"
                     ]
                   },
                   "channel": {
@@ -12458,7 +12462,8 @@
                 "TASK_CREATED",
                 "TASK_MOVED",
                 "TASK_COMPLETED",
-                "DOCUMENT_REQUESTED"
+                "DOCUMENT_REQUESTED",
+                "DUE_REMINDER"
               ]
             },
             "in": "query",

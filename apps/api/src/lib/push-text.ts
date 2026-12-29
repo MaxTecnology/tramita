@@ -27,4 +27,6 @@ export const CLIENT_PUSH_TEXT: Record<ClientEvent, string> = {
   PROTOCOL_UPDATED: 'Um documento seu foi atualizado.',
   DOCUMENT_REJECTED: 'Um documento enviado precisa ser corrigido.',
   APPROVAL_REQUESTED: 'O escritório espera sua aprovação.',
+  // Not "tomorrow": the phone may be off and show it later
+  DUE_REMINDER: 'Há um vencimento próximo esperando você.',
 }

@@ -88,6 +88,11 @@ export const DEFAULT_TEMPLATES: TemplateMap = {
     WHATSAPP: { body: 'Olá, {{clientName}}! O documento *{{protocolTitle}}* foi atualizado.{{paymentInfo}}\n\nUse sempre a versão que está no portal: {{portalUrl}}' },
     EMAIL: { subject: 'Documento atualizado — {{protocolTitle}}', body: 'Olá, {{clientName}}!\n\nO documento *{{protocolTitle}}* foi atualizado.{{paymentInfo}}\n\nUse sempre a versão que está no portal: {{portalUrl}}' },
   },
+  // Client, the day before. Sent by e-mail only; the WhatsApp text completes the map
+  DUE_REMINDER: {
+    WHATSAPP: { body: 'Olá, {{clientName}}! Lembrete do que vence em {{dueDate}}:\n\n{{taskListText}}\n\nVeja no portal: {{portalUrl}}' },
+    EMAIL: { subject: 'Lembrete: vence em {{dueDate}}', body: 'Olá, {{clientName}}!\n\nEste é um lembrete do que vence em {{dueDate}}:\n\n{{taskListText}}\n\nResolva pelo portal: {{portalUrl}}\n\nSe houver guia já paga na lista, marque como paga no portal.' },
+  },
   // Client: the office asks them to approve a file (e.g. payroll preview)
   APPROVAL_REQUESTED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! O escritório pede a sua aprovação: *{{approvalTitle}}*.\n\nVeja e responda no portal: {{portalUrl}}' },

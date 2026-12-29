@@ -23,6 +23,7 @@ export const updateConfigSchema = z.object({
   taskAssumed: z.boolean().optional(),
   approvalRequested: z.boolean().optional(),
   approvalChangesRequested: z.boolean().optional(),
+  dueReminder: z.boolean().optional(),
   protocolWarningDays: z.number().int().min(0).max(90).optional(),
   taskBlocked: z.boolean().optional(),
   recurringGenerationFailed: z.boolean().optional(),
