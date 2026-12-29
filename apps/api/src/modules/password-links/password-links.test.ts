@@ -151,6 +151,45 @@ describe('convite do portal', () => {
   })
 })
 
+describe('cliente desativado não recebe convite', () => {
+  async function deactivated() {
+    const o = await office()
+    const client = await createTestClient(o.org.id)
+    await serveClientDepartment(client.id, o.dept.id, o.admin.id)
+    await createTestClientUser(o.org.id).then(({ clientUser }) => grantClientAccess(clientUser.id, client.id, o.dept.id))
+    await prisma.client.update({ where: { id: client.id }, data: { isActive: false } })
+    const accesses = [{ clientId: client.id, departmentId: o.dept.id }]
+    const added = await post('/client-users', { name: 'Bruno', email: 'bruno@acme.com', accesses }, o.adminAuth)
+    return { ...o, client, accesses, added }
+  }
+
+  it('someone added meanwhile waits (pending, and not as a failure), and gets it when the client is reactivated', async () => {
+    const c = await deactivated()
+    const bruno = c.added.json() as { id: string }
+    expect(c.added.statusCode).toBe(201)
+    expect(bruno).toMatchObject({ invitePending: true, inviteSent: false })
+    expect(bruno).not.toHaveProperty('invite')
+    await app.inject({ method: 'PATCH', url: `/client-users/${bruno.id}`, headers: { authorization: c.adminAuth }, payload: { email: 'novo@acme.com' } })
+    const resent = await post(`/client-users/${bruno.id}/invite`, undefined, c.adminAuth)
+    expect(resent.statusCode).toBe(409)
+    expect(resent.json()).toMatchObject({ message: expect.stringContaining('Cliente desativado') as string })
+    expect([mails, whats]).toEqual([[], []])
+
+    expect((await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)).statusCode).toBe(200)
+    expect(mails.map((m) => m.to)).toEqual(['novo@acme.com'])
+  })
+
+  it('who also follows an active client is invited as always, and not again when the other one comes back', async () => {
+    const c = await deactivated()
+    const other = await createTestClient(c.org.id)
+    await serveClientDepartment(other.id, c.dept.id, c.admin.id)
+    await post('/client-users', { name: 'Carla', email: 'carla@acme.com', accesses: [...c.accesses, { clientId: other.id, departmentId: c.dept.id }] }, c.adminAuth)
+    expect(mails.map((m) => m.to)).toEqual(['carla@acme.com'])
+    await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)
+    expect(mails.filter((m) => m.to === 'carla@acme.com')).toHaveLength(1)
+  })
+})
+
 describe('esqueci minha senha', () => {
   it('always answers the same; a known e-mail gets a reset link that ends the old sessions', async () => {
     const o = await office()

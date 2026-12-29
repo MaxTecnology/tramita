@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions, sessionsEndNow } from '@/modules/auth/auth.service'
 import { normalizarTelefoneBr } from '@/lib/phone'
-import { closeOpenLinks, holdInvite, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
+import { closeOpenLinks, holdInvite, invitePortalUser, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type { CreateClientUserBody, UpdateClientUserBody } from './client-users.schema'
 import { assertAccessesServed, assertClientUserChangeKeepsCoverage, lockClients } from '@/modules/clients/client-coverage'
 
@@ -32,7 +32,7 @@ function present(row: ClientUserRow) {
   return { ...rest, invitePending: passwordSetAt === null, inviteSent: _count.passwordLinks > 0, inviteQueued: inviteRunRecipients.length > 0 }
 }
 
-// Right after sendInvite/holdInvite the row read before them is stale: ask again whether an invite got there
+// Right after invitePortalUser/holdInvite the row read before them is stale: ask again whether an invite got there
 async function inviteDelivered(clientUserId: string): Promise<boolean> {
   return (await prisma.passwordLink.count({ where: { clientUserId, kind: 'INVITE', deliveredAt: { not: null } } })) > 0
 }
@@ -96,8 +96,8 @@ export async function createClientUser(organizationId: string, data: CreateClien
     await holdInvite({ clientUserId: created.id })
     return { ...present(created), invitePending: true, inviteSent: await inviteDelivered(created.id) }
   }
-  const invite = await sendInvite({ clientUserId: created.id })
-  return { ...present(created), invite, inviteSent: await inviteDelivered(created.id) }
+  const invite = await invitePortalUser(created.id)
+  return { ...present(created), invitePending: true, ...(invite && { invite }), inviteSent: await inviteDelivered(created.id) }
 }
 
 export async function updateClientUser(id: string, organizationId: string, data: UpdateClientUserBody) {
@@ -158,8 +158,8 @@ export async function updateClientUser(id: string, organizationId: string, data:
   // The invite still waiting goes (again) to the new address or to someone just reactivated, unless a
   // password was just set
   if (invitePending && !data.password && updated.isActive) {
-    const invite = await sendInvite({ clientUserId: id })
-    return { ...present(updated), invitePending: true, invite, inviteSent: await inviteDelivered(id) }
+    const invite = await invitePortalUser(id)
+    return { ...present(updated), invitePending: true, ...(invite && { invite }), inviteSent: await inviteDelivered(id) }
   }
   return present(updated)
 }

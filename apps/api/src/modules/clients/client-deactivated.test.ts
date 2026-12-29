@@ -7,7 +7,7 @@ import * as sse from '@/lib/sse'
 import { noticeQueue, pushQueue } from '@/lib/queue'
 import { resolveClientRecipients } from '@/modules/notifications/client-recipients'
 import { clientUsersFor } from '@/modules/inbox/inbox.service'
-import { addDocumentRequirement, deliverDocument, reviewDocumentRequirement } from '@/modules/task-documents/task-documents.service'
+import { addDocumentRequirement, deliverDocument, reviewDocumentRequirement, uploadForRequirement } from '@/modules/task-documents/task-documents.service'
 import { createProtocol } from '@/modules/protocols/protocols.service'
 import { replaceProtocolFile, updateProtocolPayment } from '@/modules/protocols/protocol-office-actions'
 import { requestApproval } from '@/modules/approvals/approvals.service'
@@ -70,6 +70,7 @@ async function setup() {
     'new amount of a guide': () => updateProtocolPayment(guide.id, org.id, actor, { amount: '12.00' }),
     'new file of a guide': () => replaceProtocolFile(guide.id, org.id, actor, PDF),
     'ask for a document': () => addDocumentRequirement(task.id, org.id, 'Contrato', admin.id),
+    'put a file in a document asked': () => uploadForRequirement(task.id, toAccept.id, org.id, { id: admin.id, type: 'user' }, undefined, PDF),
     'refuse a document': () => reviewDocumentRequirement(task.id, toRefuse.id, org.id, admin.id, 'REJECTED', 'Ilegível'),
     'comment to the client': () => createComment(task.id, { content: 'Oi' }, comment),
     'comment in a request': () => createRequestComment(request.id, { content: 'Oi' }, comment),

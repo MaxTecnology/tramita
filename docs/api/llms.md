@@ -2433,7 +2433,7 @@ Para avisar antes de desativar: `tasks` (tarefas abertas), `unpaidGuides` (guias
 - **Path:** `/clients/{id}/reactivate`
 - **Tags:** Clientes
 
-Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
+Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Envia os convites ao portal que esperavam a reativação. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
 
 **Quem pode:** Admin, Gerente
 
@@ -8103,7 +8103,7 @@ no additional properties
 - **Path:** `/client-users`
 - **Tags:** Usuários do portal
 
-Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais.
+Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais. Se só acompanha clientes desativados, o convite espera a reativação e a resposta vem sem `invite`.
 
 **Quem pode:** Admin, Gerente
 

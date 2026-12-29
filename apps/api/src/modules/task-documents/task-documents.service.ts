@@ -183,6 +183,7 @@ export async function uploadForRequirement(
   const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
   const requirement = await prisma.taskDocumentRequirement.findFirst({ where: { id: requirementId, taskId } })
   if (!requirement) throw new AppError(404, 'Documento não encontrado')
+  if (actor.type === 'user' && task.visibleToClient) await assertClientActive(task.column.board.clientId)
   // The client sends while the office still waits for it: an approved document is the record of what
   // was accepted, and a finished task takes nothing more (the office itself may still replace a file)
   if (actor.type === 'client') {

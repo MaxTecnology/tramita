@@ -12,7 +12,7 @@ import { normalizarTelefoneBr } from '@/lib/phone'
 import type { ClientBody } from './clients.schema'
 import { assertCanUnserveDepartments, assertClientSlot, assertPayloadCoverage, countOpenTasks, lockClients, lockUsersForShare } from './client-coverage'
 import { resetStartMonth } from '@/modules/recurring-templates/start-month'
-import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
+import { invitePortalUser, sendHeldInvites, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 
 const SELECT = {
   id: true, name: true, codigo: true, clientType: true, cnpj: true, cpf: true,
@@ -196,10 +196,10 @@ export async function resolveClientCity(estado: string, ibgeCityCode: number): P
   return city.name
 }
 
-// The client is saved already: sendInvite never throws (a failure is logged and comes back as not
+// The client is saved already: a failed delivery never throws (it is logged and comes back as not
 // sent) and the office resends it from the portal access list
 async function inviteAll(clientUserIds: string[]): Promise<void> {
-  for (const clientUserId of clientUserIds) await sendInvite({ clientUserId })
+  for (const clientUserId of clientUserIds) await invitePortalUser(clientUserId)
 }
 
 // Registration of one client inside the caller's transaction: plan slot, responsibles, coverage,
@@ -314,7 +314,7 @@ export async function deleteClient(id: string, organizationId: string) {
 // taken by another active client meanwhile.
 export async function reactivateClient(id: string, organizationId: string) {
   try {
-    return await prisma.$transaction(async (tx) => {
+    const reactivated = await prisma.$transaction(async (tx) => {
       // Office first, then the client: the same order as creation, so they never wait on each other
       const exists = await tx.client.findFirst({ where: { id, organizationId, isActive: false }, select: { id: true } })
       if (!exists) throw new AppError(404, 'Cliente não encontrado')
@@ -333,6 +333,8 @@ export async function reactivateClient(id: string, organizationId: string) {
       await resetStartMonth(tx, { clientId: id })
       return tx.client.update({ where: { id }, data: { isActive: true }, select: SELECT })
     })
+    await sendHeldInvites(id)
+    return reactivated
   } catch (err) {
     const duplicate = clientDuplicateMessage(err)
     if (duplicate) throw new AppError(409, duplicate)

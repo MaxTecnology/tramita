@@ -17,3 +17,9 @@ A regra agora é simples: **desativou, encerrou**. O cliente só consulta o que 
 - As tarefas que ficaram abertas continuam com vocês: dá para concluir ou desconsiderar.
 - Notas internas e tarefas internas funcionam como sempre.
 - Reativar traz tudo de volta, e as tarefas recorrentes do mês atual são geradas, mesmo que seja só para enviar um documento.
+- Contato novo cadastrado em um cliente desativado só recebe o convite do portal quando o cliente for reativado.
+
+## Também nesta versão
+
+- Fotos enviadas pelo portal, pelo aplicativo ou pela equipe são guardadas sem a localização de onde foram tiradas.
+- O telefone da equipe é conferido no cadastro: precisa ter DDD.
