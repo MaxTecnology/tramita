@@ -26,6 +26,8 @@ export const appVersion = Constants.expoConfig?.version ?? '1.0.0'
 export const platform = Platform.OS === 'ios' ? 'IOS' : 'ANDROID'
 export const device = () => ({ platform, model: (Device.modelName ?? '').trim().slice(0, 100) || 'Celular', appVersion })
 
+export const errorText = (error: unknown) => (error instanceof ApiError ? error.message : 'Não foi possível carregar. Tente de novo.')
+
 export interface SendOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   params?: Record<string, string>

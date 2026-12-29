@@ -30,6 +30,8 @@ export function shortDate(moment: string): string {
   return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`
 }
 
+export const itemsWaiting = (count: number) => (count === 1 ? '1 item espera você' : `${count} itens esperam você`)
+
 // Dot-decimal string of the API → "R$ 1.234,56", never through floats. The sign never stays alone in a line
 export function formatBRL(amount: string): string {
   const [int = '0', dec = ''] = amount.split('.')

@@ -66,8 +66,8 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   )
 }
 
-export function Row({ lead, title, detail, late = false, right, last, onPress, hint }: {
-  lead?: ReactNode; title: string; detail?: string; late?: boolean; right?: ReactNode; last: boolean; onPress?: () => void; hint?: string
+export function Row({ lead, title, detail, late = false, right, last, onPress, hint, selected }: {
+  lead?: ReactNode; title: string; detail?: string; late?: boolean; right?: ReactNode; last: boolean; onPress?: () => void; hint?: string; selected?: boolean
 }) {
   const colors = useColors()
   return (
@@ -76,6 +76,7 @@ export function Row({ lead, title, detail, late = false, right, last, onPress, h
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={[title, detail].filter(Boolean).join(', ')}
       accessibilityHint={hint}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       disabled={!onPress}
       onPress={onPress}
       style={[styles.row, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]}

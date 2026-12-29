@@ -48,6 +48,7 @@ function Screens() {
         <Stack.Protected guard={activeId !== null}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="offices" />
+          <Stack.Screen name="companies" />
         </Stack.Protected>
         <Stack.Screen name="sign-in" />
       </Stack>

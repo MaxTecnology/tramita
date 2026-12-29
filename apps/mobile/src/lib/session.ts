@@ -5,7 +5,8 @@ import { eraseVault, onFirstOpening, readVault, writeVault } from '@/lib/vault'
 
 // One session per accounting office. In the vault: the list, the one in use and each refresh token. The access
 // token (15 minutes) lives only in memory.
-export interface Account { id: string; name: string; orgName: string }
+// companyId: the company of the client on screen, for who has more than one in the same office
+export interface Account { id: string; name: string; orgName: string; companyId?: string }
 export interface OfficeChoice { choiceToken: string; accounts: { id: string; orgName: string | null }[] }
 interface Tokens { accessToken: string; refreshToken: string }
 interface LoginAnswer extends Tokens { user: { id: string; name: string; orgName: string | null } }
@@ -135,7 +136,8 @@ const add = ({ user, accessToken, refreshToken }: LoginAnswer) => inOrder(async 
   await writeVault(tokenKey(user.id), refreshToken)
   if (replaced) await noteLeaving(replaced)
   access.set(user.id, accessToken)
-  const account = { id: user.id, name: user.name, orgName: user.orgName ?? 'Contabilidade' }
+  const { companyId } = state.accounts.find((a) => a.id === user.id) ?? {}
+  const account = { id: user.id, name: user.name, orgName: user.orgName ?? 'Contabilidade', companyId }
   await keep([...state.accounts.filter((a) => a.id !== user.id), account], user.id)
   set({ entries: state.entries + 1 })
   // There is internet now: also for who left without it, or their notices would go on arriving here
@@ -156,6 +158,9 @@ export async function enterOffice(choiceToken: string, accountId: string): Promi
 
 export const switchTo = (id: string) => inOrder(async () => {
   if (state.accounts.some((a) => a.id === id)) await keep(state.accounts, id)
+})
+export const chooseCompany = (id: string, companyId: string) => inOrder(async () => {
+  await keep(state.accounts.map((a) => (a.id === id ? { ...a, companyId } : a)), state.activeId, state.notice)
 })
 export const dismissNotice = () => set({ notice: null })
 

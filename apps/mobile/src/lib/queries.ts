@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
-import { focusManager, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { focusManager, QueryClient, queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, appVersion, platform, send } from '@/lib/api'
 import { request, useSession } from '@/lib/session'
 
@@ -46,12 +46,25 @@ export function useCompanies(accountId: string) {
   return useQuery({ queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients') })
 }
 
-export function useHome(accountId: string, clientId: string | undefined) {
-  return useQuery({
-    queryKey: [accountId, 'home', clientId],
-    queryFn: () => request<PortalHome>(accountId, '/portal/home', { params: { clientId: clientId ?? '' } }),
-    enabled: !!clientId,
-  })
+// The company on screen: the one chosen or, if the person no longer has it, the first
+export function useCompany(accountId: string) {
+  const query = useCompanies(accountId)
+  const chosen = useSession().accounts.find((a) => a.id === accountId)?.companyId
+  const companies = query.data ?? []
+  return { query, companies, company: companies.find((c) => c.id === chosen) ?? companies[0] }
+}
+
+const homeOf = (accountId: string, clientId: string | undefined) => queryOptions({
+  queryKey: [accountId, 'home', clientId],
+  queryFn: () => request<PortalHome>(accountId, '/portal/home', { params: { clientId: clientId ?? '' } }),
+  enabled: !!clientId,
+})
+export const useHome = (accountId: string, clientId: string | undefined) => useQuery(homeOf(accountId, clientId))
+
+// How much waits in each company. Without an answer, or with one that could not be refreshed, it is unknown: never zero
+export function useWaiting(accountId: string, companies: { id: string }[]): Record<string, { count: number | undefined; failed: boolean }> {
+  const homes = useQueries({ queries: companies.map((c) => homeOf(accountId, c.id)) })
+  return Object.fromEntries(companies.map((c, i) => [c.id, { count: homes[i]?.isError ? undefined : homes[i]?.data?.todo.length, failed: homes[i]?.isError ?? false }]))
 }
 
 // The link of the logo lasts one hour: renewed well before that
