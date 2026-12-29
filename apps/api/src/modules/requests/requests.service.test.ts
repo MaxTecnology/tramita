@@ -13,6 +13,7 @@ import {
   createTestRequest,
 } from '@/test/helpers'
 import * as queue from '@/lib/queue'
+import * as inbox from '@/modules/inbox/inbox.service'
 import {
   createRequest,
   listRequestsForOrg,
@@ -34,6 +35,10 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks())
 
+// The notices to the office written together with the request
+const told = async (organizationId: string) =>
+  (await prisma.pendingNotice.findMany({ where: { organizationId } })).map((n) => n.payload as { event?: string; userId?: string }).filter((n) => n.event === 'REQUEST_CREATED')
+
 describe('createRequest', () => {
   it('cria a request como PENDING e notifica só o responsável do departamento', async () => {
     const plan = await createTestPlan()
@@ -49,8 +54,7 @@ describe('createRequest', () => {
 
     expect(request.status).toBe('PENDING')
     expect(request.clientId).toBe(client.id)
-    const created = vi.mocked(queue.enqueueNotification).mock.calls.filter((c) => c[0].event === 'REQUEST_CREATED')
-    expect(created.map((c) => c[0].userId)).toEqual([responsible.id])
+    expect((await told(org.id)).map((n) => n.userId)).toEqual([responsible.id])
   })
 
   it('lança 404 se o cliente não pertence à org', async () => {
@@ -598,8 +602,7 @@ describe('sem fallback para admins/gerentes', () => {
 
     await createRequest(org.id, client.id, clientUser.id, { title: 'X', departmentId: department.id })
 
-    const created = vi.mocked(queue.enqueueNotification).mock.calls.filter((c) => c[0].event === 'REQUEST_CREATED')
-    expect(created).toHaveLength(0)
+    expect(await told(org.id)).toHaveLength(0)
   })
 })
 
@@ -615,26 +618,26 @@ describe('the same request sent again (idempotencyKey)', () => {
     const { clientUser } = await createTestClientUser(org.id)
     await grantClientAccess(clientUser.id, client.id, department.id)
     const send = (over: object = {}, clientId = client.id) => createRequest(org.id, clientId, clientUser.id, { title: 'Certidão negativa', departmentId: department.id, idempotencyKey: KEY, ...over })
-    const notices = () => vi.mocked(queue.enqueueNotification).mock.calls.filter((c) => c[0].event === 'REQUEST_CREATED').length
+    const notices = async () => (await told(org.id)).length
     return { org, staff, client, department, clientUser, send, notices }
   }
 
   it('returns the one that exists, without telling the office twice', async () => {
     const { send, notices, client } = await setup()
-    const before = notices()
+    const before = await notices()
     const first = await send()
     expect((await send()).id).toBe(first.id)
     expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
-    expect(notices() - before).toBe(1)
+    expect((await notices()) - before).toBe(1)
   })
 
   it('two at the same time create one', async () => {
     const { send, notices, client } = await setup()
-    const before = notices()
+    const before = await notices()
     const [a, b] = await Promise.all([send(), send()])
     expect(a.id).toBe(b.id)
     expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
-    expect(notices() - before).toBe(1)
+    expect((await notices()) - before).toBe(1)
   })
 
   it('with something changed since: refuses, instead of dropping the change in silence', async () => {
@@ -679,5 +682,37 @@ describe('the same request sent again (idempotencyKey)', () => {
     await serveClientDepartment(other.id, department.id, staff.id)
     await grantClientAccess(clientUser.id, other.id, department.id)
     expect((await send({}, other.id)).id).not.toBe(first.id)
+  })
+})
+
+describe('the request and its notice to the office are one thing', () => {
+  async function setup() {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const staff = await createTestUser(org.id)
+    const client = await createTestClient(org.id)
+    const department = await createTestDepartment(org.id)
+    await serveClientDepartment(client.id, department.id, staff.id)
+    const { clientUser } = await createTestClientUser(org.id)
+    await grantClientAccess(clientUser.id, client.id, department.id)
+    const send = () => createRequest(org.id, client.id, clientUser.id, { title: 'Certidão', departmentId: department.id })
+    const bells = () => prisma.inAppNotification.count({ where: { recipientUserId: staff.id, type: 'REQUEST_CREATED' } })
+    return { org, client, send, bells }
+  }
+
+  it('with the queue down: created, on the bell, and the message waits for the worker', async () => {
+    const c = await setup()
+    vi.spyOn(queue.noticeQueue, 'add').mockRejectedValue(new Error('redis down'))
+    await c.send()
+    expect([await told(c.org.id), await c.bells()]).toEqual([[expect.objectContaining({ event: 'REQUEST_CREATED' })], 1])
+  })
+
+  it('when the notice cannot be written there is no request either: sent again, it goes whole', async () => {
+    const c = await setup()
+    const save = vi.spyOn(inbox, 'saveInApp').mockRejectedValueOnce(new Error('database fell'))
+    await expect(c.send()).rejects.toThrow('database fell')
+    expect([await prisma.request.count({ where: { clientId: c.client.id } }), await told(c.org.id), await c.bells()]).toEqual([0, [], 0])
+    save.mockRestore()
+    await c.send()
+    expect([await prisma.request.count({ where: { clientId: c.client.id } }), (await told(c.org.id)).length, await c.bells()]).toEqual([1, 1, 1])
   })
 })

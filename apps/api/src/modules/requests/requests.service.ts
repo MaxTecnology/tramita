@@ -2,8 +2,9 @@ import { Prisma, type Request, type RequestStatus } from '@prisma/client'
 import { requestWhere, userBelongsToDepartment, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { enqueueNotification } from '@/lib/queue'
-import { onRequestCreated, onRequestStatus, staffActor, clientActor } from '@/modules/inbox/inbox-events'
+import { enqueueNotification, queueSaved, saveNotice } from '@/lib/queue'
+import { ringInApp, saveInApp } from '@/modules/inbox/inbox.service'
+import { requestCreatedBell, onRequestStatus, staffActor, clientActor } from '@/modules/inbox/inbox-events'
 import { publishOrgEvent, publishBoardEvent } from '@/lib/sse'
 import { createBoard } from '@/modules/boards/boards.service'
 import { openOS, openProcess, addOSToProcess } from '@/modules/os/os.service'
@@ -99,20 +100,35 @@ export async function createRequest(
   await assertDepartmentBelongsToOrg(departmentId, organizationId)
   await assertReachesDepartment(clientUserId, clientId, departmentId)
 
-  let request: Request
+  const actor = await clientActor(clientUserId)
+
+  // The request and what tells the office about it are written together: falling halfway leaves neither, and sending
+  // again creates both. Without a responsible nobody is told: every department that serves the client has one (I2)
+  let written: { request: Request; bells: Awaited<ReturnType<typeof saveInApp>>; notices: string[] }
   try {
-    request = await prisma.request.create({
-      data: {
-        organizationId,
-        clientId,
-        title: data.title,
-        description: data.description,
-        departmentId,
-        processTemplateId: data.processTemplateId,
-        osModelId: data.osModelId,
-        competence: competenceDate(data),
-        idempotencyKey: data.idempotencyKey,
-      },
+    written = await prisma.$transaction(async (tx) => {
+      const request = await tx.request.create({
+        data: {
+          organizationId,
+          clientId,
+          title: data.title,
+          description: data.description,
+          departmentId,
+          processTemplateId: data.processTemplateId,
+          osModelId: data.osModelId,
+          competence: competenceDate(data),
+          idempotencyKey: data.idempotencyKey,
+        },
+      })
+      const responsible = (await tx.clientAssignment.findMany({ where: { clientId, departmentId }, select: { userId: true } })).map((a) => a.userId)
+      const notices: string[] = []
+      for (const userId of responsible) {
+        notices.push(await saveNotice(tx, {
+          event: 'REQUEST_CREATED', organizationId, recipientType: 'USER', userId, requestId: request.id,
+          metadata: { clientName: client.name, requestTitle: request.title },
+        }))
+      }
+      return { request, notices, bells: await saveInApp(tx, requestCreatedBell(request, client.name, actor, responsible)) }
     })
   } catch (err) {
     // Two tries at the same time: the other one got there first
@@ -121,27 +137,9 @@ export async function createRequest(
     return first
   }
 
-  // Notifica o responsável do departamento da solicitação (ClientAssignment). Sem fallback pra
-  // admins/gerentes: todo departamento que atende o cliente tem responsável (I2).
-  const recipientIds = (await prisma.clientAssignment.findMany({
-    where: { clientId, departmentId: request.departmentId },
-    select: { userId: true },
-  })).map((a) => a.userId)
-
-  await Promise.all(
-    recipientIds.map((userId) =>
-      enqueueNotification({
-        event: 'REQUEST_CREATED',
-        organizationId,
-        recipientType: 'USER',
-        userId,
-        requestId: request.id,
-        metadata: { clientName: client.name, requestTitle: request.title },
-      }),
-    ),
-  )
-  await onRequestCreated(request.id, await clientActor(clientUserId))
-
+  const { request, bells, notices } = written
+  await Promise.all(notices.map((id) => queueSaved(id, { event: 'REQUEST_CREATED', organizationId })))
+  await ringInApp(bells)
   await publishOrgEvent(organizationId, { event: 'request:changed', data: {} })
 
   return request

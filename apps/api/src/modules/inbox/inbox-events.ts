@@ -271,17 +271,13 @@ async function requestContext(requestId: string): Promise<RequestCtx | null> {
   return r ? { ...r, clientName: r.client.name } : null
 }
 
-export function onRequestCreated(requestId: string, actor: Actor) {
-  return safe('REQUEST_CREATED', async () => {
-    const r = await requestContext(requestId)
-    if (!r) return
-    await notifyInApp({
-      organizationId: r.organizationId, type: 'REQUEST_CREATED', title: `Nova solicitação de ${r.clientName}`, body: r.title,
-      link: staffRequestLink(r.id), refs: { requestId: r.id, clientId: r.clientId }, actorName: actor.name,
-      to: { userIds: await departmentResponsibles(r.clientId, r.departmentId) },
-    })
-  })
-}
+// Written together with the request (createRequest), so neither exists without the other
+export const requestCreatedBell = (
+  r: { id: string; organizationId: string; clientId: string; title: string }, clientName: string, actor: Actor, userIds: string[],
+): NotifyInput => ({
+  organizationId: r.organizationId, type: 'REQUEST_CREATED', title: `Nova solicitação de ${clientName}`, body: r.title,
+  link: staffRequestLink(r.id), refs: { requestId: r.id, clientId: r.clientId }, actorName: actor.name, to: { userIds },
+})
 
 export function onRequestComment(requestId: string, actor: Actor, content: string) {
   return safe('REQUEST_COMMENT', async () => {
