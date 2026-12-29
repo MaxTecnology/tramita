@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { uploadFile, getSignedDownloadUrl, deleteFile } from '@/lib/b2'
 import { getOrgSlug } from '@/lib/org-slug'
 import { AppError } from '@/errors/AppError'
-import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
+import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 
 interface UploadPayload {
   filename: string
@@ -15,7 +15,7 @@ interface UploadPayload {
 interface UploaderActor {
   // For role === 'CLIENT' this is a ClientUser id, not a Client id — a ClientUser may have
   // access to more than one company, so resolving the actual company always goes through
-  // `getClientAccessScope`.
+  // `clientScopeFor`.
   id: string
   role: string
 }
@@ -24,8 +24,9 @@ async function verifyTaskBelongsToOrg(
   taskId: string,
   organizationId: string,
   clientUserId?: string,
+  mode: ClientAccessMode = 'write',
 ) {
-  const scope = clientUserId ? await getClientAccessScope(clientUserId) : undefined
+  const scope = clientUserId ? await clientScopeFor(mode, clientUserId) : undefined
   const boardWhere = scope ? { organizationId, clientId: { in: scope.clientIds } } : { organizationId }
   const task = await prisma.task.findFirst({
     where: { id: taskId, column: { board: boardWhere } },
@@ -124,7 +125,7 @@ export async function listAttachments(
   organizationId: string,
   clientUserId?: string,
 ) {
-  await verifyTaskBelongsToOrg(taskId, organizationId, clientUserId)
+  await verifyTaskBelongsToOrg(taskId, organizationId, clientUserId, 'read')
 
   const attachments = await prisma.attachment.findMany({
     // A file the client took back or replaced (maybe another company's) is not shown to the company

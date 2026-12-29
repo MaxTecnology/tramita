@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { UPLOAD_ACCEPT } from '@/lib/upload'
 import { cn } from '@/lib/utils'
+import { useReadOnly } from '@/components/shared/read-only'
 
 export type ClientDocumentStatus = 'PENDING' | 'UPLOADED' | 'APPROVED' | 'REJECTED' | 'NOT_APPLICABLE'
 
@@ -41,7 +42,7 @@ function formatWhen(iso: string): string {
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 }
 
-export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNotApplicable }: {
+export function ClientDocumentRow({ doc, closed: taskClosed, busy, onUpload, onRemove, onNotApplicable }: {
   doc: ClientDocument
   // The office concluded the task: nothing more is asked
   closed: boolean
@@ -50,6 +51,8 @@ export function ClientDocumentRow({ doc, closed, busy, onUpload, onRemove, onNot
   onRemove: () => void
   onNotApplicable: (value: boolean) => void
 }) {
+  // Nothing more is asked in a company the office deactivated either
+  const closed = useReadOnly() || taskClosed
   const input = useRef<HTMLInputElement>(null)
   const sendButton = useRef<HTMLButtonElement>(null)
   // After a removal the buttons that had the focus disappear: it goes to this row's "Enviar arquivo"

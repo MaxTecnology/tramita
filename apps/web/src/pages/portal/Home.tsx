@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCheck, FileCheck, FileText, Receipt, Upload } from 'lucide-react'
+import { Archive, CheckCheck, FileCheck, FileText, Receipt, Upload } from 'lucide-react'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { LoadError, LoadNotice } from '@/components/ui/load-error'
 import { Avatar, Empty, Leaf, PortalPage, Panel, ProgressBar, Row, type Tone } from '@/components/portal/ui'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { formatBRL } from '@/lib/money'
 import { isPastDateOnlyUTC, nearDateLabel } from '@/lib/dates'
 import { usePortalClient } from './Layout'
+import { useReadOnly } from '@/components/shared/read-only'
 
 type Filter = 'all' | TodoItem['kind']
 const SHOWN_ASIDE = 3
@@ -51,6 +52,7 @@ function TodoRow({ item }: { item: TodoItem }) {
 
 export default function PortalHomePage() {
   const { clientId, clients } = usePortalClient()
+  const readOnly = useReadOnly()
   const [filter, setFilter] = useState<Filter>('all')
   const homeQuery = usePortalHome(clientId)
   const conversationsQuery = usePortalConversations(clientId)
@@ -73,18 +75,21 @@ export default function PortalHomePage() {
   const active: Filter = options.some((o) => o.value === filter) ? filter : 'all'
   const shown = todo.filter((t) => active === 'all' || t.kind === active)
   const unread = conversationsQuery.data?.items.filter((c) => c.unread > 0) ?? []
-  const processes = processesQuery.data?.filter(isProcessOpen) ?? []
+  // Nothing goes on in a closed company: its processes are in "Processos"
+  const processes = readOnly ? [] : processesQuery.data?.filter(isProcessOpen) ?? []
 
   return (
     <PortalPage
       band
-      title={todo.length === 0 ? 'Tudo em dia' : todo.length === 1 ? '1 item espera você' : `${todo.length} itens esperam você`}
+      title={readOnly ? 'Só para consulta' : todo.length === 0 ? 'Tudo em dia' : todo.length === 1 ? '1 item espera você' : `${todo.length} itens esperam você`}
       subtitle={clients.find((c) => c.id === clientId)?.name}
     >
       <LoadNotice queries={[['as conversas', conversationsQuery], ['os processos', processesQuery]]} />
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          {todo.length === 0 ? (
+          {readOnly ? (
+            <Empty icon={<Archive size={44} />} title="O histórico continua aqui">Documentos, conversas, processos e solicitações desta empresa estão no menu.</Empty>
+          ) : todo.length === 0 ? (
             <Empty icon={<CheckCheck size={44} />} title="Nada esperando você agora">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Empty>
           ) : (
             <>

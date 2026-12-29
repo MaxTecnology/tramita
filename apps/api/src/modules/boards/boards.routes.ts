@@ -8,7 +8,7 @@ import { AppError } from '@/errors/AppError'
 import { createBoardSchema, updateBoardSchema, searchQuerySchema, listBoardsQuerySchema } from './boards.schema'
 import { listBoards, getBoardById, boardsFromRequests, updateBoard, searchTasks } from './boards.service'
 import { openProcess } from '@/modules/os/os.service'
-import { getClientAccessScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
+import { getClientReadScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 
 // Office-only data never reaches the portal: delay reasons, the internal clock (business days,
 // office x client time), the OS a task waits for (they may be internal tasks), who holds it and its tags
@@ -55,7 +55,7 @@ export async function boardsRoutes(app: FastifyInstance) {
 
     // CLIENT sees boards from every client company they have access to, or only from the chosen one
     if (role === 'CLIENT') {
-      const scope = await getClientAccessScope(sub)
+      const scope = await getClientReadScope(sub)
       if (!rawQuery.success) throw new AppError(400, 'Filtro inválido')
       const { clientId } = rawQuery.data
       if (clientId && !scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
@@ -85,7 +85,7 @@ export async function boardsRoutes(app: FastifyInstance) {
       })
     }
 
-    const scope = await getClientAccessScope(request.user.sub)
+    const scope = await getClientReadScope(request.user.sub)
     const board = await getBoardById(id, request.user.organizationId!, false, scope.clientIds)
 
     if (!followsBoard(board, scope, await boardsFromRequests(request.user.organizationId!, scope))) throw new AppError(404, 'Board não encontrado')

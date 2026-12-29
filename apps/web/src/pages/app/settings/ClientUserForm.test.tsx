@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -68,4 +68,28 @@ it('or the office sets the password now, following the same rules the person see
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   await screen.findByText('lista de acessos')
   expect(posted).toMatchObject({ password: 'Portal@2026' })
+})
+
+it('editing: a company the office deactivated is shown by its name, so its access can be removed', async () => {
+  cleanup()
+  let patched: { accesses: unknown[] } | null = null
+  const access = (clientId: string, name: string, isActive: boolean) => ({ clientId, departmentId: 'd1', client: { id: clientId, name, isActive }, department: { id: 'd1', name: 'Fiscal' } })
+  server.use(
+    http.get(`${API}/client-users/u1`, () => HttpResponse.json({ id: 'u1', name: 'Ana Ribeiro', email: 'ana@exemplo.com.br', phone: null, isActive: true, accesses: [access('k1', 'ACME', true), access('k9', 'Antiga Ltda', false)] })),
+    http.patch(`${API}/client-users/u1`, async ({ request }) => { patched = await request.json() as { accesses: unknown[] }; return HttpResponse.json({}) }),
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/app/settings/client-users/u1']}>
+        <Routes>
+          <Route path="/app/settings/client-users/:id" element={<ClientUserForm />} />
+          <Route path="/app/settings/client-users" element={<p>lista de acessos</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Remover Antiga Ltda (desativado) — Fiscal' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await screen.findByText('lista de acessos')
+  expect(patched!.accesses).toEqual([{ clientId: 'k1', departmentId: 'd1' }])
 })

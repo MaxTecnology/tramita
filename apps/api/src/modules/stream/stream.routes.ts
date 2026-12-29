@@ -6,7 +6,7 @@ import { attachSSESubscriber, inboxChannel } from '@/lib/sse'
 import { AppError } from '@/errors/AppError'
 import { assertStaffSees } from '@/middlewares/staffScope'
 import { loadStaffScope } from '@/modules/staff-scope/staff-scope'
-import { getClientAccessScope } from '@/modules/client-users/client-access'
+import { getClientReadScope } from '@/modules/client-users/client-access'
 
 export async function streamRoutes(app: FastifyInstance) {
   app.post('/stream/ticket', { preHandler: [verifyJWT] }, async (request, reply) => {
@@ -48,7 +48,7 @@ export async function streamRoutes(app: FastifyInstance) {
     // (eventOnly below) and reloads through the API.
     const clientCheck = user.role === 'CLIENT'
       ? async () => {
-        const scope = await getClientAccessScope(user.sub)
+        const scope = await getClientReadScope(user.sub)
         if (!scope.clientIds.includes(board.clientId)) throw new AppError(404, 'Board não encontrado')
       }
       : null

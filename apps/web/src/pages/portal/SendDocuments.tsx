@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { cn, mensagemDeErro } from '@/lib/utils'
 import { usePortalClient } from './Layout'
+import { useReadOnly } from '@/components/shared/read-only'
 import { useAuth } from '@/hooks/useAuth'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { Comments } from '@/components/shared/Comments'
@@ -54,6 +55,7 @@ function currentCompetence(): string {
 // Monthly documents the office asked for (recurring obligations only — process requests live in the
 // process). Current month opens by default; months without pending items stay collapsed in the picker.
 export function SendDocumentsView({ clientId }: { clientId: string }) {
+  const readOnly = useReadOnly()
   const queryClient = useQueryClient()
   // A notification link carries the month (?competence=AAAA-MM)
   const [searchParams] = useSearchParams()
@@ -166,7 +168,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
             )}
             {months.map((m) => (
               <option key={m.competence} value={m.competence}>
-                {monthLabel(m.competence)}{m.pending > 0 ? `, ${m.pending} pendente${m.pending > 1 ? 's' : ''}` : ', em dia'}
+                {monthLabel(m.competence)}{m.pending > 0 ? `, ${m.pending} pendente${m.pending > 1 ? 's' : ''}` : readOnly ? '' : ', em dia'}
               </option>
             ))}
           </select>
@@ -187,7 +189,7 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
       ) : monthsQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : months.length === 0 ? (
-        <Empty icon={<Send size={44} />} title="Nenhum documento pedido">Quando o escritório precisar de algo, aparece aqui.</Empty>
+        <Empty icon={<Send size={44} />} title="Nenhum documento pedido">{!readOnly && 'Quando o escritório precisar de algo, aparece aqui.'}</Empty>
       ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : dataQuery.isLoadingError ? (

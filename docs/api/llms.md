@@ -2259,7 +2259,7 @@ Preenche razão social e endereço no cadastro, com estado e cidade (código IBG
 - **Path:** `/clients/{id}`
 - **Tags:** Clientes
 
-Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.
+Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são.
 
 **Quem pode:** Admin, Gerente
 
@@ -2406,7 +2406,7 @@ no additional properties
 - **Path:** `/clients/{id}/reactivate`
 - **Tags:** Clientes
 
-Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
+Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
 
 **Quem pode:** Admin, Gerente
 
@@ -4044,7 +4044,7 @@ no additional properties
 - **Path:** `/portal/clients`
 - **Tags:** Portal do cliente
 
-Portal: um usuário pode acompanhar mais de uma empresa.
+Portal: um usuário pode acompanhar mais de uma empresa. `closed: true` = desativada pelo escritório: só as leituras respondem, toda gravação responde 404. As ativas vêm antes.
 
 **Quem pode:** Cliente
 
@@ -4202,6 +4202,8 @@ Só os eventos que fazem sentido para o cliente.
 - **Method:** `GET`
 - **Path:** `/portal/services`
 - **Tags:** Portal do cliente
+
+404 para empresa desativada pelo escritório.
 
 **Quem pode:** Cliente
 
@@ -4391,7 +4393,7 @@ no additional properties
 - **Path:** `/portal/home`
 - **Tags:** Portal do cliente
 
-Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.
+Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos. Empresa desativada: nada em `todo`.
 
 **Quem pode:** Cliente
 

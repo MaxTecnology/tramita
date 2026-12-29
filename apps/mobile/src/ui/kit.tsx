@@ -66,7 +66,7 @@ export function PasswordField({ label, ...props }: TextInputProps & { label: str
   return <Field label={label} action={toggle} {...props} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} />
 }
 
-export function Notice({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' | 'success' }) {
+export function Notice({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' | 'success' | 'neutral' }) {
   const colors = useColors()
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.notice, { backgroundColor: colors[TONES[tone].bg] }]}>

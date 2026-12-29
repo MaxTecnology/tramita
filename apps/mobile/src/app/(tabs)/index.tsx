@@ -12,6 +12,7 @@ import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { chooseCompany, dismissNotice, useSession } from '@/lib/session'
 import { Button, Card, Count, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -137,7 +138,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
             <Icon name="chevron" size={18} color="#FFFFFF" />
           </Pressable>
         )}
-        <Title style={{ color: '#FFFFFF', marginTop: !company ? 20 : others.length > 0 ? 14 : 4 }}>{heading(home.data?.todo.length, othersDone)}</Title>
+        <Title style={{ color: '#FFFFFF', marginTop: !company ? 20 : others.length > 0 ? 14 : 4 }}>{company?.closed ? 'Só para consulta' : heading(home.data?.todo.length, othersDone)}</Title>
       </View>
 
       <View style={styles.body}>
@@ -150,6 +151,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
             <Button label="Tentar de novo" onPress={refresh} />
           </>
         )}
+        <ClosedNotice accountId={accountId} clientId={company?.id} />
         <AskForNotices />
         {!failed && companies.data?.length === 0 && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
         {!failed && !home.data && companies.data?.length !== 0 && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
@@ -161,7 +163,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
             {more > 0 && <Row title={more === 1 ? 'Mais 1 empresa com itens esperando você' : `Mais ${more} empresas com itens esperando você`} right={chevron} last onPress={() => router.push('/companies')} />}
           </Card>
         )}
-        {home.data?.todo.length === 0 && <Txt tone="muted">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Txt>}
+        {home.data?.todo.length === 0 && !company?.closed && <Txt tone="muted">Quando o escritório enviar uma guia ou pedir um documento, aparece aqui.</Txt>}
         {!!home.data?.todo.length && (
           <Card title="Por vencimento">
             {home.data.todo.map((t, i, all) => {

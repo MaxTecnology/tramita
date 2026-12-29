@@ -13,6 +13,7 @@ import { useLogout } from '@/components/portal/useLogout'
 import type { InAppNotification } from '@/components/shared/notifications'
 import { TramitaLogo } from '@/components/brand/TramitaLogo'
 import { LoadError } from '@/components/ui/load-error'
+import { ReadOnly } from '@/components/shared/read-only'
 
 // What the client does most comes first
 const areas = [
@@ -27,10 +28,16 @@ const areas = [
 const phoneTabs = [...areas.slice(0, 4), { to: '/portal/more', icon: Menu, label: 'Mais' }]
 const UNDER_MORE = ['/portal/more', '/portal/board', '/portal/requests', '/portal/profile', '/portal/notifications']
 
+// About the person, not about the company selected
+const ABOUT_THE_PERSON = ['/portal/more', '/portal/profile', '/portal/notifications']
+
+// closed: the office deactivated the company, whose history is only read
+export interface PortalCompany { id: string; name: string; closed?: boolean }
+
 interface PortalClientContextValue {
   clientId: string
   setClientId: (id: string) => void
-  clients: { id: string; name: string }[]
+  clients: PortalCompany[]
 }
 
 const PortalClientContext = createContext<PortalClientContextValue | null>(null)
@@ -53,7 +60,7 @@ export default function PortalLayout() {
   const { pathname } = useLocation()
   useInboxStream()
 
-  const accessibleClientsQuery = useQuery<{ id: string; name: string }[]>({
+  const accessibleClientsQuery = useQuery<PortalCompany[]>({
     queryKey: ['portal-clients'],
     queryFn: () => api.get('/portal/clients').then((r) => r.data),
   })
@@ -76,6 +83,8 @@ export default function PortalLayout() {
   // company). The first one takes its place in this same render: a page opened without a company would
   // ask for nothing and look empty until the effect above ran
   const validClientId = accessibleClients.some((c) => c.id === selectedClientId) ? selectedClientId : accessibleClients[0]?.id ?? ''
+
+  const readOnly = !ABOUT_THE_PERSON.some((p) => pathname.startsWith(p)) && !!accessibleClients.find((c) => c.id === validClientId)?.closed
 
   // A notification about another company switches the portal to it before opening
   const openNotification = (n: InAppNotification) => {
@@ -116,7 +125,7 @@ export default function PortalLayout() {
       onChange={(e) => setSelectedClientId(e.target.value)}
       className="h-11 w-full min-w-0 rounded-[10px] border border-[#3A5478] bg-band-active px-2.5 text-sm font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-count"
     >
-      {accessibleClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      {accessibleClients.map((c) => <option key={c.id} value={c.id}>{c.closed ? `${c.name} (encerrada)` : c.name}</option>)}
     </select>
   )
 
@@ -171,7 +180,7 @@ export default function PortalLayout() {
             {pathname.startsWith('/portal/profile') ? <Outlet />
               : accessibleClientsQuery.isLoadingError ? <LoadError what="os dados da sua empresa" query={accessibleClientsQuery} />
               : accessibleClientsQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando...</p>
-              : <Outlet />}
+              : <ReadOnly value={readOnly}><Outlet /></ReadOnly>}
           </div>
         </main>
 

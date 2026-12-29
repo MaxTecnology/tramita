@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session'
 import { ApprovalRequest } from '@/ui/ApprovalRequest'
 import { AskedDocument, openFile } from '@/ui/AskedDocument'
 import { BackButton, Button, Card, Chip, Notice, Tag, Txt } from '@/ui/kit'
+import { ClosedNotice, OfCompany } from '@/ui/ReadOnly'
 import { Talk, useTalk } from '@/ui/Talk'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
@@ -39,7 +40,7 @@ function TaskScreen({ accountId, orgName, id, taskId, documents }: { accountId: 
       {(board.isPending || (missing && board.isFetching)) && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
       {board.isError && !gone && <View style={{ padding: 20, gap: 12 }}><Notice>{errorText(board.error)}</Notice><Button label="Tentar de novo" onPress={() => void board.refetch()} /></View>}
       {(gone || (missing && !board.isFetching && !board.isError)) && <Txt tone="muted" style={{ padding: 20 }}>Esta tarefa não está mais disponível.</Txt>}
-      {task && board.data && <TaskOf accountId={accountId} orgName={orgName} board={board.data} task={task} documents={documents} refresh={board.refetch} />}
+      {task && board.data && <OfCompany accountId={accountId} clientId={board.data.clientId}><TaskOf accountId={accountId} orgName={orgName} board={board.data} task={task} documents={documents} refresh={board.refetch} /></OfCompany>}
     </KeyboardAvoidingView>
   )
 }
@@ -73,6 +74,7 @@ function TaskOf({ accountId, orgName, board, task: t, documents, refresh }: { ac
             <Tag tone="neutral">{`Prioridade ${PRIORITY[t.priority].toLowerCase()}`}</Tag>
             {t.dueDate && <Txt size={14} weight={late ? 700 : 500} tone={late ? 'dangerText' : 'muted'}>{late ? 'Venceu em' : 'Prazo'} {fullDay(t.dueDate)}</Txt>}
           </View>
+          <ClosedNotice accountId={accountId} clientId={board.clientId} />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
           {tabs.map((x) => <Chip key={x.id} label={x.label} name={x.name} selected={tab === x.id} onPress={() => setTab(x.id)} />)}

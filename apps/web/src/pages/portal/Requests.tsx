@@ -14,6 +14,7 @@ import type { ClientRequest, PortalService } from '@/types'
 import { toast } from 'sonner'
 import { Empty, PortalPage, Tag, type Tone } from '@/components/portal/ui'
 import { usePortalClient } from './Layout'
+import { useReadOnly } from '@/components/shared/read-only'
 import { useReadConversation } from '@/components/portal/useReadConversation'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { askConfirm } from '@/components/ui/app-dialogs'
@@ -42,6 +43,7 @@ const EMPTY = { title: '', description: '', departmentId: '', service: '', compe
 export default function PortalRequests() {
   const qc = useQueryClient()
   const { clientId } = usePortalClient()
+  const readOnly = useReadOnly()
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(EMPTY)
   const [files, setFiles] = useState<File[]>([])
@@ -84,7 +86,7 @@ export default function PortalRequests() {
   const servicesQuery = useQuery<PortalService[]>({
     queryKey: ['portal-services', clientId],
     queryFn: () => api.get('/portal/services', { params: { clientId } }).then((r) => r.data),
-    enabled: !!clientId,
+    enabled: !!clientId && !readOnly,
   })
   const { data: services = [] } = servicesQuery
   const service = services.find((s) => `${s.kind}:${s.id}` === form.service) ?? null
@@ -129,13 +131,13 @@ export default function PortalRequests() {
   return (
     <PortalPage
       title="Solicitações"
-      subtitle="Peça um serviço e acompanhe a resposta"
-      actions={<Button onClick={() => setOpen(true)} className="gap-2"><Plus size={18} aria-hidden /> Nova solicitação</Button>}
+      subtitle={readOnly ? 'O que foi pedido ao escritório' : 'Peça um serviço e acompanhe a resposta'}
+      actions={!readOnly && <Button onClick={() => setOpen(true)} className="gap-2"><Plus size={18} aria-hidden /> Nova solicitação</Button>}
     >
       {requestsQuery.isLoadingError ? (
         <LoadError what="as solicitações" query={requestsQuery} />
       ) : requests.length === 0 ? (
-        <Empty icon={<Inbox size={44} />} title="Nenhuma solicitação ainda">Use o botão acima para pedir algo ao seu escritório.</Empty>
+        <Empty icon={<Inbox size={44} />} title="Nenhuma solicitação ainda">{!readOnly && 'Use o botão acima para pedir algo ao seu escritório.'}</Empty>
       ) : (
         <div className="divide-y divide-border rounded-lg bg-surface px-4 md:px-5">
           {requests.map((r) => {
@@ -165,9 +167,9 @@ export default function PortalRequests() {
                     className={cn('-ml-3 inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-accent hover:bg-neutral-bg', isExpanded && 'bg-neutral-bg')}
                   >
                     <MessageSquare size={18} aria-hidden />
-                    {r.status === 'NEEDS_INFO' ? 'Responder' : 'Conversa'}
+                    {r.status === 'NEEDS_INFO' && !readOnly ? 'Responder' : 'Conversa'}
                   </button>
-                  {(r.status === 'PENDING' || r.status === 'NEEDS_INFO') && (
+                  {!readOnly && (r.status === 'PENDING' || r.status === 'NEEDS_INFO') && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -201,7 +203,7 @@ export default function PortalRequests() {
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open && !readOnly} onOpenChange={setOpen}>
         <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader><DialogTitle>Nova solicitação</DialogTitle></DialogHeader>
           <LoadNotice queries={[['os departamentos', departmentsQuery], ['os serviços', servicesQuery]]} />

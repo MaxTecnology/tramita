@@ -8,6 +8,7 @@ import { excerpt, whenOf } from '@/lib/format'
 import { useCompany } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import { Button, Chip, Count, IconBox, ListItem, Notice, Row, Title, Txt } from '@/ui/kit'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -57,6 +58,7 @@ function ConversationsOf({ accountId, orgName }: { accountId: string; orgName: s
             <Title>Conversas</Title>
             <Txt size={15} tone="muted">{company && all.length > 1 ? company.name : `O que você conversa com ${orgName}`}</Txt>
           </View>
+          <ClosedNotice accountId={accountId} clientId={company?.id} />
           {unread.length > 0 && (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Chip label="Todas" selected={!onlyUnread} onPress={() => setOnlyUnread(false)} />
@@ -69,7 +71,7 @@ function ConversationsOf({ accountId, orgName }: { accountId: string; orgName: s
           {!failed && query.data && items.length === 0 && (
             <>
               <Txt weight={700}>Nenhuma conversa ainda</Txt>
-              <Txt tone="muted">Quando você ou o escritório escrever sobre uma guia, um documento ou uma solicitação, aparece aqui.</Txt>
+              {!company?.closed && <Txt tone="muted">Quando você ou o escritório escrever sobre uma guia, um documento ou uma solicitação, aparece aqui.</Txt>}
             </>
           )}
         </View>

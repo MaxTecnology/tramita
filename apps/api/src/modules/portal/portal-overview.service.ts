@@ -2,7 +2,7 @@ import { getSignedDownloadUrl } from '@/lib/b2'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { utcDayLabel, todayInBRT } from '@/lib/date-only'
-import { getClientAccessScope } from '@/modules/client-users/client-access'
+import { getClientReadScope } from '@/modules/client-users/client-access'
 import { approvalInclude, listApprovalsForClient, presentApprovalForClient } from '@/modules/approvals/approvals.service'
 import { clientTaskLink } from '@/modules/inbox/inbox-events'
 import { DOCUMENT_TO_SEND, HAS_SOMETHING_FOR_CLIENT, TASK_ASKING_CLIENT, UNPAID_GUIDE } from '@/modules/portal/portal-month-tasks'
@@ -10,9 +10,10 @@ import { clientCanChangeFile, listTaskDocuments } from '@/modules/task-documents
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-async function departmentsInScope(clientId: string, clientUserId: string): Promise<string[]> {
-  const scope = await getClientAccessScope(clientUserId)
-  return [...(scope.departmentIdsByClient.get(clientId) ?? [])]
+// closed: the office deactivated the company. Its history is shown and nothing is asked any more
+async function companyInScope(clientId: string, clientUserId: string): Promise<{ departmentIds: string[]; closed: boolean }> {
+  const scope = await getClientReadScope(clientUserId)
+  return { departmentIds: [...(scope.departmentIdsByClient.get(clientId) ?? [])], closed: scope.closedClientIds.has(clientId) }
 }
 
 function unpaidGuidesWhere(organizationId: string, clientId: string, departmentIds: string[]): Prisma.ProtocolWhereInput {
@@ -50,7 +51,7 @@ const homeTaskLink = (t: Prisma.TaskGetPayload<{ select: typeof homeTaskSelect }
   clientTaskLink({ id: t.id, competence: t.competence, boardId: t.column.board.id, boardType: t.column.board.type }, true)
 
 export async function getPortalHome(organizationId: string, clientId: string, clientUserId: string, now: Date = new Date()) {
-  const departmentIds = await departmentsInScope(clientId, clientUserId)
+  const { departmentIds, closed } = await companyInScope(clientId, clientUserId)
   if (departmentIds.length === 0) {
     return {
       unpaidGuides: { count: 0, overdueCount: 0 }, documentsToSend: 0, documentsToSendInProcesses: 0, processesInProgress: 0, dueThisWeek: [],
@@ -61,17 +62,17 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
   const weekEnd = new Date(today + 7 * DAY_MS)
 
   const [guides, openRequests, processesInProgress, unreadComments, pendingApprovals, newDocuments] = await Promise.all([
-    prisma.protocol.findMany({
+    closed ? [] : prisma.protocol.findMany({
       where: unpaidGuidesWhere(organizationId, clientId, departmentIds),
       select: { id: true, title: true, dueDate: true, amount: true, task: { select: { title: true, visibleToClient: true } } },
       orderBy: { dueDate: 'asc' },
     }),
-    prisma.taskDocumentRequirement.findMany({
+    closed ? [] : prisma.taskDocumentRequirement.findMany({
       where: openRequestsWhere(organizationId, clientId, departmentIds),
       select: { id: true, name: true, rejectionReason: true, status: true, task: { select: homeTaskSelect } },
       orderBy: [{ task: { dueDate: 'asc' } }, { position: 'asc' }, { id: 'asc' }],
     }),
-    prisma.board.count({
+    closed ? 0 : prisma.board.count({
       where: {
         organizationId, clientId, isActive: true, type: 'PROCESS',
         columns: { some: { tasks: { some: { visibleToClient: true, departmentId: { in: departmentIds }, status: { notIn: ['DONE', 'DISREGARDED'] } } } } },
@@ -87,7 +88,7 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
       select: { taskId: true, link: true },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.taskApproval.findMany({
+    closed ? [] : prisma.taskApproval.findMany({
       where: {
         status: 'PENDING',
         task: {
@@ -98,12 +99,12 @@ export async function getPortalHome(organizationId: string, clientId: string, cl
       select: { id: true, title: true, task: { select: homeTaskSelect } },
       orderBy: { requestedAt: 'asc' },
     }),
-    // Received and never opened. An unpaid guide is already in the list of what to do.
+    // Received and never opened. An unpaid guide is already in the list of what to do (a closed company has no list).
     prisma.protocol.findMany({
       where: {
         organizationId, clientId, cancelledAt: null, status: { in: ['SENT', 'EXPIRED'] },
         task: { departmentId: { in: departmentIds } },
-        NOT: { requiresPayment: true, paidAt: null },
+        ...(closed ? {} : { NOT: { requiresPayment: true, paidAt: null } }),
       },
       select: { id: true, title: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
@@ -190,7 +191,7 @@ export async function unreadByTask(clientUserId: string, taskIds: string[]): Pro
 }
 
 export async function listDocumentRequestsByMonth(organizationId: string, clientId: string, clientUserId: string, competence: string) {
-  const departmentIds = await departmentsInScope(clientId, clientUserId)
+  const { departmentIds, closed } = await companyInScope(clientId, clientUserId)
   const tasks = departmentIds.length === 0 ? [] : await prisma.task.findMany({
     where: monthTasksWhere(organizationId, clientId, departmentIds, competenceRange(competence)),
     select: {
@@ -223,7 +224,7 @@ export async function listDocumentRequestsByMonth(organizationId: string, client
         fileUrl: attachment ? await getSignedDownloadUrl(attachment.storageKey) : null,
         fileSize: attachment?.size ?? null,
         uploadedAt: attachment?.createdAt.toISOString() ?? null,
-        clientCanChange: clientCanChangeFile(r.status, t.status, t.history.length > 0, !!attachment?.uploadedByClientUserId),
+        clientCanChange: !closed && clientCanChangeFile(r.status, t.status, t.history.length > 0, !!attachment?.uploadedByClientUserId),
       }))),
       approvals: await Promise.all(t.approvals.map(presentApprovalForClient)),
       unreadMessages: unread.get(t.id) ?? 0,
@@ -238,7 +239,7 @@ export async function getPortalTaskDocuments(taskId: string, organizationId: str
 }
 
 export async function listDocumentRequestMonths(organizationId: string, clientId: string, clientUserId: string) {
-  const departmentIds = await departmentsInScope(clientId, clientUserId)
+  const { departmentIds, closed } = await companyInScope(clientId, clientUserId)
   if (departmentIds.length === 0) return []
   const rows = await prisma.task.findMany({
     where: monthTasksWhere(organizationId, clientId, departmentIds),
@@ -250,7 +251,7 @@ export async function listDocumentRequestMonths(organizationId: string, clientId
     const m = months.get(key) ?? { pending: 0, total: 0 }
     for (const r of t.documentRequirements) {
       m.total++
-      if (t.status !== 'DONE' && (r.status === 'PENDING' || r.status === 'REJECTED')) m.pending++
+      if (!closed && t.status !== 'DONE' && (r.status === 'PENDING' || r.status === 'REJECTED')) m.pending++
     }
     months.set(key, m)
   }

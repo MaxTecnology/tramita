@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { Archive, ArrowLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useReadOnly } from '@/components/shared/read-only'
 import { dayAndMonthUTC } from '@/lib/dates'
 
 export const portalField = 'h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -17,6 +18,7 @@ export function PortalPage({ title, subtitle, back, actions, band = false, child
   band?: boolean
   children: ReactNode
 }) {
+  const readOnly = useReadOnly()
   return (
     <div className={cn('flex min-h-full flex-col gap-4 px-4 pb-6 md:gap-5 md:px-8 md:pb-8 md:pt-6', band ? 'pt-0' : 'pt-4')}>
       <header className={cn('flex flex-wrap items-start justify-between gap-3 md:pr-16', band && '-mx-4 rounded-b-[26px] bg-band px-5 pb-5 pt-2 text-white md:mx-0 md:rounded-none md:bg-transparent md:p-0 md:pr-16 md:text-foreground')}>
@@ -31,6 +33,12 @@ export function PortalPage({ title, subtitle, back, actions, band = false, child
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
+      {readOnly && (
+        <p className="flex items-start gap-2.5 rounded-xl bg-neutral-bg px-4 py-3 text-sm text-neutral-text">
+          <Archive size={20} aria-hidden className="shrink-0" />
+          <span>O escritório encerrou o atendimento desta empresa. Você pode consultar o histórico, mas não enviar nem mudar nada.</span>
+        </p>
+      )}
       {children}
     </div>
   )

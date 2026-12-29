@@ -43,7 +43,7 @@ Ao editar um cliente, o Administrador vê a aba **Tarefas recorrentes**: o que j
 ## Editar, desativar e reativar
 Clicar no nome abre o cliente para editar — inclusive um desativado, para corrigir algo antes de reativar. Em **⋯**:
 
-- **Desativar** — o cliente sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente nova é gerada para ele. O histórico continua registrado. As tarefas abertas não mudam: o Tramita diz quantas são.
-- **Reativar** — o portal reabre e as tarefas recorrentes voltam a ser geradas **a partir do mês atual**. Os meses em que ficou desativado não são gerados.
+- **Desativar** — o cliente sai das listas e nenhuma tarefa recorrente nova é gerada para ele. O portal dele fica **só para consulta**: quem já tinha acesso continua vendo documentos, conversas, processos e solicitações, mas não envia, não responde e não pede nada. Para tirar também a consulta, tire essa empresa do acesso da pessoa em [Acessos ao portal](/configuracoes/acessos-ao-portal/), ou desative a pessoa se ela só tem essa empresa. Se um dia reativar o cliente, dê o acesso de novo. As tarefas abertas não mudam: o Tramita diz quantas são.
+- **Reativar** — o portal volta a funcionar por completo e as tarefas recorrentes voltam a ser geradas **a partir do mês atual**. Os meses em que ficou desativado não são gerados.
 
 Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/configuracoes/assinatura/)).

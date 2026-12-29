@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { Comment, DrawerRole } from '@/types'
 import { toast } from 'sonner'
 import { LoadError } from '@/components/ui/load-error'
+import { useReadOnly } from '@/components/shared/read-only'
 
 type EntityType = 'task' | 'request'
 
@@ -33,6 +34,7 @@ function deletePath(entityType: EntityType, commentId: string): string {
 
 export function Comments({ entityType, entityId, currentUserId, role, allowInternal = false, initialContent = '' }: Props) {
   const queryClient = useQueryClient()
+  const readOnly = useReadOnly()
   const [content, setContent] = useState(initialContent)
   const [internal, setInternal] = useState(false)
   const queryKey = [entityType === 'task' ? 'comments' : 'request-comments', entityId]
@@ -77,7 +79,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
   })
 
   function canDelete(c: Comment) {
-    if (c.deletedAt) return false
+    if (c.deletedAt || readOnly) return false
     if (role === 'CLIENT') return c.client?.id === currentUserId
     if (role === 'ORG_ADMIN' || role === 'ORG_MANAGER') return true
     return c.user?.id === currentUserId
@@ -87,6 +89,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
     <div className="flex flex-col gap-3">
       <div className="space-y-2">
         {commentsQuery.isLoadingError && <LoadError what="a conversa" query={commentsQuery} className="py-4" />}
+        {readOnly && commentsQuery.data?.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma mensagem.</p>}
         {comments.map((c) => {
           const isClient = c.authorType === 'CLIENT'
           const author = isClient ? c.client : c.user
@@ -147,13 +150,13 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
         })}
       </div>
 
-      {allowInternal && (
+      {allowInternal && !readOnly && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground -mb-1">
           <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
           Interno (o cliente não vê)
         </label>
       )}
-      <div className="flex gap-2 items-start mt-1">
+      {!readOnly && <div className="flex gap-2 items-start mt-1">
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -168,7 +171,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
         >
           Enviar
         </Button>
-      </div>
+      </div>}
     </div>
   )
 }

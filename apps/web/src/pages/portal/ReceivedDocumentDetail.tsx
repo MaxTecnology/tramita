@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { MarkPaidForm } from '@/components/portal/MarkPaidForm'
 import { Panel, PortalPage, Tag } from '@/components/portal/ui'
 import { usePortalClient } from './Layout'
+import { ReadOnly } from '@/components/shared/read-only'
 import { documentState, STATE_UI, type ReceivedDocument } from './receivedDocuments'
 import { askConfirm } from '@/components/ui/app-dialogs'
 import { LoadError, isNotFound } from '@/components/ui/load-error'
@@ -41,7 +42,7 @@ const EVENT_LABEL: Record<string, string> = {
 export default function ReceivedDocumentDetail() {
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
-  const { setClientId } = usePortalClient()
+  const { setClientId, clients } = usePortalClient()
 
   // Opening the detail registers "Visualizado" (protocol semantics)
   const docQuery = useQuery<DocumentDetail>({
@@ -81,7 +82,9 @@ export default function ReceivedDocumentDetail() {
   const overdue = !!doc.dueDate && isPastDateOnlyUTC(doc.dueDate, new Date())
   const st = STATE_UI[documentState(doc, overdue)]
   const due = doc.dueDate ? formatDateOnlyUTC(doc.dueDate) : null
-  const unpaid = doc.requiresPayment && !doc.paidAt
+  // A link or a notice may open a document of a company that is not the one selected
+  const readOnly = !!clients.find((c) => c.id === doc.clientId)?.closed
+  const toPay = doc.requiresPayment && !doc.paidAt && !readOnly
   const facts: [string, ReactNode][] = [
     ['Vencimento', due ?? '—'],
     ['Competência', doc.competence ? formatCompetence(doc.competence) : '—'],
@@ -95,7 +98,7 @@ export default function ReceivedDocumentDetail() {
     : `Pode enviar a guia "${doc.title}" atualizada?`
 
   return (
-    <PortalPage
+    <ReadOnly value={readOnly}><PortalPage
       title={doc.title}
       subtitle={`${doc.departmentName}, protocolo ${doc.number}`}
       back={{ to: '/portal/documents', label: 'Documentos' }}
@@ -112,7 +115,7 @@ export default function ReceivedDocumentDetail() {
                 <p className="mt-1 text-4xl font-bold leading-tight tracking-tight md:text-[40px]">{formatBRL((doc.paidAt && doc.paidAmount) || doc.amount || '0')}</p>
               )}
               {doc.paidAt && <p className="mt-1.5 text-sm">{doc.paidBy ? `Marcada por ${doc.paidBy.name}` : 'Marcada como paga'}{doc.paymentProof ? ', com comprovante.' : '.'}</p>}
-              {unpaid && overdue && <p className="mt-1.5 text-sm">O valor pode ter mudado. Peça uma guia atualizada antes de pagar.</p>}
+              {toPay && overdue && <p className="mt-1.5 text-sm">O valor pode ter mudado. Peça uma guia atualizada antes de pagar.</p>}
             </div>
           )}
           <dl className="divide-y divide-border rounded-lg bg-surface px-4 py-1">
@@ -129,7 +132,7 @@ export default function ReceivedDocumentDetail() {
                 <FileText size={18} aria-hidden /> Abrir ou baixar
               </Button>
             )}
-            {unpaid && doc.conversationTaskId && (
+            {toPay && doc.conversationTaskId && (
               <Link
                 to={`/portal/conversations?task=${doc.conversationTaskId}`}
                 state={{ draft: askDraft }}
@@ -140,7 +143,7 @@ export default function ReceivedDocumentDetail() {
                 <MessageSquare size={18} aria-hidden /> Pedir guia atualizada
               </Link>
             )}
-            {doc.paidAt && (
+            {doc.paidAt && !readOnly && (
               <Button
                 variant="outline" disabled={unpay.isPending}
                 onClick={async () => { if (await askConfirm({ title: 'Desfazer o pagamento desta guia?', description: 'A guia volta para "a pagar".', confirmLabel: 'Desfazer pagamento', danger: true })) unpay.mutate() }}
@@ -152,7 +155,7 @@ export default function ReceivedDocumentDetail() {
         </div>
 
         <div className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
-          {unpaid && (
+          {toPay && (
             <Panel title="Já pagou?">
               <p className="mb-3.5 text-sm text-muted-foreground">Marque para o seu controle. O escritório também vê.</p>
               <MarkPaidForm key={doc.amount} protocolId={doc.id} amount={doc.amount} onDone={refresh} />
@@ -171,6 +174,6 @@ export default function ReceivedDocumentDetail() {
           </Panel>
         </div>
       </div>
-    </PortalPage>
+    </PortalPage></ReadOnly>
   )
 }

@@ -21,3 +21,4 @@ Todo dia, às 9h, o Tramita lembra o cliente do que vence **no dia seguinte**:
 - O texto do e-mail pode ser mudado em Configurações > Mensagens, no aviso **Lembrete de vencimento**.
 - Se o cliente pagou e não marcou a guia como paga no portal, ele recebe o lembrete. O e-mail pede que ele marque.
 - Vencimento na segunda-feira é lembrado no domingo.
+- O que for lançado depois das 9h com vencimento no dia seguinte não entra no lembrete. O aviso de guia nova sai normalmente.

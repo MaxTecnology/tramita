@@ -121,8 +121,8 @@ verdade, a parte de maior risco.
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
 ### 6. Lembretes e empresa encerrada (API, portal e aplicativo)
-- [ ] Rotina diária: guia não paga e documento a enviar que vencem no dia seguinte. Uma vez por item, no sino, no push e por e-mail.
-- [ ] Empresa desativada pelo escritório: histórico só leitura para quem já tinha acesso, com escopo próprio e recusa em
+- [x] Rotina diária: guia não paga e documento a enviar que vencem no dia seguinte. Uma vez por item, no sino, no push e por e-mail.
+- [x] Empresa desativada pelo escritório: histórico só leitura para quem já tinha acesso, com escopo próprio e recusa em
       toda rota que grava. Pessoa desativada continua sem entrar. Revisão do `security-auditor`.
 
 ### 7. Lojas e piloto

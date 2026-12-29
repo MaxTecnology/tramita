@@ -1,7 +1,7 @@
 // apps/api/src/modules/client-users/client-access.test.ts
 import { describe, it, expect } from 'vitest'
 import { prisma } from '@/lib/prisma'
-import { getClientAccessScope, canSeeTask } from './client-access'
+import { getClientAccessScope, getClientReadScope, canSeeTask } from './client-access'
 import {
   createTestPlan, createTestOrg, createTestClient, createTestDepartment, createTestClientUser, grantClientAccess,
 } from '@/test/helpers'
@@ -51,6 +51,29 @@ describe('getClientAccessScope', () => {
 
     expect(scope.clientIds).toEqual([])
     expect(scope.departmentIdsByClient.size).toBe(0)
+  })
+})
+
+describe('getClientReadScope', () => {
+  it('brings the deactivated company too, marked as closed; the scope for changes leaves it out', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const inUse = await createTestClient(org.id)
+    const closed = await createTestClient(org.id, { isActive: false })
+    const dept = await createTestDepartment(org.id)
+    const { clientUser } = await createTestClientUser(org.id)
+    for (const c of [inUse, closed]) await grantClientAccess(clientUser.id, c.id, dept.id)
+
+    const read = await getClientReadScope(clientUser.id)
+    expect([...read.clientIds].sort()).toEqual([inUse.id, closed.id].sort())
+    expect([...read.closedClientIds]).toEqual([closed.id])
+    expect(canSeeTask(read, closed.id, dept.id)).toBe(true)
+
+    const change = await getClientAccessScope(clientUser.id)
+    expect(change.clientIds).toEqual([inUse.id])
+    expect(canSeeTask(change, closed.id, dept.id)).toBe(false)
+
+    await prisma.clientUser.update({ where: { id: clientUser.id }, data: { isActive: false } })
+    expect((await getClientReadScope(clientUser.id)).clientIds).toEqual([])
   })
 })
 

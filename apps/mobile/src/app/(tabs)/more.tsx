@@ -19,7 +19,8 @@ export default function More() {
   const { accounts, activeId } = useSession()
   const active = accounts.find((a) => a.id === activeId)
   const lockOn = useLockOn()
-  const companyId = useCompany(activeId ?? '').company?.id
+  const company = useCompany(activeId ?? '').company
+  const companyId = company?.id
   const processes = useProcesses(activeId ?? '', companyId).data
   const openRequests = useRequests(activeId ?? '', companyId).data?.filter(isRequestOpen).length
 
@@ -68,8 +69,8 @@ export default function More() {
       <Card>
         <Row title="Meus dados" detail="Nome, telefone, senha e aparência" lead={<Icon name="person" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/profile')} />
         <Row title="Minhas contabilidades" detail="Trocar ou entrar em outra" lead={<Icon name="swap" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/offices')} />
-        <Row title="Processos" detail={processes && `${processes.filter((p) => !isFinished(p)).length} em andamento`} lead={<Icon name="steps" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/processes')} />
-        <Row title="Solicitações" detail={openRequests === undefined ? undefined : openRequests === 1 ? '1 aberta' : `${openRequests} abertas`} lead={<Icon name="plus" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/requests')} />
+        <Row title="Processos" detail={company?.closed ? undefined : processes && `${processes.filter((p) => !isFinished(p)).length} em andamento`} lead={<Icon name="steps" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/processes')} />
+        <Row title="Solicitações" detail={openRequests === undefined || company?.closed ? undefined : openRequests === 1 ? '1 aberta' : `${openRequests} abertas`} lead={<Icon name="plus" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/requests')} />
         {push !== 'unavailable' && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <Icon name="bell" color={colors.accent} />

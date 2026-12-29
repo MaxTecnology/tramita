@@ -4,6 +4,7 @@ import { Paperclip } from 'lucide-react'
 import { api } from '@/lib/api'
 import { mensagemDeErro } from '@/lib/utils'
 import { UPLOAD_ACCEPT } from '@/lib/upload'
+import { useReadOnly } from '@/components/shared/read-only'
 import type { RequestAttachment } from '@/types'
 
 export function formatSize(bytes: number): string {
@@ -20,7 +21,8 @@ export async function uploadRequestAttachment(requestId: string, file: File) {
 
 // Files of a client request: the office downloads them; the client adds more while it is under
 // evaluation (pending or waiting for information)
-export function RequestAttachments({ requestId, attachments, canUpload }: { requestId: string; attachments: RequestAttachment[]; canUpload: boolean }) {
+export function RequestAttachments({ requestId, attachments, canUpload: open }: { requestId: string; attachments: RequestAttachment[]; canUpload: boolean }) {
+  const canUpload = !useReadOnly() && open
   const qc = useQueryClient()
   const upload = useMutation({
     mutationFn: (file: File) => uploadRequestAttachment(requestId, file),

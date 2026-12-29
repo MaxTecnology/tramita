@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { getClientAccessScope } from '@/modules/client-users/client-access'
+import { getClientReadScope } from '@/modules/client-users/client-access'
 import { clientRequestLink, clientTaskLink } from '@/modules/inbox/inbox-events'
 import { unreadByTask } from './portal-overview.service'
 
@@ -59,7 +59,7 @@ export async function listConversations(
   clientUserId: string,
   include: { taskId?: string; requestId?: string } = {},
 ) {
-  const scope = await getClientAccessScope(clientUserId)
+  const scope = await getClientReadScope(clientUserId)
   const departmentIds = [...(scope.departmentIdsByClient.get(clientId) ?? [])]
   if (departmentIds.length === 0) return { items: [], hasMore: false }
 

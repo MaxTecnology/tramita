@@ -7,7 +7,7 @@ import { checkSubscription } from '@/middlewares/checkSubscription'
 import { AppError } from '@/errors/AppError'
 import { readUpload, DEFAULT_MAX_UPLOAD_BYTES, type UploadedFile } from '@/lib/read-upload'
 import { prisma } from '@/lib/prisma'
-import { canSeeTask, getClientAccessScope } from '@/modules/client-users/client-access'
+import { canSeeTask, getClientAccessScope, getClientReadScope } from '@/modules/client-users/client-access'
 import { getTaskHistory, listAccessibleClients, listRequestableServices } from './portal.service'
 import { z } from 'zod'
 import { createRequestSchema } from '@/modules/requests/requests.schema'
@@ -78,7 +78,7 @@ export async function portalRoutes(app: FastifyInstance) {
   app.get('/departments', async (request, reply) => {
     const { clientId } = request.query as { clientId?: string }
     if (!clientId) throw new AppError(400, 'clientId é obrigatório')
-    const scope = await getClientAccessScope(request.user.sub)
+    const scope = await getClientReadScope(request.user.sub)
     const departmentIds = scope.departmentIdsByClient.get(clientId)
     if (!departmentIds) throw new AppError(404, 'Empresa não encontrada')
     return reply.send(
@@ -113,7 +113,7 @@ export async function portalRoutes(app: FastifyInstance) {
   app.get('/requests', async (request, reply) => {
     const { clientId } = request.query as { clientId?: string }
     if (!clientId) throw new AppError(400, 'clientId é obrigatório')
-    const scope = await getClientAccessScope(request.user.sub)
+    const scope = await getClientReadScope(request.user.sub)
     if (!scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
     // Só solicitações dos departamentos a que este usuário tem acesso nesta empresa.
     const departmentIds = [...(scope.departmentIdsByClient.get(clientId) ?? [])]
@@ -122,7 +122,7 @@ export async function portalRoutes(app: FastifyInstance) {
 
   app.get('/requests/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const scope = await getClientAccessScope(request.user.sub)
+    const scope = await getClientReadScope(request.user.sub)
     const found = await getRequestById(id, request.user.organizationId!)
     if (!canSeeTask(scope, found.clientId, found.departmentId)) throw new AppError(404, 'Solicitação não encontrada')
     return reply.send(found)
@@ -155,15 +155,16 @@ export async function portalRoutes(app: FastifyInstance) {
     return reply.status(201).send(attachment)
   })
 
-  async function assertClientInScope(clientUserId: string, clientId: string) {
-    const scope = await getClientAccessScope(clientUserId)
+  // For the routes that only read
+  async function assertCanReadClient(clientUserId: string, clientId: string) {
+    const scope = await getClientReadScope(clientUserId)
     if (!scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
   }
 
   app.get('/home', async (request, reply) => {
     const result = portalClientQuerySchema.safeParse(request.query)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    await assertClientInScope(request.user.sub, result.data.clientId)
+    await assertCanReadClient(request.user.sub, result.data.clientId)
     return reply.send(await getPortalHome(request.user.organizationId!, result.data.clientId, request.user.sub))
   })
 
@@ -171,21 +172,21 @@ export async function portalRoutes(app: FastifyInstance) {
     const result = conversationsQuerySchema.safeParse(request.query)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     const { clientId, ...include } = result.data
-    await assertClientInScope(request.user.sub, clientId)
+    await assertCanReadClient(request.user.sub, clientId)
     return reply.send(await listConversations(request.user.organizationId!, clientId, request.user.sub, include))
   })
 
   app.get('/document-requests/months', async (request, reply) => {
     const result = portalClientQuerySchema.safeParse(request.query)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    await assertClientInScope(request.user.sub, result.data.clientId)
+    await assertCanReadClient(request.user.sub, result.data.clientId)
     return reply.send(await listDocumentRequestMonths(request.user.organizationId!, result.data.clientId, request.user.sub))
   })
 
   app.get('/document-requests', async (request, reply) => {
     const result = documentRequestsQuerySchema.safeParse(request.query)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
-    await assertClientInScope(request.user.sub, result.data.clientId)
+    await assertCanReadClient(request.user.sub, result.data.clientId)
     return reply.send(await listDocumentRequestsByMonth(request.user.organizationId!, result.data.clientId, request.user.sub, result.data.competence))
   })
 
@@ -209,7 +210,7 @@ export async function portalRoutes(app: FastifyInstance) {
     const result = portalProtocolsQuerySchema.safeParse(request.query)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     const { clientId, dueFrom, dueTo, ...filters } = result.data
-    const scope = await getClientAccessScope(request.user.sub)
+    const scope = await getClientReadScope(request.user.sub)
     if (!scope.clientIds.includes(clientId)) throw new AppError(404, 'Empresa não encontrada')
     return reply.send(
       await listProtocolsForClient(request.user.organizationId!, clientId, request.user.sub, {

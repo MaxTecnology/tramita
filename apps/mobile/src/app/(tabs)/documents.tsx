@@ -9,6 +9,7 @@ import { useCompany, useDepartments, useDocuments, type DocumentFilters, type Po
 import { useSession } from '@/lib/session'
 import { Button, Chip, Field, IconBox, ListItem, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -75,6 +76,7 @@ function DocumentsList({ accountId, clientId, company, refreshCompanies }: { acc
             <Title>Documentos</Title>
             <Txt size={15} tone="muted">{company ?? 'Guias e arquivos que o escritório enviou'}</Txt>
           </View>
+          <ClosedNotice accountId={accountId} clientId={clientId} />
           <Field label="Buscar" placeholder="Nome do documento" value={typed} onChangeText={setTyped} returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {SITUATIONS.map((s) => {

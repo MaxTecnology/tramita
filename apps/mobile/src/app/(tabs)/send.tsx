@@ -11,6 +11,7 @@ import { ApprovalRequest } from '@/ui/ApprovalRequest'
 import { AskedDocument } from '@/ui/AskedDocument'
 import { Button, Card, Chip, Notice, Row, Tag, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
+import { ClosedNotice, OfCompany, useReadOnly } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -25,7 +26,7 @@ function SendOf({ accountId, orgName, several }: { accountId: string; orgName: s
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { query, company, companies } = useCompany(accountId)
-  if (company) return <Months key={company.id} accountId={accountId} orgName={orgName} clientId={company.id} about={[several && `Para ${orgName}`, companies.length > 1 && company.name].filter(Boolean).join(', ')} refreshCompanies={query.refetch} />
+  if (company) return <OfCompany accountId={accountId} clientId={company.id}><Months key={company.id} accountId={accountId} orgName={orgName} clientId={company.id} about={[several && `Para ${orgName}`, companies.length > 1 && company.name].filter(Boolean).join(', ')} refreshCompanies={query.refetch} /></OfCompany>
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, padding: 20, paddingTop: insets.top + 20, gap: 16 }}>
       <Title>Enviar</Title>
@@ -36,7 +37,8 @@ function SendOf({ accountId, orgName, several }: { accountId: string; orgName: s
   )
 }
 
-const monthLabel = (competence: string, pending: number | undefined) => {
+const monthLabel = (competence: string, pending: number | undefined, readOnly: boolean) => {
+  if (readOnly) return competenceOf(`${competence}-01`)
   const waiting = pending === undefined ? 'nada pedido' : pending === 0 ? 'em dia' : pending === 1 ? '1 pendente' : `${pending} pendentes`
   return `${competenceOf(`${competence}-01`)}, ${waiting}`
 }
@@ -45,6 +47,7 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const readOnly = useReadOnly()
   const navigation = useNavigation<{ setParams: (params: object) => void }>()
   const linked = useLocalSearchParams<{ competence?: string | string[]; task?: string | string[] }>()
   const wanted = typeof linked.competence === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(linked.competence) ? linked.competence : null
@@ -88,6 +91,7 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
           <Title>Enviar</Title>
           <Txt size={15} tone="muted">{about || 'O que o escritório pediu a você'}</Txt>
         </View>
+        <ClosedNotice accountId={accountId} clientId={clientId} />
         {inProcesses > 0 && (
           <Card>
             <Row title={inProcesses === 1 ? '1 documento pedido em processos' : `${inProcesses} documentos pedidos em processos`} detail="Ver processos" right={<Icon name="chevron" size={18} color={colors.muted} />} last onPress={() => router.push('/processes')} />
@@ -95,12 +99,12 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
         )}
         {options.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
-            {options.map((m) => <Chip key={m.competence} label={monthLabel(m.competence, m.pending)} selected={m.competence === chosen} onPress={() => setChosen(m.competence)} />)}
+            {options.map((m) => <Chip key={m.competence} label={monthLabel(m.competence, m.pending, readOnly)} selected={m.competence === chosen} onPress={() => setChosen(m.competence)} />)}
           </ScrollView>
         )}
         {failed && <><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={() => void refresh()} /></>}
         {!failed && !nothingYet && !asked.data && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}
-        {nothingYet && inProcesses === 0 && <Txt tone="muted">Quando o escritório precisar de algo, aparece aqui.</Txt>}
+        {nothingYet && inProcesses === 0 && <Txt tone="muted">{readOnly ? 'Nenhum documento pedido.' : 'Quando o escritório precisar de algo, aparece aqui.'}</Txt>}
         {asked.data && tasks.length === 0 && <Txt tone="muted">Nada pedido pelo escritório neste mês.</Txt>}
         {chosen && sorted.map((t) => <Task key={t.taskId} accountId={accountId} orgName={orgName} clientId={clientId} competence={chosen} task={t} readAt={asked.dataUpdatedAt} />)}
       </ScrollView>

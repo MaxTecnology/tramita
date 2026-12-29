@@ -4,7 +4,7 @@ import { AppError } from '@/errors/AppError'
 import { publishOrgEvent } from '@/lib/sse'
 import { enqueueNotification } from '@/lib/queue'
 import { onRequestComment } from '@/modules/inbox/inbox-events'
-import { canSeeTask, getClientAccessScope } from '@/modules/client-users/client-access'
+import { canSeeTask, getClientAccessScope, getClientReadScope } from '@/modules/client-users/client-access'
 import type { CreateRequestCommentBody } from './request-comments.schema'
 
 interface CommentActor {
@@ -27,7 +27,7 @@ export async function listRequestComments(
   // checagem de escopo mais adiante — hoje a rota sempre passa clientUserId quando role é
   // CLIENT, mas o service não deve depender disso pra se manter seguro.
   if (role === 'CLIENT' && !clientUserId) throw new AppError(404, 'Solicitação não encontrada')
-  const scope = role === 'CLIENT' ? await getClientAccessScope(clientUserId!) : null
+  const scope = role === 'CLIENT' ? await getClientReadScope(clientUserId!) : null
 
   const request = await prisma.request.findFirst({ where: { id: requestId, organizationId } })
   if (!request) throw new AppError(404, 'Solicitação não encontrada')

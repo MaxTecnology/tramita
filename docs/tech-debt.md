@@ -1016,3 +1016,12 @@ foi enviado nesse ponto. Para resolver: guardar os dois como os outros (`src/lib
   o cadastro feito pelo admin precisa fazer o mesmo.
 - Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
   miniatura na lista de aplicativos abertos.
+
+## Avisos por evento a empresa desativada (2026-12-29)
+
+Quando o escritório desativa uma empresa, as tarefas abertas dela não mudam, e o que a equipe fizer nelas (comentário, pedido de aprovação,
+guia nova, recusa de documento) continua avisando o cliente no sino, no push, por e-mail e por WhatsApp. O cliente abre em modo de consulta
+e não consegue responder. Lembrete de vencimento e avisos de recorrentes já não saem. Já era assim antes do modo de consulta.
+
+Falta decidir com o Max: parar todos, ou manter só o de documento novo (a guia final pode sair depois da desativação). Ponto da mudança:
+`clientUsersFor` (`modules/inbox/inbox.service.ts`) e `resolveClientRecipients` (`modules/notifications/client-recipients.ts`).

@@ -128,7 +128,13 @@ export default function ClientUserForm() {
     setDraftDepartmentId('')
   }
 
-  function clientName(id: string) { return clients.find((c) => c.id === id)?.name ?? id }
+  // The list has only the active ones; a deactivated one comes with the person's own accesses
+  function clientName(id: string) {
+    const known = clients.find((c) => c.id === id)?.name
+    if (known) return known
+    const own = clientUser?.accesses.find((a) => a.clientId === id)?.client
+    return own ? `${own.name}${own.isActive ? '' : ' (desativado)'}` : id
+  }
   function departmentName(id: string) { return departments.find((d) => d.id === id)?.name ?? id }
 
   if (clientUserQuery.isLoadingError) return <LoadError what="o acesso" query={clientUserQuery} />

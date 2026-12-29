@@ -3,7 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { publishBoardEvent } from '@/lib/sse'
 import { enqueueNotification } from '@/lib/queue'
 import { onTaskComment } from '@/modules/inbox/inbox-events'
-import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
+import { getClientAccessScope, getClientReadScope, canSeeTask } from '@/modules/client-users/client-access'
 import type { CreateCommentBody } from './comments.schema'
 
 interface CommentActor {
@@ -24,7 +24,7 @@ export async function listComments(
   clientUserId?: string,
 ) {
   // For CLIENT role, restrict to tasks whose board belongs to a client this ClientUser can access
-  const scope = role === 'CLIENT' && clientUserId ? await getClientAccessScope(clientUserId) : null
+  const scope = role === 'CLIENT' && clientUserId ? await getClientReadScope(clientUserId) : null
   const boardWhere = scope ? { organizationId, clientId: { in: scope.clientIds } } : { organizationId }
 
   const task = await prisma.task.findFirst({

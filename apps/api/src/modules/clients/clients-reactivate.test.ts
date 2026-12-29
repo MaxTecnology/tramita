@@ -41,7 +41,7 @@ describe('reativar cliente', () => {
 })
 
 describe('portal de cliente desativado', () => {
-  it('the portal user stops seeing the deactivated client, and sees it again after reactivation', async () => {
+  it('the portal user sees the deactivated client as closed, and as in use again after reactivation', async () => {
     const { createTestDepartment, createTestClientUser, grantClientAccess } = await import('@/test/helpers')
     const s = await setup()
     const dept = await createTestDepartment(s.org.id)
@@ -50,13 +50,13 @@ describe('portal de cliente desativado', () => {
     await grantClientAccess(clientUser.id, client.id, dept.id)
     const login = await app.inject({ method: 'POST', url: '/auth/login', payload: { email: clientUser.email, password } })
     const portal = `Bearer ${JSON.parse(login.body).accessToken}`
-    const seen = async () => ((await app.inject({ method: 'GET', url: '/portal/clients', headers: { authorization: portal } })).json() as { id: string }[]).map((c) => c.id)
+    const seen = async () => ((await app.inject({ method: 'GET', url: '/portal/clients', headers: { authorization: portal } })).json() as { id: string; closed: boolean }[]).map((c) => ({ id: c.id, closed: c.closed }))
 
-    expect(await seen()).toEqual([client.id])
+    expect(await seen()).toEqual([{ id: client.id, closed: false }])
     await app.inject({ method: 'DELETE', url: `/clients/${client.id}`, headers: { authorization: s.auth } })
-    expect(await seen()).toEqual([])
+    expect(await seen()).toEqual([{ id: client.id, closed: true }])
     await reactivate(s.auth, client.id)
-    expect(await seen()).toEqual([client.id])
+    expect(await seen()).toEqual([{ id: client.id, closed: false }])
   })
 })
 
