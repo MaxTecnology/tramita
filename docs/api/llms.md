@@ -8479,7 +8479,7 @@ no additional properties
 - **Path:** `/client-users/{id}/invite`
 - **Tags:** Usuários do portal
 
-Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.
+Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha ou só acompanha clientes desativados; 429 se reenviado há menos de 1 minuto.
 
 **Quem pode:** Admin, Gerente
 

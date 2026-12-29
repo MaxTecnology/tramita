@@ -74,7 +74,7 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /client-users/invites/runs/:id/pause': { summary: 'Pausar o envio de convites', description: '409 se não está em andamento.' },
   'POST /client-users/invites/runs/:id/resume': { summary: 'Continuar o envio de convites', description: '409 se não está pausado.' },
   'POST /client-users/invites/runs/:id/cancel': { summary: 'Cancelar o envio de convites', description: 'Quem já recebeu continua com o convite. 409 se já terminou.' },
-  'POST /client-users/:id/invite': { summary: 'Reenviar convite do portal', description: 'Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.' },
+  'POST /client-users/:id/invite': { summary: 'Reenviar convite do portal', description: 'Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha ou só acompanha clientes desativados; 429 se reenviado há menos de 1 minuto.' },
   'PATCH /client-users/:id': { summary: 'Alterar usuário do portal', body: updateClientUserSchema },
   'DELETE /client-users/:id': { summary: 'Remover usuário do portal' },
 
