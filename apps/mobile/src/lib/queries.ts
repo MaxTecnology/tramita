@@ -43,7 +43,7 @@ export function useForgetWhoLeft(): void {
 
 // Every key starts with the access in use: what one office sent never shows under another
 export function useCompanies(accountId: string) {
-  return useQuery({ queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients') })
+  return useQuery({ queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients'), enabled: accountId !== '' })
 }
 
 // The company on screen: the one chosen or, if the person no longer has it, the first
@@ -82,6 +82,9 @@ export interface PortalDocument {
 }
 export interface PortalDocumentDetail extends PortalDocument {
   number: string
+  clientId: string
+  // null: the client does not see the task this document came from
+  conversationTaskId: string | null
   content: string | null
   attachment: { filename: string } | null
   paymentProof: { filename: string } | null

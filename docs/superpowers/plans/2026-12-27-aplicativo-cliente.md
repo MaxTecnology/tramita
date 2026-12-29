@@ -106,9 +106,10 @@ verdade, a parte de maior risco.
 ### 5. Telas
 - [x] Documentos (busca, situação, competência, departamento), guia (abrir o arquivo, marcar como paga, desfazer, histórico) e
       Início abrindo guias e documentos.
-- [ ] Comprovante de pagamento (com a tela de Enviar: mesma câmera e arquivos) e "Pedir guia atualizada" (com Conversas).
+- [x] Conversas (lista, não lidas, escrever, remover, atualiza sozinha enquanto aberta) e "Pedir guia atualizada".
+- [ ] Comprovante de pagamento (com a tela de Enviar: mesma câmera e arquivos).
 - [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
-- [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
+- [ ] Processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
 - [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.
 - [ ] Toque numa notificação abre a empresa e o item dela (hoje abre só a contabilidade).

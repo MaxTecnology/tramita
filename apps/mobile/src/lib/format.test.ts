@@ -1,4 +1,4 @@
-import { competenceOf, dayAndMonth, daysUntil, formatBRL, fullDay, nearDate, toApiAmount, toInputAmount } from './format'
+import { competenceOf, dayAndMonth, daysUntil, formatBRL, excerpt, fullDay, nearDate, toApiAmount, toInputAmount, whenOf } from './format'
 
 const now = new Date(2026, 11, 27, 23, 30)
 
@@ -21,6 +21,13 @@ describe('datas e valores', () => {
     expect(['1.234,56', 'R$ 1234,5', '7', '007,10'].map(toApiAmount)).toEqual(['1234.56', '1234.50', '7.00', '7.10'])
     expect(['', '0', '0,00', '12.8,4', '1,234', '1234.56', '-5', 'abc'].map(toApiAmount)).toEqual(Array(8).fill(null))
     expect(toInputAmount('1284.6')).toBe('1.284,60')
+  })
+
+  it('a message says the hour today and the date before that, in one short line', () => {
+    expect(whenOf(new Date(2026, 11, 27, 9, 5).toISOString(), now)).toBe('09:05')
+    expect(whenOf(new Date(2026, 11, 26, 23, 59).toISOString(), now)).toBe('26/12/2026')
+    expect(excerpt(' Oi,\n tudo  bem? ')).toBe('Oi, tudo bem?')
+    expect(excerpt('a'.repeat(200))).toBe(`${'a'.repeat(80)}...`)
   })
 
   it('days and months of the office are never moved by the time zone', () => {

@@ -41,7 +41,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         {...props}
-        style={[styles.field, { borderColor: focused ? colors.accent : colors.border, backgroundColor: colors.surface, color: colors.text }]}
+        style={[styles.field, props.multiline && styles.multiline, { borderColor: focused ? colors.accent : colors.border, backgroundColor: colors.surface, color: colors.text }]}
       />
     </View>
   )
@@ -111,6 +111,19 @@ export function Tag({ tone, children }: { tone: Tone; children: string }) {
   return <View style={[styles.tag, { backgroundColor: colors[TONES[tone].bg] }]}><Txt size={13} weight={700} tone={TONES[tone].text}>{children}</Txt></View>
 }
 
+export function Count({ children }: { children: number }) {
+  const colors = useColors()
+  return <View style={[styles.count, { backgroundColor: colors.button }]}><Txt size={13} weight={700} tone="onButton">{children}</Txt></View>
+}
+
+// A Card for lists that may be long: each item draws its own piece of it
+export function ListItem({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
+  const colors = useColors()
+  const top = first ? 18 : 0
+  const bottom = last ? 18 : 0
+  return <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomLeftRadius: bottom, borderBottomRightRadius: bottom }}>{children}</View>
+}
+
 export function Chip({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected?: boolean; onPress: () => void }) {
   const colors = useColors()
   return (
@@ -136,10 +149,12 @@ export function BackButton({ onPress }: { onPress: () => void }) {
 export const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   field: { minHeight: 54, borderRadius: 14, borderWidth: 1.5, paddingHorizontal: 16, fontFamily: FONT[500], fontSize: 16 },
+  multiline: { paddingVertical: 14, minHeight: 78, maxHeight: 140, textAlignVertical: 'top' },
   notice: { borderRadius: 14, padding: 14 },
   card: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60 },
   tag: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  count: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start', paddingRight: 12 },
   leaf: { width: 50, minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

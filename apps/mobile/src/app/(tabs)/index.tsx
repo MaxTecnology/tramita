@@ -10,6 +10,7 @@ import { chooseCompany, dismissNotice, useSession } from '@/lib/session'
 import { Button, Card, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
 import { useColors } from '@/ui/theme'
+import { usePull } from '@/ui/usePull'
 
 // Someone with dozens of companies still finds their own list on the screen
 const OTHERS_SHOWN = 3
@@ -82,7 +83,8 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
   const home = useHome(accountId, company?.id)
   const office = useOffice(accountId)
   const failed = companies.error ?? home.error
-  const refresh = () => void Promise.all([companies.refetch(), office.refetch(), queries.refetchQueries({ queryKey: [accountId, 'home'] })])
+  const refresh = () => Promise.all([companies.refetch(), office.refetch(), queries.refetchQueries({ queryKey: [accountId, 'home'] })])
+  const pull = usePull(refresh)
 
   const more = waitingElsewhere.length - OTHERS_SHOWN
   const chevron = <Icon name="chevron" size={18} color={colors.muted} />
@@ -92,7 +94,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
       testID="home"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: 24 }}
-      refreshControl={<RefreshControl refreshing={home.isRefetching || companies.isRefetching} onRefresh={refresh} tintColor={colors.accent} progressViewOffset={insets.top} />}
+      refreshControl={<RefreshControl {...pull} />}
     >
       <View style={[styles.band, { backgroundColor: colors.band, paddingTop: insets.top + 12 }]}>
         <View style={styles.top}>

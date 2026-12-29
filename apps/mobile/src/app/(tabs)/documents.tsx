@@ -7,9 +7,10 @@ import { situationOf } from '@/lib/documents'
 import { competenceOf, formatBRL, fullDay, shortDate } from '@/lib/format'
 import { useCompany, useDepartments, useDocuments, type DocumentFilters, type PortalDocument } from '@/lib/queries'
 import { useSession } from '@/lib/session'
-import { Button, Chip, Field, IconBox, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
+import { Button, Chip, Field, IconBox, ListItem, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
 import { useColors } from '@/ui/theme'
+import { usePull } from '@/ui/usePull'
 
 const TYPING_MS = 400
 const SITUATIONS = [{ label: 'Todos' }, { label: 'A pagar', value: 'unpaid' }, { label: 'Pagos', value: 'paid' }] as const
@@ -60,7 +61,8 @@ function DocumentsList({ accountId, clientId, company, refreshCompanies }: { acc
 
   const inUse = [filters.competence, filters.departmentId].filter(Boolean).length
   const { competence } = filters
-  const refresh = () => void Promise.all([refreshCompanies(), documents.refetch(), departments.refetch()])
+  const refresh = () => Promise.all([refreshCompanies(), documents.refetch(), departments.refetch()])
+  const pull = usePull(refresh)
 
   return (
     <FlatList
@@ -68,7 +70,7 @@ function DocumentsList({ accountId, clientId, company, refreshCompanies }: { acc
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 20, paddingTop: insets.top + 20 }}
       keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={documents.isRefetching && !documents.isPlaceholderData} onRefresh={refresh} tintColor={colors.accent} progressViewOffset={insets.top} />}
+      refreshControl={<RefreshControl {...pull} />}
       data={documents.data ?? []}
       keyExtractor={(d) => d.id}
       renderItem={({ item, index }) => (
@@ -134,9 +136,8 @@ function DocumentRow({ document: d, first, last, onPress }: { document: PortalDo
     d.dueDate && `${late ? 'venceu' : 'vence'} ${fullDay(d.dueDate)}`,
     d.fileUpdatedAt && `atualizado em ${shortDate(d.fileUpdatedAt)}`,
   ]
-  const round = 18
   return (
-    <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, borderTopLeftRadius: first ? round : 0, borderTopRightRadius: first ? round : 0, borderBottomLeftRadius: last ? round : 0, borderBottomRightRadius: last ? round : 0 }}>
+    <ListItem first={first} last={last}>
       <Row
         lead={<IconBox name="doc" bg={TONES[tone].bg} color={TONES[tone].text} />}
         title={d.title}
@@ -147,6 +148,6 @@ function DocumentRow({ document: d, first, last, onPress }: { document: PortalDo
         last={last}
         onPress={onPress}
       />
-    </View>
+    </ListItem>
   )
 }

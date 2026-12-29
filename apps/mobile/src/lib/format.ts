@@ -44,6 +44,16 @@ export function dateAndTime(moment: string): string {
   return `${shortDate(moment)} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+// "14:32" today, the date otherwise
+export const whenOf = (moment: string, now = new Date()) =>
+  new Date(moment).toDateString() === now.toDateString() ? dateAndTime(moment).slice(11) : shortDate(moment)
+
+// The beginning of a message, in one line
+export function excerpt(text: string, max = 80): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > max ? `${line.slice(0, max).trimEnd()}...` : line
+}
+
 // What the person types ("1.234,56") → "1234.56", or null when it is not an amount above zero
 export function toApiAmount(input: string): string | null {
   const value = input.replace(/R\$\s*/i, '').trim()

@@ -8,6 +8,7 @@ const PATHS = {
   more: 'M4 7h16 M4 12h16 M4 17h16',
   swap: 'M7 4L3 8l4 4 M3 8h14 M17 12l4 4-4 4 M21 16H7',
   chevron: 'M9 5l7 7-7 7',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z',
   back: 'M15 5l-7 7 7 7',
   ok: 'M5 12l5 5 9-10',
   plus: 'M12 5v14 M5 12h14',

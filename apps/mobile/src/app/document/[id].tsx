@@ -9,6 +9,7 @@ import { useDocument, useFile, usePayment, type PortalDocumentDetail } from '@/l
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
 import { useColors } from '@/ui/theme'
+import { usePull } from '@/ui/usePull'
 
 export default function Document() {
   const { activeId } = useSession()
@@ -21,6 +22,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const query = useDocument(accountId, id)
+  const pull = usePull(query.refetch)
   // Cancelled by the office: what was on screen no longer counts
   const gone = query.error instanceof ApiError && query.error.status === 404
   const doc = gone ? undefined : query.data
@@ -30,7 +32,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, gap: 16 }}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.accent} progressViewOffset={insets.top} />}
+        refreshControl={<RefreshControl {...pull} />}
       >
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/documents'))} />
         {gone && <Txt tone="muted">Este documento não está mais disponível.</Txt>}
@@ -43,7 +45,8 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
 }
 
 function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDetail }) {
-  const { label, tone } = situationOf(doc)
+  const router = useRouter()
+  const { label, tone, late } = situationOf(doc)
   // One each: a lost answer of the payment is not an error of undoing it
   const payment = usePayment(accountId, doc.id)
   const undoing = usePayment(accountId, doc.id)
@@ -52,6 +55,14 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
     { text: 'Cancelar', style: 'cancel' },
     { text: 'Desfazer', style: 'destructive', onPress: () => { payment.reset(); undoing.mutate(null) } },
   ])
+  const talk = doc.requiresPayment && !doc.paidAt ? doc.conversationTaskId : null
+  const askForAnother = (taskId: string) => router.push({
+    pathname: '/conversation/[id]',
+    params: {
+      id: taskId, kind: 'task', clientId: doc.clientId,
+      draft: late && doc.dueDate ? `A guia "${doc.title}" venceu em ${fullDay(doc.dueDate)}. Pode enviar uma atualizada?` : `Pode enviar a guia "${doc.title}" atualizada?`,
+    },
+  })
   const facts = [
     ['Vencimento', doc.dueDate && fullDay(doc.dueDate)],
     ['Competência', doc.competence && competenceOf(doc.competence)],
@@ -71,6 +82,7 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
       {doc.requiresPayment && <Amount doc={doc} />}
       {doc.attachment && <Button label="Abrir o arquivo" busy={file.isPending} onPress={() => file.mutate()} />}
       {file.isError && <Notice>{file.error instanceof ApiError ? file.error.message : 'Não foi possível abrir o arquivo. Tente de novo.'}</Notice>}
+      {talk && <Button kind="plain" label="Pedir guia atualizada" onPress={() => askForAnother(talk)} />}
       {/* Mounted again when the office corrects the amount: the one typed before was for the old one */}
       {doc.requiresPayment && !doc.paidAt && <PayForm key={doc.amount} amount={doc.amount} payment={payment} onPay={(value) => { undoing.reset(); payment.mutate(value) }} />}
       {doc.paidAt && (

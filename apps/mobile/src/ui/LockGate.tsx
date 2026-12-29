@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import * as ScreenCapture from 'expo-screen-capture'
-import { isLockOn, loadLock, mustLock, unlock, useLockOn } from '@/lib/lock'
+import { CoveredContext, isLockOn, loadLock, mustLock, unlock, useLockOn } from '@/lib/lock'
 import { getState, signOut, useSession } from '@/lib/session'
 import { Button, Notice, Txt } from '@/ui/kit'
 import { TramitaSymbol } from '@/ui/Icon'
@@ -106,7 +106,9 @@ export function LockGate({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       {(opened || !locked) && (
-        <View style={{ flex: 1 }} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>{children}</View>
+        <View style={{ flex: 1 }} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+          <CoveredContext value={hidden}>{children}</CoveredContext>
+        </View>
       )}
       {hidden && (
         <View style={[StyleSheet.absoluteFill, styles.cover]}>

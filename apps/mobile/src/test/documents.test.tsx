@@ -16,7 +16,7 @@ const GUIDE = {
 const PAPER = { ...GUIDE, id: 'd-2', title: 'Contrato social', dueDate: null, competence: null, requiresPayment: false, amount: null }
 const DETAIL = {
   ...GUIDE, clientId: COMPANY.id, content: 'Pagar no banco.', attachment: { filename: 'das.pdf', mimeType: 'application/pdf' },
-  paymentProof: null, paidBy: null as { name: string } | null, conversationTaskId: 't-1',
+  paymentProof: null, paidBy: null as { name: string } | null, conversationTaskId: 't-1' as string | null,
   events: [{ type: 'SENT', actorName: 'Bruno Lima', actorType: 'user', detail: null, createdAt: '2020-12-01T12:00:00.000Z' }],
 }
 const PAID = { ...DETAIL, paidAt: '2020-12-20T12:00:00.000Z', paidAmount: '1300.00', paidBy: { name: 'Ana Ribeiro' } }
