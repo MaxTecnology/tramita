@@ -6,10 +6,12 @@ import { askConfirm } from '@/components/ui/app-dialogs'
 const EVENTS = [
   'TASK_CREATED', 'RECURRING_TASKS_CREATED', 'RECURRING_TASKS_ADJUSTED', 'RECURRING_TASKS_COMPLETED', 'TASK_MOVED', 'TASK_COMPLETED', 'TASK_COMMENT_ADDED', 'TASK_BLOCKED',
   'DOCUMENT_REJECTED', 'REQUEST_CREATED', 'REQUEST_APPROVED', 'REQUEST_REJECTED',
-  'REQUEST_NEEDS_INFO', 'REQUEST_COMMENT_ADDED', 'REQUEST_CANCELLED', 'PROTOCOL_CREATED', 'PROTOCOL_UPDATED',
+  'REQUEST_NEEDS_INFO', 'REQUEST_COMMENT_ADDED', 'REQUEST_CANCELLED', 'PROTOCOL_CREATED', 'PROTOCOL_UPDATED', 'DUE_REMINDER',
   'RECURRING_GENERATION_FAILED', 'SLA_DIGEST', 'TASK_ASSUMED', 'APPROVAL_REQUESTED', 'APPROVAL_CHANGES_REQUESTED',
 ] as const
 const CHANNELS = ['WHATSAPP', 'EMAIL'] as const
+// Notices that never go by WhatsApp: there is no text of it to write
+const EMAIL_ONLY = new Set<string>(['DUE_REMINDER'])
 const CHANNEL_LABEL: Record<(typeof CHANNELS)[number], string> = { WHATSAPP: 'WhatsApp', EMAIL: 'E-mail' }
 
 const EVENT_LABEL: Record<string, string> = {
@@ -30,6 +32,7 @@ const EVENT_LABEL: Record<string, string> = {
   REQUEST_CANCELLED: 'Solicitação cancelada (pós-aprovação)',
   PROTOCOL_CREATED: 'Protocolo criado',
   PROTOCOL_UPDATED: 'Protocolo atualizado',
+  DUE_REMINDER: 'Lembrete de vencimento',
   RECURRING_GENERATION_FAILED: 'Falha na geração de tarefa recorrente',
   SLA_DIGEST: 'Resumo diário de prazos',
   TASK_ASSUMED: 'Tarefa assumida por um colega',
@@ -76,14 +79,14 @@ export default function Templates() {
         <div className="flex flex-col gap-4 border-b border-border px-5 py-4 sm:flex-row">
           <div className="flex-1 space-y-1">
             <label htmlFor="template-event" className="text-sm font-medium text-foreground">Aviso</label>
-            <select id="template-event" value={event} onChange={(e) => { const v = e.target.value; void change(() => setEvent(v)) }} className={selectCls}>
+            <select id="template-event" value={event} onChange={(e) => { const v = e.target.value; void change(() => { setEvent(v); if (EMAIL_ONLY.has(v)) setChannel('EMAIL') }) }} className={selectCls}>
               {EVENTS.map((e) => <option key={e} value={e}>{EVENT_LABEL[e]}</option>)}
             </select>
           </div>
           <div className="space-y-1 sm:w-44">
             <label htmlFor="template-channel" className="text-sm font-medium text-foreground">Canal</label>
             <select id="template-channel" value={channel} onChange={(e) => { const v = e.target.value; void change(() => setChannel(v)) }} className={selectCls}>
-              {CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
+              {CHANNELS.filter((c) => c === 'EMAIL' || !EMAIL_ONLY.has(event)).map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
             </select>
           </div>
         </div>

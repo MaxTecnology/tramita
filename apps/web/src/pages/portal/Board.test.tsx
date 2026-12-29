@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
 import PortalBoard from './Board'
 
+vi.mock('./Layout', () => ({ usePortalClient: () => ({ clientId: 'c1', clients: [{ id: 'c1', name: 'Padaria Central' }] }) }))
 vi.mock('@/hooks/useBoardStream', () => ({ useBoardStream: () => undefined }))
 
 const API = 'http://localhost:3000'

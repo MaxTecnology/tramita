@@ -13,6 +13,7 @@ import { openFile } from '@/ui/AskedDocument'
 import { ChosenFile } from '@/ui/ChosenFile'
 import { BackButton, Button, Card, Notice, Tag, Title, Txt, type Tone } from '@/ui/kit'
 import { PickFile } from '@/ui/PickFile'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -53,23 +54,25 @@ function RequestsOf({ accountId, orgName }: { accountId: string; orgName: string
           <Title>Solicitações</Title>
           {company && <Txt size={15} tone="muted">{company.name}</Txt>}
         </View>
-        {company && <Button label="Nova solicitação" onPress={() => router.push('/new-request')} />}
+        <ClosedNotice accountId={accountId} clientId={company?.id} />
+        {company && !company.closed && <Button label="Nova solicitação" onPress={() => router.push('/new-request')} />}
         {failed && <><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={() => void refresh()} /></>}
         {!failed && companies.data?.length === 0 && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
         {!failed && !requests.data && companies.data?.length !== 0 && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}
-        {requests.data?.length === 0 && <Txt tone="muted">Nenhuma solicitação ainda. Use o botão acima para pedir algo ao seu escritório.</Txt>}
-        {company && sorted.map((r) => <Request key={r.id} accountId={accountId} orgName={orgName} clientId={company.id} request={r} readAt={requests.dataUpdatedAt} />)}
+        {requests.data?.length === 0 && <Txt tone="muted">{company?.closed ? 'Nenhuma solicitação.' : 'Nenhuma solicitação ainda. Use o botão acima para pedir algo ao seu escritório.'}</Txt>}
+        {company && sorted.map((r) => <Request key={r.id} accountId={accountId} orgName={orgName} clientId={company.id} closed={!!company.closed} request={r} readAt={requests.dataUpdatedAt} />)}
       </ScrollView>
     </KeyboardAvoidingView>
   )
 }
 
-function Request({ accountId, orgName, clientId, request: r, readAt }: { accountId: string; orgName: string; clientId: string; request: ClientRequest; readAt: number }) {
+function Request({ accountId, orgName, clientId, closed, request: r, readAt }: { accountId: string; orgName: string; clientId: string; closed: boolean; request: ClientRequest; readAt: number }) {
   const router = useRouter()
   const uploads = useUploads(filesOf(accountId, r.id), useIsFocused())
   const send = useSendAttachment(accountId, clientId, r.id)
   const cancel = useCancelRequest(accountId, r.id)
-  const open = isRequestOpen(r)
+  const open = isRequestOpen(r) && !closed
+  const answers = r.status === 'NEEDS_INFO' && !closed
   const { label, tone } = STATUS[r.status]
   const boardId = r.status === 'CANCELLED' ? null : r.boardId
 
@@ -110,7 +113,7 @@ function Request({ accountId, orgName, clientId, request: r, readAt }: { account
         ))}
         {cancel.error && open && <Notice>{errorText(cancel.error)}</Notice>}
         <Button
-          kind={r.status === 'NEEDS_INFO' ? 'primary' : 'outline'} label={r.status === 'NEEDS_INFO' ? 'Responder' : 'Conversa'} name={`${r.status === 'NEEDS_INFO' ? 'Responder em' : 'Conversa de'} ${r.title}`}
+          kind={answers ? 'primary' : 'outline'} label={answers ? 'Responder' : 'Conversa'} name={`${answers ? 'Responder em' : 'Conversa de'} ${r.title}`}
           onPress={() => router.push({ pathname: '/conversation/[id]', params: { id: r.id, kind: 'request', clientId } })}
         />
         {boardId && <Button kind="outline" label="Ver processo" name={`Ver o processo de ${r.title}`} onPress={() => router.push({ pathname: '/process/[id]', params: { id: boardId } })} />}

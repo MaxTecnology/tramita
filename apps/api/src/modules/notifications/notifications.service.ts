@@ -4,7 +4,7 @@ import { AppError } from '@/errors/AppError'
 import { logger } from '@/lib/logger'
 import { openSecret, sealSecret, UnreadableSecretError } from '@/lib/encryption'
 import { ensureNotificationConfig } from '@/lib/notification-config'
-import { getTemplate, renderTemplate, PREVIEW_VARS, EVENT_VARIABLES } from '@/lib/template'
+import { getTemplate, renderTemplate, previewVars, EVENT_VARIABLES } from '@/lib/template'
 import { uploadFile, deleteFile } from '@/lib/b2'
 import type { TextChannel } from '@/lib/default-templates'
 import type { NotificationEvent, MessageChannel, NotificationStatus } from '@prisma/client'
@@ -59,6 +59,7 @@ export async function getConfig(organizationId: string) {
       taskAssumed: true,
       approvalRequested: true,
       approvalChangesRequested: true,
+      dueReminder: true,
       protocolWarningDays: true,
       taskBlocked: true,
       recurringGenerationFailed: true,
@@ -134,7 +135,7 @@ export async function previewTemplate(
   body?: string,
 ) {
   const templateBody = body ?? (await getTemplate(organizationId, event, channel)).body
-  return { rendered: renderTemplate(templateBody, PREVIEW_VARS) }
+  return { rendered: renderTemplate(templateBody, previewVars(event)) }
 }
 
 function providerErrorMessage(err: unknown): string {

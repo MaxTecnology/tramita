@@ -84,3 +84,16 @@ it('right after saving, switching notice does not ask (the saved text is not "un
   expect(confirmMock).not.toHaveBeenCalled()
   expect(await screen.findByDisplayValue('Texto da tarefa criada')).toBeInTheDocument()
 })
+
+it('the reminder of due dates goes only by e-mail: no WhatsApp text to write', async () => {
+  serveTwoNotices()
+  server.use(http.get(`${API}/notifications/templates/DUE_REMINDER/EMAIL`, () => HttpResponse.json({ subject: 'Lembrete', body: 'Texto do lembrete', isDefault: true, variables: VARS })))
+  renderPage()
+  await screen.findByDisplayValue('Texto da tarefa movida')
+  await userEvent.selectOptions(screen.getByLabelText('Aviso'), 'DUE_REMINDER')
+  expect(await screen.findByDisplayValue('Texto do lembrete')).toBeInTheDocument()
+  expect(screen.getByLabelText('Canal')).toHaveValue('EMAIL')
+  expect(screen.queryByRole('option', { name: 'WhatsApp' })).not.toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Aviso'), 'TASK_MOVED')
+  expect(screen.getByRole('option', { name: 'WhatsApp' })).toBeInTheDocument()
+})

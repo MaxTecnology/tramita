@@ -8,6 +8,7 @@ import { isCurrentStage, isFinished, isTaskOpen, PRIORITY, processProgress, TASK
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Progress, Row, Tag, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -44,6 +45,7 @@ function ProcessOf({ accountId, id }: { accountId: string; id: string }) {
             {p.dueDate && <Txt size={15} weight={late ? 700 : 500} tone={late ? 'dangerText' : 'muted'}>{late ? 'Venceu em' : 'Prazo'} {fullDay(p.dueDate)}</Txt>}
             <Progress value={processProgress(p)} />
           </View>
+          <ClosedNotice accountId={accountId} clientId={p.clientId} />
           <Field label="Buscar tarefa" value={search} onChangeText={setSearch} placeholder="Título da tarefa" autoCorrect={false} />
           {p.columns.map((stage) => {
             const tasks = stage.tasks.filter((t) => plain(t.title).includes(wanted))

@@ -5,6 +5,7 @@ import { useAsked, type Asked, type AskedStatus } from '@/lib/sending'
 import { Button, Notice, Tag, Txt, type Tone } from '@/ui/kit'
 import { ChosenFile } from '@/ui/ChosenFile'
 import { PickFile } from '@/ui/PickFile'
+import { useReadOnly } from '@/ui/ReadOnly'
 
 // Same words as the portal
 const STATUS: Record<AskedStatus, { label: string; tone: Tone }> = {
@@ -16,7 +17,9 @@ const STATUS: Record<AskedStatus, { label: string; tone: Tone }> = {
 }
 export const openFile = (url: string) => { Linking.openURL(url).catch(() => Alert.alert('Não foi possível abrir o arquivo', 'Tente de novo.')) }
 
-export function AskedDocument({ accountId, orgName, asked, closed, readAt, read }: { accountId: string; orgName: string; asked: Asked; closed: boolean; readAt: number; read: () => Promise<Asked | undefined> }) {
+export function AskedDocument({ accountId, orgName, asked, closed: taskClosed, readAt, read }: { accountId: string; orgName: string; asked: Asked; closed: boolean; readAt: number; read: () => Promise<Asked | undefined> }) {
+  // Nothing more is asked in a company the office deactivated either
+  const closed = useReadOnly() || taskClosed
   const { name, fileName, fileUrl } = asked
   const takes = !closed && (asked.status === 'PENDING' || asked.status === 'REJECTED' || (asked.status === 'UPLOADED' && asked.clientCanChange))
   const { file, sent, tried, sending, busy, error, choose, giveUp, send, remove, setNothing } = useAsked(accountId, asked, takes, readAt, read)

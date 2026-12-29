@@ -6,6 +6,7 @@ import { shortDate } from '@/lib/format'
 import { useDecision, type Approval } from '@/lib/sending'
 import { openFile } from '@/ui/AskedDocument'
 import { Button, Field, Notice, Tag, Txt, type Tone } from '@/ui/kit'
+import { useReadOnly } from '@/ui/ReadOnly'
 
 const MAX_NOTE = 2000
 const STATUS: Record<Approval['status'], { label: string; tone: Tone }> = {
@@ -22,8 +23,9 @@ export function ApprovalRequest({ accountId, approval: a }: { accountId: string;
   const asking = typed !== null
   const note = typed ?? ''
   const [missing, setMissing] = useState(false)
-  const open = a.status === 'PENDING' && !a.taskClosed
-  const { label, tone } = STATUS[a.status]
+  const readOnly = useReadOnly()
+  const open = a.status === 'PENDING' && !a.taskClosed && !readOnly
+  const { label, tone } = a.status === 'PENDING' && readOnly ? { label: 'Sem resposta', tone: 'neutral' as const } : STATUS[a.status]
   const by = a.decidedByName ? ` por ${a.decidedByName}` : ''
   const approve = () => Alert.alert(`Aprovar "${a.title}"?`, 'O escritório recebe a sua aprovação e segue com o trabalho.', [
     { text: 'Cancelar', style: 'cancel' },

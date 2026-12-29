@@ -7,7 +7,7 @@ import { dropMoreDocumentsNotice, enqueueNotification, saveRecurringCompletedNot
 import { publishBoardEvent } from '@/lib/sse'
 import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor, onTaskBlocked, onTaskCompleted } from '@/modules/inbox/inbox-events'
 import { resolveCompletedAt } from '@/lib/task-completion'
-import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
+import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 import type { DocumentRequirementStatus, TaskStatus } from '@prisma/client'
 import { parseMoney } from '@/lib/money'
 import { assertProtocolEditable, upsertProtocolForDeliverable, replaceProtocolFileCore, discardUploadedAttachment } from '@/modules/protocols/protocol-from-deliverable'
@@ -57,12 +57,12 @@ export async function trail(taskId: string, action: string, actor: TrailActor, f
   if (task) await publishBoardEvent(task.column.boardId, { event: 'task:updated', data: { taskId } })
 }
 
-export async function verifyTaskAccess(taskId: string, organizationId: string, clientUserId?: string) {
-  const scope = clientUserId ? await getClientAccessScope(clientUserId) : undefined
+export async function verifyTaskAccess(taskId: string, organizationId: string, clientUserId?: string, mode: ClientAccessMode = 'write') {
+  const scope = clientUserId ? await clientScopeFor(mode, clientUserId) : undefined
   const boardWhere = scope ? { organizationId, clientId: { in: scope.clientIds } } : { organizationId }
   const task = await prisma.task.findFirst({
     where: { id: taskId, column: { board: boardWhere } },
-    include: { column: { include: { board: { select: { clientId: true } } } } },
+    include: { column: { include: { board: { select: { clientId: true, client: { select: { isActive: true } } } } } } },
   })
   if (!task) throw new AppError(404, 'Tarefa não encontrada')
   // clientUserId presente = chamada vindo do portal — tarefa marcada como não-visível pro
@@ -118,7 +118,7 @@ const ATTACHMENT_FILE = { id: true, filename: true, mimeType: true, size: true, 
 const REVIEWER = { reviewedById: true } as const
 
 export async function listTaskDocuments(taskId: string, organizationId: string, clientUserId?: string) {
-  const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
+  const task = await verifyTaskAccess(taskId, organizationId, clientUserId, 'read')
   const assumed = clientUserId ? await wasAssumed(taskId) : false
 
   const [requirements, deliverables] = await Promise.all([
@@ -140,7 +140,7 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
       return {
         ...(await present({ ...r, attachment })),
         // For the portal: whether the client may still replace or take back the file
-        ...(clientUserId ? { clientCanChange: clientCanChangeFile(r.status, task.status, assumed, sentByClient) } : {}),
+        ...(clientUserId ? { clientCanChange: task.column.board.client.isActive && clientCanChangeFile(r.status, task.status, assumed, sentByClient) } : {}),
       }
     })),
     deliverables: await Promise.all(deliverables.map(present)),

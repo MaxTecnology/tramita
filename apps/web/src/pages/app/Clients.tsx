@@ -119,14 +119,14 @@ export default function Clients() {
   async function reactivate(client: Client) {
     if (!(await askConfirm({
       title: `Reativar o cliente "${client.name}"?`,
-      description: 'O portal dele reabre para os usuários de acesso, e as tarefas recorrentes voltam a ser geradas a partir deste mês. Os meses em que ficou desativado não são gerados.',
+      description: 'O portal dele volta a funcionar por completo, e as tarefas recorrentes voltam a ser geradas a partir deste mês. Os meses em que ficou desativado não são gerados.',
       confirmLabel: 'Reativar',
     }))) return
     reactivateMutation.mutate(client.id)
   }
 
   async function deactivate(client: Client) {
-    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: 'O cliente sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente nova é gerada para ele. O histórico continua registrado, e dá para reativar depois.', confirmLabel: 'Desativar', danger: true }))) return
+    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: 'O cliente sai das listas e nenhuma tarefa recorrente nova é gerada para ele. No portal, quem já tinha acesso continua vendo o histórico, só para consulta: não envia, não responde e não pede nada. Para tirar também a consulta, mude ou desative o acesso da pessoa em Configurações > Acessos ao portal. Dá para reativar depois.', confirmLabel: 'Desativar', danger: true }))) return
     setDeletingId(client.id)
     deleteMutation.mutate(client.id)
   }

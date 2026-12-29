@@ -2259,7 +2259,7 @@ Preenche razão social e endereço no cadastro, com estado e cidade (código IBG
 - **Path:** `/clients/{id}`
 - **Tags:** Clientes
 
-Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.
+Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são.
 
 **Quem pode:** Admin, Gerente
 
@@ -2406,7 +2406,7 @@ no additional properties
 - **Path:** `/clients/{id}/reactivate`
 - **Tags:** Clientes
 
-Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
+Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
 
 **Quem pode:** Admin, Gerente
 
@@ -3658,6 +3658,7 @@ no additional properties
 - **`approvalRequested`**: `boolean`
 - **`commentAdded`**: `boolean`
 - **`documentRejected`**: `boolean`
+- **`dueReminder`**: `boolean`
 - **`emailEnabled`**: `boolean`
 - **`lateClosureThresholdDays`**: `integer`, minimum: `0`, maximum: `90`
 - **`maximizebotToken`**: `string | null`, maxLength: `2000`
@@ -3710,6 +3711,7 @@ no additional properties
   "taskAssumed": true,
   "approvalRequested": true,
   "approvalChangesRequested": true,
+  "dueReminder": true,
   "protocolWarningDays": 0,
   "taskBlocked": true,
   "recurringGenerationFailed": true,
@@ -3829,7 +3831,7 @@ no additional properties
 no additional properties
 
 - **`channel` (required)**: `string`, possible values: `"WHATSAPP", "EMAIL"`
-- **`event` (required)**: `string`, possible values: `"TASK_CREATED", "RECURRING_TASKS_CREATED", "RECURRING_TASKS_ADJUSTED", "RECURRING_TASKS_COMPLETED", "TASK_MOVED", "TASK_COMPLETED", "TASK_COMMENT_ADDED", "TASK_BLOCKED", "REQUEST_CREATED", "REQUEST_APPROVED", "REQUEST_REJECTED", "RECURRING_GENERATION_FAILED", "DOCUMENT_REJECTED", "SLA_DIGEST", "REQUEST_NEEDS_INFO", "REQUEST_COMMENT_ADDED", "REQUEST_CANCELLED", "PROTOCOL_CREATED", "PROTOCOL_UPDATED", "TASK_ASSUMED", "APPROVAL_REQUESTED", "APPROVAL_CHANGES_REQUESTED"`
+- **`event` (required)**: `string`, possible values: `"TASK_CREATED", "RECURRING_TASKS_CREATED", "RECURRING_TASKS_ADJUSTED", "RECURRING_TASKS_COMPLETED", "TASK_MOVED", "TASK_COMPLETED", "TASK_COMMENT_ADDED", "TASK_BLOCKED", "REQUEST_CREATED", "REQUEST_APPROVED", "REQUEST_REJECTED", "RECURRING_GENERATION_FAILED", "DOCUMENT_REJECTED", "SLA_DIGEST", "REQUEST_NEEDS_INFO", "REQUEST_COMMENT_ADDED", "REQUEST_CANCELLED", "PROTOCOL_CREATED", "PROTOCOL_UPDATED", "TASK_ASSUMED", "APPROVAL_REQUESTED", "APPROVAL_CHANGES_REQUESTED", "DUE_REMINDER"`
 - **`body`**: `string`
 
 <a id="scalar-example-45"></a>
@@ -4042,7 +4044,7 @@ no additional properties
 - **Path:** `/portal/clients`
 - **Tags:** Portal do cliente
 
-Portal: um usuário pode acompanhar mais de uma empresa.
+Portal: um usuário pode acompanhar mais de uma empresa. `closed: true` = desativada pelo escritório: só as leituras respondem, toda gravação responde 404. As ativas vêm antes.
 
 **Quem pode:** Cliente
 
@@ -4200,6 +4202,8 @@ Só os eventos que fazem sentido para o cliente.
 - **Method:** `GET`
 - **Path:** `/portal/services`
 - **Tags:** Portal do cliente
+
+404 para empresa desativada pelo escritório.
 
 **Quem pode:** Cliente
 
@@ -4389,7 +4393,7 @@ no additional properties
 - **Path:** `/portal/home`
 - **Tags:** Portal do cliente
 
-Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.
+Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos. Empresa desativada: nada em `todo`.
 
 **Quem pode:** Cliente
 
@@ -9231,7 +9235,7 @@ no additional properties
 #### Query parameters
 
 - **`status`**: `string`, possible values: `"all", "read", "unread"`
-- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS", "TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "DOCUMENT_REQUESTED"`
+- **`type`**: `string`, possible values: `"TASK_COMMENT", "REQUEST_CREATED", "REQUEST_COMMENT", "DOCUMENT_UPLOADED", "DOCUMENT_REMOVED", "APPROVAL_REQUESTED", "APPROVAL_DECIDED", "TASK_ASSUMED", "TASK_ASSIGNED", "BOARD_ASSIGNED", "DOCUMENT_RECEIVED", "DOCUMENT_REJECTED", "REQUEST_STATUS", "TASK_CREATED", "TASK_MOVED", "TASK_COMPLETED", "DOCUMENT_REQUESTED", "DUE_REMINDER"`
 - **`clientId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`from`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`
 - **`to`**: `string`, pattern: `^\d{4}-\d{2}-\d{2}$`

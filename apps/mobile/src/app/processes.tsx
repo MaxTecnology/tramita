@@ -7,6 +7,7 @@ import { isFinished, processProgress, processStage, useProcesses, type ProcessSu
 import { useCompany } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Notice, Progress, Tag, Title, Txt } from '@/ui/kit'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -34,6 +35,7 @@ function ProcessesOf({ accountId }: { accountId: string }) {
         <Title>Processos</Title>
         {company && <Txt size={15} tone="muted">{company.name}</Txt>}
       </View>
+      <ClosedNotice accountId={accountId} clientId={company?.id} />
       {failed && <><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={() => void refresh()} /></>}
       {!failed && companies.data?.length === 0 && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
       {!failed && !processes.data && companies.data?.length !== 0 && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}

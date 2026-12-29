@@ -4,12 +4,13 @@ import { NotificationEvent } from '@prisma/client'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as mailer from '@/lib/mailer'
-import { noticeQueue, pushQueue, COMPLETED_BELL, RECURRING_BELL } from '@/lib/queue'
+import { noticeQueue, pushQueue, COMPLETED_BELL, DUE_BELL, RECURRING_BELL } from '@/lib/queue'
 import { enqueueDueNotices, processNotice } from '@/workers/notices.worker'
 import { checkPushReceipts } from '@/workers/push-delivery'
 import { notifyInApp } from '@/modules/inbox/inbox.service'
 import * as inbox from '@/modules/inbox/inbox-events'
 import { listLogs } from '@/modules/notifications/notifications.service'
+import { todayInBRT } from '@/lib/date-only'
 import { CLIENT_PUSH_TEXT, OFFICE_EVENTS } from '@/lib/push-text'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestBoard, createTestColumn, createTestTask,
@@ -445,6 +446,9 @@ describe('todo aviso ao cliente tem push', () => {
     await together('false')
     await together('true')
     await prisma.pendingNotice.create({ data: { organizationId: c.org.id, payload: { event: COMPLETED_BELL, organizationId: c.org.id, clientId: c.client.id, taskIds: finished, metadata: {} } } })
+    const tomorrow = new Date(todayInBRT(new Date()) + 86_400_000)
+    await prisma.protocol.create({ data: { organizationId: c.org.id, number: 'P-1', clientId: c.client.id, taskId: c.task.id, title: 'DAS', requiresPayment: true, dueDate: tomorrow, createdById: c.staff.id } })
+    await prisma.pendingNotice.create({ data: { organizationId: c.org.id, payload: { event: DUE_BELL, organizationId: c.org.id, clientId: c.client.id, metadata: { dueDate: tomorrow.toISOString().slice(0, 10) } } } })
     await c.send() // the recurring ones ring here, and leave their push waiting
     await c.send()
     expect([...new Set((await c.history()).map((h) => h.event))].sort()).toEqual(Object.keys(CLIENT_PUSH_TEXT).sort())

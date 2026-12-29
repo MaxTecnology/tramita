@@ -11,11 +11,14 @@ import { cn } from '@/lib/utils'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import type { Board, Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
+import { ReadOnly } from '@/components/shared/read-only'
+import { usePortalClient } from './Layout'
 import { LoadError, isNotFound } from '@/components/ui/load-error'
 
 export default function PortalBoard() {
   const { boardId } = useParams<{ boardId: string }>()
   useBoardStream(boardId)
+  const { clients } = usePortalClient()
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [titleSearch, setTitleSearch] = useState('')
   const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null)
@@ -50,8 +53,11 @@ export default function PortalBoard() {
       : col.tasks,
   }))
 
+  // A link or a notice may open a process of a company that is not the one selected
+  const readOnly = !!clients.find((c) => c.id === board.clientId)?.closed
+
   return (
-    <PortalPage
+    <ReadOnly value={readOnly}><PortalPage
       title={board.title}
       subtitle={board.dueDate ? `Prazo ${formatDateOnlyUTC(board.dueDate)}` : undefined}
       back={{ to: '/portal/board', label: 'Voltar para processos' }}
@@ -116,6 +122,6 @@ export default function PortalBoard() {
           onClose={() => { setSelectedTask(null); clearLinkedTask() }}
         />
       )}
-    </PortalPage>
+    </PortalPage></ReadOnly>
   )
 }

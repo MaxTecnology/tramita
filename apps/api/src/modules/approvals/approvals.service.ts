@@ -11,7 +11,7 @@ import { storageSafeName } from '@/lib/upload-policy'
 import type { UploadedFile } from '@/lib/read-upload'
 import { actorScope, taskWhere, canActOnTask } from '@/modules/staff-scope/staff-scope'
 import { MUST_ASSUME } from '@/middlewares/staffScope'
-import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
+import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 import { recalculateTaskStatus } from '@/modules/task-documents/task-documents.service'
 import { syncPause } from '@/modules/os/os-deadline.service'
 import { onApprovalRequested, onApprovalDecided } from '@/modules/inbox/inbox-events'
@@ -177,12 +177,12 @@ export async function closeApproval(id: string, organizationId: string, actor: S
 
 // --- Client (portal) -------------------------------------------------------------------------
 
-async function clientTask(taskId: string, organizationId: string, clientUserId: string) {
+async function clientTask(taskId: string, organizationId: string, clientUserId: string, mode: ClientAccessMode = 'write') {
   const task = await prisma.task.findFirst({
     where: { id: taskId, column: { board: { organizationId } } },
     include: { column: { select: { board: { select: { id: true, clientId: true, client: { select: { name: true } } } } } } },
   })
-  const scope = await getClientAccessScope(clientUserId)
+  const scope = await clientScopeFor(mode, clientUserId)
   if (!task || !task.visibleToClient || !canSeeTask(scope, task.column.board.clientId, task.departmentId)) {
     throw new AppError(404, 'Tarefa não encontrada')
   }
@@ -190,7 +190,7 @@ async function clientTask(taskId: string, organizationId: string, clientUserId: 
 }
 
 export async function listApprovalsForClient(taskId: string, organizationId: string, clientUserId: string) {
-  await clientTask(taskId, organizationId, clientUserId)
+  await clientTask(taskId, organizationId, clientUserId, 'read')
   const rows = await prisma.taskApproval.findMany({ where: { taskId }, include: approvalInclude, orderBy: { requestedAt: 'desc' } })
   return Promise.all(rows.map(presentApprovalForClient))
 }

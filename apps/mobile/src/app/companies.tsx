@@ -32,7 +32,8 @@ function CompaniesOf({ accountId }: { accountId: string }) {
       Alert.alert('Não foi possível trocar', 'Tente de novo.')
     }
   }
-  const detail = (id: string) => {
+  const detail = (id: string, closed = false) => {
+    if (closed) return 'Encerrada, só para consulta'
     const { count, failed } = waiting[id] ?? {}
     if (count !== undefined) return count === 0 ? 'Tudo em dia' : itemsWaiting(count)
     return failed ? 'Não foi possível conferir' : 'Conferindo...'
@@ -46,13 +47,13 @@ function CompaniesOf({ accountId }: { accountId: string }) {
       {query.isPending && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}
       {companies.length > 0 && (
         <Card>
-          {companies.map(({ id, name }, i) => {
+          {companies.map(({ id, name, closed }, i) => {
             const current = id === company?.id
             return (
               <Row
                 key={id}
                 title={name}
-                detail={detail(id)}
+                detail={detail(id, closed)}
                 selected={current}
                 lead={<IconBox name="home" />}
                 right={<Icon name={current ? 'ok' : 'chevron'} size={current ? 22 : 18} color={current ? colors.accent : colors.muted} />}

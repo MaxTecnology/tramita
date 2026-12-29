@@ -238,6 +238,8 @@ model Client {
   // - CHECK clients_document_by_type_check: PJ exige cnpj, PF exige cpf;
   // - índices únicos parciais (só clientes ativos): clients_codigo_active_key,
   //   clients_cnpj_active_key, clients_cpf_active_key — cliente desativado não trava recadastro.
+  dueReminders ClientDueReminder[]
+
   @@index([ibgeCityCode])
   @@map("clients")
 }
@@ -1210,6 +1212,8 @@ model NotificationConfig {
   taskAssumed               Boolean  @default(true)
   approvalRequested         Boolean  @default(true)
   approvalChangesRequested  Boolean  @default(true)
+  // E-mail only: the day before a guide or a document of the client is due
+  dueReminder               Boolean  @default(true)
   maximizebotToken          String?
   saveOnTicket              Boolean  @default(true)
   startChatbot              Boolean  @default(false)
@@ -1270,6 +1274,7 @@ enum NotificationEvent {
   TASK_ASSUMED
   APPROVAL_REQUESTED
   APPROVAL_CHANGES_REQUESTED
+  DUE_REMINDER // the day before: unpaid guides and documents still to be sent, in one notice
 }
 
 enum MessageChannel {
@@ -1326,6 +1331,20 @@ model NotificationLogTask {
   @@id([logId, taskId])
   @@index([taskId])
   @@map("notification_log_tasks")
+}
+
+// The client was reminded of what is due that day: with the row there, the routine does not tell them again.
+// Thrown away a month after the due date
+model ClientDueReminder {
+  clientId  String
+  dueDate   DateTime
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([clientId, dueDate])
+  @@index([dueDate])
+  @@map("client_due_reminders")
 }
 
 // A notice (WhatsApp/e-mail) not finished yet: written before Redis hears about it, deleted at the end.
@@ -1525,6 +1544,7 @@ enum InAppType {
   TASK_MOVED
   TASK_COMPLETED
   DOCUMENT_REQUESTED
+  DUE_REMINDER
 }
 
 // Client approval of a file inside a task (e.g. payroll preview). The office may close it without the

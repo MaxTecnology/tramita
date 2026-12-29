@@ -10,6 +10,7 @@ import { useDocument, useFile, usePayment, type PortalDocumentDetail } from '@/l
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
 import { PickFile } from '@/ui/PickFile'
+import { ClosedNotice, OfCompany, useReadOnly } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -41,7 +42,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
         {gone && <Txt tone="muted">Este documento não está mais disponível.</Txt>}
         {query.isError && !gone && <><Notice>{errorText(query.error)}</Notice><Button label="Tentar de novo" onPress={() => void query.refetch()} /></>}
         {query.isPending && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}
-        {doc && <Details accountId={accountId} doc={doc} />}
+        {doc && <OfCompany accountId={accountId} clientId={doc.clientId}><Details accountId={accountId} doc={doc} /></OfCompany>}
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -49,6 +50,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
 
 function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDetail }) {
   const router = useRouter()
+  const readOnly = useReadOnly()
   const { label, tone, late } = situationOf(doc)
   // One each: a lost answer of the payment is not an error of undoing it
   const payment = usePayment(accountId, doc.id)
@@ -68,7 +70,8 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
     { text: 'Cancelar', style: 'cancel' },
     { text: 'Desfazer', style: 'destructive', onPress: () => { payment.reset(); undoing.mutate(null) } },
   ])
-  const talk = doc.requiresPayment && !doc.paidAt ? doc.conversationTaskId : null
+  const toPay = doc.requiresPayment && !doc.paidAt && !readOnly
+  const talk = toPay ? doc.conversationTaskId : null
   const askForAnother = (taskId: string) => router.push({
     pathname: '/conversation/[id]',
     params: {
@@ -92,13 +95,14 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
         <Txt size={15} tone="muted">{doc.departmentName}, protocolo {doc.number}</Txt>
         {!doc.requiresPayment && <View style={{ alignSelf: 'flex-start' }}><Tag tone={tone}>{label}</Tag></View>}
       </View>
+      <ClosedNotice accountId={accountId} clientId={doc.clientId} />
       {doc.requiresPayment && <Amount doc={doc} />}
       {doc.attachment && <Button label="Abrir o arquivo" busy={file.isPending} onPress={() => file.mutate()} />}
       {file.isError && <Notice>{file.error instanceof ApiError ? file.error.message : 'Não foi possível abrir o arquivo. Tente de novo.'}</Notice>}
       {talk && <Button kind="plain" label="Pedir guia atualizada" onPress={() => askForAnother(talk)} />}
       {/* Mounted again when the office corrects the amount: the one typed before was for the old one */}
-      {doc.requiresPayment && !doc.paidAt && <PayForm key={doc.amount} amount={doc.amount} payment={payment} proof={proof} onProof={setProof} onTakeOff={takeOff} onPay={(value) => { undoing.reset(); payment.mutate({ amount: value, proof: proof ?? undefined }, { onSuccess: () => setProof(null) }) }} />}
-      {doc.paidAt && (
+      {toPay && <PayForm key={doc.amount} amount={doc.amount} payment={payment} proof={proof} onProof={setProof} onTakeOff={takeOff} onPay={(value) => { undoing.reset(); payment.mutate({ amount: value, proof: proof ?? undefined }, { onSuccess: () => setProof(null) }) }} />}
+      {doc.paidAt && !readOnly && (
         <>
           {undoing.isError && <Notice>{errorText(undoing.error)}</Notice>}
           <Button kind="plain" label="Desfazer pagamento" busy={undoing.isPending} onPress={undo} />
@@ -121,6 +125,7 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
 
 function Amount({ doc }: { doc: PortalDocumentDetail }) {
   const colors = useColors()
+  const readOnly = useReadOnly()
   const { late } = situationOf(doc)
   const { bg, text } = TONES[doc.paidAt ? 'success' : late ? 'danger' : 'info']
   const value = (doc.paidAt && doc.paidAmount) || doc.amount
@@ -131,7 +136,7 @@ function Amount({ doc }: { doc: PortalDocumentDetail }) {
       <Txt size={15} weight={700} tone={text}>{when}</Txt>
       {value && <Txt size={34} weight={800} tone={text} adjustsFontSizeToFit numberOfLines={1}>{formatBRL(value)}</Txt>}
       {doc.paidAt && <Txt size={14} tone={text}>{doc.paidBy ? `Marcada por ${doc.paidBy.name}` : 'Marcada como paga'}{doc.paymentProof ? ', com comprovante.' : '.'}</Txt>}
-      {!doc.paidAt && late && <Txt size={14} tone={text}>O valor pode ter mudado. Peça ao escritório uma guia atualizada antes de pagar.</Txt>}
+      {!doc.paidAt && late && !readOnly && <Txt size={14} tone={text}>O valor pode ter mudado. Peça ao escritório uma guia atualizada antes de pagar.</Txt>}
     </View>
   )
 }

@@ -23,9 +23,12 @@ No celular, estes blocos ficam embaixo:
 - **Chegou do escritório** — os últimos documentos ainda não abertos.
 - **Processos em andamento** — a etapa e o andamento de cada um. Leva a [Processos](/portal/processos/).
 
+## Empresa que o escritório desativou
+Quando o escritório encerra o atendimento de uma empresa, ela aparece como **encerrada** na troca de empresa, e o portal dela fica só para consulta: dá para abrir documentos, conversas, processos e solicitações, mas não enviar, responder, aprovar, marcar guia como paga nem pedir nada. O título do Início vira **Só para consulta**. As outras empresas da pessoa continuam normais.
+
 ## O menu
 No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**, **Conversas**, **Processos** e **Solicitações**. Embaixo ficam o nome da pessoa (que abre o [perfil](/portal/entrar/#perfil)) e **Sair**. O número ao lado de **Enviar** conta os documentos e as aprovações pendentes; ao lado de **Processos**, os que esperam o cliente dentro de um processo; ao lado de **Conversas**, as conversas não lidas.
 
 No celular, a barra de baixo tem **Início**, **Documentos**, **Enviar**, **Conversas** e **Mais**. Em **Mais** estão Processos, Solicitações, Notificações, os dados e a senha, a aparência e **Sair**.
 
-O sino mostra os avisos (tarefa nova, mudança de etapa, conclusão, pendência sua, documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).
+O sino mostra os avisos (tarefa nova, mudança de etapa, conclusão, pendência sua, lembrete na véspera de um vencimento, documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).

@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { onProtocolCreated, staffTaskLink } from '@/modules/inbox/inbox-events'
-import { getClientAccessScope, canSeeTask } from '@/modules/client-users/client-access'
+import { getClientReadScope, canSeeTask } from '@/modules/client-users/client-access'
 import { getSignedDownloadUrl } from '@/lib/b2'
 import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { formatBRL, parseMoney } from '@/lib/money'
@@ -217,7 +217,7 @@ export async function listProtocolsForClient(
   clientUserId: string,
   filters: ClientProtocolFilters,
 ) {
-  const scope = await getClientAccessScope(clientUserId)
+  const scope = await getClientReadScope(clientUserId)
   const departmentIds = scope.departmentIdsByClient.get(clientId)
   if (!departmentIds || departmentIds.size === 0) return []
   if (filters.departmentId && !departmentIds.has(filters.departmentId)) return []
@@ -289,7 +289,7 @@ export async function getProtocolsSummary(organizationId: string, actor: { id: s
 }
 
 async function assertClientAccess(protocolClientId: string, taskDepartmentId: string, clientUserId: string) {
-  const scope = await getClientAccessScope(clientUserId)
+  const scope = await getClientReadScope(clientUserId)
   if (!canSeeTask(scope, protocolClientId, taskDepartmentId)) {
     throw new AppError(404, 'Protocolo não encontrado')
   }

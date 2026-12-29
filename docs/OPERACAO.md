@@ -63,6 +63,22 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
     ```sql
     UPDATE notification_logs SET event = 'TASK_COMPLETED' WHERE event = 'RECURRING_TASKS_COMPLETED';
     ```
+  - **Exceção, lembrete de vencimento (`20261229090000_due_reminders`):** a versão anterior não conhece o evento nem o tipo
+    `DUE_REMINDER`, e o histórico de notificações do escritório e a lista do sino do cliente dão erro 500 se houver linha dele. Ao
+    voltar para antes dela: backup, parar a `api` e o `worker`, rodar os comandos abaixo e só então subir a versão antiga. O
+    texto personalizado desse aviso e os lembretes ainda na fila se perdem; no resto só o rótulo muda, para "Pendência sua" no sino e
+    "Tarefa com impedimento" no histórico (não se desfaz).
+    ```sql
+    BEGIN;
+    -- O que ainda ia ser tentado de novo não sai mais
+    UPDATE notification_logs SET status = 'FAILED', error = 'Não enviado: volta de versão', "sendingSince" = NULL
+    WHERE event = 'DUE_REMINDER' AND status = 'PENDING';
+    UPDATE in_app_notifications SET type = 'DOCUMENT_REQUESTED' WHERE type = 'DUE_REMINDER';
+    UPDATE notification_logs SET event = 'TASK_BLOCKED' WHERE event = 'DUE_REMINDER';
+    DELETE FROM message_templates WHERE event = 'DUE_REMINDER';
+    DELETE FROM pending_notices WHERE payload->>'event' IN ('DUE_REMINDER', 'DUE_REMINDER_BELL') OR payload->'push'->>'event' = 'DUE_REMINDER';
+    COMMIT;
+    ```
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).
 - Limites de memória: api 1 GB e worker 1,5 GB. Antes do primeiro deploy com limite, e de tempos em tempos, conferir o uso real:

@@ -42,10 +42,14 @@ export function useForgetWhoLeft(): void {
 }
 
 // Every key starts with the access in use: what one office sent never shows under another
+// closed: the office deactivated it, and its history is only read. An older API does not say it
+export interface Company { id: string; name: string; closed?: boolean }
 export const companiesOf = (accountId: string) => queryOptions({
-  queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients'), enabled: accountId !== '',
+  queryKey: [accountId, 'companies'], queryFn: () => request<Company[]>(accountId, '/portal/clients'), enabled: accountId !== '',
 })
 export const useCompanies = (accountId: string) => useQuery(companiesOf(accountId))
+
+export const useIsClosed = (accountId: string, clientId: string | undefined): boolean => !!useCompanies(accountId).data?.find((c) => c.id === clientId)?.closed
 
 // The company on screen: the one chosen or, if the person no longer has it, the first
 export function useCompany(accountId: string) {

@@ -49,6 +49,8 @@ A mesma pessoa também pode ser criada direto no cadastro do cliente, na aba **A
 - **Reenviar convite** (em **⋯**, com **Convite enviado**) — manda um link novo; o anterior deixa de valer. Dá para reenviar de novo depois de um minuto. Com **Convite não enviado**, a mesma ação se chama **Enviar convite**.
 - **Desativar** — a pessoa deixa de entrar no portal na hora. O histórico continua registrado.
 
+Quando o escritório desativa um **cliente**, quem tem acesso a ele continua entrando, só para consultar o histórico. Para tirar também a consulta, clique em **Editar** e remova a empresa, que aparece como **(desativado)**.
+
 Trocar o e-mail de alguém encerra as sessões e cancela links enviados ao endereço antigo; se havia convite pendente, um novo sai para o e-mail novo.
 
 ## Todo departamento precisa de alguém

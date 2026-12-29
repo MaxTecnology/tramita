@@ -12,7 +12,7 @@ export interface TemplateVars {
   rejectionReason?: string
   fromColumn?: string
   toColumn?: string
-  dueDate?: string
+  dueDate?: string         // the day, dd/mm/aaaa (DUE_REMINDER)
   portalUrl: string
   commentText?: string
   commentAuthorName?: string
@@ -52,6 +52,15 @@ export const PREVIEW_VARS: TemplateVars = {
   assumedByName: 'Ana Paula',
 }
 
+// The example of the notices whose list is not the one of the office's daily summary
+const PREVIEW_BY_EVENT: Partial<Record<NotificationEvent, Partial<TemplateVars>>> = {
+  DUE_REMINDER: {
+    clientName: 'Padaria Central Ltda', dueDate: '20/11/2026', taskCount: '2',
+    taskListText: '- Pagar: DAS 10/2026 — R$ 1.234,56\n- Enviar: Extrato bancário (Fechamento contábil)',
+  },
+}
+export const previewVars = (event: NotificationEvent): TemplateVars => ({ ...PREVIEW_VARS, ...PREVIEW_BY_EVENT[event] })
+
 export type TemplateVarKey = keyof TemplateVars
 
 // What each notice actually fills when sent (from what its emitter and the worker provide).
@@ -76,6 +85,7 @@ export const EVENT_VARIABLES: Record<NotificationEvent, readonly TemplateVarKey[
   PROTOCOL_CREATED: [...CLIENT_BASE, 'protocolTitle', 'paymentInfo'],
   PROTOCOL_UPDATED: [...CLIENT_BASE, 'protocolTitle', 'paymentInfo'],
   APPROVAL_REQUESTED: [...CLIENT_BASE, 'taskTitle', 'approvalTitle', 'commentText'],
+  DUE_REMINDER: [...CLIENT_BASE, 'dueDate', 'taskCount', 'taskListText'],
   // Office-side notices
   RECURRING_GENERATION_FAILED: ['orgName', 'portalUrl', 'templateTitle', 'errorMessage'],
   SLA_DIGEST: ['orgName', 'portalUrl', 'taskCount', 'criticalCount', 'taskListText'],

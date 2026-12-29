@@ -11,6 +11,7 @@ import { dropUpload, useUploads } from '@/lib/uploads'
 import { BackButton, Button, Card, Chip, Field, Notice, Row, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
 import { PickFile } from '@/ui/PickFile'
+import { ClosedNotice } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
 
 const MAX_FILES = 5
@@ -19,7 +20,20 @@ export default function NewRequest() {
   const { activeId, accounts } = useSession()
   const { company } = useCompany(activeId ?? '')
   const orgName = accounts.find((a) => a.id === activeId)?.orgName ?? ''
+  if (activeId && company?.closed) return <Closed accountId={activeId} clientId={company.id} />
   return activeId && company ? <Form key={`${activeId}-${company.id}`} accountId={activeId} clientId={company.id} about={`Para ${orgName}, por ${company.name}`} /> : null
+}
+
+function Closed({ accountId, clientId }: { accountId: string; clientId: string }) {
+  const router = useRouter()
+  const colors = useColors()
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background, padding: 20, paddingTop: insets.top + 8, gap: 16 }}>
+      <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/requests'))} />
+      <ClosedNotice accountId={accountId} clientId={clientId} />
+    </View>
+  )
 }
 
 function Form({ accountId, clientId, about }: { accountId: string; clientId: string; about: string }) {

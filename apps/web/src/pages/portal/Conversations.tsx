@@ -11,6 +11,7 @@ import { useReadConversation } from '@/components/portal/useReadConversation'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import { usePortalClient } from './Layout'
+import { useReadOnly } from '@/components/shared/read-only'
 
 function where(c: Conversation): string {
   const month = c.competence ? `, ${c.competence.slice(5, 7)}/${c.competence.slice(0, 4)}` : ''
@@ -26,6 +27,7 @@ function draftOf(state: unknown): string {
 
 export default function PortalConversations() {
   const { clientId } = usePortalClient()
+  const readOnly = useReadOnly()
   const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -90,7 +92,7 @@ export default function PortalConversations() {
       ) : !query.data ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : items.length === 0 && !openId ? (
-        <Empty icon={<MessageSquare size={44} />} title="Nenhuma conversa ainda">Para falar com o escritório, abra um documento pedido, um processo ou uma solicitação.</Empty>
+        <Empty icon={<MessageSquare size={44} />} title="Nenhuma conversa ainda">{!readOnly && 'Para falar com o escritório, abra um documento pedido, um processo ou uma solicitação.'}</Empty>
       ) : (
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
           {items.length > 0 && list}

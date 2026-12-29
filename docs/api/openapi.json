@@ -2711,7 +2711,7 @@
         "tags": [
           "Clientes"
         ],
-        "description": "Sai das listas, o portal dele é bloqueado e nenhuma tarefa recorrente é mais gerada para ele; o histórico continua. As tarefas abertas não mudam: `openTasks` diz quantas são.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -2744,7 +2744,7 @@
         "tags": [
           "Clientes"
         ],
-        "description": "Volta a ficar ativo e o portal reabre. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.\n\n**Quem pode:** Admin, Gerente",
+        "description": "Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -4641,6 +4641,9 @@
                   "approvalChangesRequested": {
                     "type": "boolean"
                   },
+                  "dueReminder": {
+                    "type": "boolean"
+                  },
                   "protocolWarningDays": {
                     "type": "integer",
                     "minimum": 0,
@@ -4816,7 +4819,8 @@
                       "PROTOCOL_UPDATED",
                       "TASK_ASSUMED",
                       "APPROVAL_REQUESTED",
-                      "APPROVAL_CHANGES_REQUESTED"
+                      "APPROVAL_CHANGES_REQUESTED",
+                      "DUE_REMINDER"
                     ]
                   },
                   "channel": {
@@ -5133,7 +5137,7 @@
         "tags": [
           "Portal do cliente"
         ],
-        "description": "Portal: um usuário pode acompanhar mais de uma empresa.\n\n**Quem pode:** Cliente",
+        "description": "Portal: um usuário pode acompanhar mais de uma empresa. `closed: true` = desativada pelo escritório: só as leituras respondem, toda gravação responde 404. As ativas vêm antes.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5323,6 +5327,7 @@
         "tags": [
           "Portal do cliente"
         ],
+        "description": "404 para empresa desativada pelo escritório.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5335,8 +5340,7 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       }
     },
     "/portal/requests": {
@@ -5551,7 +5555,7 @@
         "tags": [
           "Portal do cliente"
         ],
-        "description": "Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos.\n\n**Quem pode:** Cliente",
+        "description": "Pendências da empresa escolhida. `todo` junta guias a pagar, documentos a enviar e aprovações por vencimento, com o link de cada uma; `newDocuments` traz os recebidos ainda não abertos. Empresa desativada: nada em `todo`.\n\n**Quem pode:** Cliente",
         "parameters": [
           {
             "schema": {
@@ -12458,7 +12462,8 @@
                 "TASK_CREATED",
                 "TASK_MOVED",
                 "TASK_COMPLETED",
-                "DOCUMENT_REQUESTED"
+                "DOCUMENT_REQUESTED",
+                "DUE_REMINDER"
               ]
             },
             "in": "query",
