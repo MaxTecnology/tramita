@@ -36,6 +36,7 @@ beforeEach(() => {
     }),
     http.get(`${API}/clients/:id/assignments`, () => HttpResponse.json([])),
     http.get(`${API}/clients/:id/users`, () => HttpResponse.json([])),
+    http.get(`${API}/clients/:id/open-items`, () => HttpResponse.json({ tasks: 3, unpaidGuides: 1, requests: 0 })),
     http.delete(`${API}/clients/:id`, ({ params }) => { calls.push(`delete ${params.id}`); return HttpResponse.json({ openTasks: 3 }) }),
     http.post(`${API}/clients/:id/reactivate`, ({ params }) => { calls.push(`reactivate ${params.id}`); return HttpResponse.json({}) }),
   )
@@ -96,6 +97,35 @@ describe('Clientes', () => {
     expect(confirmMock).toHaveBeenCalled()
     await waitFor(() => expect(calls).toEqual(['delete c1']))
     expect(toastMock).toHaveBeenCalledWith('Cliente desativado', { description: '3 tarefas dele continuam abertas.' })
+  })
+
+  it('before deactivating: what is still open, and that nothing else goes out', async () => {
+    confirmMock.mockResolvedValue(false)
+    renderPage()
+    await userEvent.click(within(await row('Padaria Pão Quente')).getByRole('button', { name: /ações|opções/i }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Desativar' }))
+    await waitFor(() => expect(confirmMock).toHaveBeenCalled())
+    const { description } = confirmMock.mock.calls[0][0] as { description: string }
+    expect(description).toContain('Ainda em aberto: 3 tarefas e 1 guia não paga.')
+    expect(description).toContain('não recebe mais nenhum aviso nem documento')
+    expect(calls).toEqual([])
+  })
+
+  it('nothing open: no list; the check failed: says so and still lets the person decide', async () => {
+    confirmMock.mockResolvedValue(false)
+    server.use(http.get(`${API}/clients/:id/open-items`, () => HttpResponse.json({ tasks: 0, unpaidGuides: 0, requests: 0 })))
+    renderPage()
+    const deactivate = async () => {
+      await userEvent.click(within(await row('Padaria Pão Quente')).getByRole('button', { name: /ações|opções/i }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Desativar' }))
+    }
+    await deactivate()
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1))
+    expect((confirmMock.mock.calls[0][0] as { description: string }).description).not.toContain('aberto')
+    server.use(http.get(`${API}/clients/:id/open-items`, () => HttpResponse.json({}, { status: 500 })))
+    await deactivate()
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(2))
+    expect((confirmMock.mock.calls[1][0] as { description: string }).description).toContain('Não foi possível conferir o que ainda está em aberto')
   })
 
   it('a deactivated client is marked and can be reactivated', async () => {

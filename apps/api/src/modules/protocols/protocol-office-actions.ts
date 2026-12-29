@@ -3,6 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { formatBRL, parseMoney } from '@/lib/money'
 import { actorScope, protocolWhere, actableTaskWhere } from '@/modules/staff-scope/staff-scope'
 import { MUST_ASSUME } from '@/middlewares/staffScope'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { createAttachment } from '@/modules/attachments/attachments.service'
 import { trail, type UploadPayload } from '@/modules/task-documents/task-documents.service'
 import { assertProtocolEditable, replaceProtocolFileCore, tellClientProtocolChanged, lockedProtocolError, discardUploadedAttachment } from './protocol-from-deliverable'
@@ -50,6 +51,7 @@ export async function replaceProtocolFile(
 ) {
   const protocol = await findProtocolForStaff(protocolId, organizationId, actor)
   assertProtocolEditable(protocol)
+  await assertClientActive(protocol.clientId)
   // Amount and due date only mean something on a payment guide
   const amount = protocol.requiresPayment && payment.amount ? parseMoney(payment.amount) : undefined
   const dueDate = protocol.requiresPayment && payment.paymentDueDate ? parseDueDate(payment.paymentDueDate) : undefined
@@ -91,6 +93,7 @@ export async function updateProtocolPayment(
 ) {
   const protocol = await findProtocolForStaff(protocolId, organizationId, actor)
   assertProtocolEditable(protocol)
+  await assertClientActive(protocol.clientId)
   if (!protocol.requiresPayment) throw new AppError(422, 'Esse documento não é uma guia de pagamento')
 
   const amount = input.amount ? parseMoney(input.amount) : undefined

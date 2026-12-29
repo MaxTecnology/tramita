@@ -288,6 +288,18 @@ export async function updateClient(id: string, organizationId: string, data: Cli
   }
 }
 
+// What deactivating leaves open: shown before confirming, because nothing goes out to the client afterwards
+export async function getClientOpenItems(id: string, organizationId: string) {
+  const client = await prisma.client.findFirst({ where: { id, organizationId }, select: { id: true } })
+  if (!client) throw new AppError(404, 'Cliente não encontrado')
+  const [tasks, unpaidGuides, requests] = await Promise.all([
+    countOpenTasks(id),
+    prisma.protocol.count({ where: { organizationId, clientId: id, requiresPayment: true, paidAt: null, cancelledAt: null } }),
+    prisma.request.count({ where: { organizationId, clientId: id, status: { in: ['PENDING', 'NEEDS_INFO'] } } }),
+  ])
+  return { tasks, unpaidGuides, requests }
+}
+
 export async function deleteClient(id: string, organizationId: string) {
   const client = await prisma.client.findFirst({ where: { id, organizationId, isActive: true } })
   if (!client) throw new AppError(404, 'Cliente não encontrado')

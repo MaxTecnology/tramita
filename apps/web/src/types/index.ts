@@ -171,6 +171,7 @@ export interface TaskActions {
   // Recurring: the disregarded task this one took the place of, or the one that took its place
   replaces: { id: string; title: string } | null
   replacedBy: { id: string; title: string } | null
+  clientDeactivated: boolean
 }
 
 export interface RequestAttachment {

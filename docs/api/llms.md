@@ -64,6 +64,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /clients/search-users](#scalar-operation-get-clientssearch-users)
 - [DELETE /clients/{id}](#scalar-operation-delete-clientsid)
 - [PATCH /clients/{id}](#scalar-operation-patch-clientsid)
+- [GET /clients/{id}/open-items](#scalar-operation-get-clientsidopen-items)
 - [POST /clients/{id}/reactivate](#scalar-operation-post-clientsidreactivate)
 - [GET /clients/{id}/users](#scalar-operation-get-clientsidusers)
 - [GET /clients/{id}/assignments](#scalar-operation-get-clientsidassignments)
@@ -2259,7 +2260,7 @@ Preenche razão social e endereço no cadastro, com estado e cidade (código IBG
 - **Path:** `/clients/{id}`
 - **Tags:** Clientes
 
-Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são.
+Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são. A partir daí nenhum aviso sai para o cliente e o que chegaria a ele (documento, guia, pedido, comentário, aprovação, tarefa nova) responde 409; concluir, desconsiderar, cancelar e aceitar documento continuam.
 
 **Quem pode:** Admin, Gerente
 
@@ -2393,6 +2394,32 @@ no additional properties
   ]
 }
 ```
+
+#### Responses
+
+##### 200 Default Response
+
+<a id="scalar-operation-get-clientsidopen-items"></a>
+
+### O que está em aberto com o cliente
+
+- **Method:** `GET`
+- **Path:** `/clients/{id}/open-items`
+- **Tags:** Clientes
+
+Para avisar antes de desativar: `tasks` (tarefas abertas), `unpaidGuides` (guias não pagas) e `requests` (solicitações sem resposta).
+
+**Quem pode:** Admin, Gerente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
 
 #### Responses
 
@@ -3392,7 +3419,7 @@ no additional properties
 - **Path:** `/tasks/{id}/actions`
 - **Tags:** Tarefas
 
-`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).
+`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada). `clientDeactivated`: nada mais sai para o cliente desta tarefa.
 
 **Quem pode:** Admin, Gerente, Membro
 

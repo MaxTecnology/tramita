@@ -14,6 +14,7 @@ import { MUST_ASSUME } from '@/middlewares/staffScope'
 import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 import { recalculateTaskStatus } from '@/modules/task-documents/task-documents.service'
 import { syncPause } from '@/modules/os/os-deadline.service'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { onApprovalRequested, onApprovalDecided } from '@/modules/inbox/inbox-events'
 import type { CloseApprovalBody, RequestApprovalBody } from './approvals.schema'
 
@@ -110,6 +111,7 @@ export async function requestApproval(taskId: string, organizationId: string, ac
   const { task, scope } = await staffTask(taskId, organizationId, actor)
   if (!(await canActOnTask(scope, task))) throw new AppError(403, MUST_ASSUME)
   if (!task.visibleToClient) throw new AppError(422, 'Só tarefas visíveis ao cliente podem pedir aprovação')
+  await assertClientActive(task.column.board.clientId)
   if (task.status === 'DONE' || task.status === 'DISREGARDED') throw new AppError(409, 'A tarefa já foi encerrada')
   if (await prisma.taskApproval.count({ where: { taskId, status: 'PENDING' } })) {
     throw new AppError(409, 'Já existe uma aprovação aguardando o cliente nesta tarefa')

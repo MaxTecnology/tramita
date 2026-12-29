@@ -9,6 +9,7 @@ import { getSignedDownloadUrl } from '@/lib/b2'
 import { utcDayLabel, todayInBRT } from '@/lib/date-only'
 import { formatBRL, parseMoney } from '@/lib/money'
 import { actorScope, protocolWhere } from '@/modules/staff-scope/staff-scope'
+import { assertClientActive } from '@/modules/clients/client-active'
 import type { CreateProtocolBody } from './protocols.schema'
 import type { ProtocolStatus } from '@prisma/client'
 
@@ -55,6 +56,7 @@ export async function createProtocol(
   if (!task.visibleToClient) {
     throw new AppError(422, 'Só é possível criar protocolo numa tarefa visível ao cliente')
   }
+  await assertClientActive(task.column.board.clientId)
 
   if (data.attachmentId) {
     const attachment = await prisma.attachment.findFirst({ where: { id: data.attachmentId, taskId } })

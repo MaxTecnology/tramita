@@ -62,6 +62,21 @@ async function setupObrigacaoETarefa(org: { id: string }, cnpj: string) {
 }
 
 describe('processarDocumento', () => {
+  it('cliente desativado: não sugere tarefa e diz o motivo', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const admin = await createTestUser(org.id, { role: 'ORG_ADMIN' })
+    const { client } = await setupObrigacaoETarefa(org, '11222333000181')
+    await prisma.client.update({ where: { id: client.id }, data: { isActive: false } })
+    const doc = await prisma.receivedDocument.create({ data: { organizationId: org.id, fileHash: 'hash-off', storageKey: 'k-off', uploadedById: admin.id, status: 'PENDING' } })
+    vi.spyOn(b2Module, 'downloadFile').mockResolvedValue(Buffer.from(await gerarPdfComDocumentoArrecadacao('11.222.333/0001-81', 'agosto/2026')))
+
+    await processarDocumento(doc.id)
+
+    const depois = await prisma.receivedDocument.findUniqueOrThrow({ where: { id: doc.id } })
+    expect(depois.taskId).toBeNull()
+    expect(depois.extractedFields).toMatchObject({ _motivo: expect.stringContaining('está desativado') as string })
+  })
+
   it('anexa automaticamente a sugestão quando confiança alta e única tarefa candidata — mas fica PENDING (modo sombra v1 não anexa sozinho)', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)

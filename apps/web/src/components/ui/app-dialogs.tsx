@@ -86,7 +86,7 @@ export function AppDialogs() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{options.title}</DialogTitle></DialogHeader>
         <form onSubmit={(e) => { e.preventDefault(); confirm() }} className="space-y-4">
-          {options.description && <p className="text-sm text-muted-foreground">{options.description}</p>}
+          {options.description && <p className="whitespace-pre-line text-sm text-muted-foreground">{options.description}</p>}
           {pending.kind === 'text' && (
             <label className="block text-sm text-foreground">
               {pending.options.label}

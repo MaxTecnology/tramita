@@ -13,6 +13,7 @@ import { isTaskPristine, lockTaskForPristineCheck } from '@/modules/tasks/task-p
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertDepartmentServesClient } from '@/modules/clients/client-coverage'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
+import { assertClientActive } from '@/modules/clients/client-active'
 import type { CreateRequestBody, ApproveRequestBody, RejectRequestBody } from './requests.schema'
 import { presentRequestAttachments } from './request-attachments.service'
 
@@ -224,6 +225,7 @@ export async function markNeedsInfo(id: string, organizationId: string, staffId:
   if (request.status !== 'PENDING') {
     throw new AppError(422, 'Só solicitações pendentes podem ser marcadas como "precisa de mais informação"')
   }
+  await assertClientActive(request.clientId)
 
   const [updated] = await prisma.$transaction([
     prisma.request.update({ where: { id }, data: { status: 'NEEDS_INFO' } }),
@@ -354,6 +356,8 @@ export async function approveRequest(
 ) {
   const request = await getRequestOrThrow(id, organizationId)
   if (!REVIEWABLE.includes(request.status)) throw new AppError(422, 'Solicitação já foi avaliada')
+
+  await assertClientActive(request.clientId)
 
   const actor = { id: reviewerId, role: reviewerRole }
   const competence = request.competence ? request.competence.toISOString().slice(0, 7) : undefined

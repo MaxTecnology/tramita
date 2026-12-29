@@ -38,6 +38,12 @@ it("a colleague's task is read-only and offers Assumir", async () => {
   expect(screen.queryAllByRole('combobox')).toHaveLength(0) // priority/status/department shown as text
 })
 
+it('a task of a deactivated client says that nothing goes out any more', async () => {
+  server.use(http.get(`${API}/tasks/t1/actions`, () => HttpResponse.json({ canDelete: false, canReconsider: false, replaces: null, replacedBy: null, clientDeactivated: true })))
+  render(<TaskDrawer task={{ ...task, viewerCanEdit: true }} currentUserId="bruna" role="ORG_MANAGER" onClose={() => {}} />, { wrapper })
+  expect(await screen.findByText(/Cliente desativado: nada mais sai para ele/)).toBeInTheDocument()
+})
+
 it('Assumir sends the assignee the screen showed', async () => {
   server.use(http.post(`${API}/tasks/t1/assume`, async ({ request }) => {
     assumeBody(await request.json())

@@ -200,6 +200,15 @@ describe('push interrompido ou atrasado', () => {
     expect((await c.history()).map((h) => h.status)).toEqual(['FAILED'])
   })
 
+  it('the client was deactivated while it waited: the phone stays silent', async () => {
+    const c = await setup()
+    await c.phone()
+    await c.ring()
+    await prisma.client.updateMany({ where: { organizationId: c.org.id }, data: { isActive: false } })
+    await c.send()
+    expect(sent()).toHaveLength(0)
+  })
+
   it('at most 10 phones per person, the last ones used', async () => {
     const c = await setup()
     for (let i = 0; i < 12; i++) await c.phone({ pushToken: `ExponentPushToken[phone-number-${10 + i}]` })

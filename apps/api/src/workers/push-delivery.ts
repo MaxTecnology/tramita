@@ -30,6 +30,8 @@ export async function deliverPush({ organizationId, clientId, taskId, taskIds, r
     },
   })
   if (!person) return false
+  // The company was deactivated since the bell rang: nothing goes out to it any more
+  if (clientId && !(await prisma.client.count({ where: { id: clientId, organizationId, isActive: true } }))) return false
 
   let again = false
   const reached = new Set<string>()

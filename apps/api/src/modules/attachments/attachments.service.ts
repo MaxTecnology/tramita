@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { uploadFile, getSignedDownloadUrl, deleteFile } from '@/lib/b2'
 import { getOrgSlug } from '@/lib/org-slug'
 import { AppError } from '@/errors/AppError'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 
 interface UploadPayload {
@@ -58,6 +59,8 @@ export async function createAttachment(
   const isClient = actor.role === 'CLIENT'
   const task = await verifyTaskBelongsToOrg(taskId, organizationId, isClient ? actor.id : undefined)
   const resolvedClientId = task.column.board.clientId
+  // The client sees the files of a visible task
+  if (!isClient && task.visibleToClient) await assertClientActive(resolvedClientId)
 
   const orgSlug = await getOrgSlug(organizationId)
   const storageKey = `attachments/${orgSlug}/${taskId}/${Date.now()}-${storageSafeName(payload.filename)}`

@@ -3,6 +3,7 @@ import { AppError } from '@/errors/AppError'
 import { publishBoardEvent } from '@/lib/sse'
 import { enqueueNotification } from '@/lib/queue'
 import { onTaskComment } from '@/modules/inbox/inbox-events'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { getClientAccessScope, getClientReadScope, canSeeTask } from '@/modules/client-users/client-access'
 import type { CreateCommentBody } from './comments.schema'
 
@@ -88,6 +89,7 @@ export async function createComment(
 
   // Only the office writes internal notes
   const isInternal = !isClient && data.isInternal === true
+  if (!isClient && !isInternal && task.visibleToClient) await assertClientActive(clientId)
   const comment = await prisma.comment.create({
     data: {
       content: data.content,
