@@ -77,7 +77,7 @@ export async function sendUpload(key: string, way: Way): Promise<void> {
     if (watched.get(key)) return
     // Not the name of the file: on the iPhone this shows over the lock
     const orgName = getState().accounts.find((a) => a.id === upload.accountId)?.orgName ?? 'o escritório'
-    Alert.alert('Envio não confirmado', `Um arquivo para ${orgName} pode não ter chegado. Abra Enviar para conferir.`)
+    Alert.alert('Envio não confirmado', `Um arquivo para ${orgName} pode não ter chegado. Confira no aplicativo antes de mandar de novo.`)
   }
 }
 

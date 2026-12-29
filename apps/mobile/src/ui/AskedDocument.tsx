@@ -15,10 +15,10 @@ const STATUS: Record<AskedStatus, { label: string; tone: Tone }> = {
 }
 export const openFile = (url: string) => { Linking.openURL(url).catch(() => Alert.alert('Não foi possível abrir o arquivo', 'Tente de novo.')) }
 
-export function AskedDocument({ accountId, orgName, clientId, competence, asked, closed, readAt }: { accountId: string; orgName: string; clientId: string; competence: string; asked: Asked; closed: boolean; readAt: number }) {
+export function AskedDocument({ accountId, orgName, asked, closed, readAt, read }: { accountId: string; orgName: string; asked: Asked; closed: boolean; readAt: number; read: () => Promise<Asked | undefined> }) {
   const { name, fileName, fileUrl } = asked
   const takes = !closed && (asked.status === 'PENDING' || asked.status === 'REJECTED' || (asked.status === 'UPLOADED' && asked.clientCanChange))
-  const { file, sent, tried, sending, busy, error, choose, giveUp, send, remove, setNothing } = useAsked(accountId, clientId, competence, asked, takes, readAt)
+  const { file, sent, tried, sending, busy, error, choose, giveUp, send, remove, setNothing } = useAsked(accountId, asked, takes, readAt, read)
   const status = sent ? 'UPLOADED' : asked.status
   const waiting = status === 'PENDING' || status === 'REJECTED'
   const { label, tone } = closed && waiting ? { label: 'Não precisa mais enviar', tone: 'neutral' as const } : STATUS[status]

@@ -53,6 +53,9 @@ function Screens() {
           <Stack.Screen name="companies" />
           <Stack.Screen name="document/[id]" />
           <Stack.Screen name="conversation/[id]" />
+          <Stack.Screen name="processes" />
+          <Stack.Screen name="process/[id]/index" />
+          <Stack.Screen name="process/[id]/[task]" />
         </Stack.Protected>
         <Stack.Screen name="sign-in" />
       </Stack>

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { dayAndMonth, daysUntil, formatBRL, itemsWaiting, nearDate, shortDate } from '@/lib/format'
 import { useCompany, useHome, useOffice, useWaiting, type TodoItem } from '@/lib/queries'
+import { processPlace } from '@/lib/processes'
 import { sendPlace } from '@/lib/sending'
 import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { chooseCompany, dismissNotice, useSession } from '@/lib/session'
@@ -83,6 +84,8 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
   const openDocument = (id: string) => router.push({ pathname: '/document/[id]', params: { id } })
   const openItem = (t: TodoItem): (() => void) | undefined => {
     if (t.kind === 'guide') return () => openDocument(t.id)
+    const task = processPlace(t.link)
+    if (task) return () => router.push({ pathname: '/process/[id]/[task]', params: { ...task, tab: 'documents' } })
     const place = sendPlace(t.link)
     return place ? () => router.navigate({ pathname: '/send', params: place }) : undefined
   }

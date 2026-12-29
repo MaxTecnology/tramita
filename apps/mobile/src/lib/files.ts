@@ -107,7 +107,7 @@ export async function pick(source: Source): Promise<Picked | null> {
       if (!asset) return null
       const name = cleanName(asset.name, asset.mimeType)
       const toJpeg = TO_JPEG.test(name) || /^image\/(hei[cf]|webp)$/i.test(asset.mimeType ?? '')
-      if (toJpeg) return await keep(await rewrite(asset.uri), `${name.replace(TO_JPEG, '')}.jpg`)
+      if (toJpeg) return await keep(await rewrite(asset.uri), `${name.replace(TO_JPEG, '').replace(PHOTO, '')}.jpg`)
       if (!ACCEPTED.test(name)) {
         erase(asset.uri)
         throw new PickError('Tipo de arquivo não permitido. Envie PDF, imagem, planilha, documento, texto, CSV, XML, OFX ou ZIP.')

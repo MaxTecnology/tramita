@@ -2,7 +2,9 @@ import { Alert, Linking, ScrollView, Switch, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appVersion } from '@/lib/api'
+import { isFinished, useProcesses } from '@/lib/processes'
 import { changeLock, useLockOn } from '@/lib/lock'
+import { useCompany } from '@/lib/queries'
 import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { signOut, useSession } from '@/lib/session'
 import { Card, Row, Title, Txt } from '@/ui/kit'
@@ -16,6 +18,7 @@ export default function More() {
   const { accounts, activeId } = useSession()
   const active = accounts.find((a) => a.id === activeId)
   const lockOn = useLockOn()
+  const processes = useProcesses(activeId ?? '', useCompany(activeId ?? '').company?.id).data
 
   const switchLock = async (on: boolean) => {
     try {
@@ -61,6 +64,7 @@ export default function More() {
       </View>
       <Card>
         <Row title="Minhas contabilidades" detail="Trocar ou entrar em outra" lead={<Icon name="swap" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/offices')} />
+        <Row title="Processos" detail={processes && `${processes.filter((p) => !isFinished(p)).length} em andamento`} lead={<Icon name="steps" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/processes')} />
         {push !== 'unavailable' && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <Icon name="bell" color={colors.accent} />

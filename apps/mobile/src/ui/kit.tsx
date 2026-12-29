@@ -117,6 +117,18 @@ export function Count({ children }: { children: number }) {
   return <View style={[styles.count, { backgroundColor: colors.button }]}><Txt size={13} weight={700} tone="onButton">{children}</Txt></View>
 }
 
+export function Progress({ value }: { value: number }) {
+  const colors = useColors()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.background, overflow: 'hidden' }}>
+        <View style={{ width: `${value}%`, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />
+      </View>
+      <Txt size={14} weight={700}>{value}%</Txt>
+    </View>
+  )
+}
+
 // A Card for lists that may be long: each item draws its own piece of it
 export function ListItem({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
   const colors = useColors()
@@ -125,11 +137,11 @@ export function ListItem({ first, last, children }: { first: boolean; last: bool
   return <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomLeftRadius: bottom, borderBottomRightRadius: bottom }}>{children}</View>
 }
 
-export function Chip({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected?: boolean; onPress: () => void }) {
+export function Chip({ label, name, icon, selected, onPress }: { label: string; name?: string; icon?: IconName; selected?: boolean; onPress: () => void }) {
   const colors = useColors()
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={name ?? label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress}
       style={[styles.chip, { backgroundColor: selected ? colors.button : colors.surface, borderColor: selected ? colors.button : colors.border }]}
     >
       {icon ? <Icon name={icon} size={18} color={colors.accent} /> : <Txt size={15} weight={600} tone={selected ? 'onButton' : 'text'}>{label}</Txt>}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { useCompany } from '@/lib/queries'
@@ -13,6 +13,7 @@ export interface Conversation {
   competence: string | null // "2026-12"
   process: string | null
   unread: number
+  link: string // of the portal
   lastMessage: { content: string; authorName: string; fromClient: boolean; createdAt: string } | null
 }
 export interface Message {
@@ -58,8 +59,19 @@ const removalOf = (kind: Kind, messageId: string) => `/${kind === 'task' ? 'comm
 const keyOf = (accountId: string, kind: Kind, id: string) => [accountId, 'messages', kind, id]
 
 // seen: the conversation is what the person has in front of them
+// current: the list was asked for after it came to the front. One from before may lack what the office has just written
 export function useMessages(accountId: string, kind: Kind, id: string, seen: boolean) {
-  return useQuery({ queryKey: keyOf(accountId, kind, id), queryFn: () => request<Message[]>(accountId, pathOf(kind, id)), refetchInterval: seen && EVERY_MS })
+  const queries = useQueryClient()
+  const [before, setBefore] = useState<number | null>(null)
+  const query = useQuery({ queryKey: keyOf(accountId, kind, id), queryFn: () => request<Message[]>(accountId, pathOf(kind, id)), refetchInterval: seen && EVERY_MS })
+  // isFetching: draws again when an answer comes, even one equal to the last
+  const { data, error, isPending, isFetching: _drawn, refetch } = query
+  const answers = queries.getQueryState(keyOf(accountId, kind, id))?.dataUpdateCount ?? 0
+  useEffect(() => {
+    setBefore(seen ? (queries.getQueryState(keyOf(accountId, kind, id))?.dataUpdateCount ?? 0) : null)
+    if (seen) void refetch()
+  }, [seen, accountId, kind, id, queries, refetch])
+  return { data, error, isPending, refetch, current: seen && before !== null && answers > before }
 }
 
 function useRefresh(accountId: string, kind: Kind, id: string) {

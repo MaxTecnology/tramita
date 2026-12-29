@@ -16,7 +16,7 @@ export interface TodoItem {
   // Where it is in the portal
   link?: string
 }
-export interface PortalHome { todo: TodoItem[]; newDocuments: { id: string; title: string; createdAt: string }[] }
+export interface PortalHome { todo: TodoItem[]; documentsToSendInProcesses: number; newDocuments: { id: string; title: string; createdAt: string }[] }
 
 export const createQueryClient = () => new QueryClient({
   defaultOptions: { queries: { retry: (count, error) => count < 2 && isPassing(error), staleTime: 30_000 } },

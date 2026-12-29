@@ -353,6 +353,19 @@ describe('enviar', () => {
     expect(left()).toEqual([])
   })
 
+  it('failed, and then the office closed the task: the old error goes away with the file', async () => {
+    server((c) => { if (c.path.endsWith('/upload')) throw new Error('offline'); return undefined })
+    const user = await openApp()
+    chooses('extrato.pdf')
+    await choose(user)
+    await confirm(user)
+    await screen.findByText(/Sem resposta do Tramita/)
+    closed = true
+    await act(async () => { screen.getByTestId('send').props.refreshControl.props.onRefresh() })
+    expect(await screen.findByText('Não precisa mais enviar')).toBeOnTheScreen()
+    await waitFor(() => expect(screen.queryByText(/Sem resposta do Tramita/)).toBeNull())
+  })
+
   it('the phone erased the file meanwhile: asks for it again instead of blaming the internet', async () => {
     const calls = server()
     const user = await openApp()
@@ -476,6 +489,14 @@ describe('enviar', () => {
     await choose(user)
     expect(ImageManipulator.manipulate).toHaveBeenCalledWith('cache/DocumentPicker/rg.webp', { maxWidth: 2400 })
     expect(screen.getByText('rg.jpg')).toBeOnTheScreen()
+  })
+
+  it('a converted photo that already said JPG gets one ending only', async () => {
+    server()
+    const user = await openApp()
+    chooses('foto.jpg', 'image/webp')
+    await choose(user)
+    expect(screen.getByText('foto.jpg')).toBeOnTheScreen()
   })
 
   it('a type the office does not receive is refused before sending', async () => {

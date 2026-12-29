@@ -4,12 +4,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { competenceOf } from '@/lib/format'
-import { useCompany } from '@/lib/queries'
-import { firstMonth, useAskedIn, useMonths, type TaskAsking } from '@/lib/sending'
+import { useCompany, useHome } from '@/lib/queries'
+import { firstMonth, readAskedIn, useAskedIn, useMonths, type TaskAsking } from '@/lib/sending'
 import { useSession } from '@/lib/session'
 import { ApprovalRequest } from '@/ui/ApprovalRequest'
 import { AskedDocument } from '@/ui/AskedDocument'
-import { Button, Chip, Notice, Tag, Title, Txt } from '@/ui/kit'
+import { Button, Card, Chip, Notice, Row, Tag, Title, Txt } from '@/ui/kit'
+import { Icon } from '@/ui/Icon'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
 
@@ -60,7 +61,9 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
   // Chosen once: sending the last document of a month does not move the person to another one
   useEffect(() => { if (!chosen && months.data) setChosen(firstMonth(months.data)) }, [chosen, months.data])
   const asked = useAskedIn(accountId, clientId, chosen)
-  const refresh = () => Promise.all([refreshCompanies(), months.refetch(), chosen && asked.refetch()])
+  const home = useHome(accountId, clientId)
+  const inProcesses = home.data?.documentsToSendInProcesses ?? 0
+  const refresh = () => Promise.all([refreshCompanies(), months.refetch(), home.refetch(), chosen && asked.refetch()])
   const pull = usePull(refresh)
 
   const failed = months.error ?? asked.error
@@ -83,6 +86,11 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
           <Title>Enviar</Title>
           <Txt size={15} tone="muted">{about || 'O que o escritório pediu a você'}</Txt>
         </View>
+        {inProcesses > 0 && (
+          <Card>
+            <Row title={inProcesses === 1 ? '1 documento pedido em processos' : `${inProcesses} documentos pedidos em processos`} detail="Ver processos" right={<Icon name="chevron" size={18} color={colors.muted} />} last onPress={() => router.push('/processes')} />
+          </Card>
+        )}
         {options.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
             {options.map((m) => <Chip key={m.competence} label={monthLabel(m.competence, m.pending)} selected={m.competence === chosen} onPress={() => setChosen(m.competence)} />)}
@@ -90,7 +98,7 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
         )}
         {failed && <><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={() => void refresh()} /></>}
         {!failed && !nothingYet && !asked.data && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}
-        {nothingYet && <Txt tone="muted">Quando o escritório precisar de algo, aparece aqui.</Txt>}
+        {nothingYet && inProcesses === 0 && <Txt tone="muted">Quando o escritório precisar de algo, aparece aqui.</Txt>}
         {asked.data && tasks.length === 0 && <Txt tone="muted">Nada pedido pelo escritório neste mês.</Txt>}
         {chosen && sorted.map((t) => <Task key={t.taskId} accountId={accountId} orgName={orgName} clientId={clientId} competence={chosen} task={t} readAt={asked.dataUpdatedAt} />)}
       </ScrollView>
@@ -103,7 +111,7 @@ function Task({ accountId, orgName, clientId, competence, task: t, readAt }: { a
   const colors = useColors()
   const items = [
     ...t.approvals.map((a) => <ApprovalRequest key={a.id} accountId={accountId} approval={a} />),
-    ...t.requests.map((r) => <AskedDocument key={r.id} accountId={accountId} orgName={orgName} clientId={clientId} competence={competence} asked={r} closed={t.closed} readAt={readAt} />),
+    ...t.requests.map((r) => <AskedDocument key={r.id} accountId={accountId} orgName={orgName} asked={r} closed={t.closed} readAt={readAt} read={() => readAskedIn(accountId, clientId, competence, r.id)} />),
   ]
   const unread = t.unreadMessages
   return (

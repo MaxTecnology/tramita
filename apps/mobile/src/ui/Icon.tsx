@@ -10,6 +10,7 @@ const PATHS = {
   chevron: 'M9 5l7 7-7 7',
   chat: 'M4 5h16v11H10l-5 4v-4H4z',
   back: 'M15 5l-7 7 7 7',
+  steps: 'M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01',
   ok: 'M5 12l5 5 9-10',
   plus: 'M12 5v14 M5 12h14',
   lock: 'M6 11h12v9H6z M8 11V8a4 4 0 018 0v3',

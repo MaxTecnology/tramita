@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useIsFocused } from 'expo-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useMutationState } from '@tanstack/react-query'
+import { setDraft } from '@/lib/drafts'
 import type { Picked } from '@/lib/files'
 import { request } from '@/lib/session'
 import { dropUpload, prepare, sendUpload, useUpload } from '@/lib/uploads'
@@ -46,6 +47,9 @@ export function useMonths(accountId: string, clientId: string) {
 
 const readMonth = (accountId: string, clientId: string, competence: string) =>
   request<{ tasks: TaskAsking[] }>(accountId, '/portal/document-requests', { params: { clientId, competence } })
+// One of them, read now: to know whether a file arrived
+export const readAskedIn = async (accountId: string, clientId: string, competence: string, id: string) =>
+  (await readMonth(accountId, clientId, competence)).tasks.flatMap((t) => t.requests).find((r) => r.id === id)
 export function useAskedIn(accountId: string, clientId: string, competence: string | null) {
   return useQuery({
     queryKey: monthKey(accountId, clientId, competence ?? ''),
@@ -60,6 +64,7 @@ function useRefresh(accountId: string) {
   const queries = useQueryClient()
   return () => {
     void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
+    void queries.invalidateQueries({ queryKey: [accountId, 'process'] })
     return queries.invalidateQueries({ queryKey: [accountId, 'sending'] })
   }
 }
@@ -68,8 +73,9 @@ function useRefresh(accountId: string) {
 const isThere = (now: Asked | undefined, file: Picked, before: string | null) =>
   !!now?.uploadedAt && now.uploadedAt !== before && now.fileSize === file.size && now.fileName?.normalize('NFC') === file.name.normalize('NFC')
 
-// One document asked by the office: sending, taking back and "nothing to send". open: it still takes a file. readAt: of the list
-export function useAsked(accountId: string, clientId: string, competence: string, asked: Asked, open: boolean, readAt: number) {
+// One document asked by the office: sending, taking back and "nothing to send". open: it still takes a file. readAt: of the list.
+// read: asks for it again, now
+export function useAsked(accountId: string, asked: Asked, open: boolean, readAt: number, read: () => Promise<Asked | undefined>) {
   const refresh = useRefresh(accountId)
   const path = `/portal/tasks/${encodeURIComponent(asked.taskId)}/documents/requests/${encodeURIComponent(asked.id)}`
   const key = `${accountId}/${asked.id}`
@@ -101,15 +107,12 @@ export function useAsked(accountId: string, clientId: string, competence: string
     tried,
     sending,
     busy: sending || removing.isPending || nothing.isPending,
-    error: (there ? null : upload?.error) ?? removing.error ?? nothing.error,
+    error: (over ? null : upload?.error) ?? removing.error ?? nothing.error,
     choose: (picked: Picked) => { clear(); prepare(key, accountId, picked, asked.uploadedAt) },
     giveUp: clear,
     send: () => sendUpload(key, {
       send: (picked) => request(accountId, `${path}/upload`, { method: 'POST', file: picked }),
-      arrived: async (picked, was) => {
-        const { tasks } = await readMonth(accountId, clientId, competence)
-        return isThere(tasks.flatMap((t) => t.requests).find((r) => r.id === asked.id), picked, was)
-      },
+      arrived: async (picked, was) => isThere(await read(), picked, was),
       refresh,
     }),
     remove: () => { clear(); removing.mutate() },
@@ -118,16 +121,23 @@ export function useAsked(accountId: string, clientId: string, competence: string
 }
 
 // note null: approves. Otherwise it is what has to be changed
+// Read from the mutation cache, not from the screen: an answer on its way, or refused, is still known after changing the tab
 export function useDecision(accountId: string, id: string) {
   const refresh = useRefresh(accountId)
-  return useMutation({
+  const cache = useQueryClient().getMutationCache()
+  const mutationKey = [accountId, 'decision', id]
+  const last = useMutationState({ filters: { mutationKey }, select: ({ state }) => ({ sending: state.status === 'pending', error: state.error }) }).at(-1)
+  const { mutate } = useMutation({
+    mutationKey,
     mutationFn: (note: string | null) => {
       const path = `/portal/approvals/${encodeURIComponent(id)}`
       return request(accountId, note === null ? `${path}/approve` : `${path}/request-changes`, { method: 'POST', body: note === null ? {} : { note } })
     },
-    onSuccess: refresh,
+    onSuccess: () => { setDraft(`${accountId}/${id}`, null); return refresh() },
     onError: () => { void refresh() },
   })
+  const forget = () => { for (const m of cache.findAll({ mutationKey })) if (m.state.status !== 'pending') cache.remove(m) }
+  return { sending: last?.sending ?? false, error: last?.error ?? null, send: mutate, forget }
 }
 
 // The month on screen when nobody chose one: the current one or, if nothing was asked in it, where something waits
