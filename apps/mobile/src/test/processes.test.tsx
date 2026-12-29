@@ -133,6 +133,29 @@ describe('processos', () => {
     expect(calls.some((c) => c.path === '/boards?clientId=c-1')).toBe(true)
   })
 
+  it('a notice about a task created after the process was seen: opens it, not what was there before', async () => {
+    const full = board()
+    boards = [{ ...full, columns: full.columns.map((c) => ({ ...c, tasks: [] })) }]
+    const notice = { id: 'n-1', type: 'TASK_CREATED', title: 'Nova tarefa', body: '', link: '/portal/board/b-1?task=t-1', clientId: 'c-1', taskId: 't-1', requestId: null, readAt: null, createdAt: '2020-12-28T12:00:00.000Z' }
+    let answer: () => void = () => undefined
+    let hold = false
+    server((c) => {
+      if (c.path.startsWith('/notifications?')) return { status: 200, body: { items: [notice], nextCursor: null } }
+      return hold && c.path === '/boards/b-1' ? new Promise((ok) => { answer = () => ok({ status: 200, body: full }) }) : undefined
+    })
+    const user = await openApp('/process/b-1')
+    await screen.findByRole('header', { name: full.title })
+    boards = [full]
+    hold = true
+    await act(async () => { router.push('/notifications') })
+    await user.press(await screen.findByRole('button', { name: /^Nova tarefa/ }))
+    await waitFor(() => expect(router.canGoBack()).toBe(true))
+    await act(async () => { await jest.advanceTimersByTimeAsync(500) })
+    expect(screen.queryByText('Esta tarefa não está mais disponível.')).toBeNull()
+    await act(async () => { answer() })
+    expect(await screen.findByRole('header', { name: full.columns.flatMap((c) => c.tasks).find((t) => t.id === 't-1')?.title })).toBeOnTheScreen()
+  })
+
   it('one with nothing to see yet is counted as it is listed: going on', async () => {
     boards = [board(), { ...board(), id: 'b-3', title: 'Abertura de filial', columns: board().columns.map((c) => ({ ...c, tasks: [] })) }]
     server()

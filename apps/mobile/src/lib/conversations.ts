@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
+import { useLasting } from '@/lib/lasting'
 import { useCompany } from '@/lib/queries'
 import { request } from '@/lib/session'
 
@@ -84,10 +85,10 @@ function useRefresh(accountId: string, kind: Kind, id: string) {
   }
 }
 
-export function useSendMessage(accountId: string, kind: Kind, id: string, shown: Message[] | undefined) {
+export function useSendMessage(accountId: string, kind: Kind, id: string, shown: Message[] | undefined, sent: () => void) {
   const refresh = useRefresh(accountId, kind, id)
-  return useMutation({
-    mutationFn: async (content: string) => {
+  return useLasting([accountId, 'message', kind, id], {
+    run: async (content: string) => {
       try {
         await request(accountId, pathOf(kind, id), { method: 'POST', body: { content } })
       } catch (error) {
@@ -99,8 +100,8 @@ export function useSendMessage(accountId: string, kind: Kind, id: string, shown:
         if (!now.some((m) => !known.has(m.id) && m.authorType === 'CLIENT' && m.content === content)) throw error
       }
     },
-    onSuccess: refresh,
-    onError: () => { void refresh() },
+    done: () => { sent(); return refresh() },
+    failed: () => { void refresh() },
   })
 }
 
@@ -128,6 +129,7 @@ export function useMarkRead(accountId: string, kind: Kind, id: string, unread: n
       .then(() => {
         void queries.invalidateQueries({ queryKey: [accountId, 'conversations'] })
         void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
+        void queries.invalidateQueries({ queryKey: [accountId, 'notices'] })
         void queries.invalidateQueries({ queryKey: [accountId, 'sending'] })
       })
       .catch(() => undefined)

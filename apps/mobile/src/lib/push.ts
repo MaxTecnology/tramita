@@ -5,6 +5,8 @@ import * as Notifications from 'expo-notifications'
 import { useRouter } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { send } from '@/lib/api'
+import { useIsCovered } from '@/lib/lock'
+import { openNotice } from '@/lib/notices'
 import { endPending, getState, heldTokens, PUSH_CHOICE, switchTo, useSession } from '@/lib/session'
 import { eraseVault, readVault, writeVault } from '@/lib/vault'
 
@@ -115,10 +117,11 @@ const forget = () => inOrder(async () => {
   await answered(Notifications.unregisterForNotificationsAsync())
 }).catch(() => undefined)
 
-const accountOf = (notification: Notifications.Notification): string | null => {
-  const id: unknown = notification.request.content.data?.accountId
-  return typeof id === 'string' ? id : null
+const told = (notification: Notifications.Notification, name: string): string | undefined => {
+  const value: unknown = notification.request.content.data?.[name]
+  return typeof value === 'string' ? value : undefined
 }
+const accountOf = (notification: Notifications.Notification) => told(notification, 'accountId') ?? null
 
 // Still on the screen of the phone, or arrived after they left
 async function clearNoticesOfWhoLeft(): Promise<void> {
@@ -137,7 +140,6 @@ function update(whoIsHere: () => Promise<void>): void {
 export function usePush(): void {
   const { accounts, entries, status: session } = useSession()
   const queries = useQueryClient()
-  const router = useRouter()
   const key = accounts.map((a) => a.id).join()
 
   useEffect(() => {
@@ -155,17 +157,29 @@ export function usePush(): void {
     const arrived = Notifications.addNotificationReceivedListener((n) => { void queries.invalidateQueries({ queryKey: [accountOf(n)] }) })
     return () => { back.remove(); renewed.remove(); arrived.remove() }
   }, [queries])
+}
 
-  // The tap opens the office of the notice. One no longer on this phone opens nothing
+// The tap opens what the notice is about, in its office. One no longer on this phone opens nothing.
+// Goes beside the screens, under the lock: before the person unlocks there may be no screen to open it in
+export function useNoticeTap(): void {
+  const queries = useQueryClient()
+  const router = useRouter()
+  const covered = useIsCovered()
   const response = Notifications.useLastNotificationResponse()
   useEffect(() => {
-    if (!response || session !== 'ready') return
+    if (!response || covered) return
     Notifications.clearLastNotificationResponse()
-    const id = accountOf(response.notification)
-    if (!id || !getState().accounts.some((a) => a.id === id)) return
+    const { notification } = response
+    const id = accountOf(notification)
+    const { accounts, activeId } = getState()
+    if (!id || !accounts.some((a) => a.id === id)) return
     switchTo(id).then(() => {
-      void queries.invalidateQueries({ queryKey: [id] })
-      router.navigate('/')
+      // What is open belongs to the other office
+      if (id !== activeId) router.dismissTo('/')
+      return openNotice(router, queries, id, {
+        id: told(notification, 'notificationId'), type: told(notification, 'type'), link: told(notification, 'link'),
+        clientId: told(notification, 'clientId'), taskId: told(notification, 'taskId'), requestId: told(notification, 'requestId'),
+      })
     }).catch(() => undefined)
-  }, [response, session, queries, router])
+  }, [response, covered, queries, router])
 }

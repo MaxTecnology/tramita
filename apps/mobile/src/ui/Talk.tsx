@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, errorText } from '@/lib/api'
 import { MAX_MESSAGE, useConversations, useMarkRead, useMessages, useRemoveMessage, useSendMessage, type Kind, type Message } from '@/lib/conversations'
+import { setDraft, useDraft } from '@/lib/drafts'
 import { dateAndTime, excerpt } from '@/lib/format'
 import { useIsCovered } from '@/lib/lock'
 import { Button, Field, Notice, Txt } from '@/ui/kit'
@@ -11,7 +12,7 @@ import { useColors } from '@/ui/theme'
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404
 
-// Belongs to the screen, not to the piece that draws it: what was typed, and what is being sent, survive a change of tab.
+// What was typed, and what is being sent, survive a change of tab and leaving the screen.
 // shown: the messages are what the screen has open
 export function useTalk(accountId: string, kind: Kind, id: string, clientId: string | undefined, { draft = '', shown = true } = {}) {
   const covered = useIsCovered()
@@ -19,8 +20,15 @@ export function useTalk(accountId: string, kind: Kind, id: string, clientId: str
   const conversations = useConversations(accountId, clientId, { kind, id })
   const conversation = conversations.data?.items.find((c) => c.kind === kind && c.id === id)
   const messages = useMessages(accountId, kind, id, seen)
-  const [text, setText] = useState(draft)
-  const sending = useSendMessage(accountId, kind, id, messages.data)
+  // The text offered by who opened it, until the person writes their own: that one outlives the screen
+  const [offered, setOffered] = useState(draft)
+  const key = `${accountId}/message/${kind}/${id}`
+  const text = useDraft(key) ?? offered
+  const setText = (next: string) => {
+    setOffered('')
+    setDraft(key, next || null)
+  }
+  const sending = useSendMessage(accountId, kind, id, messages.data, () => setText(''))
   const removing = useRemoveMessage(accountId, kind, id)
   useMarkRead(accountId, kind, id, conversation?.unread ?? 0, messages.data, messages.current)
   return {
@@ -39,7 +47,7 @@ export function Talk({ about, talk: { messages, text, setText, sending, removing
   const newestFirst = useMemo(() => [...(messages.data ?? [])].reverse(), [messages.data])
   const send = () => {
     const content = text.trim()
-    if (content) sending.mutateAsync(content).then(() => setText(''), () => undefined)
+    if (content) sending.send(content)
   }
   const remove = (messageId: string) => Alert.alert('Remover esta mensagem?', 'O escritório ainda pode ver o que foi removido.', [
     { text: 'Cancelar', style: 'cancel' },
@@ -65,9 +73,9 @@ export function Talk({ about, talk: { messages, text, setText, sending, removing
       />
       <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
         {removing.isError && <Notice>{errorText(removing.error)}</Notice>}
-        {sending.isError && <Notice>{errorText(sending.error)}</Notice>}
-        <Field label="Mensagem" value={text} onChangeText={setText} editable={!sending.isPending} multiline maxLength={MAX_MESSAGE} placeholder="Escreva para o escritório" />
-        <Button label="Enviar" busy={sending.isPending} onPress={send} />
+        {sending.error && <Notice>{errorText(sending.error)}</Notice>}
+        <Field label="Mensagem" value={text} onChangeText={setText} editable={!sending.sending} multiline maxLength={MAX_MESSAGE} placeholder="Escreva para o escritório" />
+        <Button label="Enviar" busy={sending.sending} onPress={send} />
       </View>
     </>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { competenceOf } from '@/lib/format'
@@ -45,6 +45,7 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const navigation = useNavigation<{ setParams: (params: object) => void }>()
   const linked = useLocalSearchParams<{ competence?: string | string[]; task?: string | string[] }>()
   const wanted = typeof linked.competence === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(linked.competence) ? linked.competence : null
   const [chosen, setChosen] = useState<string | null>(wanted)
@@ -54,8 +55,9 @@ function Months({ accountId, orgName, clientId, about, refreshCompanies }: { acc
     if (linked.competence === undefined && linked.task === undefined) return
     if (wanted) setChosen(wanted)
     if (typeof linked.task === 'string') setFirst(linked.task)
-    router.setParams({ competence: undefined, task: undefined })
-  }, [wanted, linked.competence, linked.task, router])
+    // Of this screen: right after opening, the one in front may still be the one that is leaving
+    navigation.setParams({ competence: undefined, task: undefined })
+  }, [wanted, linked.competence, linked.task, navigation])
 
   const months = useMonths(accountId, clientId)
   // Chosen once: sending the last document of a month does not move the person to another one

@@ -12,7 +12,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient, useForgetWhoLeft, useIsSupported, useRefreshOnReturn } from '@/lib/queries'
 import { clearSending } from '@/lib/files'
 import '@/lib/uploads'
-import { usePush } from '@/lib/push'
+import { useNoticeTap, usePush } from '@/lib/push'
 import { load, useSession } from '@/lib/session'
 import { LockGate } from '@/ui/LockGate'
 import { Button, Title, Txt } from '@/ui/kit'
@@ -29,6 +29,11 @@ function Message({ title, children, action }: { title: string; children: string;
       {action && <Button {...action} />}
     </View>
   )
+}
+
+function NoticeTap() {
+  useNoticeTap()
+  return null
 }
 
 function Screens() {
@@ -53,6 +58,7 @@ function Screens() {
           <Stack.Screen name="companies" />
           <Stack.Screen name="document/[id]" />
           <Stack.Screen name="conversation/[id]" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="processes" />
           <Stack.Screen name="requests" />
           <Stack.Screen name="new-request" />
@@ -61,6 +67,7 @@ function Screens() {
         </Stack.Protected>
         <Stack.Screen name="sign-in" />
       </Stack>
+      <NoticeTap />
     </LockGate>
   )
 }

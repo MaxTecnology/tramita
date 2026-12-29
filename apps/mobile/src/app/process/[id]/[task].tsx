@@ -29,14 +29,16 @@ function TaskScreen({ accountId, orgName, id, taskId, documents }: { accountId: 
   const board = useProcess(accountId, id)
   const gone = board.error instanceof ApiError && board.error.status === 404
   const task = gone ? undefined : board.data?.columns.flatMap((c) => c.tasks).find((t) => t.id === taskId)
+  // It may be newer than the process on the phone: being asked for again, nobody knows yet
+  const missing = !gone && !!board.data && !task
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 8 }}>
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/process/[id]', params: { id } }))} />
       </View>
-      {board.isPending && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
+      {(board.isPending || (missing && board.isFetching)) && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
       {board.isError && !gone && <View style={{ padding: 20, gap: 12 }}><Notice>{errorText(board.error)}</Notice><Button label="Tentar de novo" onPress={() => void board.refetch()} /></View>}
-      {(gone || (board.data && !task)) && <Txt tone="muted" style={{ padding: 20 }}>Esta tarefa não está mais disponível.</Txt>}
+      {(gone || (missing && !board.isFetching)) && <Txt tone="muted" style={{ padding: 20 }}>Esta tarefa não está mais disponível.</Txt>}
       {task && board.data && <TaskOf accountId={accountId} orgName={orgName} board={board.data} task={task} documents={documents} refresh={board.refetch} />}
     </KeyboardAvoidingView>
   )

@@ -1001,3 +1001,9 @@ de enviar. Para cobrir o portal e o escritório: retirar esses dados na API, ao 
 `createRequest` grava a solicitação e depois avisa (fila, sino e tela). Se a API cair ou o Redis estiver fora nesse intervalo, a
 solicitação aparece na lista do escritório sem sino nem e-mail, e repetir o envio com a mesma `idempotencyKey` devolve a existente sem
 avisar. Para resolver: gravar o aviso na mesma transação e enviar depois (outbox), como nos avisos ao cliente.
+
+## Aplicativo: pagamento pela metade ao tocar num aviso de outra contabilidade (2026-12-29)
+
+O toque fecha a tela aberta quando o aviso é de outra contabilidade ou abre a aba Enviar. Mensagens, pedidos novos e documentos a
+enviar ficam guardados; o valor digitado e o comprovante escolhido em "Marcar como paga" não, e precisam ser informados de novo. Nada
+foi enviado nesse ponto. Para resolver: guardar os dois como os outros (`src/lib/drafts.ts` e `src/lib/uploads.ts`).

@@ -94,7 +94,7 @@ verdade, a parte de maior risco.
       avisar em dobro nem avisar quem usava o celular antes. Teste dos dois casos.
 - [x] Push gravado com o sino e enviado pelo worker; registro em `notification_logs` com o canal `PUSH`.
 - [x] Texto fixo por tipo, sem valor nem nome de documento; o toque abre a contabilidade certa.
-- [ ] O toque abre o item: depende das telas da etapa 5 (o `link` do aviso já vai junto; aceitar só caminhos `/portal/`).
+- [x] O toque abre o item (só caminhos `/portal/` que o aplicativo conhece; o resto abre o Início).
 - [ ] Envio real a um iPhone e a um Android: depende da conta do Expo (`EAS_PROJECT_ID`, `EXPO_ACCESS_TOKEN`, Enhanced
       Security) e do Firebase (`GOOGLE_SERVICES_JSON`). Conferir troca de pessoa no mesmo celular, saída sem internet e reinstalação.
 - [x] Conferir os recibos do Expo cerca de 15 minutos depois; `DeviceNotRegistered` desliga o aparelho.
@@ -113,9 +113,10 @@ verdade, a parte de maior risco.
 - [ ] Em celular de verdade: foto (inclusive HEIC), galeria, PDF, comprovante com valor e envio com internet ruim.
 - [x] Processos e tarefa com as quatro abas.
 - [x] Solicitações e pedido novo, com arquivos.
-- [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
+- [x] Notificações: lista, filtros, marcar uma ou todas, sino no Início.
+- [ ] Meus dados, trocar senha, esqueci minha senha, aparência.
 - [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.
-- [ ] Toque numa notificação abre a empresa e o item dela (hoje abre só a contabilidade).
+- [x] Toque numa notificação abre a contabilidade, a empresa e o item dela.
 - [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 

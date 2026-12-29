@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native'
+import { router } from 'expo-router'
 import { renderRouter } from 'expo-router/testing-library'
 import { Alert, AppState } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
@@ -270,6 +271,34 @@ describe('conversas', () => {
     await user.press(screen.getByRole('button', { name: 'Enviar' }))
     expect(await screen.findByText(/Sem resposta do Tramita/)).toBeOnTheScreen()
     expect(field).toHaveDisplayValue('Vou procurar.')
+  })
+
+  it('leaving in the middle keeps the text; what was sent does not come back', async () => {
+    server()
+    const user = await openApp(TALK)
+    await fireEvent.changeText(await screen.findByLabelText('Mensagem'), 'Segue o que')
+    await act(async () => { router.dismissTo('/') })
+    await act(async () => { router.push(TALK) })
+    expect((await screen.findByLabelText('Mensagem')).props.value).toBe('Segue o que')
+    await user.press(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(screen.getByLabelText('Mensagem').props.value).toBe(''))
+    await act(async () => { router.dismissTo('/') })
+    await act(async () => { router.push(TALK) })
+    expect((await screen.findByLabelText('Mensagem')).props.value).toBe('')
+  })
+
+  it('leaving while it is being sent: coming back does not offer to send it again', async () => {
+    let answer: () => void = () => undefined
+    const calls = server((c) => (c.method === 'POST' && c.path.endsWith('/comments') ? new Promise((ok) => { answer = () => { messages = [...messages, mine('new', 'Segue')]; ok({ status: 201, body: {} }) } }) : undefined))
+    const user = await openApp(TALK)
+    await fireEvent.changeText(await screen.findByLabelText('Mensagem'), 'Segue')
+    await user.press(screen.getByRole('button', { name: 'Enviar' }))
+    await act(async () => { router.dismissTo('/') })
+    await act(async () => { router.push(TALK) })
+    expect(await screen.findByRole('button', { name: 'Enviar' })).toBeDisabled()
+    await act(async () => { answer() })
+    await waitFor(() => expect(screen.getByLabelText('Mensagem').props.value).toBe(''))
+    expect(sent(calls)).toHaveLength(1)
   })
 
   it('only the messages of the company can be removed, after asking', async () => {

@@ -5,11 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { dayAndMonth, daysUntil, formatBRL, itemsWaiting, nearDate, shortDate } from '@/lib/format'
 import { useCompany, useHome, useOffice, useWaiting, type TodoItem } from '@/lib/queries'
+import { useUnreadNotices } from '@/lib/notices'
 import { processPlace } from '@/lib/processes'
 import { sendPlace } from '@/lib/sending'
 import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
 import { chooseCompany, dismissNotice, useSession } from '@/lib/session'
-import { Button, Card, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
+import { Button, Card, Count, IconBox, Notice, Row, styles as kit, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
 import { useColors } from '@/ui/theme'
 import { usePull } from '@/ui/usePull'
@@ -76,6 +77,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
   const queries = useQueryClient()
   const { query: companies, company, companies: all } = useCompany(accountId)
   const waiting = useWaiting(accountId, all)
+  const unread = useUnreadNotices(accountId)
   const others = all.filter((c) => c.id !== company?.id)
   const othersDone = others.every((c) => waiting[c.id]?.count === 0)
   const waitingElsewhere = others.filter((c) => waiting[c.id]?.count)
@@ -114,6 +116,13 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
           ) : (
             <Txt weight={700} numberOfLines={2} style={{ color: '#FFFFFF', flex: 1 }}>{office.data?.name ?? orgName}</Txt>
           )}
+          <Pressable
+            accessibilityRole="button" accessibilityLabel={unread === 0 ? 'Notificações' : `Notificações, ${unread === 1 ? '1 não lida' : `${unread} não lidas`}`}
+            onPress={() => router.push('/notifications')} style={[styles.swap, { backgroundColor: colors.bandActive }]}
+          >
+            <Icon name="bell" size={22} color="#FFFFFF" />
+            {unread > 0 && <View style={styles.badge}><Count>{unread > 99 ? '99+' : unread}</Count></View>}
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Trocar de contabilidade" onPress={() => router.push('/offices')} style={[styles.swap, { backgroundColor: colors.bandActive }]}>
             <Icon name="swap" size={22} color="#FFFFFF" />
           </Pressable>
@@ -175,7 +184,8 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
 const styles = StyleSheet.create({
   band: { paddingHorizontal: 20, paddingBottom: 24, borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  logo: { width: 116, height: 44, borderRadius: 10, backgroundColor: '#FFFFFF', padding: 4 },
+  logo: { width: 116, height: 44, marginRight: 'auto', borderRadius: 10, backgroundColor: '#FFFFFF', padding: 4 },
+  badge: { position: 'absolute', top: -6, right: -6 },
   swap: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   company: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, marginTop: 16 },
   body: { padding: 20, gap: 16 },

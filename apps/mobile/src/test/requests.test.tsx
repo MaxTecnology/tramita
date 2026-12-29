@@ -346,8 +346,13 @@ describe('nova solicitação', () => {
     })
 
     it('the one that arrived is enough: the text and the files are discarded', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
       const { calls, user } = await refused()
+      expect(screen.getByText('Os arquivos escolhidos aqui não foram junto. Você pode anexá-los na solicitação que chegou.')).toBeOnTheScreen()
       await user.press(screen.getByRole('button', { name: 'Descartar e ver solicitações' }))
+      // Nothing is lost before the person confirms
+      expect(left()).toHaveLength(1)
+      await act(async () => { alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Descartar')?.onPress?.() })
       expect(await screen.findByRole('header', { name: 'Solicitações' })).toBeOnTheScreen()
       expect(left()).toEqual([])
       await user.press(screen.getByRole('button', { name: 'Nova solicitação' }))

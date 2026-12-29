@@ -112,7 +112,7 @@ export function Tag({ tone, children }: { tone: Tone; children: string }) {
   return <View style={[styles.tag, { backgroundColor: colors[TONES[tone].bg] }]}><Txt size={13} weight={700} tone={TONES[tone].text}>{children}</Txt></View>
 }
 
-export function Count({ children }: { children: number }) {
+export function Count({ children }: { children: number | string }) {
   const colors = useColors()
   return <View style={[styles.count, { backgroundColor: colors.button }]}><Txt size={13} weight={700} tone="onButton">{children}</Txt></View>
 }

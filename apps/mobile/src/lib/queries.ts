@@ -42,9 +42,10 @@ export function useForgetWhoLeft(): void {
 }
 
 // Every key starts with the access in use: what one office sent never shows under another
-export function useCompanies(accountId: string) {
-  return useQuery({ queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients'), enabled: accountId !== '' })
-}
+export const companiesOf = (accountId: string) => queryOptions({
+  queryKey: [accountId, 'companies'], queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/clients'), enabled: accountId !== '',
+})
+export const useCompanies = (accountId: string) => useQuery(companiesOf(accountId))
 
 // The company on screen: the one chosen or, if the person no longer has it, the first
 export function useCompany(accountId: string) {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
@@ -55,6 +55,12 @@ function Form({ accountId, clientId, about }: { accountId: string; clientId: str
     }
     creating.send({ body, form: as }, { onSuccess: (id) => router.dismissTo({ pathname: '/requests', params: { request: id } }) })
   }
+
+  const discardAll = () => { discard(); router.dismissTo('/requests') }
+  const askToDiscard = () => Alert.alert('Descartar os arquivos?', 'Eles saem daqui sem ter sido enviados. Fotos tiradas agora não ficam na galeria.', [
+    { text: 'Voltar', style: 'cancel' },
+    { text: 'Descartar', style: 'destructive', onPress: discardAll },
+  ])
 
   const mark = (selected: boolean) => selected && <Icon name="ok" size={20} color={colors.accent} />
   return (
@@ -116,7 +122,8 @@ function Form({ accountId, clientId, about }: { accountId: string; clientId: str
         {creating.error && <Notice>{errorText(creating.error)}</Notice>}
         {arrived ? (
           <>
-            <Button label="Descartar e ver solicitações" onPress={() => { discard(); router.dismissTo('/requests') }} />
+            {files.length > 0 && <Notice tone="warning">Os arquivos escolhidos aqui não foram junto. Você pode anexá-los na solicitação que chegou.</Notice>}
+            <Button label="Descartar e ver solicitações" onPress={files.length > 0 ? askToDiscard : discardAll} />
             <Button kind="outline" label="Enviar como um pedido novo" onPress={() => send({ ...form, key: undefined })} />
           </>
         ) : <Button label="Enviar solicitação" busy={creating.sending} onPress={() => send()} />}
