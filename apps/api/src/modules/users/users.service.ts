@@ -175,7 +175,7 @@ export async function getMyProfile(id: string) {
 export async function updateMyProfile(id: string, data: UpdateMyProfileBody) {
   const user = await prisma.user.findUnique({ where: { id } })
   if (!user) throw new AppError(404, 'Usuário não encontrado')
-  return present(await prisma.user.update({ where: { id }, data, select: SELECT }))
+  return present(await prisma.user.update({ where: { id }, data: { ...data, phone: phoneToSave(data.phone, user.phone) }, select: SELECT }))
 }
 
 export async function resetUserPassword(id: string, organizationId?: string) {
