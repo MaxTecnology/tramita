@@ -138,15 +138,15 @@ verdade, a parte de maior risco.
 ## Riscos
 - O Expo pode subir o iOS mínimo numa versão futura e o iPhone 8 deixar de servir: fixar a versão do SDK no início.
 - O texto do push passa pelos servidores do Expo, da Apple e do Google: por isso é fixo e sem dado do cliente.
-- Conta de empresa na Apple e no Google depende do número D-U-N-S, que pode demorar. Não trava as etapas 1 e 2; o iPhone
+- Conta no CPF não pede D-U-N-S, mas a Apple pode recusar o aplicativo (regra 5.1.1(ix)). Não trava as etapas 1 e 2; o iPhone
   só entra depois da conta da Apple.
-- No Google, a exigência de 12 testadores por 14 dias é para conta pessoal nova: abrir como organização.
+- No Google, conta pessoal nova exige 12 testadores por 14 dias: contar esse prazo antes da publicação.
 
 ## Fica para depois da primeira versão
 - Compartilhar o comprovante do aplicativo do banco direto para o Tramita: no iPhone exige uma extensão própria.
 - Filtros e busca nas notificações.
 
 ## O que depende do Max
-- Contas da Apple e do Google Play como organização; conta do Expo e projeto do Firebase (push do Android).
+- Contas da Apple e do Google Play no CPF do Max, porque a AutoHubs é MEI (2026-12-28, ver `docs/CONTAS-APLICATIVO.md`); conta do Expo e projeto do Firebase (push do Android).
 - Um celular Android para a etapa 3.
 - Política de privacidade publicada.
