@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
-import { answerWith, files, loginAnswer, vault, type Call } from '@/test/helpers'
+import { answerWith, files, loginAnswer, refuseTheList, vault, type Call } from '@/test/helpers'
 
 type Session = typeof import('./session')
 // Each test opens the app from scratch: the module holds what lives in memory
@@ -8,6 +8,7 @@ function openApp(): Session {
   jest.isolateModules(() => { session = require('./session') })
   return session!
 }
+const settle = () => new Promise<void>((resolve) => { setImmediate(() => resolve()) })
 const offline = () => { throw new TypeError('Network request failed') }
 
 beforeEach(() => { vault.clear(); files.clear() })
@@ -105,10 +106,12 @@ describe('abrir o aplicativo de novo', () => {
 
   it('installed again on an iPhone (the vault survives, the files do not): starts signed out', async () => {
     await signedIn(() => ({ status: 200 }))
+    vault.set('tramita.push', 'on')
     files.clear()
     const calls = answerWith(() => ({ status: 204 }))
     expect((await reopened()).getState()).toMatchObject({ status: 'ready', accounts: [], activeId: null })
-    expect(vault.size).toBe(0)
+    await settle()
+    expect(vault.size).toBe(0) // the choice about the notices as well
     expect(calls).toMatchObject([{ path: '/auth/app/logout', body: { refreshToken: 'refresh-a' } }])
   })
 
@@ -221,6 +224,19 @@ describe('renovar a sessão', () => {
     expect(vault.get('tramita.token.a')).toBe('refresh-new')
   })
 
+  it('a renewal without an answer leaves the token uncertain: the notices are only registered after another one', async () => {
+    let lost = true
+    const { session, calls } = await signedIn((call) => {
+      if (call.path !== '/auth/app/refresh') return { status: 401 }
+      if (lost) throw new TypeError('Network request failed')
+      return renewed(2)
+    })
+    await expect(session.request('a', '/portal/home')).rejects.toMatchObject({ status: null })
+    lost = false
+    expect(await session.heldTokens()).toEqual(['refresh-2'])
+    expect(calls.filter((c) => c.path === '/auth/app/refresh')).toHaveLength(2)
+  })
+
   it('the new token could not be saved: nobody is signed out, and the next try uses the one still there', async () => {
     await signedIn(() => ({ status: 200 }))
     const session = await reopened()
@@ -288,7 +304,7 @@ describe('trocar e sair', () => {
 
   it('the list that could not be saved: the token is already gone, so the server is told all the same', async () => {
     const { session, calls } = await signedIn(() => ({ status: 204 }))
-    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    refuseTheList()
     await expect(session.signOut('a')).rejects.toThrow()
     expect(calls.at(-1)).toMatchObject({ path: '/auth/app/logout', body: { refreshToken: 'refresh-a' } })
   })
@@ -305,9 +321,11 @@ describe('trocar e sair', () => {
     const session = openApp()
     await session.load()
     vault.set('tramita.lock', 'on')
+    vault.set('tramita.push', 'on')
     answerWith(() => loginAnswer('a', 'Horizonte'))
     await session.signIn('ana@exemplo.com.br', 'senha')
     expect(vault.has('tramita.lock')).toBe(false)
+    expect(vault.has('tramita.push')).toBe(false)
   })
 
   it('a damaged list opens signed out even when the vault refuses to erase', async () => {
@@ -335,5 +353,82 @@ describe('trocar e sair', () => {
     await session.signOut('a')
     expect(session.getState().accounts).toEqual([])
     expect(vault.has('tramita.token.a')).toBe(false)
+  })
+})
+
+describe('sair sem internet', () => {
+  it('the server is told as soon as there is an answer, and only then it is forgotten', async () => {
+    const { session } = await signedIn(() => ({ status: 200 }))
+    answerWith(offline)
+    await session.signOut('a')
+    await settle()
+    answerWith(() => ({ status: 503 }))
+    await reopened()
+    await settle()
+    const calls = answerWith(() => ({ status: 204 }))
+    await reopened()
+    await settle()
+    expect(calls).toMatchObject([{ path: '/auth/app/logout', body: { refreshToken: 'refresh-a' } }])
+    expect(vault.has('tramita.left')).toBe(false)
+  })
+
+  // The API answers 204 even for a session it does not know: anything else came from somewhere in between
+  it.each([403, 404, 408])('a %s on the way is not the server saying it ended', async (status) => {
+    const { session } = await signedIn(() => ({ status }))
+    await session.signOut('a')
+    await settle()
+    expect(vault.get('tramita.left')).toBe('["refresh-a"]')
+  })
+
+  it('someone enters with the internet back: the server is told about who left', async () => {
+    const { session } = await signedIn(() => ({ status: 200 }))
+    answerWith(offline)
+    await session.signOut('a')
+    await settle()
+    const calls = answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('b', 'Meridiano') : { status: 204 }))
+    await session.signIn('bruno@exemplo.com.br', 'senha')
+    await settle()
+    expect(calls.filter((c) => c.path === '/auth/app/logout').map((c) => c.body)).toEqual([{ refreshToken: 'refresh-a' }])
+    expect(vault.has('tramita.left')).toBe(false)
+  })
+
+  it('the choice about the notices leaves with the last office, not before', async () => {
+    const { session } = await signedIn(() => ({ status: 204 }))
+    vault.set('tramita.push', 'on')
+    answerWith((call) => (call.path === '/auth/app/login' ? loginAnswer('b', 'Meridiano') : { status: 204 }))
+    await session.signIn('ana@exemplo.com.br', 'senha')
+    await session.signOut('a')
+    expect(vault.get('tramita.push')).toBe('on')
+    await session.signOut('b')
+    expect(vault.has('tramita.push')).toBe(false)
+  })
+
+  it('one the server never manages to end does not hold the others', async () => {
+    files.add('document/installed')
+    vault.set('tramita.left', JSON.stringify(['stuck', 'other']))
+    const calls = answerWith((call) => ({ status: call.body?.refreshToken === 'stuck' ? 500 : 204 }))
+    await reopened()
+    await settle()
+    expect(calls).toHaveLength(2)
+    expect(vault.get('tramita.left')).toBe('["stuck"]')
+  })
+
+  it('entering again that could not be saved: the session in use is not ended', async () => {
+    const { session } = await signedIn(() => ({ status: 204 }))
+    vault.set('tramita.token.a', 'in-use')
+    const write = jest.mocked(SecureStore.setItemAsync)
+    const save = write.getMockImplementation()!
+    write.mockImplementation(async (key, value) => { if (key === 'tramita.token.a') throw new Error('keychain'); await save(key, value) })
+    await expect(session.signIn('ana@exemplo.com.br', 'senha')).rejects.toThrow()
+    write.mockImplementation(save)
+    expect(vault.has('tramita.left')).toBe(false)
+  })
+
+  it('one that cannot be written down still leaves, and the server is told now', async () => {
+    const { session, calls } = await signedIn(() => ({ status: 204 }))
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keychain'))
+    await session.signOut('a')
+    expect(session.getState().accounts).toEqual([])
+    expect(calls.at(-1)).toMatchObject({ path: '/auth/app/logout', body: { refreshToken: 'refresh-a' } })
   })
 })

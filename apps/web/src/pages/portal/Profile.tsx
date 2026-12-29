@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { Panel, PortalPage } from '@/components/portal/ui'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { changePassword } from '@/lib/change-password'
+import { mensagemDeErro } from '@/lib/utils'
 import { LoadNotice } from '@/components/ui/load-error'
 
 interface Profile {
@@ -38,13 +39,13 @@ export default function PortalProfile() {
   const profileMutation = useMutation({
     mutationFn: () => api.patch('/auth/me', {
       name: form.name || undefined,
-      phone: form.phone || undefined,
+      phone: form.phone || null,
     }).then((r) => r.data),
     onSuccess: () => {
       toast.success('Perfil atualizado')
       queryClient.invalidateQueries({ queryKey: ['my-profile'] })
     },
-    onError: () => toast.error('Erro ao atualizar perfil'),
+    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao atualizar perfil')),
   })
 
   const pwMutation = useMutation({

@@ -37,9 +37,12 @@ export const upsertTemplateSchema = z.object({
   body: z.string().min(1),
 })
 
+// The push of the app has no template
+export const channelParamSchema = z.enum(['WHATSAPP', 'EMAIL'])
+
 export const previewSchema = z.object({
   event: z.nativeEnum(NotificationEvent),
-  channel: z.nativeEnum(MessageChannel),
+  channel: channelParamSchema,
   body: z.string().optional(),
 })
 
@@ -54,7 +57,6 @@ export const logsQuerySchema = z.object({
 })
 
 export const eventParamSchema = z.nativeEnum(NotificationEvent)
-export const channelParamSchema = z.nativeEnum(MessageChannel)
 
 export type UpdateConfigBody = z.infer<typeof updateConfigSchema>
 export type UpsertTemplateBody = z.infer<typeof upsertTemplateSchema>

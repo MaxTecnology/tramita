@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { eraseVault, readVault, writeVault } from '@/lib/vault'
 
@@ -28,6 +28,10 @@ export async function dropLock(): Promise<void> {
   set(false)
   await eraseVault(LOCK)
 }
+
+// The screens stay mounted under the cover: what depends on the person seeing it asks here
+export const CoveredContext = createContext(false)
+export const useIsCovered = () => useContext(CoveredContext)
 
 export type Unlock = 'ok' | 'cancelled' | 'unavailable'
 // Falls back to the code of the phone. unavailable: the phone has no code nor biometrics any more

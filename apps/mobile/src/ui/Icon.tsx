@@ -8,9 +8,14 @@ const PATHS = {
   more: 'M4 7h16 M4 12h16 M4 17h16',
   swap: 'M7 4L3 8l4 4 M3 8h14 M17 12l4 4-4 4 M21 16H7',
   chevron: 'M9 5l7 7-7 7',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z',
+  back: 'M15 5l-7 7 7 7',
+  steps: 'M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01',
   ok: 'M5 12l5 5 9-10',
   plus: 'M12 5v14 M5 12h14',
   lock: 'M6 11h12v9H6z M8 11V8a4 4 0 018 0v3',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4z M10 21h4',
+  person: 'M12 12a4 4 0 100-8 4 4 0 000 8z M4 21a8 8 0 0116 0',
   out: 'M10 4H5v16h5 M15 8l4 4-4 4 M9 12h10',
 }
 export type IconName = keyof typeof PATHS

@@ -4,7 +4,7 @@ import { logger } from '@/lib/logger'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { publishBoardEvent } from '@/lib/sse'
-import { onTaskAssigned } from '@/modules/inbox/inbox-events'
+import { onTaskAssigned, onTasksCreated } from '@/modules/inbox/inbox-events'
 import { assertDepartmentServesClient, lockClients } from '@/modules/clients/client-coverage'
 import { loadStaffScope, clientWhere } from '@/modules/staff-scope/staff-scope'
 import { createBoard } from '@/modules/boards/boards.service'
@@ -143,6 +143,7 @@ export async function openOS(organizationId: string, actor: OSActor, body: OpenO
     }, name)
   })
   await afterOSCreated(task.id, organizationId, body.clientId, board.id, columnId, task.title, { id: actor.id, name }, true)
+  await onTasksCreated([task.id], name, { fromRequestId: opts.sourceRequestId })
   return prisma.task.findUniqueOrThrow({ where: { id: task.id } })
 }
 
@@ -184,6 +185,7 @@ export async function addOSToProcess(organizationId: string, actor: OSActor, boa
     }
   }
   await afterOSCreated(task.id, organizationId, board.clientId, boardId, column.id, task.title, { id: actor.id, name }, task.releasedAt !== null)
+  if (task.releasedAt) await onTasksCreated([task.id], name, { fromRequestId: opts.sourceRequestId })
   return prisma.task.findUniqueOrThrow({ where: { id: task.id } })
 }
 
@@ -224,6 +226,7 @@ export async function openProcess(organizationId: string, actor: OSActor, body: 
   }
   const name = await actorName(actor.id)
   for (const t of created) await afterOSCreated(t.id, organizationId, board.clientId, board.id, t.columnId, t.title, { id: actor.id, name }, t.released)
+  await onTasksCreated(created.filter((t) => t.released).map((t) => t.id), name, { fromRequestId: opts.sourceRequestId })
   await scheduleBoardDeadline(board.id)
   return prisma.board.findUniqueOrThrow({
     where: { id: board.id },

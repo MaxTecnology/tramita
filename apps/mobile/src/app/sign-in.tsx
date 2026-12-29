@@ -76,6 +76,7 @@ export default function SignIn() {
               <Field label="E-mail" value={email} onChangeText={setEmail} inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="username" maxLength={254} />
               <Field label="Senha" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" onSubmitEditing={submit} returnKeyType="go" maxLength={1000} />
               <Button label="Entrar" busy={busy} onPress={submit} />
+              <Button kind="plain" label="Esqueci minha senha" onPress={() => router.push({ pathname: '/forgot-password', params: { email: email.trim() } })} />
               {accounts.length > 0 && <Button kind="plain" label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />}
             </>
           )}

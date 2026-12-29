@@ -11,6 +11,8 @@ export const createRequestSchema = z.object({
   processTemplateId: z.string().cuid().optional(),
   osModelId: z.string().cuid().optional(),
   competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência inválida (use AAAA-MM)').optional(),
+  // The same key again returns the request already created
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9-]{16,64}$/, 'Chave inválida').optional(),
 }).refine((b) => !(b.processTemplateId && b.osModelId), { message: 'Escolha um serviço só' })
   .refine((b) => b.departmentId || b.processTemplateId || b.osModelId, { message: 'Selecione o departamento' })
 

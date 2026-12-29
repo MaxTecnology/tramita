@@ -84,8 +84,14 @@ function formatHistoryAction(h: TaskHistory, userName: (id: string) => string, s
   if (h.action === 'attachment_deleted' && h.fromValue) return `${label} "${h.fromValue}"`
   if (h.action === 'attachment_added' && h.toValue) return `${label} "${h.toValue}"`
   if (h.action === 'approval_approved' && h.fromValue) return `${label} "${h.fromValue}"`
-  // Document trail
+  // The clock, the delay reasons and the document trail
   switch (h.action) {
+    case 'os_paused': return 'pausou o prazo: aguardando o cliente'
+    case 'os_resumed': return 'retomou a contagem do prazo'
+    case 'os_released': return 'liberou a tarefa'
+    case 'os_released_early': return `liberou a tarefa antes da hora${h.toValue ? ` — motivo: ${h.toValue}` : ''}`
+    case 'delay_reason_set': return `registrou o motivo do atraso: ${h.fromValue ?? ''}${h.toValue ? ` — ${h.toValue}` : ''}`
+    case 'process_delay_reason_set': return `registrou o motivo do atraso do processo: ${h.fromValue ?? ''}${h.toValue ? ` — ${h.toValue}` : ''}`
     case 'document_requested': return `adicionou documento a cobrar "${h.toValue ?? ''}"`
     case 'document_uploaded': return `enviou "${h.fromValue ?? ''}" (${h.toValue ?? ''})`
     case 'document_approved': return `aprovou "${h.fromValue ?? ''}"${h.toValue ? ` (${h.toValue})` : ''}`

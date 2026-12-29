@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { noticeQueue } from '@/lib/queue'
-import { createTestClient, getAuthHeader } from '@/test/helpers'
+import { createTestClient, getAuthHeader, ONLY_BELL } from '@/test/helpers'
 import { recurringOffice } from '@/test/recurring'
 import { updateTemplateSchema } from './recurring-templates.schema'
 import { createAssignment, updateTemplate } from './recurring-templates.service'
@@ -47,7 +47,7 @@ async function setup() {
   }
   const dues = async () => (await prisma.task.findMany({ where: { recurringTemplateId: template.id }, orderBy: { createdAt: 'asc' } }))
     .map((t) => `${t.id === clean ? 'clean' : t.id === moved ? 'moved' : 'new'} ${t.dueDate?.getUTCDate()} ${t.status}`).sort()
-  const notices = () => prisma.pendingNotice.findMany({ where: { organizationId: o.org.id } })
+  const notices = () => prisma.pendingNotice.findMany({ where: { organizationId: o.org.id, NOT: ONLY_BELL } })
   return { ...o, b, template, clean, moved, talk, call, url, preview, start, run, dues, notices }
 }
 

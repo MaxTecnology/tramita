@@ -28,4 +28,4 @@ No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**,
 
 No celular, a barra de baixo tem **Início**, **Documentos**, **Enviar**, **Conversas** e **Mais**. Em **Mais** estão Processos, Solicitações, Notificações, os dados e a senha, a aparência e **Sair**.
 
-O sino mostra os avisos (documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).
+O sino mostra os avisos (tarefa nova, mudança de etapa, conclusão, pendência sua, documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).

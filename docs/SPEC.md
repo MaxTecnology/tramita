@@ -117,6 +117,9 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 ### POST `/auth/refresh` — `{ "refreshToken": "string" }`
 → Equipe/Master: recarrega o usuário do banco — desativado → 401 (e as sessões dele caem); o novo access token sai com o papel e a organização **atuais** (um gerente rebaixado não mantém o papel antigo). CLIENT desativado → 401.
 ### POST `/auth/logout` — invalida refresh token no Redis
+### PATCH `/auth/me` — `{ name?, phone? }`
+Perfil de quem está logado (equipe, portal e aplicativo). Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado como nos outros cadastros (só números, com 55) e 400 se não for um telefone brasileiro.
+
 ### POST `/auth/change-password` — `{ currentPassword, newPassword, keepRefreshToken? }`
 → Encerra as outras sessões da pessoa; mantém a do `keepRefreshToken` (do portal ou do aplicativo) quando ele é dela.
 → Senha atual errada: 400; depois de `RATE_LIMIT_LOGIN_MAX` tentativas da mesma pessoa em 15 min → 429.
@@ -127,6 +130,7 @@ Tabela `client_devices`: uma linha por celular e contabilidade. Fica no banco, n
 - `POST /auth/app/login/office` — `{ choiceToken, accountId, device }`.
 - `POST /auth/app/refresh` — `{ refreshToken, appVersion }` → `{ accessToken, refreshToken }`, sempre com um refresh token novo. O token é `<aparelho>.<número>.<assinatura>`; o banco guarda só os números. O número anterior vale enquanto o novo não for usado: até 60 s devolve o mesmo token (duas renovações juntas), depois devolve outro (resposta perdida). Qualquer número mais antigo encerra a sessão e recusa os access tokens já emitidos (cópia em uso). O aplicativo deve renovar uma vez por vez, guardar o token novo antes de usar, desistir de uma renovação em bem menos de 60 s e tratar 429 e 5xx como passageiros (só 401 leva ao login).
 - `POST /auth/app/logout` — `{ refreshToken }` → 204; encerra só aquele celular naquela contabilidade.
+- `PUT /auth/app/push` — `{ pushToken: "ExponentPushToken[…]" | null, refreshTokens }` → 204. Liga ou desliga os avisos do celular para as contabilidades abertas nele (até 20). Qualquer outra sessão com o mesmo `pushToken` é desligada: quem usava o celular antes não recebe mais. Só valem sessões de pessoa ativa, com a senha atual, e o token em vigor (o anterior, por até 60 s): renovar antes de chamar, e chamar a cada abertura do aplicativo. Nenhuma sessão válida → 401.
 - `GET /auth/app/version?platform=&version=` → `{ supported, minimumVersion }` (`APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID`).
 - Senha nova, troca de e-mail e desativação encerram na hora (`sessionVersion`). Trocar a `JWT_PRIVATE_KEY` também encerra a sessão de todos os celulares.
 - Sessão encerrada ou vencida há mais de 90 dias é apagada pela rotina das 3h30.
@@ -441,7 +445,7 @@ Não há rota para criar, editar, reordenar ou remover colunas: elas nascem com 
 ```
 → `position` é o índice na coluna de destino (além do fim = último); a coluna é renumerada 0..n e a de origem é compactada.
 → **Mesma coluna:** só reordena — sem histórico, sem mudança de status e sem aviso ao cliente (publica `task:moved` no SSE do quadro).
-→ Entre colunas: dispara `TASK_MOVED` (com canais `WHATSAPP`+`EMAIL` forçados se `Column.notifyClient: true`, independente do toggle global da org). Se `Column.statusEffect: DONE` → também aplica o status na tarefa e dispara `TASK_COMPLETED`
+→ Entre colunas: dispara `TASK_MOVED` (com canais `WHATSAPP`+`EMAIL` forçados se `Column.notifyClient: true`, independente do toggle global da org). Se `Column.statusEffect: DONE` → também aplica o status na tarefa e dispara `TASK_COMPLETED`, se ela ainda não estava concluída
 → **Desconsiderar exige motivo:** `PATCH /tasks/:id` com `status: 'DISREGARDED'` ou mover para coluna com `statusEffect: DISREGARDED` sem `reason` (5 a 500 caracteres, após `trim`) → 422 `'Informe o motivo para desconsiderar a tarefa'`, antes de qualquer outra regra de status. O motivo vai para `TaskHistory.reason` (`status_changed`) e para a trilha (`task.disregarded`). Cancelar uma solicitação aprovada desconsidera a tarefa dela com o motivo do cancelamento (tarefa já desconsiderada → 409 `'Essa tarefa já foi desconsiderada'`). O cancelamento usa a regra de "virgem" menos os avisos já enviados ao cliente (eles bloqueiam só excluir e regenerar; o aviso de aprovação da própria solicitação não pode impedir o cancelamento) e continua recusando tarefa com pedido de documento ou entrega configurado.
 → **Reconsiderar só o admin:** tarefa desconsiderada só muda de coluna ou de status pelo ORG_ADMIN; os demais → 403 `'Só o administrador pode reconsiderar uma tarefa desconsiderada'` (reordenar dentro da mesma coluna continua livre). Se o status sai de `DISREGARDED` (PATCH ou mover), é reconsiderar: exige `reason` → 422 `'Informe o motivo para reconsiderar a tarefa'`, grava `status_changed` com o motivo e `task.reconsidered` na trilha, e **não avisa o cliente** (a tarefa volta a aparecer no portal). PATCH que reconsidera um card parado numa coluna de desconsideradas o leva para a coluna do novo status (ou a primeira coluna aberta).
 → **Trava e releitura:** `PATCH /tasks/:id` e `/move` travam a tarefa (`SELECT … FOR UPDATE`) e decidem tudo a partir do estado relido sob o lock (status, coluna, departamento, responsável, visibilidade). Se a tarefa passou a ser concluída só depois do lock (alguém a reabriu no meio), → 409 `'A tarefa mudou enquanto você editava. Atualize a tela e tente de novo.'`
@@ -664,7 +668,7 @@ ou
 ### GET `/portal/tasks/:taskId/documents` _(CLIENT)_ — mesmo formato de `GET /tasks/:id/documents`, mais `approvals` (pedidos de aprovação da tarefa; é por aqui que o cliente responde aos de processo). O comprovante e a observação do escritório ao fechar uma aprovação nunca vão para o portal (nem em `GET /tasks/:id/attachments`). Os links de documento e aprovação em processo levam `&tab=documents`; 404 se a tarefa não pertence ao cliente ou não é `visibleToClient`
 ### POST `/portal/tasks/:taskId/documents/requests/:reqId/upload` _(CLIENT)_ — multipart, max 20MB — cliente envia o documento pedido pelo escritório
 → Documento já aprovado → 409 `'Este documento já foi aprovado pelo escritório'`; tarefa concluída/desconsiderada → 409 `'A tarefa já foi encerrada pelo escritório'`. A lista de documentos traz do arquivo só `id, filename, mimeType, size, reviewStatus, createdAt` e o `signedUrl` (nunca a chave do storage).
-### POST / DELETE `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` _(CLIENT)_ — "Nada a enviar" (PENDING/REJECTED → `NOT_APPLICABLE`, conta como resolvido igual APPROVED) e desfazer (volta a PENDING; 409 `'A tarefa já foi concluída'` se a tarefa está DONE). O escritório pode recusar um `NOT_APPLICABLE` via `PATCH /tasks/:id/documents/requests/:reqId` `{ decision: 'REJECTED', rejectionReason }`.
+### POST / DELETE `/portal/tasks/:taskId/documents/requests/:reqId/not-applicable` _(CLIENT)_ — "Nada a enviar" (PENDING/REJECTED → `NOT_APPLICABLE`, conta como resolvido igual APPROVED) e desfazer (volta a PENDING). Tarefa DONE ou DISREGARDED recusa os dois com 409 (`'A tarefa já foi encerrada pelo escritório'`; ao desfazer numa DONE, `'A tarefa já foi concluída'`). O escritório pode recusar um `NOT_APPLICABLE` via `PATCH /tasks/:id/documents/requests/:reqId` `{ decision: 'REJECTED', rejectionReason }`.
 
 
 ### DELETE `/portal/tasks/:taskId/documents/requests/:reqId/file` _(CLIENT)_ — remover o arquivo enviado (2026-12-03)
@@ -781,6 +785,8 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 → `processTemplateId` (opcional) é o tipo de solicitação escolhido pelo cliente (ver o catálogo `GET /portal/services`) — fica salvo na `Request` e é usado por `POST /requests/:id/approve` quando o escritório aprova em modo `NEW_BOARD`
 → `clientId` **obrigatório** no body — 404 se o `ClientUser` não tem acesso àquele `clientId`
 
+→ `idempotencyKey` (opcional, 16 a 64 letras, números ou `-`, única por empresa): repetir o envio com a mesma chave e o mesmo conteúdo devolve a solicitação já criada, sem avisar o escritório de novo; com conteúdo diferente → 409. O aplicativo usa quando a resposta do envio se perde.
+
 ### GET `/portal/requests/:id` _(CLIENT)_
 ### PATCH `/portal/requests/:id/cancel` _(CLIENT)_
 ### POST `/portal/requests/:id/attachments` _(CLIENT)_ — multipart, max 20MB
@@ -892,10 +898,20 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `DOCUMENT_REJECTED` | usuários do cliente | tarefa (cliente) |
 | `DOCUMENT_RECEIVED` | usuários do cliente (protocolo novo, "Novo documento: …"; arquivo, valor ou vencimento trocado, "Documento atualizado: …") | `/portal/documents/<protocolo>` |
 | `APPROVAL_REQUESTED` | usuários do cliente | tarefa (cliente) |
+| `TASK_CREATED` | usuários do cliente (tarefa ou OS nova visível; várias de uma vez, como num processo, viram uma linha por pessoa) | tarefa, ou o processo quando são várias |
+| `TASK_MOVED` | usuários do cliente; só com a chave "Tarefa movida" ligada ou a etapa marcada para avisar | tarefa (cliente) |
+| `TASK_COMPLETED` | usuários do cliente (tarefa passou a concluída: movida, pela situação ou sozinha; uma vez só; recorrentes concluídas em seguida viram uma linha por pessoa) | tarefa (cliente), ou o início quando são várias |
+| `DOCUMENT_REQUESTED` | usuários do cliente (documento a enviar, ou tarefa parada por pendência) | tarefa (cliente), em "Documentos" se houver o que enviar |
 | `APPROVAL_DECIDED` | quem pediu + responsável da tarefa | tarefa (equipe) |
 | `TASK_ASSUMED` | responsável anterior (em lote: 1 linha resumida) | tarefa / `/app/tasks` |
 | `TASK_ASSIGNED` | novo responsável (criação por pessoa, edição, transferência em lote resumida) — geração automática de recorrentes não notifica | tarefa / `/app/tasks` |
 | `BOARD_ASSIGNED` | responsável do processo novo | `/app/board/<id>` |
+
+Tarefas recorrentes geradas juntas viram uma linha por pessoa, no mesmo horário da mensagem (8h quando a geração é automática), com ou sem mensagem ligada; ajuste ao modelo com "avisar o cliente" também toca ("tarefas atualizadas"). **Conclusão** avisa pela mensagem e pelo sino no momento em que a tarefa passa a `DONE`, por qualquer caminho; se foi a entrega de um documento que a concluiu, só o documento é avisado, e reconsiderar uma desconsiderada não avisa. **Mais um documento** pedido em `POST /tasks/:taskId/documents` numa tarefa já `BLOCKED` grava dois avisos com 5 minutos de espera (`TASK_BLOCKED` e `TASK_DOCUMENTS_BELL`, `saveMoreDocumentsNotice`): os pedidos seguidos se juntam, e na hora de sair só vai se ainda faltar documento.
+
+**Recorrentes concluídas** (`recurringTemplateId` preenchido) são avisadas juntas, por cliente: saem 5 minutos depois da última conclusão e no máximo 30 minutos depois da primeira, em dois avisos independentes de `pending_notices` (`RECURRING_TASKS_COMPLETED` para e-mail e WhatsApp, `RECURRING_COMPLETED_BELL` para sino e push). O que entra é relido no envio: reaberta, oculta ou excluída fica de fora. Cada pessoa vê só os departamentos dela; com uma tarefa só, usa o texto de `TASK_COMPLETED`. A chave "Tarefa concluída" segura a mensagem, não o sino. OS e tarefas de processo continuam avisadas na hora, uma a uma.
+
+O aviso das recorrentes fica em `pending_notices` (`RECURRING_TASKS_BELL`) e a linha do sino é gravada na mesma transação que o apaga: não se perde nem se repete. Uma ação toca o sino do cliente uma vez só, com a notícia mais importante: pendência, depois conclusão, depois mudança de etapa. Ação do próprio cliente não avisa o cliente, a não ser que ela conclua a tarefa. Solicitação aprovada toca só a aprovação, a não ser que a tarefa criada peça documento. Tarefa sem nada a responder, fora de processo, abre o Início (o portal não tem página para ela). Fora "Tarefa movida", as chaves do escritório não valem para o sino.
 
 `GET /tasks?taskId=<id>` (equipe) devolve só essa tarefa, ignorando os filtros da tela e respeitando o escopo — usado pelo link da notificação. Os itens da lista trazem `awaitingApproval`.
 
@@ -960,6 +976,17 @@ interface NotificationJob {
 
 5. Novas tentativas após 1, 5, 15 e 60 min (5 no total); depois, `FAILED`.
 6. Aviso com mais de 24 h não sai: fica no histórico como `FAILED`, "Não enviado: o aviso passou de 24 horas na fila".
+
+**Push do aplicativo do cliente (`src/workers/push-delivery.ts`):** todo aviso do sino do cliente vai também para os celulares da pessoa.
+- Na mesma transação do sino é gravado um aviso próprio em `pending_notices` (`CLIENT_PUSH`), só para quem tem celular com notificação ligada. É separado do e-mail: um não espera, não repete e não cancela o outro. As chaves do escritório não valem para o push.
+- Na hora de enviar, só recebem as sessões não encerradas, dentro do prazo, com a senha atual, de pessoa ativa. O mesmo celular recebe uma vez; no máximo os 10 últimos celulares usados.
+- Fila própria (`push-queue`): com o Expo lento, os e-mails não esperam.
+- Push enviado não impede excluir nem refazer a tarefa, como o sino.
+- Texto fixo por tipo (`src/lib/push-text.ts`), com o nome do escritório no título: nunca valor, nome de documento nem de tarefa. `data` leva só identificadores, para o toque abrir o item: `notificationId`, `accountId` (a contabilidade), `link`, `type` (o evento) e, quando houver, `clientId` (a empresa), `taskId` e `requestId`.
+- Expo fora do ar, 429 ou 5xx: tenta de novo nos mesmos intervalos. Repetir não duplica: o segundo toma o lugar do primeiro na tela.
+- 15 min depois o worker pergunta ao Expo se a Apple ou o Google aceitou (`receiptDueAt`); sem resposta, repete a cada 15 min por 24 h. `DeviceNotRegistered` desliga o aparelho. Recusa vira `FAILED` no histórico.
+- Histórico em `notification_logs`, canal `PUSH`, destinatário "e-mail (modelo do celular)". Sem `EXPO_ACCESS_TOKEN`, nada é enviado.
+- O sino das recorrentes toca mesmo depois de 24 h parado (só mostra o que ainda está aberto); o prazo de 24 h do push conta a partir do sino.
 
 **Envio MaximizeBot:**
 ```typescript

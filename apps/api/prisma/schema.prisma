@@ -292,6 +292,8 @@ model ClientDevice {
   appVersion         String
   // Where the notices go; filled when the person allows them
   pushToken          String?
+  // When it was filled: the answer about an older send does not turn a newer token off
+  pushTokenAt        DateTime?
   // Refresh tokens carry a number: the one in force, the one it replaced and when. No token is stored
   generation         Int            @default(1)
   previousGeneration Int?
@@ -308,6 +310,7 @@ model ClientDevice {
 
   @@index([clientUserId])
   @@index([organizationId])
+  @@index([pushToken])
   @@map("client_devices")
 }
 
@@ -426,6 +429,8 @@ model Request {
   cancelledByType    CommentAuthorType?
   cancelledById      String?
   cancellationReason String?
+  // Chosen by who sends it: the same one again, after an answer that got lost, does not create another
+  idempotencyKey     String?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -440,6 +445,7 @@ model Request {
   attachments  RequestAttachment[]
   comments     RequestComment[]
 
+  @@unique([clientId, idempotencyKey])
   @@index([organizationId, status])
   @@index([departmentId])
   @@index([processTemplateId])
@@ -1245,6 +1251,7 @@ enum NotificationEvent {
   TASK_CREATED
   RECURRING_TASKS_CREATED // one notice for all the recurring tasks a client got together
   RECURRING_TASKS_ADJUSTED // the template changed and the office chose to tell the client
+  RECURRING_TASKS_COMPLETED // one notice for the ones finished in a row; only one finished goes as TASK_COMPLETED
   TASK_MOVED
   TASK_COMPLETED
   TASK_COMMENT_ADDED
@@ -1268,6 +1275,8 @@ enum NotificationEvent {
 enum MessageChannel {
   WHATSAPP
   EMAIL
+  // The client's app. Fixed text (lib/push-text.ts): it has no message template
+  PUSH
 }
 
 model NotificationLog {
@@ -1290,6 +1299,11 @@ model NotificationLog {
   // PENDING only. Filled: handed to the provider and no answer recorded. Null: waiting for the next attempt
   sendingSince   DateTime?
   subject        String?
+  // PUSH only. The phone (no FK: the history outlives it), the ticket Expo gave, and when to ask whether Apple
+  // or Google took it (null: nothing more to ask)
+  deviceId       String?
+  pushTicketId   String?
+  receiptDueAt   DateTime?
 
   organization Organization          @relation(fields: [organizationId], references: [id])
   tasks        NotificationLogTask[]
@@ -1297,6 +1311,7 @@ model NotificationLog {
   @@unique([noticeId, channel, recipient])
   @@index([organizationId, createdAt])
   @@index([taskId])
+  @@index([receiptDueAt])
   @@map("notification_logs")
 }
 
@@ -1505,6 +1520,11 @@ enum InAppType {
   DOCUMENT_REJECTED
   REQUEST_STATUS
   OS_RELEASED
+  // To the client: tasks of theirs. DOCUMENT_REQUESTED: stopped, waiting for something from them
+  TASK_CREATED
+  TASK_MOVED
+  TASK_COMPLETED
+  DOCUMENT_REQUESTED
 }
 
 // Client approval of a file inside a task (e.g. payroll preview). The office may close it without the

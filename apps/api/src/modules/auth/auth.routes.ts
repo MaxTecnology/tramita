@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import { AppError } from '@/errors/AppError'
 import { login, refreshSession, logout, changePassword, getMyProfile, updateMyProfile } from '@/modules/auth/auth.service'
 import { enterOffice, loginOrChoose } from '@/modules/auth/login-choice.service'
-import { appEnterOffice, appLogin, appLogout, checkAppVersion, refreshAppSession } from '@/modules/auth/app-session.service'
+import { appEnterOffice, appLogin, appLogout, checkAppVersion, refreshAppSession, setAppPush } from '@/modules/auth/app-session.service'
 import { signInRateLimit } from '@/plugins/rate-limit'
 import { verifyJWT } from '@/middlewares/verifyJWT'
 import {
@@ -15,7 +15,7 @@ import {
   updateProfileSchema,
   appLoginSchema,
   appEnterOfficeSchema,
-  appRefreshSchema,
+  appPushSchema, appRefreshSchema,
   appVersionQuerySchema,
 } from '@/modules/auth/auth.schema'
 
@@ -83,6 +83,12 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/app/logout', async (request, reply) => {
     await appLogout(parsed(logoutBodySchema, request.body).refreshToken)
+    return reply.status(204).send()
+  })
+
+  app.put('/app/push', async (request, reply) => {
+    const { refreshTokens, pushToken } = parsed(appPushSchema, request.body)
+    await setAppPush(refreshTokens, pushToken)
     return reply.status(204).send()
   })
 

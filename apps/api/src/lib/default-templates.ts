@@ -1,8 +1,11 @@
 // apps/api/src/lib/default-templates.ts
-import type { NotificationEvent, MessageChannel } from '@prisma/client'
+import type { MessageChannel, NotificationEvent } from '@prisma/client'
+
+// The push of the app has no template: fixed text (push-text.ts)
+export type TextChannel = Exclude<MessageChannel, 'PUSH'>
 
 type TemplateEntry = { subject?: string; body: string }
-type TemplateMap = Record<NotificationEvent, Record<MessageChannel, TemplateEntry>>
+type TemplateMap = Record<NotificationEvent, Record<TextChannel, TemplateEntry>>
 
 export const DEFAULT_TEMPLATES: TemplateMap = {
   TASK_CREATED: {
@@ -16,6 +19,10 @@ export const DEFAULT_TEMPLATES: TemplateMap = {
   RECURRING_TASKS_ADJUSTED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! {{orgName}} atualizou estas tarefas:\n\n{{taskListText}}\n\nAcompanhe e envie os documentos: {{portalUrl}}' },
     EMAIL: { subject: '{{orgName}} atualizou suas tarefas', body: 'Olá, {{clientName}}!\n\n{{orgName}} atualizou estas tarefas:\n\n{{taskListText}}\n\nAcompanhe e envie os documentos em: {{portalUrl}}' },
+  },
+  RECURRING_TASKS_COMPLETED: {
+    WHATSAPP: { body: 'Olá, {{clientName}}! {{orgName}} concluiu estas tarefas:\n\n{{taskListText}}\n\nAcompanhe: {{portalUrl}}' },
+    EMAIL: { subject: '{{orgName}} concluiu {{taskCount}} tarefas', body: 'Olá, {{clientName}}!\n\n{{orgName}} concluiu estas tarefas:\n\n{{taskListText}}\n\nAcompanhe em: {{portalUrl}}' },
   },
   TASK_MOVED: {
     WHATSAPP: { body: 'Olá, {{clientName}}! Seu processo *{{taskTitle}}* avançou de *{{fromColumn}}* para *{{toColumn}}*.\n\nAcompanhe: {{portalUrl}}' },

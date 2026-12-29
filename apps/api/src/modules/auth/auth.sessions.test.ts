@@ -447,3 +447,37 @@ describe('duas edições ao mesmo tempo', () => {
     )).rejects.toMatchObject({ statusCode: 404 })
   })
 })
+
+describe('PATCH /auth/me', () => {
+  const save = (accessToken: string, payload: object) => app.inject({ method: 'PATCH', url: '/auth/me', headers: { authorization: `Bearer ${accessToken}` }, payload })
+
+  it('the phone is kept as everywhere else, and an empty one is removed', async () => {
+    const { member } = await office()
+    const { accessToken } = await session(member.email)
+    expect((await save(accessToken, { name: '  Ana Ribeiro ', phone: '(82) 99999-1234' })).json()).toMatchObject({ name: 'Ana Ribeiro', phone: '5582999991234' })
+    // Not sent: not touched
+    expect((await save(accessToken, { name: 'Ana' })).json()).toMatchObject({ name: 'Ana', phone: '5582999991234' })
+    expect((await save(accessToken, { phone: '' })).json()).toMatchObject({ phone: null })
+    const nothing = await save(accessToken, { name: 'Ana Ribeiro', phone: null })
+    expect(nothing.statusCode).toBe(200)
+    expect(nothing.json()).toMatchObject({ name: 'Ana Ribeiro', phone: null })
+  })
+
+  it('an old phone that would not be accepted today does not hold the name', async () => {
+    const { member } = await office()
+    await prisma.user.update({ where: { id: member.id }, data: { phone: ' 9999-1234' } })
+    const { accessToken } = await session(member.email)
+    const res = await save(accessToken, { name: 'Ana Ribeiro', phone: ' 9999-1234' })
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ name: 'Ana Ribeiro', phone: ' 9999-1234' })
+    expect((await save(accessToken, { phone: '9999-1235' })).statusCode).toBe(400)
+  })
+
+  it('refuses what is not a phone, a blank name and texts without end', async () => {
+    const { member } = await office()
+    const { accessToken } = await session(member.email)
+    for (const wrong of [{ phone: '1234' }, { phone: 'ligar depois' }, { name: '   ' }, { name: 'a'.repeat(201) }, { phone: '8'.repeat(41) }]) {
+      expect((await save(accessToken, wrong)).statusCode).toBe(400)
+    }
+  })
+})

@@ -164,6 +164,33 @@ describe('portal — início e enviar documentos', () => {
     expect(JSON.parse(undo.body).message).toBe('A tarefa já foi concluída')
   })
 
+  it.each(['DONE', 'DISREGARDED'] as const)('a task the office closed (%s) takes no "nothing to send", which would open it again', async (status) => {
+    const { fiscalTask, fiscalAuth } = await setup()
+    const req = fiscalTask.documentRequirements[0]
+    // With another one still pending, answering this one used to send a done task back to blocked
+    await prisma.taskDocumentRequirement.create({ data: { taskId: fiscalTask.id, name: 'Notas', position: 9 } })
+    await prisma.task.update({ where: { id: fiscalTask.id }, data: { status } })
+
+    const res = await app.inject({ method: 'POST', url: `/portal/tasks/${fiscalTask.id}/documents/requests/${req.id}/not-applicable`, headers: { authorization: fiscalAuth } })
+
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse(res.body).message).toBe('A tarefa já foi encerrada pelo escritório')
+    expect((await prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: req.id } })).status).toBe('PENDING')
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: fiscalTask.id } })).status).toBe(status)
+  })
+
+  it('undo is refused in a disregarded task too', async () => {
+    const { fiscalTask, fiscalAuth } = await setup()
+    const req = fiscalTask.documentRequirements[0]
+    await prisma.taskDocumentRequirement.update({ where: { id: req.id }, data: { status: 'NOT_APPLICABLE' } })
+    await prisma.task.update({ where: { id: fiscalTask.id }, data: { status: 'DISREGARDED' } })
+
+    const undo = await app.inject({ method: 'DELETE', url: `/portal/tasks/${fiscalTask.id}/documents/requests/${req.id}/not-applicable`, headers: { authorization: fiscalAuth } })
+
+    expect(undo.statusCode).toBe(409)
+    expect((await prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: req.id } })).status).toBe('NOT_APPLICABLE')
+  })
+
   it('office can reject a not applicable with a reason', async () => {
     const { fiscalTask, fiscalAuth, adminAuth } = await setup()
     const req = fiscalTask.documentRequirements[0]

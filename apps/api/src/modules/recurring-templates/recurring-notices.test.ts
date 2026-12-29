@@ -8,7 +8,7 @@ import { processNotice } from '@/workers/notices.worker'
 import { isTaskPristine } from '@/modules/tasks/task-pristine'
 import { deleteTask, updateTask } from '@/modules/tasks/tasks.service'
 import {
-  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, createTestClientUser, grantClientAccess,
+  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, createTestClientUser, grantClientAccess, ONLY_BELL,
 } from '@/test/helpers'
 import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { generateOccurrence } from './generate-occurrence'
@@ -53,7 +53,7 @@ async function office(config: Config = {}) {
     if (r.status !== 'SUCCESS') throw new Error(JSON.stringify(r))
     return r.taskId
   }
-  const notices = () => prisma.pendingNotice.findMany({ where: { organizationId: org.id }, orderBy: { nextAttemptAt: 'asc' } })
+  const notices = () => prisma.pendingNotice.findMany({ where: { organizationId: org.id, NOT: ONLY_BELL }, orderBy: { nextAttemptAt: 'asc' } })
   const send = async () => { for (const n of await notices()) await processNotice(n.id) }
   return { org, client, fiscal, folha, only, task, notices, send, actor: { id: admin.id, type: 'user' as const, role: 'ORG_ADMIN' } }
 }
@@ -307,7 +307,8 @@ describe('when it goes out', () => {
     expect((await o.notices()).map((n) => n.nextAttemptAt.getTime() - at.getTime())).toEqual([0, 5_000, 10_000])
     // Each job carries its own wait: the search by the minute would send them together
     const waits = vi.mocked(noticeQueue.add).mock.calls.map(([, , opts]) => Math.round((opts?.delay ?? 0) / 5_000) * 5_000)
-    expect(waits.map((w) => w - waits[0])).toEqual([0, 5_000, 10_000])
+    // The message and the bell of each client share the moment
+    expect(waits.map((w) => w - waits[0])).toEqual([0, 0, 5_000, 5_000, 10_000, 10_000])
   })
 
   it('keeps the 5 seconds after a notice already sent, and does not wait for one far ahead', async () => {
@@ -332,7 +333,7 @@ describe('when it goes out', () => {
     const o = await office()
     await o.task('DAS')
     await noticeClient(o.org.id, o.client.id)
-    expect(noticeQueue.add).toHaveBeenCalledTimes(1)
+    expect(noticeQueue.add).toHaveBeenCalledTimes(2)
     expect(vi.mocked(noticeQueue.add).mock.calls[0][2]?.delay ?? 0).toBeLessThan(1_000)
   })
 })

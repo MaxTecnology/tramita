@@ -98,6 +98,29 @@ export async function appLogout(refreshToken: string): Promise<void> {
   await prisma.clientDevice.updateMany({ where: { ...heldBy(token), endedAt: null }, data: { endedAt: new Date(), pushToken: null } })
 }
 
+// Turns the notices on (or off: null) for the sessions the phone holds. Whoever else had this phone's token loses it:
+// a person who left without internet, or a session opened again, would get what is no longer theirs, or get it twice
+export async function setAppPush(refreshTokens: string[], pushToken: string | null): Promise<void> {
+  const now = new Date(Date.now())
+  // The token before the one in force only while its answer may still be on the way: an older one may be a copy
+  const held = refreshTokens.flatMap((token) => readAppToken(token) ?? []).map(({ deviceId, generation }) => ({
+    id: deviceId, OR: [{ generation }, { previousGeneration: generation, rotatedAt: { gt: new Date(now.getTime() - RETRY_MS) } }],
+  }))
+  if (held.length === 0) throw over()
+  await prisma.$transaction(async (tx) => {
+    // Two people registering the same phone at once: one after the other
+    if (pushToken) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pushToken}))`
+    const devices = await tx.clientDevice.findMany({
+      where: { OR: held, endedAt: null, expiresAt: { gt: now } },
+      select: { id: true, sessionVersion: true, clientUser: { select: { isActive: true, sessionVersion: true } } },
+    })
+    const ids = devices.filter((d) => d.clientUser.isActive && d.clientUser.sessionVersion === d.sessionVersion).map((d) => d.id)
+    if (ids.length === 0) throw over()
+    if (pushToken) await tx.clientDevice.updateMany({ where: { pushToken, id: { notIn: ids } }, data: { pushToken: null } })
+    await tx.clientDevice.updateMany({ where: { id: { in: ids }, endedAt: null }, data: { pushToken, pushTokenAt: now } })
+  })
+}
+
 const parts = (version: string) => version.split('.').map(Number)
 function isOlder(version: string, minimum: string): boolean {
   const [a, b] = [parts(version), parts(minimum)]

@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { brtMidnightInstant, startOfTodayInBRT } from '@/lib/date-only'
-import { queueNotice, saveNotice } from '@/lib/queue'
+import { queueNotice, saveRecurringNotice } from '@/lib/queue'
 import { subscriptionStopped } from '@/lib/subscription'
 import { AUDITED_TX } from '@/modules/tasks/tasks.service'
 
@@ -55,14 +55,16 @@ async function sendTogether(
     const { lastRecurringNoticeAt: last } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { lastRecurringNoticeAt: true } })
     const sendAt = freeSlot(from, [...waiting.map((w) => w.nextAttemptAt), ...(last ? [last] : [])])
     await tx.organization.update({ where: { id: organizationId }, data: { lastRecurringNoticeAt: sendAt } })
-    const id = await saveNotice(tx, { event, organizationId, clientId, taskIds, metadata: {} }, sendAt)
-    return { id, delay: sendAt.getTime() - Date.now() }
+    const ids = await saveRecurringNotice(tx, { event, organizationId, clientId, taskIds }, sendAt)
+    return { ids, delay: sendAt.getTime() - Date.now() }
   }, AUDITED_TX)
   if (!saved) return false
   // With its own delay: left to the worker's search (every minute), the ones of that minute would go out together
-  await queueNotice(saved.id, saved.delay).catch((err: unknown) => {
-    logger.warn({ noticeId: saved.id, event, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
-  })
+  for (const id of saved.ids) {
+    await queueNotice(id, saved.delay).catch((err: unknown) => {
+      logger.warn({ noticeId: id, event, organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'notification not queued now; the worker will find it')
+    })
+  }
   return true
 }
 

@@ -4,15 +4,16 @@ import { logger } from '@/lib/logger'
 import { ensureNotificationConfig } from '@/lib/notification-config'
 import { appUrl } from '@/lib/app-url'
 import { renderTemplate, getTemplate, type TemplateVars } from '@/lib/template'
-import type { NotificationConfig, NotificationEvent, MessageChannel } from '@prisma/client'
+import type { TextChannel } from '@/lib/default-templates'
+import type { NotificationConfig, NotificationEvent } from '@prisma/client'
 import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { deliver, type NoticeAttempt } from './notice-delivery'
-import { deliverRecurringNotice } from './recurring-notice-delivery'
+import { deliverRecurringNotice, type RecurringEvent } from './recurring-notice-delivery'
 
 // Each recurring task of the message follows its own switches (see deliverRecurringNotice)
-type SwitchedEvent = Exclude<NotificationEvent, 'RECURRING_TASKS_CREATED' | 'RECURRING_TASKS_ADJUSTED'>
+type SwitchedEvent = Exclude<NotificationEvent, RecurringEvent>
 const EVENT_FLAG_MAP: Record<SwitchedEvent, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
   TASK_MOVED: 'taskMoved',
@@ -42,7 +43,7 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
   const config = await ensureNotificationConfig(organizationId)
 
   // Several tasks, each following its own switches
-  if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED') {
+  if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED' || event === 'RECURRING_TASKS_COMPLETED') {
     return clientId && data.taskIds ? deliverRecurringNotice(config, { event, organizationId, clientId, taskIds: data.taskIds, notice }) : false
   }
 
@@ -84,7 +85,7 @@ async function processClientNotification(
     taskId?: string
     requestId?: string
     metadata: Record<string, string | undefined>
-    channels?: MessageChannel[]
+    channels?: TextChannel[]
     notice: NoticeAttempt
   },
 ): Promise<boolean> {
@@ -141,7 +142,7 @@ async function processClientNotification(
   }
   const recipients: ClientRecipient[] = await resolveClientRecipients(clientId, departmentId)
 
-  const channels: MessageChannel[] = []
+  const channels: TextChannel[] = []
   if (config.whatsappEnabled && config.maximizebotToken) channels.push('WHATSAPP')
   if (config.emailEnabled) channels.push('EMAIL')
 
@@ -205,7 +206,7 @@ async function processUserNotification(
     taskId?: string
     requestId?: string
     metadata: Record<string, string | undefined>
-    channels?: MessageChannel[]
+    channels?: TextChannel[]
     notice: NoticeAttempt
   },
 ): Promise<boolean> {
@@ -238,7 +239,7 @@ async function processUserNotification(
     portalUrl: await staffPortalUrl(appBase, event, taskId),
   }
 
-  const availableChannels: MessageChannel[] = []
+  const availableChannels: TextChannel[] = []
   if (config.emailEnabled) availableChannels.push('EMAIL')
   // WHATSAPP pra notificação USER é opt-in por evento — só SLA_DIGEST foi desenhado pra esse
   // canal. Sem essa trava, TASK_COMMENT_ADDED/REQUEST_CREATED/etc (eventos já existentes, que

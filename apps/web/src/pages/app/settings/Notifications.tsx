@@ -56,6 +56,7 @@ const EVENT_LABEL: Record<string, string> = {
   TASK_CREATED: 'Tarefa criada',
   RECURRING_TASKS_CREATED: 'Tarefas recorrentes criadas',
   RECURRING_TASKS_ADJUSTED: 'Tarefas recorrentes atualizadas',
+  RECURRING_TASKS_COMPLETED: 'Tarefas recorrentes concluídas',
   TASK_MOVED: 'Tarefa movida',
   TASK_COMPLETED: 'Tarefa concluída',
   TASK_COMMENT_ADDED: 'Comentário adicionado',
@@ -91,6 +92,7 @@ const STATUS_BADGE: Record<string, string> = {
 const CHANNEL_LABEL: Record<string, string> = {
   WHATSAPP: 'WhatsApp',
   EMAIL: 'E-mail',
+  PUSH: 'Aplicativo',
 }
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -340,7 +342,7 @@ export default function Notifications() {
             />
             <SwitchRow
               label="Tarefa concluída"
-              description="Notifica quando uma tarefa é finalizada"
+              description="Notifica quando uma tarefa é concluída, movendo de etapa, pela situação ou automaticamente"
               checked={form.taskCompleted ?? false}
               onChange={(v) => edit({ taskCompleted: v })}
             />
@@ -352,7 +354,7 @@ export default function Notifications() {
             />
             <SwitchRow
               label="Tarefa com impedimento"
-              description="Notifica o cliente quando uma tarefa dele fica com impedimento"
+              description="Notifica o cliente quando uma tarefa dele fica com impedimento ou ganha outro documento a enviar"
               checked={form.taskBlocked ?? false}
               onChange={(v) => edit({ taskBlocked: v })}
             />

@@ -32,8 +32,11 @@ async function setup() {
   }
 }
 
-const note = (orgId: string, extra: Partial<Parameters<typeof notifyInApp>[0]>) =>
-  notifyInApp({ organizationId: orgId, type: 'TASK_COMMENT', title: 'Novo comentário', body: 'Fulano comentou', link: '/app/tasks', to: {}, ...extra })
+type Notice = Parameters<typeof notifyInApp>[0]
+const note = (orgId: string, { to, ...extra }: Partial<Omit<Notice, 'to'>> & { to: { userIds: string[] } | { clientUserIds: string[] } }) => {
+  const content = { organizationId: orgId, type: 'TASK_COMMENT' as const, title: 'Novo comentário', body: 'Fulano comentou', link: '/app/tasks', ...extra }
+  return notifyInApp('userIds' in to ? { ...content, to } : { ...content, to, event: 'TASK_COMMENT_ADDED' })
+}
 
 const get = (url: string, auth: string) => app.inject({ method: 'GET', url, headers: { authorization: auth } })
 const post = (url: string, auth: string, payload?: object) => app.inject({ method: 'POST', url, headers: { authorization: auth }, payload })

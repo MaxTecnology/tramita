@@ -53,6 +53,26 @@ it('the history tells the document trail in plain words', async () => {
   expect(screen.getByText(/entregou "Guia FGTS" apesar do aviso do robô: fgts\.pdf — Competência do documento: 09\/2026/)).toBeInTheDocument()
 })
 
+it('the clock of the task and the delay reasons are told in words, never by their code', async () => {
+  server.use(http.get(`${API}/tasks/t1/history`, () => HttpResponse.json([
+    h('os_paused', 'Sistema', null, 'Aguardando o cliente'),
+    h('os_resumed', 'Sistema', null, 'Prazo voltou a contar'),
+    h('os_released', 'Sistema', null, 'Liberada'),
+    h('os_released_early', 'Bruna', null, 'Cliente com urgência'),
+    h('delay_reason_set', 'Bruna', 'Cliente atrasou', 'Enviou dia 10'),
+    h('process_delay_reason_set', 'Bruna', 'Órgão público', null),
+  ])))
+  render(<TaskDrawer task={task} currentUserId="bruna" role="ORG_MEMBER" onClose={() => {}} />, { wrapper })
+  fireEvent.click(await screen.findByRole('tab', { name: /Histórico/ }))
+  expect(await screen.findByText(/pausou o prazo: aguardando o cliente/)).toBeInTheDocument()
+  expect(screen.getByText(/retomou a contagem do prazo/)).toBeInTheDocument()
+  expect(screen.getByText(/liberou a tarefa$/)).toBeInTheDocument()
+  expect(screen.getByText(/liberou a tarefa antes da hora — motivo: Cliente com urgência/)).toBeInTheDocument()
+  expect(screen.getByText(/registrou o motivo do atraso: Cliente atrasou — Enviou dia 10/)).toBeInTheDocument()
+  expect(screen.getByText(/registrou o motivo do atraso do processo: Órgão público/)).toBeInTheDocument()
+  expect(screen.queryByText(/os_|delay_reason/)).toBeNull()
+})
+
 it('each attachment says what it was for and how it ended', async () => {
   render(<TaskDrawer task={task} currentUserId="bruna" role="ORG_MEMBER" onClose={() => {}} />, { wrapper })
   fireEvent.click(await screen.findByRole('tab', { name: /Anexos/ }))

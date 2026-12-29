@@ -426,6 +426,63 @@
         ]
       }
     },
+    "/auth/app/push": {
+      "put": {
+        "summary": "Ligar ou desligar as notificações do celular",
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "O aplicativo manda o token de notificação do aparelho e o `refreshToken` de todas as contabilidades abertas nele. Os avisos passam a ir só para essas sessões: qualquer outra com o mesmo token é desligada. `pushToken: null` desliga. 401 se nenhuma das sessões vale.\n\n**Quem pode:** público",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pushToken": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]{10,100}\\]$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "refreshTokens": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "pushToken",
+                  "refreshTokens"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "x-roles": [
+          "público"
+        ]
+      }
+    },
     "/auth/app/version": {
       "get": {
         "summary": "Conferir a versão do aplicativo",
@@ -554,6 +611,7 @@
         "tags": [
           "Autenticação"
         ],
+        "description": "Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado só com números e o 55 na frente, e 400 se não for um telefone brasileiro.\n\n**Quem pode:** Admin, Gerente, Membro, Cliente, Master",
         "requestBody": {
           "required": true,
           "content": {
@@ -563,10 +621,19 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 2
+                    "minLength": 2,
+                    "maxLength": 200
                   },
                   "phone": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -590,8 +657,7 @@
           "Membro",
           "Cliente",
           "Master"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro, Cliente, Master"
+        ]
       }
     },
     "/master/plans": {
@@ -4732,6 +4798,7 @@
                       "TASK_CREATED",
                       "RECURRING_TASKS_CREATED",
                       "RECURRING_TASKS_ADJUSTED",
+                      "RECURRING_TASKS_COMPLETED",
                       "TASK_MOVED",
                       "TASK_COMPLETED",
                       "TASK_COMMENT_ADDED",
@@ -5035,7 +5102,8 @@
               "type": "string",
               "enum": [
                 "WHATSAPP",
-                "EMAIL"
+                "EMAIL",
+                "PUSH"
               ]
             },
             "in": "query",
@@ -5277,6 +5345,7 @@
         "tags": [
           "Portal do cliente"
         ],
+        "description": "Com `idempotencyKey`, repetir o mesmo envio devolve a solicitação já criada; se o conteúdo mudou, responde 409.\n\n**Quem pode:** Cliente",
         "requestBody": {
           "required": true,
           "content": {
@@ -5310,6 +5379,10 @@
                   "competence": {
                     "type": "string",
                     "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{16,64}$"
                   }
                 },
                 "required": [
@@ -5333,8 +5406,7 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       },
       "get": {
         "summary": "Minhas solicitações",
@@ -5638,6 +5710,7 @@
         "tags": [
           "Portal do cliente"
         ],
+        "description": "409 quando o documento já foi enviado ou resolvido, ou quando o escritório já concluiu ou desconsiderou a tarefa.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5668,14 +5741,14 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       },
       "delete": {
         "summary": "Desfazer o \"não se aplica\"",
         "tags": [
           "Portal do cliente"
         ],
+        "description": "409 quando o escritório já concluiu ou desconsiderou a tarefa.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5706,8 +5779,7 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       }
     },
     "/portal/tasks/{taskId}/documents/requests/{reqId}/file": {
@@ -12382,7 +12454,11 @@
                 "BOARD_ASSIGNED",
                 "DOCUMENT_RECEIVED",
                 "DOCUMENT_REJECTED",
-                "REQUEST_STATUS"
+                "REQUEST_STATUS",
+                "TASK_CREATED",
+                "TASK_MOVED",
+                "TASK_COMPLETED",
+                "DOCUMENT_REQUESTED"
               ]
             },
             "in": "query",

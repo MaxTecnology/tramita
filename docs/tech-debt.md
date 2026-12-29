@@ -938,3 +938,81 @@ Para quando a tela for mexida (push como terceiro canal):
 `portal-client.spec.ts`, "cliente comenta em tarefa": numa execução, o link do quadro não apareceu em 30 s; na repetição passou.
 Não se repetiu em 6 execuções seguidas nem em 30 com a máquina carregada. Se voltar, abrir o trace da primeira tentativa
 (hoje só a repetição grava: `trace: 'on-first-retry'`) e ver a resposta de `/portal/boards`.
+
+## Aplicativo: avisos depois de sair sem internet (2026-12-27)
+
+Aceito pelo Max em 2026-12-28 até o teste em aparelho.
+
+Quem sai sem internet só deixa de receber avisos naquele celular quando o aplicativo consegue avisar o servidor: na próxima vez que
+ele for aberto com internet. No Android, até lá, os avisos podem continuar chegando (no iPhone o próprio celular deve parar na hora,
+se não houver outra contabilidade; conferir em aparelho). O texto não traz valores nem documentos, mas mostra o nome da contabilidade.
+
+- **Para resolver de vez:** reenviar a saída em segundo plano quando a internet voltar. Pede dependência nova (`expo-background-task`
+  ou `expo-network`): avaliar depois do teste em aparelho.
+- **Raro:** se o cofre do celular recusar a anotação e não houver internet na mesma hora, o servidor não fica sabendo da saída.
+- **Roteiro do teste em aparelho (Android e iPhone):** sair em modo avião, fechar o aplicativo, religar a internet e disparar um aviso;
+  repetir com duas pessoas no mesmo celular; tocar num aviso com a biometria ligada e o aplicativo fechado; abrir o aplicativo e ver se
+  o aviso de quem saiu some da tela; sair sem internet, entrar com outra pessoa e ver se ela recebe.
+- **Raro:** com a lista de contabilidades danificada no cofre, as sessões antigas continuam abertas no servidor até vencerem (90 dias
+  sem uso). O celular cancela o próprio registro, mas o servidor não é avisado.
+
+## Recorrente concluída duas vezes durante um reenvio (2026-12-28, aceito)
+
+Se o e-mail do aviso falhar e, antes da nova tentativa, a mesma tarefa for reaberta e concluída de novo, ela entra também num aviso novo
+e quem ainda não tinha sido alcançado recebe duas vezes. Raro, e repetir é melhor que deixar de avisar.
+
+## Aplicativo: uma consulta por empresa no Início (2026-12-28)
+
+Para dizer o que espera em cada empresa, o aplicativo faz um `GET /portal/home` por empresa. Com poucas não pesa. Quem tem 30 ou mais na
+mesma contabilidade gera rajadas e pode chegar ao limite de 300 por minuto (o aplicativo avisa que não conseguiu conferir). Se aparecer
+um cliente assim: endpoint único com a contagem por empresa.
+
+## Aplicativo: foto perdida se o Android fechar o aplicativo (2026-12-28)
+
+Com pouca memória, o Android pode fechar o Tramita enquanto a câmera está aberta. O aplicativo volta ao Início e a foto precisa ser tirada
+de novo; nada é enviado pela metade. Se acontecer no teste em aparelho: usar `getPendingResultAsync` do `expo-image-picker`, guardando
+antes qual documento estava sendo respondido. Para provocar: opção "Não manter atividades" nas opções do desenvolvedor.
+
+## Aplicativo: o que conferir em aparelho sobre arquivos (2026-12-28)
+
+Da auditoria de segurança da aba Enviar. O aplicativo apaga as cópias ao enviar, ao desistir, ao abrir e quando a última conta sai.
+A leitura do código não garante três lugares; olhar a pasta do aplicativo depois de enviar, desistir, fechar no meio e sair:
+
+- **iPhone, `tmp/<pacote>-Inbox`:** o seletor de arquivos passa por ali antes da pasta que o aplicativo limpa. Se sobrar cópia, apagar também.
+- **iPhone, raiz de `Caches`:** um erro da biblioteca da câmera pode gravar a foto fora da pasta `ImagePicker`.
+- **Android 10 em diante:** conferir no manifesto do pacote final se `WRITE_EXTERNAL_STORAGE` pode ficar limitada até o Android 9.
+
+Também com o aparelho: alertas e seletores do iPhone aparecem por cima da tela de bloqueio. Nenhum arquivo sai sem o botão "Enviar para",
+que fica coberto (o comprovante, sem "Marcar como paga"), mas uma confirmação que já estava aberta ainda pode ser tocada: "Remover",
+"Desfazer pagamento" e, a mais sensível, "Aprovar", que responde ao escritório.
+
+## Aplicativo: arquivo aberto fica no navegador (2026-12-28)
+
+Documentos, guias e anexos abrem no navegador por um link que vale 1 hora sem senha. O link fica no histórico e o arquivo pode ficar em
+Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicativo e mostrar dentro dele (pede visualizador de PDF).
+
+## Portal: foto enviada pelo navegador leva a localização (2026-12-28)
+
+JPEG e PNG são guardados como chegam, com a localização e o modelo do aparelho que a foto trouxer. O aplicativo já regrava a foto antes
+de enviar. Para cobrir o portal e o escritório: retirar esses dados na API, ao receber (pede biblioteca de imagem, como `sharp`).
+
+## Solicitação criada, mas o aviso ao escritório falhou (2026-12-29)
+
+`createRequest` grava a solicitação e depois avisa (fila, sino e tela). Se a API cair ou o Redis estiver fora nesse intervalo, a
+solicitação aparece na lista do escritório sem sino nem e-mail, e repetir o envio com a mesma `idempotencyKey` devolve a existente sem
+avisar. Para resolver: gravar o aviso na mesma transação e enviar depois (outbox), como nos avisos ao cliente.
+
+## Aplicativo: pagamento pela metade ao tocar num aviso de outra contabilidade (2026-12-29)
+
+O toque fecha a tela aberta quando o aviso é de outra contabilidade ou abre a aba Enviar. Mensagens, pedidos novos e documentos a
+enviar ficam guardados; o valor digitado e o comprovante escolhido em "Marcar como paga" não, e precisam ser informados de novo. Nada
+foi enviado nesse ponto. Para resolver: guardar os dois como os outros (`src/lib/drafts.ts` e `src/lib/uploads.ts`).
+
+## Telefone do perfil sem confirmação, e o da equipe sem normalizar no cadastro (2026-12-29)
+
+- Quem edita o próprio perfil pode informar o número de outra pessoa, que passaria a receber os avisos de WhatsApp daquele acesso.
+  Já era assim. Para resolver: confirmar o número com um código antes de usar.
+- `users.service.ts` grava o telefone do usuário da equipe como veio. O perfil (`PATCH /auth/me`) já normaliza e recusa o inválido;
+  o cadastro feito pelo admin precisa fazer o mesmo.
+- Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
+  miniatura na lista de aplicativos abertos.

@@ -1,7 +1,8 @@
 import './load-env'
 
 import { sealSavedTokens } from '@/workers/seal-tokens'
-import { startNoticesTicker, startNoticesWorker } from '@/workers/notices.worker'
+import { startNoticesTicker, startNoticesWorker, startPushWorker } from '@/workers/notices.worker'
+import { startPushReceiptsTicker } from '@/workers/push-delivery'
 import { startSlaDigestCronWorker } from '@/workers/sla-digest.cron'
 import { startRecurringTasksCronWorker } from '@/workers/recurring-tasks.cron'
 import { startDocumentReaderWorker } from '@/workers/document-reader.worker'
@@ -33,7 +34,9 @@ async function main() {
   await sealSavedTokens()
   const workers = [
     startNoticesWorker(),
+    startPushWorker(),
     startNoticesTicker(),
+    startPushReceiptsTicker(),
     startPasswordResetWorker(),
     await startSlaDigestCronWorker(),
     await startRecurringTasksCronWorker(),
@@ -68,8 +71,8 @@ async function main() {
   })
 
   logger.info({
-    workers: ['notices', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
-    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices', 'recurring-batches'],
+    workers: ['notices', 'push', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
+    crons: ['sla-digest', 'recurring-tasks', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices', 'push-receipts', 'recurring-batches'],
   }, 'worker started')
 }
 

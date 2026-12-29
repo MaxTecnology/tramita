@@ -143,6 +143,12 @@ describe('isTaskPristine', () => {
     expect(await pristine(task.id)).toBe(false)
   })
 
+  it('a push on the phone keeps it pristine: like the bell, it always goes and says nothing of the task', async () => {
+    const { task, org } = await setup()
+    await prisma.notificationLog.create({ data: { organizationId: org.id, taskId: task.id, event: 'TASK_CREATED', channel: 'PUSH', status: 'SENT', recipient: 'x', message: 'x' } })
+    expect(await pristine(task.id)).toBe(true)
+  })
+
   it('an OS with dependencies is pristine', async () => {
     const { task, column, user } = await setup()
     const other = await createTestTask(column.id, user.id, { title: 'Outra OS' })

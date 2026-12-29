@@ -3,7 +3,7 @@ import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import { noticeQueue } from '@/lib/queue'
 import {
-  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, getAuthHeader,
+  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, getAuthHeader, ONLY_BELL,
 } from '@/test/helpers'
 import { createTemplate, type NewTemplate } from './recurring-templates.service'
 import { createBatch, getBatch, previewBatch } from './batches.service'
@@ -62,7 +62,7 @@ describe('linking and creating together', () => {
     expect(batch).toMatchObject({ status: 'DONE', total: 4, created: 4, failed: 0, pending: 0, createdBy: o.admin.name })
     expect(await o.links()).toEqual(['DAS/A/2027-01', 'DAS/B/2027-01'])
     expect(await o.dues()).toEqual(['DAS/A/2027-01-10', 'DAS/A/2027-02-10', 'DAS/B/2027-01-10', 'DAS/B/2027-02-10'])
-    expect(await prisma.pendingNotice.count({ where: { organizationId: o.org.id } })).toBe(2) // one per client
+    expect(await prisma.pendingNotice.count({ where: { organizationId: o.org.id, NOT: ONLY_BELL } })).toBe(2) // one per client
   })
 
   it('several recurrences to one client; a quarterly one only in its months', async () => {
@@ -272,7 +272,7 @@ describe('running the batch', () => {
     while (await processBatchSlice(o.batchId));
     expect(await o.dues()).toHaveLength(4)
     expect(await getBatch(o.batchId, o.org.id)).toMatchObject({ created: 4, exists: 0 })
-    const notices = await prisma.pendingNotice.findMany({ where: { organizationId: o.org.id } })
+    const notices = await prisma.pendingNotice.findMany({ where: { organizationId: o.org.id, NOT: ONLY_BELL } })
     expect(notices).toHaveLength(2)
     for (const n of notices) expect((n.payload as { taskIds: string[] }).taskIds).toHaveLength(2)
   })

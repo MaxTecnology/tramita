@@ -23,14 +23,16 @@ async function openTask(page: Page, title: string) {
 test.describe.serial('Central de notificações, conversa e aprovação', () => {
   test('cliente vê o sino, abre a conversa pela notificação e responde', async ({ clientPage: page }) => {
     await page.goto('/portal/home')
-    const bell = page.getByRole('button', { name: /Notificações \(1 não lidas\)/ })
+    // The other flows of the office ring here too: what matters is one less after reading
+    const bell = page.getByRole('button', { name: /Notificações \(\d+ não lidas\)/ })
     await expect(bell).toBeVisible({ timeout: 10_000 })
+    const unread = Number(/\((\d+) /.exec((await bell.getAttribute('aria-label')) ?? '')?.[1])
     await bell.click()
     await page.getByText('Novo comentário do escritório em "Folha E2E"').click()
 
     await expect(page).toHaveURL(/\/portal\/send\?competence=\d{4}-\d{2}&task=/)
     await expect(page.getByText('Segue a prévia da folha, confere por favor?')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByRole('button', { name: 'Notificações', exact: true })).toBeVisible() // read: no counter
+    await expect(page.getByRole('button', { name: unread > 1 ? `Notificações (${unread - 1} não lidas)` : 'Notificações', exact: true })).toBeVisible()
 
     await page.getByPlaceholder('Adicionar comentário...').fill('Conferido, pode seguir')
     await page.getByRole('button', { name: 'Enviar', exact: true }).click()

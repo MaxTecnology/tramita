@@ -24,6 +24,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 pnpm android   # Android por cabo, com
 
 Expo Go não serve (não recebe push). No iPhone, a instalação de teste vem do EAS e depende da conta paga da Apple.
 
+## Notificações
+
+Duas variáveis na hora de gerar o pacote, nenhuma secreta: `EAS_PROJECT_ID` (projeto na conta do Expo; sem ela o aplicativo esconde
+tudo sobre notificações) e `GOOGLE_SERVICES_JSON` (caminho do `google-services.json` do Firebase, para o Android receber).
+O envio fica na API: `docs/OPERACAO.md`, `EXPO_ACCESS_TOKEN`.
+
 ## Como está organizado
 
 | Pasta | O que tem |
@@ -32,5 +38,6 @@ Expo Go não serve (não recebe push). No iPhone, a instalação de teste vem do
 | `src/lib/session.ts` | Sessões, uma por contabilidade, e a renovação |
 | `src/lib/api.ts` | Uma requisição: tempo limite e mensagens de erro |
 | `src/lib/vault.ts` | Cofre do celular |
+| `src/lib/push.ts` | Notificações: permissão, registro do celular e o toque no aviso |
 | `src/lib/lock.ts` | Biometria: só abre o aplicativo, não muda a sessão |
 | `src/ui` | Cores do portal, ícones e componentes |

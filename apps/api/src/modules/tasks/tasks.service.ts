@@ -1,11 +1,11 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
-import { enqueueNotification } from '@/lib/queue'
-import { onTaskAssigned } from '@/modules/inbox/inbox-events'
+import { dropMoreDocumentsNotice, enqueueNotification } from '@/lib/queue'
+import { onTaskAssigned, onTaskBlocked, onTaskCompleted, onTaskMoved, onTasksCreated } from '@/modules/inbox/inbox-events'
 import { assertNoPendingApproval } from '@/modules/approvals/approval-gate'
 import { publishBoardEvent } from '@/lib/sse'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
-import { recalculateTaskStatus, notifyIfBlocked } from '@/modules/task-documents/task-documents.service'
+import { recalculateTaskStatus, notifyIfBlocked, notifyIfCompleted } from '@/modules/task-documents/task-documents.service'
 import { Prisma, type TaskStatus } from '@prisma/client'
 import { resolveCompletedAt } from '@/lib/task-completion'
 import { retryOnDeadlock } from '@/lib/tx-retry'
@@ -147,6 +147,7 @@ export async function createTask(
   organizationId: string,
   data: CreateTaskBody,
   actor: Actor,
+  opts: { fromRequestId?: string } = {},
 ) {
   const column = await verifyColumnBelongsToOrg(columnId, organizationId)
   if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
@@ -198,6 +199,7 @@ export async function createTask(
     clientId: column.board.clientId,
     metadata: { taskTitle: task.title },
   })
+  await onTasksCreated([task.id], actorName, opts)
   // Recurring generation (system) fills every month: only a person handing work over rings the bell
   if (actor.type === 'user') await onTaskAssigned(task.id, { userId: actor.id, name: actorName })
 
@@ -344,17 +346,10 @@ export async function moveTask(
     metadata: { taskTitle: task.title, fromColumn: fromColumn.title, toColumn: toColumn.title },
   })
 
-  if (!quiet && toColumn.statusEffect === 'DONE') {
-    await enqueueNotification({
-      event: 'TASK_COMPLETED',
-      taskId,
-      organizationId,
-      clientId: toColumn.board.clientId,
-      metadata: { taskTitle: task.title },
-    })
-  }
+  // Finished before (by its status, or by itself): already told then
+  await notifyIfCompleted(updatedTask, before.status, nextStatus, toColumn.board.clientId, organizationId, actorName, { bell: false })
 
-  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient)
+  if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient, { bell: false })
   if (finishing(before.status)) await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
   await afterStatusChange(taskId, before.status, nextStatus, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
 
@@ -380,12 +375,29 @@ export async function moveTask(
       })
       // Recalcula DEPOIS do statusEffect da coluna já ter sido aplicado acima — um conjunto de
       // documentos genuinamente bloqueante precisa vencer um status como STARTED, não o contrário.
-      await recalculateTaskStatus(taskId)
-      return prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      await recalculateTaskStatus(taskId, { bell: false })
+      const now = await prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      // Already stopped before the move: nothing above told the client of these documents
+      if (!quiet && before.status === 'BLOCKED' && nextStatus === 'BLOCKED' && now.status === 'BLOCKED' && now.visibleToClient) {
+        await enqueueNotification({ event: 'TASK_BLOCKED', organizationId, clientId: toColumn.board.clientId, taskId, metadata: {} })
+        await dropMoreDocumentsNotice('TASK_BLOCKED', { organizationId, taskId })
+      }
+      if (!quiet) await ringMove({ from: before.status, to: now.status, asksDocuments: now.status === 'BLOCKED' })
+      return now
     }
   }
 
+  if (!quiet) await ringMove({ from: before.status, to: nextStatus, asksDocuments: false })
   return updatedTask
+
+  // One action, one ring in the client's bell: the most important news
+  async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
+    if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
+    if (to === 'DISREGARDED') return
+    // A recurring one rings later, with the others finished in a row
+    if (to === 'DONE' && from !== 'DONE') return task.recurringTemplateId ? undefined : onTaskCompleted(taskId, actorName)
+    return onTaskMoved(taskId, toColumn, organizationId, actorName)
+  }
 }
 
 // Todo cliente com pelo menos uma Tarefa Recorrente vinculada precisa de uma "casa" pra essas
@@ -633,6 +645,7 @@ export async function updateTask(
   if (data.status !== undefined) {
     // Reconsidered: back without notices to the client
     if (before.status !== 'DISREGARDED') await notifyIfBlocked(id, before.status, data.status, clientId, organizationId, updated.visibleToClient)
+    await notifyIfCompleted(updated, before.status, data.status, clientId, organizationId, actorName)
     if (finishing(before.status)) await applyDelayReasons(id, delayPlan, { id: actor.id, name: actorName })
     await afterStatusChange(id, before.status, data.status, actor.type === 'user' ? { id: actor.id, name: actorName } : null)
   }

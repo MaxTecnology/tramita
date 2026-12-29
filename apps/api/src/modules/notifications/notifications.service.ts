@@ -6,6 +6,7 @@ import { openSecret, sealSecret, UnreadableSecretError } from '@/lib/encryption'
 import { ensureNotificationConfig } from '@/lib/notification-config'
 import { getTemplate, renderTemplate, PREVIEW_VARS, EVENT_VARIABLES } from '@/lib/template'
 import { uploadFile, deleteFile } from '@/lib/b2'
+import type { TextChannel } from '@/lib/default-templates'
 import type { NotificationEvent, MessageChannel, NotificationStatus } from '@prisma/client'
 import type { UpdateConfigBody, UpsertTemplateBody } from './notifications.schema'
 import { normalizarTelefoneBr } from '@/lib/phone'
@@ -89,7 +90,7 @@ export async function updateConfig(organizationId: string, data: UpdateConfigBod
 export async function getTemplateForOrg(
   organizationId: string,
   event: NotificationEvent,
-  channel: MessageChannel,
+  channel: TextChannel,
 ) {
   const custom = await prisma.messageTemplate.findUnique({
     where: { organizationId_event_channel: { organizationId, event, channel } },
@@ -101,7 +102,7 @@ export async function getTemplateForOrg(
 export async function upsertTemplate(
   organizationId: string,
   event: NotificationEvent,
-  channel: MessageChannel,
+  channel: TextChannel,
   data: UpsertTemplateBody,
 ) {
   return prisma.messageTemplate.upsert({
@@ -114,7 +115,7 @@ export async function upsertTemplate(
 export async function deleteTemplate(
   organizationId: string,
   event: NotificationEvent,
-  channel: MessageChannel,
+  channel: TextChannel,
 ) {
   const template = await prisma.messageTemplate.findUnique({
     where: { organizationId_event_channel: { organizationId, event, channel } },
@@ -129,7 +130,7 @@ export async function deleteTemplate(
 export async function previewTemplate(
   organizationId: string,
   event: NotificationEvent,
-  channel: MessageChannel,
+  channel: TextChannel,
   body?: string,
 ) {
   const templateBody = body ?? (await getTemplate(organizationId, event, channel)).body
@@ -193,6 +194,7 @@ export async function listLogs(
     orderBy: { createdAt: 'desc' },
     skip,
     take: filters.limit,
+    omit: { deviceId: true, pushTicketId: true, receiptDueAt: true },
   })
 }
 

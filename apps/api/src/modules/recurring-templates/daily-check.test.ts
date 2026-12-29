@@ -5,7 +5,7 @@ import * as subscription from '@/lib/subscription'
 import { deleteTask } from '@/modules/tasks/tasks.service'
 import { deleteClient, reactivateClient } from '@/modules/clients/clients.service'
 import {
-  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment,
+  createTestPlan, createTestOrg, createTestUser, createTestDepartment, createTestClient, createTestRecurringAssignment, ONLY_BELL,
 } from '@/test/helpers'
 import { createTemplate, updateAssignment, updateTemplate, type NewTemplate } from './recurring-templates.service'
 import { runDailyCheck } from './daily-check'
@@ -130,7 +130,7 @@ describe('what the daily check creates', () => {
     await o.linked('2027-02', { title: 'DCTF' })
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-20T09:00:00Z') })
     await runDailyCheck()
-    const notices = await prisma.pendingNotice.findMany({ where: { organizationId: o.org.id } })
+    const notices = await prisma.pendingNotice.findMany({ where: { organizationId: o.org.id, NOT: ONLY_BELL } })
     expect(notices.map((n) => n.nextAttemptAt.toISOString())).toEqual(['2027-01-20T11:00:00.000Z'])
     expect(notices[0].payload).toMatchObject({ event: 'RECURRING_TASKS_CREATED', clientId: o.client.id })
   })
