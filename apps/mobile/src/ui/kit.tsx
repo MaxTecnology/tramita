@@ -66,27 +66,29 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   )
 }
 
-export function Row({ lead, title, detail, late = false, right, last, onPress, hint, selected }: {
-  lead?: ReactNode; title: string; detail?: string; late?: boolean; right?: ReactNode; last: boolean; onPress?: () => void; hint?: string; selected?: boolean
+// says: what is only drawn in right and below, for the screen reader. label: when what it reads goes in another order
+export function Row({ lead, title, detail, late = false, right, below, says, label, last, onPress, selected }: {
+  lead?: ReactNode; title: string; detail?: string; late?: boolean; right?: ReactNode; below?: ReactNode; says?: string; label?: string; last: boolean; onPress?: () => void; selected?: boolean
 }) {
   const colors = useColors()
-  return (
-    <Pressable
-      accessible
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[title, detail].filter(Boolean).join(', ')}
-      accessibilityHint={hint}
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      disabled={!onPress}
-      onPress={onPress}
-      style={[styles.row, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
-    >
+  const read = label ?? [title, detail, says].filter(Boolean).join(', ')
+  const style = [styles.row, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]
+  const content = (
+    <>
       {lead}
       <View style={{ flex: 1, gap: 2 }}>
         <Txt weight={700}>{title}</Txt>
         {detail && <Txt size={14} tone={late ? 'dangerText' : 'muted'}>{detail}</Txt>}
+        {below}
       </View>
       {right}
+    </>
+  )
+  // A row only to read is not a disabled button
+  if (!onPress) return <View accessible accessibilityLabel={read} style={style}>{content}</View>
+  return (
+    <Pressable accessible accessibilityRole="button" accessibilityLabel={read} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} style={style}>
+      {content}
     </Pressable>
   )
 }
@@ -96,11 +98,49 @@ export function IconBox({ name, bg = 'infoBg', color = 'infoText' }: { name: Ico
   return <View style={[styles.leaf, { backgroundColor: colors[bg] }]}><Icon name={name} color={colors[color]} /></View>
 }
 
+export type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
+export const TONES: Record<Tone, { bg: keyof Colors; text: keyof Colors }> = {
+  success: { bg: 'successBg', text: 'successText' },
+  danger: { bg: 'dangerBg', text: 'dangerText' },
+  warning: { bg: 'warningBg', text: 'warningText' },
+  info: { bg: 'infoBg', text: 'infoText' },
+  neutral: { bg: 'background', text: 'muted' },
+}
+export function Tag({ tone, children }: { tone: Tone; children: string }) {
+  const colors = useColors()
+  return <View style={[styles.tag, { backgroundColor: colors[TONES[tone].bg] }]}><Txt size={13} weight={700} tone={TONES[tone].text}>{children}</Txt></View>
+}
+
+export function Chip({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected?: boolean; onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress}
+      style={[styles.chip, { backgroundColor: selected ? colors.button : colors.surface, borderColor: selected ? colors.button : colors.border }]}
+    >
+      {icon ? <Icon name={icon} size={18} color={colors.accent} /> : <Txt size={15} weight={600} tone={selected ? 'onButton' : 'text'}>{label}</Txt>}
+    </Pressable>
+  )
+}
+
+export function BackButton({ onPress }: { onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onPress} style={styles.back}>
+      <Icon name="back" size={22} color={colors.accent} />
+      <Txt weight={700} tone="accent">Voltar</Txt>
+    </Pressable>
+  )
+}
+
 export const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   field: { minHeight: 54, borderRadius: 14, borderWidth: 1.5, paddingHorizontal: 16, fontFamily: FONT[500], fontSize: 16 },
   notice: { borderRadius: 14, padding: 14 },
   card: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60 },
+  tag: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start', paddingRight: 12 },
   leaf: { width: 50, minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 })

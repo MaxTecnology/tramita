@@ -78,6 +78,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
   const waitingElsewhere = others.filter((c) => waiting[c.id]?.count)
   const unknown = others.filter((c) => waiting[c.id]?.failed)
   const openCompany = (id: string) => { chooseCompany(accountId, id).catch(() => Alert.alert('Não foi possível trocar', 'Tente de novo.')) }
+  const openDocument = (id: string) => router.push({ pathname: '/document/[id]', params: { id } })
   const home = useHome(accountId, company?.id)
   const office = useOffice(accountId)
   const failed = companies.error ?? home.error
@@ -125,7 +126,7 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
         {failed && <><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={refresh} /></>}
         {!failed && unknown[0] && (
           <>
-            <Notice tone="warning">{unknown.length === 1 ? `Não foi possível conferir a ${unknown[0].name}.` : `Não foi possível conferir ${unknown.length} das suas outras empresas.`}</Notice>
+            <Notice tone="warning">{unknown.length === 1 ? `Não foi possível conferir a empresa ${unknown[0].name}.` : `Não foi possível conferir ${unknown.length} das suas outras empresas.`}</Notice>
             <Button label="Tentar de novo" onPress={refresh} />
           </>
         )}
@@ -145,13 +146,13 @@ function HomeOf({ accountId, orgName, notice }: { accountId: string; orgName: st
           <Card title="Por vencimento">
             {home.data.todo.map((t, i, all) => {
               const late = t.dueDate !== null && daysUntil(t.dueDate) < 0
-              return <Row key={`${t.kind}-${t.id}`} lead={<Leaf item={t} late={late} />} title={t.title} detail={describe(t, late)} late={late || !!t.rejectionReason} last={i === all.length - 1} />
+              return <Row key={`${t.kind}-${t.id}`} lead={<Leaf item={t} late={late} />} title={t.title} detail={describe(t, late)} late={late || !!t.rejectionReason} last={i === all.length - 1} right={t.kind === 'guide' && chevron} onPress={t.kind === 'guide' ? () => openDocument(t.id) : undefined} />
             })}
           </Card>
         )}
         {!!home.data?.newDocuments.length && (
           <Card title="Chegou do escritório">
-            {home.data.newDocuments.map((d, i, all) => <Row key={d.id} lead={<IconBox name="doc" />} title={d.title} detail={shortDate(d.createdAt)} last={i === all.length - 1} />)}
+            {home.data.newDocuments.map((d, i, all) => <Row key={d.id} lead={<IconBox name="doc" />} title={d.title} detail={shortDate(d.createdAt)} right={chevron} last={i === all.length - 1} onPress={() => openDocument(d.id)} />)}
           </Card>
         )}
       </View>

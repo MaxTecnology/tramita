@@ -110,7 +110,7 @@ describe('empresas da mesma contabilidade', () => {
     await screen.findByText('Tudo em dia')
     fails = true
     await act(async () => { screen.getByTestId('home').props.refreshControl.props.onRefresh() })
-    expect(await screen.findByText('Não foi possível conferir a Mercado Sol Ltda.')).toBeOnTheScreen()
+    expect(await screen.findByText('Não foi possível conferir a empresa Mercado Sol Ltda.')).toBeOnTheScreen()
     expect(screen.queryByText('Tudo em dia')).toBeNull()
     fails = false
     await user.press(screen.getByRole('button', { name: 'Tentar de novo' }))
@@ -139,7 +139,7 @@ describe('empresas da mesma contabilidade', () => {
     const answer = portal()
     answerWith((call) => (call.path.startsWith('/portal/home') && call.path.endsWith(MERCADO.id) ? { status: 403, body: { message: 'x' } } : answer(call)))
     const user = await openApp()
-    expect(await screen.findByText('Não foi possível conferir a Mercado Sol Ltda.')).toBeOnTheScreen()
+    expect(await screen.findByText('Não foi possível conferir a empresa Mercado Sol Ltda.')).toBeOnTheScreen()
     expect(screen.getByText('Nada nesta empresa')).toBeOnTheScreen()
     await user.press(screen.getByRole('button', { name: 'Padaria Central Ltda, trocar de empresa' }))
     expect(await screen.findByRole('button', { name: 'Mercado Sol Ltda, Não foi possível conferir' })).toBeOnTheScreen()

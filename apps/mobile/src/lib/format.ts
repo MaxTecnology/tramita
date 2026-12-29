@@ -24,6 +24,13 @@ export function nearDate(date: string, now = new Date()): string {
   return `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}`
 }
 
+// A day the office typed: "28/12/2026"
+export function fullDay(date: string): string {
+  const d = new Date(date)
+  return `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`
+}
+export const competenceOf = (date: string) => fullDay(date).slice(3)
+
 // A moment, in the time of the phone
 export function shortDate(moment: string): string {
   const d = new Date(moment)
@@ -31,6 +38,21 @@ export function shortDate(moment: string): string {
 }
 
 export const itemsWaiting = (count: number) => (count === 1 ? '1 item espera você' : `${count} itens esperam você`)
+
+export function dateAndTime(moment: string): string {
+  const d = new Date(moment)
+  return `${shortDate(moment)} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+// What the person types ("1.234,56") → "1234.56", or null when it is not an amount above zero
+export function toApiAmount(input: string): string | null {
+  const value = input.replace(/R\$\s*/i, '').trim()
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(value)) return null
+  const [int = '0', dec = ''] = value.replace(/\./g, '').split(',')
+  const amount = `${int.replace(/^0+(?=\d)/, '')}.${dec.padEnd(2, '0')}`
+  return amount === '0.00' ? null : amount
+}
+export const toInputAmount = (amount: string) => formatBRL(amount).slice(3)
 
 // Dot-decimal string of the API → "R$ 1.234,56", never through floats. The sign never stays alone in a line
 export function formatBRL(amount: string): string {

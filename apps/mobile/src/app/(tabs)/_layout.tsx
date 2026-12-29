@@ -18,6 +18,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={tab('Início', 'home')} />
+      <Tabs.Screen name="documents" options={tab('Documentos', 'doc')} />
       <Tabs.Screen name="more" options={tab('Mais', 'more')} />
     </Tabs>
   )

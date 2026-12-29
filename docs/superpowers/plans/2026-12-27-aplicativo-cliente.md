@@ -104,7 +104,9 @@ verdade, a parte de maior risco.
 - [x] `EXPO_ACCESS_TOKEN` só em variável de ambiente; sem ela o push fica desligado.
 
 ### 5. Telas
-- [ ] Início, Documentos, guia, marcar como paga e desfazer, pedir guia atualizada.
+- [x] Documentos (busca, situação, competência, departamento), guia (abrir o arquivo, marcar como paga, desfazer, histórico) e
+      Início abrindo guias e documentos.
+- [ ] Comprovante de pagamento (com a tela de Enviar: mesma câmera e arquivos) e "Pedir guia atualizada" (com Conversas).
 - [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
 - [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.

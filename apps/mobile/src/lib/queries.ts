@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
-import { focusManager, QueryClient, queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { focusManager, keepPreviousData, QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, appVersion, platform, send } from '@/lib/api'
 import { request, useSession } from '@/lib/session'
 
@@ -65,6 +65,85 @@ export const useHome = (accountId: string, clientId: string | undefined) => useQ
 export function useWaiting(accountId: string, companies: { id: string }[]): Record<string, { count: number | undefined; failed: boolean }> {
   const homes = useQueries({ queries: companies.map((c) => homeOf(accountId, c.id)) })
   return Object.fromEntries(companies.map((c, i) => [c.id, { count: homes[i]?.isError ? undefined : homes[i]?.data?.todo.length, failed: homes[i]?.isError ?? false }]))
+}
+
+export interface PortalDocument {
+  id: string
+  title: string
+  dueDate: string | null
+  status: 'SENT' | 'VIEWED' | 'DOWNLOADED' | 'EXPIRED'
+  competence: string | null
+  requiresPayment: boolean
+  amount: string | null
+  paidAt: string | null
+  paidAmount: string | null
+  fileUpdatedAt: string | null
+  departmentName: string
+}
+export interface PortalDocumentDetail extends PortalDocument {
+  number: string
+  content: string | null
+  attachment: { filename: string } | null
+  paymentProof: { filename: string } | null
+  paidBy: { name: string } | null
+  events: { type: string; actorName: string | null; detail: string | null; createdAt: string }[]
+}
+// Only what was filled in: the names are the ones of GET /portal/protocols
+export interface DocumentFilters { search?: string; competence?: string; departmentId?: string; paymentStatus?: 'unpaid' | 'paid' }
+
+// The previous list stays while the next one loads: the screen is mounted again for each company, so it never is of another
+export function useDocuments(accountId: string, clientId: string, filters: DocumentFilters) {
+  return useQuery({
+    queryKey: [accountId, 'documents', clientId, filters],
+    queryFn: () => request<PortalDocument[]>(accountId, '/portal/protocols', { params: { clientId, ...filters } }),
+    placeholderData: keepPreviousData,
+  })
+}
+export function useDepartments(accountId: string, clientId: string) {
+  return useQuery({
+    queryKey: [accountId, 'departments', clientId],
+    queryFn: () => request<{ id: string; name: string }[]>(accountId, '/portal/departments', { params: { clientId } }),
+  })
+}
+
+const pathOf = (id: string) => `/portal/protocols/${encodeURIComponent(id)}`
+// The screens that show documents in a list
+const refreshLists = (queries: QueryClient, accountId: string) => {
+  void queries.invalidateQueries({ queryKey: [accountId, 'documents'] })
+  void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
+}
+// Opening it tells the office it was seen, and a failure may mean it was cancelled: the lists are asked again
+export function useDocument(accountId: string, id: string) {
+  const queries = useQueryClient()
+  const query = useQuery({ queryKey: [accountId, 'document', id], queryFn: () => request<PortalDocumentDetail>(accountId, pathOf(id)) })
+  const { dataUpdatedAt, errorUpdatedAt } = query
+  useEffect(() => {
+    if (dataUpdatedAt > 0 || errorUpdatedAt > 0) refreshLists(queries, accountId)
+  }, [accountId, dataUpdatedAt, errorUpdatedAt, queries])
+  return query
+}
+
+// amount null: undo. Asked again even after an error: the answer may have been lost after the server had done it
+export function usePayment(accountId: string, id: string) {
+  const queries = useQueryClient()
+  const refresh = () => {
+    // Here too: the person may have left the document before the answer
+    refreshLists(queries, accountId)
+    return queries.invalidateQueries({ queryKey: [accountId, 'document', id] })
+  }
+  return useMutation({
+    mutationFn: (amount: string | null) => request(accountId, `${pathOf(id)}/pay`, amount === null ? { method: 'DELETE' } : { method: 'POST', body: { amount } }),
+    onSuccess: refresh,
+    onError: () => { void refresh() },
+  })
+}
+// The address of the file, good for one hour. Asking for it enters the history, and finds out about one that was cancelled
+export function useFile(accountId: string, id: string, open: (url: string) => Promise<unknown>) {
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: async () => { await open((await request<{ url: string }>(accountId, `${pathOf(id)}/download`)).url) },
+    onSettled: () => { void queries.invalidateQueries({ queryKey: [accountId, 'document', id] }) },
+  })
 }
 
 // The link of the logo lasts one hour: renewed well before that
