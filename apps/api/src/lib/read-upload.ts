@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { MultipartFile } from '@fastify/multipart'
 import { AppError } from '@/errors/AppError'
 import { resolveUploadMimeType, UPLOAD_TYPE_NOT_ALLOWED, contentMatchesType, UPLOAD_CONTENT_MISMATCH } from './upload-policy'
+import { withoutImageMetadata } from './image-metadata'
 import { isPartLimitError, TOO_MANY_PARTS } from './multipart-limits'
 
 export const DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -9,6 +10,7 @@ export const DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 export interface UploadedFile {
   filename: string
   mimeType: string
+  // As it was sent: the app compares it to know whether a file whose answer was lost had arrived
   size: number
   buffer: Buffer
 }
@@ -76,5 +78,6 @@ export async function readUpload(request: FastifyRequest, opts: ReadUploadOption
   if (buffer.length > maxBytes) throw tooLarge()
   if (!contentMatchesType(mimeType, buffer)) throw new AppError(422, UPLOAD_CONTENT_MISMATCH)
 
-  return { file, upload: { filename: file.filename, mimeType, size: buffer.length, buffer } }
+  // Nobody asked to tell the office (or the client) where a photo was taken
+  return { file, upload: { filename: file.filename, mimeType, size: buffer.length, buffer: withoutImageMetadata(mimeType, buffer) } }
 }
