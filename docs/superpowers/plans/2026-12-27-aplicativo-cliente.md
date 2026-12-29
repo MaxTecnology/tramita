@@ -112,7 +112,7 @@ verdade, a parte de maior risco.
 - [x] Documentos pedidos dentro de processos: aviso em Enviar e itens do Início, junto com a tela de processos.
 - [ ] Em celular de verdade: foto (inclusive HEIC), galeria, PDF, comprovante com valor e envio com internet ruim.
 - [x] Processos e tarefa com as quatro abas.
-- [ ] Solicitações e pedido novo.
+- [x] Solicitações e pedido novo, com arquivos.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
 - [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.
 - [ ] Toque numa notificação abre a empresa e o item dela (hoje abre só a contabilidade).

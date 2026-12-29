@@ -3,6 +3,7 @@ import { errorText } from '@/lib/api'
 import { dateAndTime } from '@/lib/format'
 import { useAsked, type Asked, type AskedStatus } from '@/lib/sending'
 import { Button, Notice, Tag, Txt, type Tone } from '@/ui/kit'
+import { ChosenFile } from '@/ui/ChosenFile'
 import { PickFile } from '@/ui/PickFile'
 
 // Same words as the portal
@@ -44,16 +45,7 @@ export function AskedDocument({ accountId, orgName, asked, closed, readAt, read 
       )}
       {error && <Notice>{errorText(error)}</Notice>}
       {/* Seen before it goes: what, and to whom */}
-      {file && (
-        <>
-          <View>
-            <Txt size={14} weight={600}>Arquivo escolhido</Txt>
-            <Txt size={15} tone="muted">{file.name}</Txt>
-          </View>
-          <Button label={tried && !sending ? 'Tentar de novo' : `Enviar para ${orgName}`} name={tried && !sending ? `Tentar de novo com ${file.name}` : undefined} busy={sending} onPress={() => void send()} />
-          {!sending && <Button kind="plain" label="Desistir" name={`Desistir de ${file.name}`} onPress={giveUp} />}
-        </>
-      )}
+      {file && <ChosenFile file={file} orgName={orgName} tried={tried} sending={sending} onSend={() => void send()} onGiveUp={giveUp} />}
       {waiting && !closed && !file && (
         <>
           <PickFile label={sendLabel} name={`${sendLabel} de ${name}`} busy={busy} onPicked={choose} />

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorText } from '@/lib/api'
 import { situationOf } from '@/lib/documents'
-import { competenceOf, formatBRL, fullDay, shortDate } from '@/lib/format'
+import { competenceOf, formatBRL, fullDay, shortDate, monthFrom } from '@/lib/format'
 import { useCompany, useDepartments, useDocuments, type DocumentFilters, type PortalDocument } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import { Button, Chip, Field, IconBox, ListItem, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
@@ -33,13 +33,6 @@ function DocumentsOf({ accountId }: { accountId: string }) {
       {query.data && <Txt tone="muted">Nenhuma empresa ligada ao seu acesso. Fale com a sua contabilidade.</Txt>}
     </View>
   )
-}
-
-// "2026-12", some months away
-function monthFrom(month: string | undefined, step: number): string {
-  const now = new Date()
-  const [year = 0, number = 1] = month?.split('-').map(Number) ?? [now.getFullYear(), now.getMonth() + 1]
-  return new Date(Date.UTC(year, number - 1 + step, 1)).toISOString().slice(0, 7)
 }
 
 function DocumentsList({ accountId, clientId, company, refreshCompanies }: { accountId: string; clientId: string; company: string | undefined; refreshCompanies: () => Promise<unknown> }) {

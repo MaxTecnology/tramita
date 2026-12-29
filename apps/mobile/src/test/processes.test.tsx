@@ -232,6 +232,7 @@ describe('tarefa do processo', () => {
     await act(async () => { arrive() })
     expect(await screen.findByText('Faltou também o RG.')).toBeOnTheScreen()
     await waitFor(() => expect(read).toHaveLength(1))
+    expect(read[0]).not.toBeNull()
   })
 
   it('an adjustment being written survives a look at the comments, and so does its failure', async () => {
@@ -255,6 +256,25 @@ describe('tarefa do processo', () => {
     await user.press(screen.getByRole('button', { name: 'Documentos' }))
     expect(await screen.findByText('Recusado agora.')).toBeOnTheScreen()
     expect(screen.getByLabelText('O que precisa ser ajustado')).toHaveProp('value', 'Trocar a cláusula 3')
+  })
+
+  it('an accepted answer: the buttons do not come back before the new list', async () => {
+    let hold: Promise<void> | null = null
+    let arrive: () => void = () => undefined
+    server((c) => {
+      if (c.path.endsWith('/request-changes')) { hold = new Promise((ok) => { arrive = ok }); return { status: 200, body: {} } }
+      return hold && c.path === '/portal/tasks/t-1/documents'
+        ? hold.then(() => ({ status: 200, body: { requirements: [], deliverables: [], approvals: [{ ...APPROVAL, status: 'CHANGES_REQUESTED', decisionNote: 'Trocar a cláusula 3' }] } }))
+        : undefined
+    })
+    const user = await openApp(`${TASK}?tab=documents`)
+    await user.press(await screen.findByRole('button', { name: 'Pedir ajuste em Minuta do contrato' }))
+    await fireEvent.changeText(screen.getByLabelText('O que precisa ser ajustado'), 'Trocar a cláusula 3')
+    await user.press(screen.getByRole('button', { name: 'Enviar pedido de ajuste' }))
+    await waitFor(() => expect(hold).not.toBeNull())
+    expect(await screen.findByRole('button', { name: 'Aprovar Minuta do contrato' })).toBeDisabled()
+    await act(async () => { arrive() })
+    expect(await screen.findByText('Ajuste pedido')).toBeOnTheScreen()
   })
 
   it('sends what was asked inside the process', async () => {

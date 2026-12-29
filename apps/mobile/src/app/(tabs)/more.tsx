@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appVersion } from '@/lib/api'
 import { isFinished, useProcesses } from '@/lib/processes'
+import { isRequestOpen, useRequests } from '@/lib/requests'
 import { changeLock, useLockOn } from '@/lib/lock'
 import { useCompany } from '@/lib/queries'
 import { turnPushOff, turnPushOn, usePushStatus } from '@/lib/push'
@@ -18,7 +19,9 @@ export default function More() {
   const { accounts, activeId } = useSession()
   const active = accounts.find((a) => a.id === activeId)
   const lockOn = useLockOn()
-  const processes = useProcesses(activeId ?? '', useCompany(activeId ?? '').company?.id).data
+  const companyId = useCompany(activeId ?? '').company?.id
+  const processes = useProcesses(activeId ?? '', companyId).data
+  const openRequests = useRequests(activeId ?? '', companyId).data?.filter(isRequestOpen).length
 
   const switchLock = async (on: boolean) => {
     try {
@@ -65,6 +68,7 @@ export default function More() {
       <Card>
         <Row title="Minhas contabilidades" detail="Trocar ou entrar em outra" lead={<Icon name="swap" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/offices')} />
         <Row title="Processos" detail={processes && `${processes.filter((p) => !isFinished(p)).length} em andamento`} lead={<Icon name="steps" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/processes')} />
+        <Row title="Solicitações" detail={openRequests === undefined ? undefined : openRequests === 1 ? '1 aberta' : `${openRequests} abertas`} lead={<Icon name="plus" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/requests')} />
         {push !== 'unavailable' && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 60, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <Icon name="bell" color={colors.accent} />

@@ -69,3 +69,10 @@ export function formatBRL(amount: string): string {
   const [int = '0', dec = ''] = amount.split('.')
   return `R$\u00a0${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${dec.padEnd(2, '0').slice(0, 2)}`
 }
+
+// "2026-12", some months away
+export function monthFrom(month: string | undefined, step: number): string {
+  const now = new Date()
+  const [year = 0, number = 1] = month?.split('-').map(Number) ?? [now.getFullYear(), now.getMonth() + 1]
+  return new Date(Date.UTC(year, number - 1 + step, 1)).toISOString().slice(0, 7)
+}

@@ -78,6 +78,8 @@ function useRefresh(accountId: string, kind: Kind, id: string) {
   const queries = useQueryClient()
   return () => {
     void queries.invalidateQueries({ queryKey: [accountId, 'conversations'] })
+    // Answering what the office asked puts the request back under evaluation
+    if (kind === 'request') void queries.invalidateQueries({ queryKey: [accountId, 'requests'] })
     return queries.invalidateQueries({ queryKey: keyOf(accountId, kind, id) })
   }
 }

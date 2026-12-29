@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import { useIsFocused } from 'expo-router'
-import { useMutation, useQuery, useQueryClient, useMutationState } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { setDraft } from '@/lib/drafts'
 import type { Picked } from '@/lib/files'
+import { useLasting } from '@/lib/lasting'
 import { request } from '@/lib/session'
 import { dropUpload, prepare, sendUpload, useUpload } from '@/lib/uploads'
 
@@ -64,8 +65,8 @@ function useRefresh(accountId: string) {
   const queries = useQueryClient()
   return () => {
     void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
-    void queries.invalidateQueries({ queryKey: [accountId, 'process'] })
-    return queries.invalidateQueries({ queryKey: [accountId, 'sending'] })
+    // The one on screen comes before the buttons are free again: with the old one they would offer the same thing
+    return Promise.all([queries.invalidateQueries({ queryKey: [accountId, 'process'] }), queries.invalidateQueries({ queryKey: [accountId, 'sending'] })])
   }
 }
 
@@ -121,23 +122,16 @@ export function useAsked(accountId: string, asked: Asked, open: boolean, readAt:
 }
 
 // note null: approves. Otherwise it is what has to be changed
-// Read from the mutation cache, not from the screen: an answer on its way, or refused, is still known after changing the tab
 export function useDecision(accountId: string, id: string) {
   const refresh = useRefresh(accountId)
-  const cache = useQueryClient().getMutationCache()
-  const mutationKey = [accountId, 'decision', id]
-  const last = useMutationState({ filters: { mutationKey }, select: ({ state }) => ({ sending: state.status === 'pending', error: state.error }) }).at(-1)
-  const { mutate } = useMutation({
-    mutationKey,
-    mutationFn: (note: string | null) => {
+  return useLasting([accountId, 'decision', id], {
+    run: (note: string | null) => {
       const path = `/portal/approvals/${encodeURIComponent(id)}`
       return request(accountId, note === null ? `${path}/approve` : `${path}/request-changes`, { method: 'POST', body: note === null ? {} : { note } })
     },
-    onSuccess: () => { setDraft(`${accountId}/${id}`, null); return refresh() },
-    onError: () => { void refresh() },
+    done: () => { setDraft(`${accountId}/${id}`, null); return refresh() },
+    failed: () => { void refresh() },
   })
-  const forget = () => { for (const m of cache.findAll({ mutationKey })) if (m.state.status !== 'pending') cache.remove(m) }
-  return { sending: last?.sending ?? false, error: last?.error ?? null, send: mutate, forget }
 }
 
 // The month on screen when nobody chose one: the current one or, if nothing was asked in it, where something waits

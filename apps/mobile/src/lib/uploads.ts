@@ -7,7 +7,8 @@ import { getState, subscribe as onSession } from '@/lib/session'
 // The files on their way to the office. Outside the screens: changing the month or the company does not lose one, nor
 // hides that it failed. tried: the server may already have it. before: when the previous file had been sent.
 // sentAt: the office has it; kept until a list read after that
-export interface Upload { accountId: string; file: Picked | null; before: string | null; sending: boolean; tried: boolean; sentAt: number | null; error: Error | null }
+// name: known even after the file is gone
+export interface Upload { accountId: string; name: string; file: Picked | null; before: string | null; sending: boolean; tried: boolean; sentAt: number | null; error: Error | null }
 export interface Way { send: (file: Picked) => Promise<unknown>; arrived: (file: Picked, before: string | null) => Promise<boolean>; refresh: () => unknown }
 
 let uploads: Record<string, Upload> = {}
@@ -34,6 +35,30 @@ export function useUpload(key: string, seen: boolean): Upload | null {
   return useSyncExternalStore(subscribe, () => uploads[key] ?? null)
 }
 
+// All those whose key starts the same way, in the order they were chosen
+export function useUploads(prefix: string, seen: boolean): [string, Upload][] {
+  const all = useSyncExternalStore(subscribe, () => uploads)
+  const mine = Object.entries(all).filter(([key]) => key.startsWith(prefix))
+  const keys = mine.map(([key]) => key).join('\n')
+  useEffect(() => {
+    if (!seen || !keys) return
+    const now = keys.split('\n')
+    for (const key of now) watched.set(key, (watched.get(key) ?? 0) + 1)
+    return () => { for (const key of now) watched.set(key, (watched.get(key) ?? 1) - 1) }
+  }, [keys, seen])
+  return mine
+}
+export function dropUploads(prefix: string) {
+  for (const key of Object.keys(uploads)) if (key.startsWith(prefix)) dropUpload(key)
+}
+// What they were chosen for now exists. Returns the new keys
+export function moveUploads(from: string, to: string): string[] {
+  const moving = Object.keys(uploads).filter((key) => key.startsWith(from))
+  uploads = Object.fromEntries(Object.entries(uploads).map(([key, upload]) => [key.startsWith(from) ? to + key.slice(from.length) : key, upload]))
+  for (const listener of listeners) listener()
+  return moving.map((key) => to + key.slice(from.length))
+}
+
 // Given up, or already with the office. One on its way is not touched
 export function dropUpload(key: string): void {
   const upload = uploads[key]
@@ -45,15 +70,23 @@ export function dropUpload(key: string): void {
 export function prepare(key: string, accountId: string, file: Picked, before: string | null): void {
   if (uploads[key]?.sending) return discard(file)
   dropUpload(key)
-  put(key, { accountId, file, before, sending: false, tried: false, sentAt: null, error: null })
+  put(key, { accountId, name: file.name, file, before, sending: false, tried: false, sentAt: null, error: null })
 }
 
 // Worth keeping the file for another try
 const canTryAgain = (error: Error) => isPassing(error) || (error instanceof ApiError && error.status === 429)
 
 export async function sendUpload(key: string, way: Way): Promise<void> {
+  if (!uploads[key]?.sending) await run(key, way)
+}
+// Several at once would share a weak connection until all of them ran out of time. The ones waiting count as being sent
+export async function sendInTurn(keys: string[], way: Way): Promise<void> {
+  for (const key of keys) { const upload = uploads[key]; if (upload) put(key, { ...upload, sending: true }) }
+  for (const key of keys) await run(key, way)
+}
+async function run(key: string, way: Way): Promise<void> {
   const upload = uploads[key]
-  if (!upload?.file || upload.sending) return
+  if (!upload?.file) return
   const { file, tried, before } = upload
   put(key, { ...upload, sending: true, tried: true, error: null })
   try {
