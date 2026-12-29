@@ -429,6 +429,8 @@ model Request {
   cancelledByType    CommentAuthorType?
   cancelledById      String?
   cancellationReason String?
+  // Chosen by who sends it: the same one again, after an answer that got lost, does not create another
+  idempotencyKey     String?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -443,6 +445,7 @@ model Request {
   attachments  RequestAttachment[]
   comments     RequestComment[]
 
+  @@unique([clientId, idempotencyKey])
   @@index([organizationId, status])
   @@index([departmentId])
   @@index([processTemplateId])

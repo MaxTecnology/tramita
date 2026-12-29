@@ -782,6 +782,8 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 → `processTemplateId` (opcional) é o tipo de solicitação escolhido pelo cliente (ver o catálogo `GET /portal/services`) — fica salvo na `Request` e é usado por `POST /requests/:id/approve` quando o escritório aprova em modo `NEW_BOARD`
 → `clientId` **obrigatório** no body — 404 se o `ClientUser` não tem acesso àquele `clientId`
 
+→ `idempotencyKey` (opcional, 16 a 64 letras, números ou `-`, única por empresa): repetir o envio com a mesma chave e o mesmo conteúdo devolve a solicitação já criada, sem avisar o escritório de novo; com conteúdo diferente → 409. O aplicativo usa quando a resposta do envio se perde.
+
 ### GET `/portal/requests/:id` _(CLIENT)_
 ### PATCH `/portal/requests/:id/cancel` _(CLIENT)_
 ### POST `/portal/requests/:id/attachments` _(CLIENT)_ — multipart, max 20MB

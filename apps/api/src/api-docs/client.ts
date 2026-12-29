@@ -45,7 +45,7 @@ export const CLIENT_DOCS: RouteDocs = {
   'GET /portal/document-requests/months': { summary: 'Meses com documentos pedidos', querystring: portalClientQuerySchema },
   'GET /portal/document-requests': { summary: 'Documentos pedidos no mês ("Enviar documentos")', querystring: documentRequestsQuerySchema },
   'GET /portal/services': { summary: 'Serviços que posso solicitar' },
-  'POST /portal/requests': { summary: 'Solicitar serviço ao escritório', body: createRequestSchema },
+  'POST /portal/requests': { summary: 'Solicitar serviço ao escritório', description: 'Com `idempotencyKey`, repetir o mesmo envio devolve a solicitação já criada; se o conteúdo mudou, responde 409.', body: createRequestSchema },
   'GET /portal/requests': { summary: 'Minhas solicitações' },
   'GET /portal/requests/:id': { summary: 'Detalhe da solicitação' },
   'PATCH /portal/requests/:id/cancel': { summary: 'Cancelar solicitação ainda não analisada' },

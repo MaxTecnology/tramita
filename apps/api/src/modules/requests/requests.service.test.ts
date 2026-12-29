@@ -602,3 +602,82 @@ describe('sem fallback para admins/gerentes', () => {
     expect(created).toHaveLength(0)
   })
 })
+
+describe('the same request sent again (idempotencyKey)', () => {
+  const KEY = 'k3y-0123456789abcdef'
+  async function setup() {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const staff = await createTestUser(org.id)
+    const client = await createTestClient(org.id)
+    const department = await createTestDepartment(org.id)
+    await serveClientDepartment(client.id, department.id, staff.id)
+    const { clientUser } = await createTestClientUser(org.id)
+    await grantClientAccess(clientUser.id, client.id, department.id)
+    const send = (over: object = {}, clientId = client.id) => createRequest(org.id, clientId, clientUser.id, { title: 'Certidão negativa', departmentId: department.id, idempotencyKey: KEY, ...over })
+    const notices = () => vi.mocked(queue.enqueueNotification).mock.calls.filter((c) => c[0].event === 'REQUEST_CREATED').length
+    return { org, staff, client, department, clientUser, send, notices }
+  }
+
+  it('returns the one that exists, without telling the office twice', async () => {
+    const { send, notices, client } = await setup()
+    const before = notices()
+    const first = await send()
+    expect((await send()).id).toBe(first.id)
+    expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
+    expect(notices() - before).toBe(1)
+  })
+
+  it('two at the same time create one', async () => {
+    const { send, notices, client } = await setup()
+    const before = notices()
+    const [a, b] = await Promise.all([send(), send()])
+    expect(a.id).toBe(b.id)
+    expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
+    expect(notices() - before).toBe(1)
+  })
+
+  it('with something changed since: refuses, instead of dropping the change in silence', async () => {
+    const { send, client } = await setup()
+    await send()
+    for (const over of [{ title: 'Outra' }, { description: 'Para o banco' }, { competence: '2026-11' }]) {
+      await expect(send(over)).rejects.toMatchObject({ statusCode: 409 })
+    }
+    expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
+  })
+
+  it('the service was turned off, or moved to another department, after it arrived: still returns it', async () => {
+    const { org, department, send, client } = await setup()
+    const model = await prisma.oSModel.create({ data: { organizationId: org.id, departmentId: department.id, name: 'Certidão', usableStandalone: true } })
+    const service = { departmentId: undefined, osModelId: model.id }
+    const first = await send(service)
+    await prisma.oSModel.update({ where: { id: model.id }, data: { isActive: false, departmentId: (await createTestDepartment(org.id)).id } })
+    expect((await send(service)).id).toBe(first.id)
+    expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(1)
+  })
+
+  it('who no longer reaches the department does not get it back', async () => {
+    const { send, clientUser } = await setup()
+    await send()
+    await prisma.clientUserAccess.deleteMany({ where: { clientUserId: clientUser.id } })
+    await expect(send()).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('another key, or none, is another request, even with the same title', async () => {
+    const { send, client } = await setup()
+    await send()
+    await send({ idempotencyKey: 'another-0123456789' })
+    await send({ idempotencyKey: undefined })
+    await send({ idempotencyKey: undefined })
+    expect(await prisma.request.count({ where: { clientId: client.id } })).toBe(4)
+  })
+
+  it('the key of one company does not reach the request of another', async () => {
+    const { send, org, staff, department, clientUser } = await setup()
+    const first = await send()
+    const other = await createTestClient(org.id)
+    await serveClientDepartment(other.id, department.id, staff.id)
+    await grantClientAccess(clientUser.id, other.id, department.id)
+    expect((await send({}, other.id)).id).not.toBe(first.id)
+  })
+})

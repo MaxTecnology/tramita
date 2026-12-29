@@ -5336,6 +5336,7 @@
         "tags": [
           "Portal do cliente"
         ],
+        "description": "Com `idempotencyKey`, repetir o mesmo envio devolve a solicitação já criada; se o conteúdo mudou, responde 409.\n\n**Quem pode:** Cliente",
         "requestBody": {
           "required": true,
           "content": {
@@ -5369,6 +5370,10 @@
                   "competence": {
                     "type": "string",
                     "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{16,64}$"
                   }
                 },
                 "required": [
@@ -5392,8 +5397,7 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       },
       "get": {
         "summary": "Minhas solicitações",

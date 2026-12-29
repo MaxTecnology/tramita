@@ -4219,6 +4219,8 @@ Só os eventos que fazem sentido para o cliente.
 - **Path:** `/portal/requests`
 - **Tags:** Portal do cliente
 
+Com `idempotencyKey`, repetir o mesmo envio devolve a solicitação já criada; se o conteúdo mudou, responde 409.
+
 **Quem pode:** Cliente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -4240,6 +4242,7 @@ no additional properties
 - **`competence`**: `string`, pattern: `^\d{4}-(0[1-9]|1[0-2])$`
 - **`departmentId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`description`**: `string`
+- **`idempotencyKey`**: `string`, pattern: `^[A-Za-z0-9-]{16,64}$`
 - **`osModelId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 - **`processTemplateId`**: `string`, pattern: `^[cC][^\s-]{8,}$`
 
@@ -4255,7 +4258,8 @@ no additional properties
   "departmentId": "",
   "processTemplateId": "",
   "osModelId": "",
-  "competence": ""
+  "competence": "",
+  "idempotencyKey": ""
 }
 ```
 

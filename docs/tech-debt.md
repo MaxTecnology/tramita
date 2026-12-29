@@ -995,3 +995,9 @@ Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicat
 
 JPEG e PNG são guardados como chegam, com a localização e o modelo do aparelho que a foto trouxer. O aplicativo já regrava a foto antes
 de enviar. Para cobrir o portal e o escritório: retirar esses dados na API, ao receber (pede biblioteca de imagem, como `sharp`).
+
+## Solicitação criada, mas o aviso ao escritório falhou (2026-12-29)
+
+`createRequest` grava a solicitação e depois avisa (fila, sino e tela). Se a API cair ou o Redis estiver fora nesse intervalo, a
+solicitação aparece na lista do escritório sem sino nem e-mail, e repetir o envio com a mesma `idempotencyKey` devolve a existente sem
+avisar. Para resolver: gravar o aviso na mesma transação e enviar depois (outbox), como nos avisos ao cliente.

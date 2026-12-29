@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma, type Request, type RequestStatus } from '@prisma/client'
 import { requestWhere, userBelongsToDepartment, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
@@ -14,7 +14,6 @@ import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertDepartmentServesClient } from '@/modules/clients/client-coverage'
 import { assertDepartmentBelongsToOrg } from '@/modules/departments/departments.service'
 import type { CreateRequestBody, ApproveRequestBody, RejectRequestBody } from './requests.schema'
-import type { RequestStatus } from '@prisma/client'
 import { presentRequestAttachments } from './request-attachments.service'
 
 const CANCELLABLE_BY_CLIENT: RequestStatus[] = ['PENDING', 'NEEDS_INFO']
@@ -55,6 +54,33 @@ async function resolveRequestDepartment(organizationId: string, data: Omit<Creat
   return data.departmentId
 }
 
+// I6: solicitação só em departamento ao qual o usuário do cliente tem acesso naquela empresa
+// (acesso só existe em departamento atendido — I3 —, então o departamento também atende o cliente).
+async function assertReachesDepartment(clientUserId: string, clientId: string, departmentId: string): Promise<void> {
+  const access = await prisma.clientUserAccess.findFirst({
+    where: { clientUserId, clientId, departmentId, clientUser: { isActive: true } },
+    select: { id: true },
+  })
+  if (!access) throw new AppError(403, 'Você não tem acesso a este departamento')
+}
+
+const competenceDate = (data: { competence?: string }) => (data.competence ? new Date(`${data.competence}-01T00:00:00.000Z`) : null)
+
+// The request an earlier try with the same key created, when its answer got lost on the way.
+// Compares only what the client sent: the department of a service is the office's choice
+async function findSent(organizationId: string, clientId: string, clientUserId: string, data: Omit<CreateRequestBody, 'clientId'>): Promise<Request | null> {
+  if (!data.idempotencyKey) return null
+  const sent = await prisma.request.findFirst({ where: { organizationId, clientId, idempotencyKey: data.idempotencyKey } })
+  if (!sent) return null
+  await assertReachesDepartment(clientUserId, clientId, sent.departmentId)
+  const isService = !!(data.osModelId || data.processTemplateId)
+  const same = sent.title === data.title && sent.description === (data.description ?? null) && sent.osModelId === (data.osModelId ?? null)
+    && sent.processTemplateId === (data.processTemplateId ?? null) && sent.competence?.getTime() === competenceDate(data)?.getTime()
+    && (isService || sent.departmentId === data.departmentId)
+  if (!same) throw new AppError(409, 'Este pedido já tinha chegado ao escritório antes da sua alteração. Confira em Solicitações e, para mudar algo, use a conversa.')
+  return sent
+}
+
 export async function createRequest(
   organizationId: string,
   clientId: string,
@@ -65,29 +91,34 @@ export async function createRequest(
     where: { id: clientId, organizationId, isActive: true },
   })
   if (!client) throw new AppError(404, 'Cliente não encontrado')
+  // Before the service is checked: it may have been turned off since the first try arrived
+  const sent = await findSent(organizationId, clientId, clientUserId, data)
+  if (sent) return sent
   const departmentId = await resolveRequestDepartment(organizationId, data)
   await assertDepartmentBelongsToOrg(departmentId, organizationId)
+  await assertReachesDepartment(clientUserId, clientId, departmentId)
 
-  // I6: solicitação só em departamento ao qual o usuário do cliente tem acesso naquela empresa
-  // (acesso só existe em departamento atendido — I3 —, então o departamento também atende o cliente).
-  const access = await prisma.clientUserAccess.findFirst({
-    where: { clientUserId, clientId, departmentId, clientUser: { isActive: true } },
-    select: { id: true },
-  })
-  if (!access) throw new AppError(403, 'Você não tem acesso a este departamento')
-
-  const request = await prisma.request.create({
-    data: {
-      organizationId,
-      clientId,
-      title: data.title,
-      description: data.description,
-      departmentId,
-      processTemplateId: data.processTemplateId,
-      osModelId: data.osModelId,
-      competence: data.competence ? new Date(`${data.competence}-01T00:00:00.000Z`) : null,
-    },
-  })
+  let request: Request
+  try {
+    request = await prisma.request.create({
+      data: {
+        organizationId,
+        clientId,
+        title: data.title,
+        description: data.description,
+        departmentId,
+        processTemplateId: data.processTemplateId,
+        osModelId: data.osModelId,
+        competence: competenceDate(data),
+        idempotencyKey: data.idempotencyKey,
+      },
+    })
+  } catch (err) {
+    // Two tries at the same time: the other one got there first
+    const first = err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' ? await findSent(organizationId, clientId, clientUserId, data) : null
+    if (!first) throw err
+    return first
+  }
 
   // Notifica o responsável do departamento da solicitação (ClientAssignment). Sem fallback pra
   // admins/gerentes: todo departamento que atende o cliente tem responsável (I2).
