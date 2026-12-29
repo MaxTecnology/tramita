@@ -40,7 +40,7 @@ export async function deliverPush({ organizationId, clientId, taskId, taskIds, r
     const failed = await deliver({
       organizationId, clientId, event: push.event, taskId, taskIds, requestId, channel: 'PUSH',
       recipient: `${person.email} (${model}, ${id.slice(-6)})`, subject: person.organization.name, message: CLIENT_PUSH_TEXT[push.event],
-      phone: { deviceId: id, token: pushToken, notificationId: push.notificationId, data: { notificationId: push.notificationId, accountId: push.clientUserId, link: push.link } },
+      phone: { deviceId: id, token: pushToken, notificationId: push.notificationId, data: { notificationId: push.notificationId, accountId: push.clientUserId, link: push.link, type: push.event, clientId, taskId, requestId } },
       notice,
     })
     again ||= failed

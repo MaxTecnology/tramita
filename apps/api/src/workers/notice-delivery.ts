@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { sendWhatsApp } from '@/lib/maximizebot'
 import { sendEmail } from '@/lib/mailer'
-import { sendPush } from '@/lib/expo-push'
+import { sendPush, type PushMessage } from '@/lib/expo-push'
 import { wrapEmailHtml } from '@/lib/email-template'
 import { classifyDeliveryFailure, ProviderError, UNCONFIRMED } from '@/lib/delivery-error'
 import type { NotificationConfig, NotificationEvent, NotificationLog, Prisma } from '@prisma/client'
@@ -49,7 +49,7 @@ interface MessageDelivery extends BaseDelivery {
 
 interface PushDelivery extends BaseDelivery {
   channel: 'PUSH'
-  phone: { deviceId: string; token: string; notificationId: string; data: Record<string, string> }
+  phone: { deviceId: string; token: string; notificationId: string; data: PushMessage['data'] }
 }
 
 export type Delivery = MessageDelivery | PushDelivery

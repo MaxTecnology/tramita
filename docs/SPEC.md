@@ -979,7 +979,7 @@ interface NotificationJob {
 - Na hora de enviar, só recebem as sessões não encerradas, dentro do prazo, com a senha atual, de pessoa ativa. O mesmo celular recebe uma vez; no máximo os 10 últimos celulares usados.
 - Fila própria (`push-queue`): com o Expo lento, os e-mails não esperam.
 - Push enviado não impede excluir nem refazer a tarefa, como o sino.
-- Texto fixo por tipo (`src/lib/push-text.ts`), com o nome do escritório no título: nunca valor, nome de documento nem de tarefa. `data` leva `notificationId`, `accountId` (a contabilidade) e `link`.
+- Texto fixo por tipo (`src/lib/push-text.ts`), com o nome do escritório no título: nunca valor, nome de documento nem de tarefa. `data` leva só identificadores, para o toque abrir o item: `notificationId`, `accountId` (a contabilidade), `link`, `type` (o evento) e, quando houver, `clientId` (a empresa), `taskId` e `requestId`.
 - Expo fora do ar, 429 ou 5xx: tenta de novo nos mesmos intervalos. Repetir não duplica: o segundo toma o lugar do primeiro na tela.
 - 15 min depois o worker pergunta ao Expo se a Apple ou o Google aceitou (`receiptDueAt`); sem resposta, repete a cada 15 min por 24 h. `DeviceNotRegistered` desliga o aparelho. Recusa vira `FAILED` no histórico.
 - Histórico em `notification_logs`, canal `PUSH`, destinatário "e-mail (modelo do celular)". Sem `EXPO_ACCESS_TOKEN`, nada é enviado.

@@ -63,6 +63,18 @@ async function setup() {
 const mail = async (c: Awaited<ReturnType<typeof setup>>) => prisma.pendingNotice.create({ data: { organizationId: c.org.id, payload: { event: 'PROTOCOL_CREATED', organizationId: c.org.id, clientId: c.client.id, taskId: c.task.id, metadata: { protocolTitle: 'Guia DAS' } } } })
 
 describe('push', () => {
+  it('a message about a request says which one, for the tap to open its conversation', async () => {
+    const c = await setup()
+    await c.phone()
+    const request = await prisma.request.create({ data: { organizationId: c.org.id, clientId: c.client.id, departmentId: c.fiscal.id, title: 'Alterar endereço' } })
+    await notifyInApp({
+      organizationId: c.org.id, type: 'REQUEST_COMMENT', event: 'REQUEST_COMMENT_ADDED', title: 'Novo comentário', body: 'Qual a data?', link: `/portal/requests?request=${request.id}`,
+      refs: { requestId: request.id, clientId: c.client.id }, to: { clientUserIds: [c.ana.id] },
+    })
+    await c.send()
+    expect(sent()[0].data).toMatchObject({ type: 'REQUEST_COMMENT_ADDED', requestId: request.id, clientId: c.client.id })
+  })
+
   it('goes with the bell: fixed text with the name of the office, nothing of what the notice says', async () => {
     const c = await setup()
     const device = await c.phone()
@@ -75,7 +87,7 @@ describe('push', () => {
     const bell = await prisma.inAppNotification.findFirstOrThrow({ where: { recipientClientUserId: c.ana.id } })
     expect(message).toMatchObject({
       to: TOKEN, title: 'Contabilidade Horizonte', body: 'Você recebeu um documento novo.', sound: 'default', collapseId: bell.id, tag: bell.id,
-      data: { notificationId: bell.id, accountId: c.ana.id, link: '/portal/documents/p1' },
+      data: { notificationId: bell.id, accountId: c.ana.id, link: '/portal/documents/p1', type: 'PROTOCOL_CREATED', clientId: c.client.id, taskId: c.task.id },
     })
     expect(JSON.stringify(message)).not.toMatch(/1\.234|DAS|Guia|Padaria/)
     expect(await c.history()).toEqual([expect.objectContaining({

@@ -15,7 +15,7 @@ export interface PushMessage {
   body: string
   // The same notice sent again replaces the one on the screen
   id: string
-  data: Record<string, string>
+  data: Record<string, string | undefined>
 }
 
 const problem = { status: z.literal('error'), details: z.object({ error: z.string().optional() }).nullish() }
