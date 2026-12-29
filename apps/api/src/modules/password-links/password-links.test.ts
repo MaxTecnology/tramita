@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import * as mailer from '@/lib/mailer'
 import * as maximizebot from '@/lib/maximizebot'
-import { deliverPasswordReset, holdInvite } from './password-links.service'
+import { deliverPasswordReset, holdInvite, takeInviteTurn } from './password-links.service'
 import * as resetQueue from './password-reset.queue'
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment, createTestClientUser, grantClientAccess, serveClientDepartment, getAuthHeader } from '@/test/helpers'
 
@@ -177,6 +177,13 @@ describe('cliente desativado não recebe convite', () => {
 
     expect((await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)).statusCode).toBe(200)
     expect(mails.map((m) => m.to)).toEqual(['novo@acme.com'])
+  })
+
+  it('someone else is inviting the person at that moment: one invite, not two', async () => {
+    const c = await deactivated()
+    await takeInviteTurn({ clientUserId: (c.added.json() as { id: string }).id })
+    await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)
+    expect(mails).toEqual([])
   })
 
   it('who also follows an active client is invited as always, and not again when the other one comes back', async () => {

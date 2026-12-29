@@ -228,7 +228,10 @@ export async function sendHeldInvites(clientId: string): Promise<void> {
       },
       select: { id: true },
     })
-    for (const { id } of people) await sendInvite({ clientUserId: id })
+    for (const { id } of people) {
+      // Being invited right now by a resend or the batch: a second one would kill the link of the first
+      if (await takeInviteTurn({ clientUserId: id })) await sendInvite({ clientUserId: id })
+    }
   } catch (err) {
     logger.error({ clientId, ...failure(err) }, 'held invites not sent')
   }
