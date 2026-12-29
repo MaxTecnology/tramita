@@ -3,7 +3,7 @@ import { app } from '@/test/setup'
 import * as queue from '@/lib/queue'
 import * as b2Module from '@/lib/b2'
 import { prisma } from '@/lib/prisma'
-import { addDocumentRequirement, uploadForRequirement, reviewDocumentRequirement } from './task-documents.service'
+import { addDocumentRequirement, uploadForRequirement, reviewDocumentRequirement, recalculateTaskStatus } from './task-documents.service'
 import { assumeTask } from '@/modules/tasks/task-assume.service'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
@@ -52,6 +52,53 @@ async function setup() {
   const req = () => prisma.taskDocumentRequirement.findUniqueOrThrow({ where: { id: requirement.id } })
   return { org, admin, colleague, dept, client, task, requirement, clientUser, portal, send, remove, req }
 }
+
+describe('cliente envia', () => {
+  it('the answer says nothing of where the file is kept nor of who sent it', async () => {
+    const c = await setup()
+    const { attachment } = await c.send('extrato.pdf')
+    expect(Object.keys(attachment ?? {}).sort()).toEqual(['createdAt', 'filename', 'id', 'mimeType', 'reviewStatus', 'size'])
+  })
+})
+
+describe('o escritório encerra a tarefa durante o envio', () => {
+  it.each(['DONE', 'DISREGARDED'] as const)('%s: the late file is refused and the task stays closed', async (status) => {
+    const c = await setup()
+    await prisma.taskDocumentRequirement.create({ data: { taskId: c.task.id, name: 'Outro pendente', position: 9 } })
+    vi.mocked(b2Module.uploadFile).mockImplementationOnce(async () => {
+      await prisma.task.update({ where: { id: c.task.id }, data: { status } })
+    })
+    await expect(c.send('tarde.pdf')).rejects.toMatchObject({ statusCode: 409, message: 'A tarefa já foi encerrada pelo escritório' })
+    expect(await c.req()).toMatchObject({ status: 'PENDING', attachmentId: null })
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: c.task.id } })).status).toBe(status)
+    expect(await prisma.attachment.count({ where: { taskId: c.task.id } })).toBe(0)
+  })
+
+  it('what the client does never takes a task out of done, even closed right after the write', async () => {
+    const c = await setup()
+    await prisma.task.update({ where: { id: c.task.id }, data: { status: 'DONE' } })
+    await recalculateTaskStatus(c.task.id, { silentToClient: true })
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: c.task.id } })).status).toBe('DONE')
+  })
+})
+
+it('who reviewed at the office is not told to the client', async () => {
+  const c = await setup()
+  await c.send('v1.pdf')
+  await reviewDocumentRequirement(c.task.id, c.requirement.id, c.org.id, c.admin.id, 'REJECTED', 'Ilegível')
+  const list = await app.inject({ method: 'GET', url: `/portal/tasks/${c.task.id}/documents`, headers: { authorization: c.portal } })
+  expect(list.statusCode).toBe(200)
+  expect(list.body).toContain('Ilegível')
+  expect(list.body).not.toContain(c.admin.id)
+  expect(JSON.stringify(await c.send('v2.pdf'))).not.toContain(c.admin.id)
+  const na = `/portal/tasks/${c.task.id}/documents/requests/${c.requirement.id}`
+  const removed = await c.remove()
+  expect(removed.statusCode).toBe(200)
+  expect(removed.body).not.toContain(c.admin.id)
+  const nothing = await app.inject({ method: 'POST', url: `${na}/not-applicable`, headers: { authorization: c.portal } })
+  expect(nothing.statusCode).toBe(200)
+  expect(Object.keys(nothing.json())).not.toContain('reviewedById')
+})
 
 describe('cliente remove o arquivo enviado', () => {
   it('goes back to pending, keeps the file as removed, records it and tells the team (but not the client)', async () => {

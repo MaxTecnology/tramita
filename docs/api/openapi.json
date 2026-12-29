@@ -5697,6 +5697,7 @@
         "tags": [
           "Portal do cliente"
         ],
+        "description": "409 quando o documento já foi enviado ou resolvido, ou quando o escritório já concluiu ou desconsiderou a tarefa.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5727,14 +5728,14 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       },
       "delete": {
         "summary": "Desfazer o \"não se aplica\"",
         "tags": [
           "Portal do cliente"
         ],
+        "description": "409 quando o escritório já concluiu ou desconsiderou a tarefa.\n\n**Quem pode:** Cliente",
         "security": [
           {
             "bearerAuth": []
@@ -5765,8 +5766,7 @@
         },
         "x-roles": [
           "Cliente"
-        ],
-        "description": "**Quem pode:** Cliente"
+        ]
       }
     },
     "/portal/tasks/{taskId}/documents/requests/{reqId}/file": {

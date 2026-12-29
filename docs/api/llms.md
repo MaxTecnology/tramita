@@ -4486,6 +4486,8 @@ Tarefas e solicitações com mensagem, da mais recente para a mais antiga (até 
 - **Path:** `/portal/tasks/{taskId}/documents/requests/{reqId}/not-applicable`
 - **Tags:** Portal do cliente
 
+409 quando o documento já foi enviado ou resolvido, ou quando o escritório já concluiu ou desconsiderou a tarefa.
+
 **Quem pode:** Cliente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -4510,6 +4512,8 @@ Tarefas e solicitações com mensagem, da mais recente para a mais antiga (até 
 - **Method:** `DELETE`
 - **Path:** `/portal/tasks/{taskId}/documents/requests/{reqId}/not-applicable`
 - **Tags:** Portal do cliente
+
+409 quando o escritório já concluiu ou desconsiderou a tarefa.
 
 **Quem pode:** Cliente
 
