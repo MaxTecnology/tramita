@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { focusManager, keepPreviousData, QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { appVersion, isPassing, platform, send } from '@/lib/api'
-import { discard, type Picked } from '@/lib/files'
 import { request, useSession } from '@/lib/session'
 
 export interface TodoItem {
@@ -114,9 +113,9 @@ export function useDepartments(accountId: string, clientId: string) {
   })
 }
 
-const pathOf = (id: string) => `/portal/protocols/${encodeURIComponent(id)}`
+export const pathOf = (id: string) => `/portal/protocols/${encodeURIComponent(id)}`
 // The screens that show documents in a list
-const refreshLists = (queries: QueryClient, accountId: string) => {
+export const refreshLists = (queries: QueryClient, accountId: string) => {
   void queries.invalidateQueries({ queryKey: [accountId, 'documents'] })
   void queries.invalidateQueries({ queryKey: [accountId, 'home'] })
 }
@@ -131,33 +130,6 @@ export function useDocument(accountId: string, id: string) {
   return query
 }
 
-// null: undo. Asked again even after an error: the answer may have been lost after the server had done it
-export function usePayment(accountId: string, id: string) {
-  const queries = useQueryClient()
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
-  const refresh = () => {
-    // Here too: the person may have left the document before the answer
-    refreshLists(queries, accountId)
-    return queries.invalidateQueries({ queryKey: [accountId, 'document', id] })
-  }
-  return useMutation({
-    mutationFn: (paid: { amount: string; proof?: Picked } | null) =>
-      request(accountId, `${pathOf(id)}/pay`, paid ? { method: 'POST', body: { amount: paid.amount }, file: paid.proof } : { method: 'DELETE' }),
-    onSuccess: (_data, paid) => {
-      if (paid?.proof) discard(paid.proof)
-      return refresh()
-    },
-    onError: (_error, paid) => {
-      // Nobody is there to try again
-      if (paid?.proof && !mounted.current) discard(paid.proof)
-      void refresh()
-    },
-  })
-}
 // The address of the file, good for one hour. Asking for it enters the history, and finds out about one that was cancelled
 export function useFile(accountId: string, id: string, open: (url: string) => Promise<unknown>) {
   const queries = useQueryClient()
