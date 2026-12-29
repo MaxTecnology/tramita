@@ -2,7 +2,8 @@
 const mockVault = new Map<string, string>()
 const mockFiles = new Set<string>()
 const mockSizes = new Map<string, number>()
-Object.assign(globalThis, { mockVault, mockFiles, mockSizes })
+const mockTexts = new Map<string, string>()
+Object.assign(globalThis, { mockVault, mockFiles, mockSizes, mockTexts })
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
@@ -29,6 +30,8 @@ jest.mock('expo-file-system', () => {
       get exists() { return mockFiles.has(this.uri) }
       get size() { return mockSizes.get(this.uri) ?? 1000 }
       create() { mockFiles.add(this.uri) }
+      textSync() { return mockTexts.get(this.uri) ?? '' }
+      writeSync(text: string) { if (!this.exists) throw new Error('no such file'); mockTexts.set(this.uri, text) }
       delete() { if (!mockFiles.delete(this.uri)) throw new Error('no such file') }
       async move(to: Entry) {
         mockSizes.set(to.uri, this.size)

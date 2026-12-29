@@ -38,7 +38,7 @@ function TaskScreen({ accountId, orgName, id, taskId, documents }: { accountId: 
       </View>
       {(board.isPending || (missing && board.isFetching)) && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
       {board.isError && !gone && <View style={{ padding: 20, gap: 12 }}><Notice>{errorText(board.error)}</Notice><Button label="Tentar de novo" onPress={() => void board.refetch()} /></View>}
-      {(gone || (missing && !board.isFetching)) && <Txt tone="muted" style={{ padding: 20 }}>Esta tarefa não está mais disponível.</Txt>}
+      {(gone || (missing && !board.isFetching && !board.isError)) && <Txt tone="muted" style={{ padding: 20 }}>Esta tarefa não está mais disponível.</Txt>}
       {task && board.data && <TaskOf accountId={accountId} orgName={orgName} board={board.data} task={task} documents={documents} refresh={board.refetch} />}
     </KeyboardAvoidingView>
   )

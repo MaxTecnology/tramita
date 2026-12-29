@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ApiError, appVersion, device, send, type SendOptions } from '@/lib/api'
+import { ApiError, isPassing, appVersion, device, send, type SendOptions } from '@/lib/api'
 import { dropLock } from '@/lib/lock'
 import { eraseVault, onFirstOpening, readVault, writeVault } from '@/lib/vault'
 
@@ -162,6 +162,9 @@ export const switchTo = (id: string) => inOrder(async () => {
 export const chooseCompany = (id: string, companyId: string) => inOrder(async () => {
   await keep(state.accounts.map((a) => (a.id === id ? { ...a, companyId } : a)), state.activeId, state.notice)
 })
+export const renamePerson = (id: string, name: string) => inOrder(async () => {
+  await keep(state.accounts.map((a) => (a.id === id ? { ...a, name } : a)), state.activeId, state.notice)
+})
 export const dismissNotice = () => set({ notice: null })
 
 // Only from inside inOrder
@@ -245,4 +248,14 @@ export async function request<T>(id: string, path: string, options?: SendOptions
     const current = access.get(id)
     return send<T>(path, options, current && current !== token ? current : await renewOnce(id))
   }
+}
+
+// Ends every other session of the person in this office. This one goes on only if the server is told which it is
+export async function changePassword(id: string, currentPassword: string, newPassword: string): Promise<void> {
+  // The server takes the token in force or the one before it: just renewed, there is room for another renewal halfway.
+  // Failing here nothing was sent, unlike no answer to the change itself
+  await renewOnce(id).catch((error: unknown) => { throw error instanceof ApiError && isPassing(error) ? new ApiError(400, error.message) : error })
+  const keepRefreshToken = await readVault(tokenKey(id))
+  if (!keepRefreshToken) throw sessionOver()
+  await request(id, '/auth/change-password', { method: 'POST', body: { currentPassword, newPassword, keepRefreshToken } })
 }

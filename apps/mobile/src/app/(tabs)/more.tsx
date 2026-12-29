@@ -66,6 +66,7 @@ export default function More() {
         {active && <Txt size={14} tone="muted">{active.name}, cliente da {active.orgName}</Txt>}
       </View>
       <Card>
+        <Row title="Meus dados" detail="Nome, telefone, senha e aparência" lead={<Icon name="person" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/profile')} />
         <Row title="Minhas contabilidades" detail="Trocar ou entrar em outra" lead={<Icon name="swap" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/offices')} />
         <Row title="Processos" detail={processes && `${processes.filter((p) => !isFinished(p)).length} em andamento`} lead={<Icon name="steps" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/processes')} />
         <Row title="Solicitações" detail={openRequests === undefined ? undefined : openRequests === 1 ? '1 aberta' : `${openRequests} abertas`} lead={<Icon name="plus" color={colors.accent} />} right={chevron} last={false} onPress={() => router.push('/requests')} />

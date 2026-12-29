@@ -1,4 +1,4 @@
-import { competenceOf, dayAndMonth, daysUntil, formatBRL, excerpt, fullDay, nearDate, toApiAmount, toInputAmount, whenOf } from './format'
+import { competenceOf, dayAndMonth, daysUntil, formatBRL, excerpt, fullDay, nearDate, formatPhone, toApiAmount, toInputAmount, whenOf } from './format'
 
 const now = new Date(2026, 11, 27, 23, 30)
 
@@ -10,6 +10,10 @@ describe('datas e valores', () => {
     expect(nearDate('2026-12-28T00:00:00.000Z', now)).toBe('amanhã')
     expect(nearDate('2027-01-05T00:00:00.000Z', now)).toBe('05/01')
     expect(daysUntil('2026-12-26T00:00:00.000Z', now)).toBe(-1)
+  })
+
+  it('a phone reads as people write it, and an unknown one stays as it is', () => {
+    expect(['5582999991234', '558233331234', '(82) 3333-1234', '123', ''].map(formatPhone)).toEqual(['(82) 99999-1234', '(82) 3333-1234', '(82) 3333-1234', '123', ''])
   })
 
   it('amounts keep every cent', () => {

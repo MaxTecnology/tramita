@@ -14,6 +14,10 @@ export function setDraft(key: string, text: string | null): void {
   const { [key]: _old, ...others } = drafts
   replace(text === null ? others : { ...others, [key]: text })
 }
+// Sent: gone, unless something else was typed meanwhile
+export function dropSent(key: string, sent: string): void {
+  if (drafts[key] === sent) setDraft(key, null)
+}
 export function useDraft(key: string): string | null {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }, () => drafts[key] ?? null)
 }

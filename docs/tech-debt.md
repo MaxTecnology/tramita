@@ -1007,3 +1007,12 @@ avisar. Para resolver: gravar o aviso na mesma transação e enviar depois (outb
 O toque fecha a tela aberta quando o aviso é de outra contabilidade ou abre a aba Enviar. Mensagens, pedidos novos e documentos a
 enviar ficam guardados; o valor digitado e o comprovante escolhido em "Marcar como paga" não, e precisam ser informados de novo. Nada
 foi enviado nesse ponto. Para resolver: guardar os dois como os outros (`src/lib/drafts.ts` e `src/lib/uploads.ts`).
+
+## Telefone do perfil sem confirmação, e o da equipe sem normalizar no cadastro (2026-12-29)
+
+- Quem edita o próprio perfil pode informar o número de outra pessoa, que passaria a receber os avisos de WhatsApp daquele acesso.
+  Já era assim. Para resolver: confirmar o número com um código antes de usar.
+- `users.service.ts` grava o telefone do usuário da equipe como veio. O perfil (`PATCH /auth/me`) já normaliza e recusa o inválido;
+  o cadastro feito pelo admin precisa fazer o mesmo.
+- Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
+  miniatura na lista de aplicativos abertos.

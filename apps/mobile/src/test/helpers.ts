@@ -1,10 +1,11 @@
 import * as SecureStore from 'expo-secure-store'
 
 // The objects the setup file keeps the vault and the disk in
-const shared = globalThis as typeof globalThis & { mockVault: Map<string, string>; mockFiles: Set<string>; mockSizes: Map<string, number>; mockFetch: unknown }
+const shared = globalThis as typeof globalThis & { mockVault: Map<string, string>; mockFiles: Set<string>; mockSizes: Map<string, number>; mockTexts: Map<string, string>; mockFetch: unknown }
 export const vault = shared.mockVault
 export const files = shared.mockFiles
 export const sizes = shared.mockSizes
+export const texts = shared.mockTexts
 
 export interface Call { path: string; method: string; body: Record<string, unknown> | undefined; token: string | undefined }
 type Answer = { status: number; body?: unknown }

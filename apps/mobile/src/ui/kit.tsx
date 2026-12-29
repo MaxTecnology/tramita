@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native'
 import { useColors, type Colors } from '@/ui/theme'
 import { Icon, type IconName } from '@/ui/Icon'
 
@@ -30,29 +30,47 @@ export function Button({ label, name = label, onPress, busy = false, kind = 'pri
   )
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, action, ...props }: TextInputProps & { label: string; action?: ReactNode }) {
   const colors = useColors()
   const [focused, setFocused] = useState(false)
   return (
     <View style={{ gap: 6 }}>
-      <Txt size={14} weight={600}>{label}</Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Txt size={14} weight={600}>{label}</Txt>
+        {action}
+      </View>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         {...props}
-        style={[styles.field, props.multiline && styles.multiline, { borderColor: focused ? colors.accent : colors.border, backgroundColor: colors.surface, color: colors.text }]}
+        style={[styles.field, props.multiline && styles.multiline, { borderColor: focused ? colors.accent : colors.border, backgroundColor: colors.surface, color: props.editable === false ? colors.muted : colors.text }]}
       />
     </View>
   )
 }
 
-export function Notice({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' }) {
+export function PasswordField({ label, ...props }: TextInputProps & { label: string }) {
+  const [shown, setShown] = useState(false)
+  // The phone keeps a picture of the screen for the list of open apps
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => { if (next !== 'active') setShown(false) })
+    return () => subscription.remove()
+  }, [])
+  const toggle = (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${shown ? 'Ocultar' : 'Mostrar'} ${label.toLowerCase()}`} onPress={() => setShown(!shown)} hitSlop={12}>
+      <Txt size={14} weight={700} tone="accent">{shown ? 'Ocultar' : 'Mostrar'}</Txt>
+    </Pressable>
+  )
+  return <Field label={label} action={toggle} {...props} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} />
+}
+
+export function Notice({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' | 'success' }) {
   const colors = useColors()
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.notice, { backgroundColor: tone === 'danger' ? colors.dangerBg : colors.warningBg }]}>
-      <Txt size={15} weight={600} tone={tone === 'danger' ? 'dangerText' : 'warningText'}>{children}</Txt>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.notice, { backgroundColor: colors[TONES[tone].bg] }]}>
+      <Txt size={15} weight={600} tone={TONES[tone].text}>{children}</Txt>
     </View>
   )
 }

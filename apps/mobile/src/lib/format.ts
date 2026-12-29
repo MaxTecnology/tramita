@@ -15,6 +15,9 @@ export function dayAndMonth(date: string): { day: string; month: string } {
   return { day: two(d.getUTCDate()), month: MONTHS[d.getUTCMonth()] ?? '' }
 }
 
+// As the API keeps it, 5582999991234, or whatever else is there
+export const formatPhone = (phone: string) => phone.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')
+
 // "hoje", "amanhã" or "28/12"
 export function nearDate(date: string, now = new Date()): string {
   const days = daysUntil(date, now)

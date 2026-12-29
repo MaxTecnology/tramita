@@ -10,6 +10,7 @@ import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/70
 import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient, useForgetWhoLeft, useIsSupported, useRefreshOnReturn } from '@/lib/queries'
+import { loadTheme } from '@/lib/appearance'
 import { clearSending } from '@/lib/files'
 import '@/lib/uploads'
 import { useNoticeTap, usePush } from '@/lib/push'
@@ -62,10 +63,13 @@ function Screens() {
           <Stack.Screen name="processes" />
           <Stack.Screen name="requests" />
           <Stack.Screen name="new-request" />
+          <Stack.Screen name="profile" />
+          <Stack.Screen name="change-password" />
           <Stack.Screen name="process/[id]/index" />
           <Stack.Screen name="process/[id]/[task]" />
         </Stack.Protected>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="forgot-password" />
       </Stack>
       <NoticeTap />
     </LockGate>
@@ -74,6 +78,8 @@ function Screens() {
 
 export default function RootLayout() {
   const [client] = useState(createQueryClient)
+  // Before anything is drawn
+  useState(loadTheme)
   const [loaded, error] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold })
   const { status } = useSession()
   // Without the font the app opens with the one of the phone

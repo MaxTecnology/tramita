@@ -114,10 +114,10 @@ verdade, a parte de maior risco.
 - [x] Processos e tarefa com as quatro abas.
 - [x] Solicitações e pedido novo, com arquivos.
 - [x] Notificações: lista, filtros, marcar uma ou todas, sino no Início.
-- [ ] Meus dados, trocar senha, esqueci minha senha, aparência.
+- [x] Meus dados, trocar senha, esqueci minha senha, aparência.
 - [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.
 - [x] Toque numa notificação abre a contabilidade, a empresa e o item dela.
-- [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
+- [x] Conferir contra a lista de recursos do portal: nada fica de fora (2026-12-29; só o filtro por tipo no Início não existe, como no desenho). Sem internet, a tela avisa e não perde o que foi
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
 ### 6. Lembretes e empresa encerrada (API, portal e aplicativo)
