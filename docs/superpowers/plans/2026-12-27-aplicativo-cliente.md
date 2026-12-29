@@ -108,8 +108,8 @@ verdade, a parte de maior risco.
 - [ ] Enviar (câmera e arquivo, foto em JPEG), nada a enviar, remover; aprovar e pedir ajuste.
 - [ ] Conversas; processos e tarefa com as quatro abas; solicitações e pedido novo.
 - [ ] Notificações, avisos, meus dados, trocar senha, esqueci minha senha, aparência.
-- [ ] Troca de empresa para quem tem mais de uma na mesma contabilidade (falta desenhar). Nada vai para cliente antes disso:
-      hoje o Início só mostra a primeira e diria "Tudo em dia" com guia vencida na outra.
+- [x] Troca de empresa para quem tem mais de uma na mesma contabilidade; o Início avisa o que espera nas outras. Falta pôr no desenho.
+- [ ] Toque numa notificação abre a empresa e o item dela (hoje abre só a contabilidade).
 - [ ] Conferir contra a lista de recursos do portal: nada fica de fora. Sem internet, a tela avisa e não perde o que foi
       digitado. O tempo real do portal (SSE) não existe no aplicativo: atualiza ao abrir, ao puxar e ao receber push.
 
@@ -147,6 +147,6 @@ verdade, a parte de maior risco.
 - Filtros e busca nas notificações.
 
 ## O que depende do Max
-- Contas da Apple e do Google Play no CPF do Max, porque a AutoHubs é MEI (2026-12-28, ver `docs/CONTAS-APLICATIVO.md`); conta do Expo e projeto do Firebase (push do Android).
+- Contas da Apple e do Google Play depois do aplicativo pronto, com o CNPJ da empresa nova (2026-12-28, ver `docs/CONTAS-APLICATIVO.md`); conta do Expo e projeto do Firebase (push do Android).
 - Um celular Android para a etapa 3.
 - Política de privacidade publicada.

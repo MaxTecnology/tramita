@@ -956,7 +956,13 @@ se não houver outra contabilidade; conferir em aparelho). O texto não traz val
 - **Raro:** com a lista de contabilidades danificada no cofre, as sessões antigas continuam abertas no servidor até vencerem (90 dias
   sem uso). O celular cancela o próprio registro, mas o servidor não é avisado.
 
-## Conclusão das recorrentes: volume de mensagens (2026-12-28, esperando decisão do Max, antes de subir)
+## Recorrente concluída duas vezes durante um reenvio (2026-12-28, aceito)
 
-Concluir recorrentes pela situação manda uma mensagem por tarefa. Opções: juntar as do mesmo cliente (recomendado), não avisar, ou
-deixar uma por tarefa.
+Se o e-mail do aviso falhar e, antes da nova tentativa, a mesma tarefa for reaberta e concluída de novo, ela entra também num aviso novo
+e quem ainda não tinha sido alcançado recebe duas vezes. Raro, e repetir é melhor que deixar de avisar.
+
+## Aplicativo: uma consulta por empresa no Início (2026-12-28)
+
+Para dizer o que espera em cada empresa, o aplicativo faz um `GET /portal/home` por empresa. Com poucas não pesa. Quem tem 30 ou mais na
+mesma contabilidade gera rajadas e pode chegar ao limite de 300 por minuto (o aplicativo avisa que não conseguiu conferir). Se aparecer
+um cliente assim: endpoint único com a contagem por empresa.

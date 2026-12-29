@@ -3,13 +3,13 @@ import { z } from 'zod'
 import { bullmqRedis } from '@/lib/redis'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, DOCUMENTS_BELL, RECURRING_BELL, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
+import { NOTICE_QUEUE, PUSH_QUEUE, CLIENT_PUSH, COMPLETED_BELL, DOCUMENTS_BELL, RECURRING_BELL, pushQueue, queueNotice, type NotificationJob } from '@/lib/queue'
 import { UNCONFIRMED } from '@/lib/delivery-error'
 import { NotificationEvent, type Prisma } from '@prisma/client'
 import { CLIENT_PUSH_TEXT, type ClientEvent } from '@/lib/push-text'
 import { deliverPush } from './push-delivery'
 import { ringInApp, saveInApp, type NotifyInput } from '@/modules/inbox/inbox.service'
-import { blockedNotice, taskNotices } from '@/modules/inbox/inbox-events'
+import { blockedNotice, completedNotices, taskNotices } from '@/modules/inbox/inbox-events'
 import { observeWorker } from '@/lib/queue-hygiene'
 import { startTicker } from '@/lib/ticker'
 import { NoticeTakenOverError } from './notice-delivery'
@@ -68,6 +68,7 @@ export async function processNotice(id: string): Promise<void> {
   try {
     const job = payload.data
     if (job.event === RECURRING_BELL) return await ringRecurringTasks(mine, job)
+    if (job.event === COMPLETED_BELL) return await ringCompletedTasks(mine, job)
     if (job.metadata.onlyIfMissing && !(await isMissingDocuments(job))) return await finish(mine, NOTHING_MISSING)
     if (job.event === DOCUMENTS_BELL) return await ringDocuments(mine, job)
     const send = job.event === CLIENT_PUSH ? deliverPush : deliverNotification
@@ -106,6 +107,10 @@ async function ringRecurringTasks(mine: { id: string; attempts: number }, { orga
     { actorName: 'Sistema', adjusted: metadata.adjusted === 'true' },
   )
   await ring(mine, notices)
+}
+
+async function ringCompletedTasks(mine: { id: string; attempts: number }, { organizationId, clientId, taskIds }: NotificationJob): Promise<void> {
+  await ring(mine, clientId && taskIds ? await completedNotices({ organizationId, clientId, taskIds }) : [])
 }
 
 // Asked again when it goes out: the client may have sent everything, or the office closed the task

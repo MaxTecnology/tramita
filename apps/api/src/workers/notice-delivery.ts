@@ -119,7 +119,7 @@ const save = (id: string, data: Prisma.NotificationLogUpdateInput) => prisma.not
 
 const refreshed = (d: Delivery, taskIds: string[], id: string) => prisma.notificationLog.update({
   where: { id },
-  data: { message: d.message, ...(d.channel === 'EMAIL' && { subject: d.subject }), tasks: { deleteMany: {}, create: taskIds.map((taskId) => ({ taskId })) } },
+  data: { event: d.event as NotificationEvent, message: d.message, ...(d.channel === 'EMAIL' && { subject: d.subject }), tasks: { deleteMany: {}, create: taskIds.map((taskId) => ({ taskId })) } },
 })
 
 // The history row of this message, marked as being sent; null when there is nothing (more) to send

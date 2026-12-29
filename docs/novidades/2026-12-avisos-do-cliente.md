@@ -17,6 +17,9 @@ Cada pessoa vê só os avisos dos departamentos dela. Tarefa interna não aparec
 - **Tarefa concluída** agora sai também quando a situação muda para Concluída ou a tarefa conclui sozinha. Antes saía só ao mover para
   a etapa de conclusão. Se foi a entrega de um documento que concluiu a tarefa, o cliente recebe só o aviso do documento
   (chave **Protocolo criado ou atualizado**).
+- **Recorrentes concluídas em seguida** vão num aviso só por cliente, com a lista: sai uns 5 minutos depois da última (no máximo 30
+  minutos depois da primeira). Uma tarefa reaberta nesse meio tempo fica de fora. O texto pode ser mudado em
+  Configurações > Mensagens, no aviso **Tarefas recorrentes concluídas**; quando é uma só, sai o texto de **Tarefa concluída**. OS e processos continuam avisados na hora.
 - **Mais um documento** pedido numa tarefa que já estava com impedimento agora avisa. Sai uns 5 minutos depois, e os pedidos seguidos
   vão num aviso só. Se o cliente enviar tudo antes, não sai nada.
 - As duas chaves são as mesmas de antes, em Configurações > Notificações: **Tarefa concluída** e **Tarefa com impedimento**.

@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { afterStatusChange, syncPause } from '@/modules/os/os-deadline.service'
 import { AppError } from '@/errors/AppError'
 import { uploadFile, getSignedDownloadUrl } from '@/lib/b2'
-import { dropMoreDocumentsNotice, enqueueNotification, saveMoreDocumentsNotice } from '@/lib/queue'
+import { dropMoreDocumentsNotice, enqueueNotification, saveRecurringCompletedNotice, saveMoreDocumentsNotice } from '@/lib/queue'
 import { publishBoardEvent } from '@/lib/sse'
 import { onDocumentUploaded, onDocumentRemoved, onDocumentRejected, staffActor, clientActor, onTaskBlocked, onTaskCompleted } from '@/modules/inbox/inbox-events'
 import { resolveCompletedAt } from '@/lib/task-completion'
@@ -508,14 +508,16 @@ export async function notifyIfBlocked(
 }
 
 // The other end: finished, whoever or whatever did it. Told when it happens, so moving the card later is only a move.
-// Brought back from disregarded is silent, like everywhere else
+// Brought back from disregarded is silent, like everywhere else. bell: false when the caller rings by itself
 export async function notifyIfCompleted(
-  task: { id: string; title: string; visibleToClient: boolean }, previousStatus: TaskStatus, newStatus: TaskStatus,
-  clientId: string, organizationId: string, actorName: string,
+  task: { id: string; title: string; visibleToClient: boolean; recurringTemplateId: string | null }, previousStatus: TaskStatus, newStatus: TaskStatus,
+  clientId: string, organizationId: string, actorName: string, opts: { bell?: boolean } = {},
 ): Promise<void> {
   if (newStatus !== 'DONE' || previousStatus === 'DONE' || previousStatus === 'DISREGARDED' || !task.visibleToClient) return
+  // The office finishes many of these in a row: message and bell go later, together
+  if (task.recurringTemplateId) return saveRecurringCompletedNotice({ organizationId, clientId, taskId: task.id })
   await enqueueNotification({ event: 'TASK_COMPLETED', organizationId, clientId, taskId: task.id, metadata: { taskTitle: task.title } })
-  await onTaskCompleted(task.id, actorName)
+  if (opts.bell !== false) await onTaskCompleted(task.id, actorName)
 }
 
 // After a delivery: did it finish the task? AUTO_COMPLETED (the template completes it by itself),

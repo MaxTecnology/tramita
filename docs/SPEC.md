@@ -895,7 +895,7 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `APPROVAL_REQUESTED` | usuários do cliente | tarefa (cliente) |
 | `TASK_CREATED` | usuários do cliente (tarefa ou OS nova visível; várias de uma vez, como num processo, viram uma linha por pessoa) | tarefa, ou o processo quando são várias |
 | `TASK_MOVED` | usuários do cliente; só com a chave "Tarefa movida" ligada ou a etapa marcada para avisar | tarefa (cliente) |
-| `TASK_COMPLETED` | usuários do cliente (tarefa passou a concluída: movida, pela situação ou sozinha; uma vez só) | tarefa (cliente) |
+| `TASK_COMPLETED` | usuários do cliente (tarefa passou a concluída: movida, pela situação ou sozinha; uma vez só; recorrentes concluídas em seguida viram uma linha por pessoa) | tarefa (cliente), ou o início quando são várias |
 | `DOCUMENT_REQUESTED` | usuários do cliente (documento a enviar, ou tarefa parada por pendência) | tarefa (cliente), em "Documentos" se houver o que enviar |
 | `APPROVAL_DECIDED` | quem pediu + responsável da tarefa | tarefa (equipe) |
 | `TASK_ASSUMED` | responsável anterior (em lote: 1 linha resumida) | tarefa / `/app/tasks` |
@@ -903,6 +903,8 @@ Retenção: notificações lidas com mais de 180 dias são apagadas pelo cron `i
 | `BOARD_ASSIGNED` | responsável do processo novo | `/app/board/<id>` |
 
 Tarefas recorrentes geradas juntas viram uma linha por pessoa, no mesmo horário da mensagem (8h quando a geração é automática), com ou sem mensagem ligada; ajuste ao modelo com "avisar o cliente" também toca ("tarefas atualizadas"). **Conclusão** avisa pela mensagem e pelo sino no momento em que a tarefa passa a `DONE`, por qualquer caminho; se foi a entrega de um documento que a concluiu, só o documento é avisado, e reconsiderar uma desconsiderada não avisa. **Mais um documento** pedido em `POST /tasks/:taskId/documents` numa tarefa já `BLOCKED` grava dois avisos com 5 minutos de espera (`TASK_BLOCKED` e `TASK_DOCUMENTS_BELL`, `saveMoreDocumentsNotice`): os pedidos seguidos se juntam, e na hora de sair só vai se ainda faltar documento.
+
+**Recorrentes concluídas** (`recurringTemplateId` preenchido) são avisadas juntas, por cliente: saem 5 minutos depois da última conclusão e no máximo 30 minutos depois da primeira, em dois avisos independentes de `pending_notices` (`RECURRING_TASKS_COMPLETED` para e-mail e WhatsApp, `RECURRING_COMPLETED_BELL` para sino e push). O que entra é relido no envio: reaberta, oculta ou excluída fica de fora. Cada pessoa vê só os departamentos dela; com uma tarefa só, usa o texto de `TASK_COMPLETED`. A chave "Tarefa concluída" segura a mensagem, não o sino. OS e tarefas de processo continuam avisadas na hora, uma a uma.
 
 O aviso das recorrentes fica em `pending_notices` (`RECURRING_TASKS_BELL`) e a linha do sino é gravada na mesma transação que o apaga: não se perde nem se repete. Uma ação toca o sino do cliente uma vez só, com a notícia mais importante: pendência, depois conclusão, depois mudança de etapa. Ação do próprio cliente não avisa o cliente, a não ser que ela conclua a tarefa. Solicitação aprovada toca só a aprovação, a não ser que a tarefa criada peça documento. Tarefa sem nada a responder, fora de processo, abre o Início (o portal não tem página para ela). Fora "Tarefa movida", as chaves do escritório não valem para o sino.
 

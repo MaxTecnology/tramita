@@ -49,8 +49,19 @@ diretamente: tudo passa pelo container da API (`autohubs-tramita-klglnj-api-1`) 
     dela: backup, parar a `api` e o `worker`, rodar o comando abaixo (guarda uma cópia do histórico de push antes de tirar) e só
     então subir a versão antiga.
     ```sql
-    CREATE TABLE notification_logs_push_backup AS SELECT * FROM notification_logs WHERE channel = 'PUSH';
+    -- Trocar AAAAMMDD pela data. Se a cópia já existir, dá erro e nada é apagado
+    BEGIN;
+    CREATE TABLE notification_logs_push_backup_AAAAMMDD AS SELECT * FROM notification_logs WHERE channel = 'PUSH';
     DELETE FROM notification_logs WHERE channel = 'PUSH';
+    COMMIT;
+    ```
+    Depois de conferida, remover a tabela de cópia: ela usa os tipos do banco e atrapalha uma migration que precise recriá-los.
+  - **Exceção, recorrentes concluídas (`20261228110000_recurring_completed_notice`):** a versão anterior não conhece o evento
+    `RECURRING_TASKS_COMPLETED`, e o histórico de notificações do escritório dá erro 500 se houver linha dele. Ao voltar para antes
+    dela: backup, parar a `api` e o `worker`, rodar o comando abaixo e só então subir a versão antiga. O histórico continua, com o
+    rótulo "Tarefa concluída" (não se desfaz). O texto personalizado desse aviso fica guardado e volta a valer com a versão nova.
+    ```sql
+    UPDATE notification_logs SET event = 'TASK_COMPLETED' WHERE event = 'RECURRING_TASKS_COMPLETED';
     ```
 - Desligamento: no deploy, a api espera até 10 s pelas requisições em andamento e o worker até 25 s pelos
   jobs em andamento (`stop_grace_period` 15 s / 30 s).

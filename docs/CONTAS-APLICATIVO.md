@@ -4,8 +4,10 @@ Preços e regras conferidos em 2026-12-28. Nenhuma senha, token ou chave entra n
 
 Em todas: um e-mail que só o Max controla, de preferência do domínio da AutoHubs, e verificação em duas etapas.
 
-**Apple e Google Play ficam no CPF do Max.** A AutoHubs é MEI, e a Apple manda empresa de uma pessoa só se inscrever como indivíduo
-(não é pessoa jurídica separada). No Google a orientação que achamos, da comunidade, é a mesma. D-U-N-S não é necessário agora.
+**Decisão de 2026-12-28:** primeiro terminar o aplicativo; Apple e Google Play só depois, já com o CNPJ da empresa nova. A AutoHubs hoje
+é MEI, e a Apple manda empresa de uma pessoa só se inscrever como indivíduo. Com a empresa aberta, pedir logo o D-U-N-S (gratuito, o
+Google fala em até 30 dias) e abrir as duas contas como **organização**. O que está abaixo sobre CPF vale só se a decisão mudar.
+Expo e Firebase não dependem disso e já podem ser criados.
 
 | Ordem | Conta | Para quê | Custo |
 |---|---|---|---|

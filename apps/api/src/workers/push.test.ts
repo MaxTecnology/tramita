@@ -4,7 +4,7 @@ import { NotificationEvent } from '@prisma/client'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as mailer from '@/lib/mailer'
-import { noticeQueue, pushQueue, RECURRING_BELL } from '@/lib/queue'
+import { noticeQueue, pushQueue, COMPLETED_BELL, RECURRING_BELL } from '@/lib/queue'
 import { enqueueDueNotices, processNotice } from '@/workers/notices.worker'
 import { checkPushReceipts } from '@/workers/push-delivery'
 import { notifyInApp } from '@/modules/inbox/inbox.service'
@@ -415,6 +415,8 @@ describe('todo aviso ao cliente tem push', () => {
     const request = await prisma.request.create({ data: { organizationId: c.org.id, clientId: c.client.id, departmentId: c.fiscal.id, title: 'Certidão' } })
     const file = await prisma.attachment.create({ data: { taskId: c.task.id, filename: 'a.pdf', mimeType: 'application/pdf', size: 1, storageKey: 'a', uploadedBy: c.staff.id } })
     const approval = await prisma.taskApproval.create({ data: { taskId: c.task.id, organizationId: c.org.id, title: 'Contrato', attachmentId: file.id, requestedById: c.staff.id } })
+    const finished = [await createTestTask(c.task.columnId, c.staff.id, { departmentId: c.fiscal.id, title: 'DAS' }), await createTestTask(c.task.columnId, c.staff.id, { departmentId: c.fiscal.id, title: 'EFD' })].map((t) => t.id)
+    await prisma.task.updateMany({ where: { id: { in: finished } }, data: { status: 'DONE' } })
     const together = (adjusted: string) => prisma.pendingNotice.create({ data: { organizationId: c.org.id, payload: { event: RECURRING_BELL, organizationId: c.org.id, clientId: c.client.id, taskIds: [c.task.id, second.id], metadata: { adjusted } } } })
 
     await inbox.onTasksCreated([c.task.id], 'Carla')
@@ -430,6 +432,7 @@ describe('todo aviso ao cliente tem push', () => {
     await inbox.onApprovalRequested(approval.id, office)
     await together('false')
     await together('true')
+    await prisma.pendingNotice.create({ data: { organizationId: c.org.id, payload: { event: COMPLETED_BELL, organizationId: c.org.id, clientId: c.client.id, taskIds: finished, metadata: {} } } })
     await c.send() // the recurring ones ring here, and leave their push waiting
     await c.send()
     expect([...new Set((await c.history()).map((h) => h.event))].sort()).toEqual(Object.keys(CLIENT_PUSH_TEXT).sort())

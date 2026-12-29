@@ -13,6 +13,7 @@ export const CLIENT_PUSH_TEXT: Record<ClientEvent, string> = {
   TASK_CREATED: 'Você tem uma tarefa nova.',
   RECURRING_TASKS_CREATED: 'Você tem tarefas novas.',
   RECURRING_TASKS_ADJUSTED: 'O escritório atualizou suas tarefas.',
+  RECURRING_TASKS_COMPLETED: 'Tarefas suas foram concluídas.',
   TASK_MOVED: 'Uma tarefa sua mudou de etapa.',
   TASK_COMPLETED: 'Uma tarefa sua foi concluída.',
   TASK_COMMENT_ADDED: 'Você recebeu uma mensagem do escritório.',

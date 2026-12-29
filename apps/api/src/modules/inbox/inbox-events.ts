@@ -209,6 +209,35 @@ export async function onTaskMoved(taskId: string, stage: { title: string; notify
 
 export const onTaskCompleted = (taskId: string, actorName: string) => taskForClient('TASK_COMPLETED', taskId, actorName, (task) => `"${task}" foi concluída`)
 
+// The recurring tasks finished in a row, one notice per person. Reopened or hidden meanwhile: left out
+export async function completedNotices({ organizationId, clientId, taskIds }: { organizationId: string; clientId: string; taskIds: string[] }): Promise<NotifyInput[]> {
+  const tasks = await prisma.task.findMany({
+    where: { id: { in: taskIds }, status: 'DONE', visibleToClient: true, column: { board: { organizationId, clientId, client: { isActive: true } } } },
+    orderBy: [{ dueDate: 'asc' }, { title: 'asc' }],
+    select: { id: true, title: true, departmentId: true, competence: true, column: { select: { board: { select: { id: true, type: true, client: { select: { name: true } } } } } } },
+  })
+  const byPerson = new Map<string, Set<string>>()
+  for (const departmentId of new Set(tasks.map((t) => t.departmentId))) {
+    for (const id of await clientUsersFor(clientId, departmentId)) byPerson.set(id, (byPerson.get(id) ?? new Set()).add(departmentId))
+  }
+  const notices: NotifyInput[] = []
+  for (const [clientUserId, theirs] of byPerson) {
+    const mine = tasks.filter((t) => theirs.has(t.departmentId))
+    const [{ id, title, competence, column: { board } }] = mine
+    const common = { organizationId, type: 'TASK_COMPLETED' as const, actorName: 'Sistema', to: { clientUserIds: [clientUserId] } }
+    notices.push(mine.length === 1
+      ? {
+          ...common, event: 'TASK_COMPLETED', title: `"${title}" foi concluída`, body: board.client.name,
+          link: await clientNewsLink({ id, boardId: board.id, boardType: board.type, competence }), refs: { taskId: id, boardId: board.id, clientId },
+        }
+      : {
+          ...common, event: 'RECURRING_TASKS_COMPLETED', taskIds: mine.map((t) => t.id), title: `${mine.length} tarefas concluídas`,
+          body: excerpt(`${board.client.name}: ${mine.map((t) => t.title).join(', ')}`), link: '/portal/home', refs: { boardId: board.id, clientId },
+        })
+  }
+  return notices
+}
+
 // The task stopped waiting for the client: documents to send, or stopped by hand in the office
 export function onTaskBlocked(taskId: string) {
   return safe('DOCUMENT_REQUESTED', async () => {

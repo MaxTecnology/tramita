@@ -56,6 +56,7 @@ const EVENT_LABEL: Record<string, string> = {
   TASK_CREATED: 'Tarefa criada',
   RECURRING_TASKS_CREATED: 'Tarefas recorrentes criadas',
   RECURRING_TASKS_ADJUSTED: 'Tarefas recorrentes atualizadas',
+  RECURRING_TASKS_COMPLETED: 'Tarefas recorrentes concluídas',
   TASK_MOVED: 'Tarefa movida',
   TASK_COMPLETED: 'Tarefa concluída',
   TASK_COMMENT_ADDED: 'Comentário adicionado',

@@ -347,15 +347,7 @@ export async function moveTask(
   })
 
   // Finished before (by its status, or by itself): already told then
-  if (!quiet && nextStatus === 'DONE' && before.status !== 'DONE') {
-    await enqueueNotification({
-      event: 'TASK_COMPLETED',
-      taskId,
-      organizationId,
-      clientId: toColumn.board.clientId,
-      metadata: { taskTitle: task.title },
-    })
-  }
+  await notifyIfCompleted(updatedTask, before.status, nextStatus, toColumn.board.clientId, organizationId, actorName, { bell: false })
 
   if (!quiet) await notifyIfBlocked(taskId, before.status, nextStatus, toColumn.board.clientId, organizationId, before.visibleToClient, { bell: false })
   if (finishing(before.status)) await applyDelayReasons(taskId, delayPlan, { id: actor.id, name: actorName })
@@ -402,7 +394,8 @@ export async function moveTask(
   async function ringMove({ from, to, asksDocuments }: { from: TaskStatus; to: TaskStatus; asksDocuments: boolean }) {
     if (asksDocuments || (to === 'BLOCKED' && from !== 'BLOCKED')) return onTaskBlocked(taskId)
     if (to === 'DISREGARDED') return
-    if (to === 'DONE' && from !== 'DONE') return onTaskCompleted(taskId, actorName)
+    // A recurring one rings later, with the others finished in a row
+    if (to === 'DONE' && from !== 'DONE') return task.recurringTemplateId ? undefined : onTaskCompleted(taskId, actorName)
     return onTaskMoved(taskId, toColumn, organizationId, actorName)
   }
 }

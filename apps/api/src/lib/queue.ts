@@ -111,6 +111,41 @@ export async function saveMoreDocumentsNotice(job: { organizationId: string; cli
   }
 }
 
+// The recurring tasks of a client, finished one after the other: told together, a few minutes after the last one, but
+// never later than half an hour after the first. What is still finished is read when it goes out
+export const COMPLETED_BELL = 'RECURRING_COMPLETED_BELL'
+const TOGETHER_MAX_MS = 30 * 60_000
+
+export async function saveRecurringCompletedNotice({ organizationId, clientId, taskId }: { organizationId: string; clientId: string; taskId: string }): Promise<void> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Two tasks of the client finished at the same instant
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('recurring-completed'), hashtext(${clientId}))`
+      for (const event of ['RECURRING_TASKS_COMPLETED', COMPLETED_BELL]) {
+        const now = Date.now()
+        // Not yet taken by a worker, which is asked again when writing: it may be taken right now
+        const open: Prisma.PendingNoticeWhereInput = {
+          organizationId, attempts: 0, nextAttemptAt: { gt: new Date(now) },
+          AND: [{ payload: { path: ['event'], equals: event } }, { payload: { path: ['clientId'], equals: clientId } }],
+        }
+        const waiting = await tx.pendingNotice.findFirst({ where: open, select: { id: true, payload: true, createdAt: true } })
+        const { taskIds = [] } = (waiting?.payload ?? {}) as { taskIds?: string[] }
+        const job: NotificationJob = { event, organizationId, clientId, taskIds: [...new Set([...taskIds, taskId])], metadata: {} }
+        const joined = waiting && (await tx.pendingNotice.updateMany({
+          where: { ...open, id: waiting.id },
+          data: {
+            payload: JSON.parse(JSON.stringify(job)) as Prisma.InputJsonObject,
+            nextAttemptAt: new Date(Math.min(now + TOGETHER_MS, waiting.createdAt.getTime() + TOGETHER_MAX_MS)),
+          },
+        })).count > 0
+        if (!joined) await saveNotice(tx, { ...job, taskIds: [taskId] }, new Date(now + TOGETHER_MS))
+      }
+    })
+  } catch (err) {
+    logger.error({ organizationId, clientId, taskId, error: errorName(err) }, 'notice of finished recurring tasks not saved')
+  }
+}
+
 // Called after what triggered the notice was saved: a problem here is logged, never turns a saved action into
 // an error for the person. With Redis down the notice waits in the database for the worker's next search.
 export async function enqueueNotification(job: NotificationJob): Promise<void> {

@@ -1248,6 +1248,7 @@ enum NotificationEvent {
   TASK_CREATED
   RECURRING_TASKS_CREATED // one notice for all the recurring tasks a client got together
   RECURRING_TASKS_ADJUSTED // the template changed and the office chose to tell the client
+  RECURRING_TASKS_COMPLETED // one notice for the ones finished in a row; only one finished goes as TASK_COMPLETED
   TASK_MOVED
   TASK_COMPLETED
   TASK_COMMENT_ADDED

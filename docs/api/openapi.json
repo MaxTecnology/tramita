@@ -4789,6 +4789,7 @@
                       "TASK_CREATED",
                       "RECURRING_TASKS_CREATED",
                       "RECURRING_TASKS_ADJUSTED",
+                      "RECURRING_TASKS_COMPLETED",
                       "TASK_MOVED",
                       "TASK_COMPLETED",
                       "TASK_COMMENT_ADDED",

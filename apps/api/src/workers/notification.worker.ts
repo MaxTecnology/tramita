@@ -10,10 +10,10 @@ import type { NotificationJob } from '@/lib/queue'
 import { resolveClientRecipients, type ClientRecipient } from '@/modules/notifications/client-recipients'
 import { clientTaskLink, staffTaskLink } from '@/modules/inbox/inbox-events'
 import { deliver, type NoticeAttempt } from './notice-delivery'
-import { deliverRecurringNotice } from './recurring-notice-delivery'
+import { deliverRecurringNotice, type RecurringEvent } from './recurring-notice-delivery'
 
 // Each recurring task of the message follows its own switches (see deliverRecurringNotice)
-type SwitchedEvent = Exclude<NotificationEvent, 'RECURRING_TASKS_CREATED' | 'RECURRING_TASKS_ADJUSTED'>
+type SwitchedEvent = Exclude<NotificationEvent, RecurringEvent>
 const EVENT_FLAG_MAP: Record<SwitchedEvent, keyof NotificationConfig> = {
   TASK_CREATED: 'taskCreated',
   TASK_MOVED: 'taskMoved',
@@ -43,7 +43,7 @@ export async function deliverNotification(data: NotificationJob, notice: NoticeA
   const config = await ensureNotificationConfig(organizationId)
 
   // Several tasks, each following its own switches
-  if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED') {
+  if (event === 'RECURRING_TASKS_CREATED' || event === 'RECURRING_TASKS_ADJUSTED' || event === 'RECURRING_TASKS_COMPLETED') {
     return clientId && data.taskIds ? deliverRecurringNotice(config, { event, organizationId, clientId, taskIds: data.taskIds, notice }) : false
   }
 
