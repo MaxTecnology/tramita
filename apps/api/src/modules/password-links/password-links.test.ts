@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import * as mailer from '@/lib/mailer'
 import * as maximizebot from '@/lib/maximizebot'
-import { deliverPasswordReset, holdInvite } from './password-links.service'
+import { deliverPasswordReset, holdInvite, takeInviteTurn } from './password-links.service'
 import * as resetQueue from './password-reset.queue'
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment, createTestClientUser, grantClientAccess, serveClientDepartment, getAuthHeader } from '@/test/helpers'
 
@@ -148,6 +148,52 @@ describe('convite do portal', () => {
     const res = await post(`/client-users/${clientUser.id}/invite`, {}, await getAuthHeader(manager.email, 'Test@1234'))
     expect(res.statusCode).toBe(200)
     expect(mails[0].to).toBe(clientUser.email)
+  })
+})
+
+describe('cliente desativado não recebe convite', () => {
+  async function deactivated() {
+    const o = await office()
+    const client = await createTestClient(o.org.id)
+    await serveClientDepartment(client.id, o.dept.id, o.admin.id)
+    await createTestClientUser(o.org.id).then(({ clientUser }) => grantClientAccess(clientUser.id, client.id, o.dept.id))
+    await prisma.client.update({ where: { id: client.id }, data: { isActive: false } })
+    const accesses = [{ clientId: client.id, departmentId: o.dept.id }]
+    const added = await post('/client-users', { name: 'Bruno', email: 'bruno@acme.com', accesses }, o.adminAuth)
+    return { ...o, client, accesses, added }
+  }
+
+  it('someone added meanwhile waits (pending, and not as a failure), and gets it when the client is reactivated', async () => {
+    const c = await deactivated()
+    const bruno = c.added.json() as { id: string }
+    expect(c.added.statusCode).toBe(201)
+    expect(bruno).toMatchObject({ invitePending: true, inviteSent: false })
+    expect(bruno).not.toHaveProperty('invite')
+    await app.inject({ method: 'PATCH', url: `/client-users/${bruno.id}`, headers: { authorization: c.adminAuth }, payload: { email: 'novo@acme.com' } })
+    const resent = await post(`/client-users/${bruno.id}/invite`, undefined, c.adminAuth)
+    expect(resent.statusCode).toBe(409)
+    expect(resent.json()).toMatchObject({ message: expect.stringContaining('Cliente desativado') as string })
+    expect([mails, whats]).toEqual([[], []])
+
+    expect((await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)).statusCode).toBe(200)
+    expect(mails.map((m) => m.to)).toEqual(['novo@acme.com'])
+  })
+
+  it('someone else is inviting the person at that moment: one invite, not two', async () => {
+    const c = await deactivated()
+    await takeInviteTurn({ clientUserId: (c.added.json() as { id: string }).id })
+    await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)
+    expect(mails).toEqual([])
+  })
+
+  it('who also follows an active client is invited as always, and not again when the other one comes back', async () => {
+    const c = await deactivated()
+    const other = await createTestClient(c.org.id)
+    await serveClientDepartment(other.id, c.dept.id, c.admin.id)
+    await post('/client-users', { name: 'Carla', email: 'carla@acme.com', accesses: [...c.accesses, { clientId: other.id, departmentId: c.dept.id }] }, c.adminAuth)
+    expect(mails.map((m) => m.to)).toEqual(['carla@acme.com'])
+    await post(`/clients/${c.client.id}/reactivate`, undefined, c.adminAuth)
+    expect(mails.filter((m) => m.to === 'carla@acme.com')).toHaveLength(1)
   })
 })
 

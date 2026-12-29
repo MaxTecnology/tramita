@@ -99,11 +99,12 @@ export async function ringInApp(saved: SavedNotice[]): Promise<void> {
   }))
 }
 
-// Active client users with access to the company AND the department of the item
+// Active client users with access to the company AND the department of the item; none when the company was
+// deactivated (nothing goes out to it any more)
 export async function clientUsersFor(clientId: string, departmentId: string | null): Promise<string[]> {
   if (!departmentId) return []
   const rows = await prisma.clientUserAccess.findMany({
-    where: { clientId, departmentId, clientUser: { isActive: true } },
+    where: { clientId, departmentId, client: { isActive: true }, clientUser: { isActive: true } },
     select: { clientUserId: true },
   })
   return [...new Set(rows.map((r) => r.clientUserId))]

@@ -4,6 +4,7 @@ import { AppError } from '@/errors/AppError'
 import { publishOrgEvent } from '@/lib/sse'
 import { enqueueNotification } from '@/lib/queue'
 import { onRequestComment } from '@/modules/inbox/inbox-events'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { canSeeTask, getClientAccessScope, getClientReadScope } from '@/modules/client-users/client-access'
 import type { CreateRequestCommentBody } from './request-comments.schema'
 
@@ -73,6 +74,8 @@ export async function createRequestComment(
   if (isClient && !canSeeTask(scope!, request.clientId, request.departmentId)) {
     throw new AppError(404, 'Solicitação não encontrada')
   }
+
+  if (!isClient) await assertClientActive(request.clientId)
 
   const comment = await prisma.requestComment.create({
     data: {

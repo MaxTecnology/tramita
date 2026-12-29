@@ -22,6 +22,7 @@ import { assertActiveStaffUser } from '@/modules/users/assert-staff-user'
 import { recordAudit, toAuditActor } from '@/modules/audit/audit.service'
 import { assertStaffSees } from '@/middlewares/staffScope'
 import type { StaffScope } from '@/modules/staff-scope/staff-scope'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { isTaskPristine, lockTask, lockTaskForPristineCheck } from './task-pristine'
 import { assertDisregardReason } from './task-reason'
 import { assertCanTouchDisregarded, assertReconsiderReason, previousPlace, NOT_DISREGARDED } from './task-reconsider'
@@ -159,6 +160,7 @@ export async function createTask(
     // Coverage checked under the client lock: an admin unserving this department at the same
     // instant either commits first (this is refused) or waits for this task to exist (and is refused)
     await lockClients(tx, [column.board.clientId])
+    await assertClientActive(column.board.clientId, tx)
     const departmentResponsibleId = await assertDepartmentServesClient(tx, column.board.clientId, data.departmentId)
     const position = await tx.task.count({ where: { columnId } })
 
@@ -526,6 +528,7 @@ export async function updateTask(
   const task = await verifyTaskBelongsToOrg(id, organizationId)
   const clientId = task.column.board.clientId
   // Fail fast on what doesn't depend on the task's state
+  if (data.visibleToClient && !task.visibleToClient) await assertClientActive(clientId)
   if (data.assigneeId && data.assigneeId !== task.assigneeId) await assertActiveStaffUser(organizationId, data.assigneeId)
   if (data.departmentId) await assertDepartmentBelongsToOrg(data.departmentId, organizationId)
 
@@ -803,7 +806,8 @@ export async function getTaskActions(id: string, organizationId: string, actor: 
   }
   // A read: no transaction, no lock (deleting checks again, locked)
   if (canDelete) canDelete = await isTaskPristine(prisma, id)
-  return { canDelete, canReconsider, replaces, replacedBy }
+  const active = await prisma.client.count({ where: { id: task.column.board.clientId, isActive: true } })
+  return { canDelete, canReconsider, replaces, replacedBy, clientDeactivated: active === 0 }
 }
 
 // Lista tarefas de forma flat, atravessando todos os boards da org (inclusive o board de

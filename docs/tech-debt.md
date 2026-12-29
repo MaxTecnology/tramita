@@ -991,37 +991,15 @@ que fica coberto (o comprovante, sem "Marcar como paga"), mas uma confirmação 
 Documentos, guias e anexos abrem no navegador por um link que vale 1 hora sem senha. O link fica no histórico e o arquivo pode ficar em
 Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicativo e mostrar dentro dele (pede visualizador de PDF).
 
-## Portal: foto enviada pelo navegador leva a localização (2026-12-28)
-
-JPEG e PNG são guardados como chegam, com a localização e o modelo do aparelho que a foto trouxer. O aplicativo já regrava a foto antes
-de enviar. Para cobrir o portal e o escritório: retirar esses dados na API, ao receber (pede biblioteca de imagem, como `sharp`).
-
-## Solicitação criada, mas o aviso ao escritório falhou (2026-12-29)
-
-`createRequest` grava a solicitação e depois avisa (fila, sino e tela). Se a API cair ou o Redis estiver fora nesse intervalo, a
-solicitação aparece na lista do escritório sem sino nem e-mail, e repetir o envio com a mesma `idempotencyKey` devolve a existente sem
-avisar. Para resolver: gravar o aviso na mesma transação e enviar depois (outbox), como nos avisos ao cliente.
-
-## Aplicativo: pagamento pela metade ao tocar num aviso de outra contabilidade (2026-12-29)
-
-O toque fecha a tela aberta quando o aviso é de outra contabilidade ou abre a aba Enviar. Mensagens, pedidos novos e documentos a
-enviar ficam guardados; o valor digitado e o comprovante escolhido em "Marcar como paga" não, e precisam ser informados de novo. Nada
-foi enviado nesse ponto. Para resolver: guardar os dois como os outros (`src/lib/drafts.ts` e `src/lib/uploads.ts`).
-
-## Telefone do perfil sem confirmação, e o da equipe sem normalizar no cadastro (2026-12-29)
+## Telefone do perfil sem confirmação (2026-12-29)
 
 - Quem edita o próprio perfil pode informar o número de outra pessoa, que passaria a receber os avisos de WhatsApp daquele acesso.
   Já era assim. Para resolver: confirmar o número com um código antes de usar.
-- `users.service.ts` grava o telefone do usuário da equipe como veio. O perfil (`PATCH /auth/me`) já normaliza e recusa o inválido;
-  o cadastro feito pelo admin precisa fazer o mesmo.
 - Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
   miniatura na lista de aplicativos abertos.
 
-## Avisos por evento a empresa desativada (2026-12-29)
+## Fotos guardadas antes de 2026-12-29 ainda levam a localização (2026-12-29)
 
-Quando o escritório desativa uma empresa, as tarefas abertas dela não mudam, e o que a equipe fizer nelas (comentário, pedido de aprovação,
-guia nova, recusa de documento) continua avisando o cliente no sino, no push, por e-mail e por WhatsApp. O cliente abre em modo de consulta
-e não consegue responder. Lembrete de vencimento e avisos de recorrentes já não saem. Já era assim antes do modo de consulta.
-
-Falta decidir com o Max: parar todos, ou manter só o de documento novo (a guia final pode sair depois da desativação). Ponto da mudança:
-`clientUsersFor` (`modules/inbox/inbox.service.ts`) e `resolveClientRecipients` (`modules/notifications/client-recipients.ts`).
+A limpeza vale para o que chega a partir desta versão (`lib/image-metadata.ts`: JPEG, PNG e WebP). As fotos já guardadas no B2 continuam
+como foram enviadas. Para resolver: um script que baixa, limpa e grava de novo cada imagem (mexe em dado real: combinar com o Max e fazer
+backup antes). GIF não passa pela limpeza.

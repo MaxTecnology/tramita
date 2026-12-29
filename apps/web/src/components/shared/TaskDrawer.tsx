@@ -599,6 +599,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
         {/* Everything below scrolls together; the tabs stay at the top while their content scrolls */}
         <div className="flex-1 overflow-y-auto">
           <div className="space-y-4 px-5 py-4">
+            {actions?.clientDeactivated && (
+              <p className="rounded-md border border-warning-text/40 bg-warning-bg px-3 py-2 text-xs text-warning-text">
+                Cliente desativado: nada mais sai para ele. Ainda dá para concluir ou desconsiderar a tarefa.
+              </p>
+            )}
             {(canAssume || (isStaff && !canEdit)) && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-text/40 bg-warning-bg px-3 py-2">
                 <div className="text-xs text-warning-text">

@@ -6,7 +6,7 @@
 
 ## Resumo
 
-- Rotas: **263**
+- Rotas: **264**
 - Públicas (sem login): **18** — `POST /auth/app/login`, `POST /auth/app/login/office`, `POST /auth/app/logout`, `PUT /auth/app/push`, `POST /auth/app/refresh`, `GET /auth/app/version`, `POST /auth/login`, `POST /auth/login/office`, `POST /auth/logout`, `POST /auth/password/forgot`, `GET /auth/password/link-validity`, `POST /auth/password/token`, `POST /auth/password/token/inspect`, `POST /auth/password/token/renew`, `POST /auth/refresh`, `GET /organizations/plans`, `POST /organizations/register`, `GET /organizations/signup-status`
 - Sem uso no web nem chamador externo conhecido: **13**
 - Sem teste de rota: **70**
@@ -119,6 +119,7 @@
 | DELETE | `/clients/:id` | Admin, Gerente | web | sim |
 | PATCH | `/clients/:id` | Admin, Gerente | web | sim |
 | GET | `/clients/:id/assignments` | Admin, Gerente, Membro | web | **não** |
+| GET | `/clients/:id/open-items` | Admin, Gerente | web | **não** |
 | POST | `/clients/:id/reactivate` | Admin, Gerente | web | sim |
 | GET | `/clients/:id/users` | Admin, Gerente | web | sim |
 | GET | `/clients/import` | Admin, Gerente | web | sim |
@@ -459,7 +460,7 @@
 | POST | `/users/:id/reset-password` | Admin | web | sim |
 | POST | `/users/:id/transfer` | Admin | web | sim |
 | GET | `/users/me` | Admin, Gerente, Membro, Cliente, Master | web | sim |
-| PATCH | `/users/me` | Admin, Gerente, Membro, Cliente, Master | web (indireto) | **não** |
+| PATCH | `/users/me` | Admin, Gerente, Membro, Cliente, Master | web (indireto) | sim |
 | GET | `/users/options` | Admin, Gerente, Membro | web | sim |
 
 ### /webhooks

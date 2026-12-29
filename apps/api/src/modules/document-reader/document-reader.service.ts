@@ -41,7 +41,9 @@ export async function resolverClientePorIdentificador(organizationId: string, id
 
   const clientes = await prisma.client.findMany({
     where: { organizationId },
-    select: { id: true, name: true, cnpj: true, cpf: true, cei: true, caepf: true, inscricaoEstadual: true },
+    select: { id: true, name: true, isActive: true, cnpj: true, cpf: true, cei: true, caepf: true, inscricaoEstadual: true },
+    // The same company may have been registered again after being deactivated: the active one wins
+    orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }],
   })
 
   for (const campo of ['cnpj', 'cpf', 'cei', 'caepf', 'inscricaoEstadual'] as const) {
@@ -99,9 +101,11 @@ export async function processarDocumento(receivedDocumentId: string): Promise<vo
 
   const cnpj = resultado.campos['cnpj']?.valor
   const base: Base = { clientes: [], tarefas: [] }
+  let desativado: string | null = null
   if (typeof cnpj === 'string') {
     const cliente = await resolverClientePorIdentificador(doc.organizationId, cnpj)
-    if (cliente) {
+    if (cliente && !cliente.isActive) desativado = cliente.name
+    else if (cliente) {
       base.clientes = [{ id: cliente.id, razao: cliente.name, cnpj }]
       // Trimestral: Task.competence guarda o mês-âncora ("2026-06"), não o rótulo "2026-T2" do
       // motor — aceitamos os dois como período válido pra não perder o casamento (regressão vs.
@@ -137,6 +141,8 @@ export async function processarDocumento(receivedDocumentId: string): Promise<vo
     resultado.status, resultado.tipoImposto, [resultado.periodo, resultado.competenciaCab],
     resultado.campos, resultado.avisos, base,
   )
+  // Nothing goes out to a deactivated client: no suggestion, and the reviewer reads why
+  const motivo = desativado ? `Cliente ${desativado} está desativado` : decisao.motivo
 
   const atualizado = await prisma.receivedDocument.updateMany({
     where: { id: receivedDocumentId, status: 'PENDING' },
@@ -148,7 +154,7 @@ export async function processarDocumento(receivedDocumentId: string): Promise<vo
       // _motivo é o texto que decidir() já produz pra explicar a decisão ("cliente não
       // encontrado", "sem tarefa aberta", "conflito de modelos"...) — sem isso o revisor via o
       // card na fila sem nenhuma pista de por que o motor não anexou sozinho.
-      extractedFields: { ...(resultado.campos as object), _motivo: decisao.motivo },
+      extractedFields: { ...(resultado.campos as object), _motivo: motivo },
       documentNumber: typeof documentNumber === 'string' ? documentNumber : undefined,
       // Não bloqueia — só um aviso pra fila de revisão (ver Task 10/14). Guardamos o id do
       // possível duplicado dentro de extractedFields pra não precisar de coluna nova só pra isso.
@@ -160,7 +166,7 @@ export async function processarDocumento(receivedDocumentId: string): Promise<vo
   if (atualizado.count > 0 && possivelDuplicata) {
     await prisma.receivedDocument.update({
       where: { id: receivedDocumentId },
-      data: { extractedFields: { ...(resultado.campos as object), _motivo: decisao.motivo, _possivelDuplicataDe: possivelDuplicata.id } },
+      data: { extractedFields: { ...(resultado.campos as object), _motivo: motivo, _possivelDuplicataDe: possivelDuplicata.id } },
     })
   }
 }

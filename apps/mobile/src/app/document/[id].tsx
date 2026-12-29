@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, errorText } from '@/lib/api'
 import { EVENTS, situationOf } from '@/lib/documents'
-import { competenceOf, dateAndTime, formatBRL, fullDay, shortDate, toApiAmount, toInputAmount } from '@/lib/format'
-import { discard, type Picked } from '@/lib/files'
-import { useDocument, useFile, usePayment, type PortalDocumentDetail } from '@/lib/queries'
+import { competenceOf, dateAndTime, formatBRL, fullDay, shortDate, toApiAmount } from '@/lib/format'
+import { useDocument, useFile, type PortalDocumentDetail } from '@/lib/queries'
+import { dropProof, usePayment } from '@/lib/payment'
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Row, Tag, Title, TONES, Txt } from '@/ui/kit'
 import { PickFile } from '@/ui/PickFile'
@@ -29,6 +29,7 @@ function DocumentOf({ accountId, id }: { accountId: string; id: string }) {
   // Cancelled by the office: what was on screen no longer counts
   const gone = query.error instanceof ApiError && query.error.status === 404
   const doc = gone ? undefined : query.data
+  useEffect(() => { if (gone) dropProof(accountId, id) }, [gone, accountId, id])
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -52,25 +53,13 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
   const router = useRouter()
   const readOnly = useReadOnly()
   const { label, tone, late } = situationOf(doc)
-  // One each: a lost answer of the payment is not an error of undoing it
-  const payment = usePayment(accountId, doc.id)
-  const undoing = usePayment(accountId, doc.id)
+  const toPay = doc.requiresPayment && !doc.paidAt && !readOnly
+  const payment = usePayment(accountId, doc, toPay)
   const file = useFile(accountId, doc.id, (url) => Linking.openURL(url))
-  // Here and not in the form, which starts over when the office corrects the amount
-  const [proof, setProof] = useState<Picked | null>(null)
-  // Left without paying: the file does not stay on the phone. One on its way is erased when it arrives
-  const waiting = useRef<Picked | null>(null)
-  waiting.current = payment.isPending ? null : proof
-  useEffect(() => () => { if (waiting.current) discard(waiting.current) }, [])
-  const takeOff = () => {
-    if (proof) discard(proof)
-    setProof(null)
-  }
   const undo = () => Alert.alert('Desfazer o pagamento desta guia?', 'A guia volta para "a pagar".', [
     { text: 'Cancelar', style: 'cancel' },
-    { text: 'Desfazer', style: 'destructive', onPress: () => { payment.reset(); undoing.mutate(null) } },
+    { text: 'Desfazer', style: 'destructive', onPress: payment.undo },
   ])
-  const toPay = doc.requiresPayment && !doc.paidAt && !readOnly
   const talk = toPay ? doc.conversationTaskId : null
   const askForAnother = (taskId: string) => router.push({
     pathname: '/conversation/[id]',
@@ -100,12 +89,11 @@ function Details({ accountId, doc }: { accountId: string; doc: PortalDocumentDet
       {doc.attachment && <Button label="Abrir o arquivo" busy={file.isPending} onPress={() => file.mutate()} />}
       {file.isError && <Notice>{file.error instanceof ApiError ? file.error.message : 'Não foi possível abrir o arquivo. Tente de novo.'}</Notice>}
       {talk && <Button kind="plain" label="Pedir guia atualizada" onPress={() => askForAnother(talk)} />}
-      {/* Mounted again when the office corrects the amount: the one typed before was for the old one */}
-      {toPay && <PayForm key={doc.amount} amount={doc.amount} payment={payment} proof={proof} onProof={setProof} onTakeOff={takeOff} onPay={(value) => { undoing.reset(); payment.mutate({ amount: value, proof: proof ?? undefined }, { onSuccess: () => setProof(null) }) }} />}
+      {toPay && <PayForm key={doc.amount} payment={payment} />}
       {doc.paidAt && !readOnly && (
         <>
-          {undoing.isError && <Notice>{errorText(undoing.error)}</Notice>}
-          <Button kind="plain" label="Desfazer pagamento" busy={undoing.isPending} onPress={undo} />
+          {payment.undoError && <Notice>{errorText(payment.undoError)}</Notice>}
+          <Button kind="plain" label="Desfazer pagamento" busy={payment.undoing} onPress={undo} />
         </>
       )}
       {facts.length > 0 && <Card title="Sobre o documento">{facts.map(([name, value], i) => <Row key={name} title={value} detail={name} label={`${name}, ${value}`} last={i === facts.length - 1} />)}</Card>}
@@ -141,32 +129,30 @@ function Amount({ doc }: { doc: PortalDocumentDetail }) {
   )
 }
 
-function PayForm({ amount, payment, proof, onProof, onTakeOff, onPay }: {
-  amount: string | null; payment: ReturnType<typeof usePayment>; proof: Picked | null; onProof: (proof: Picked) => void; onTakeOff: () => void; onPay: (amount: string) => void
-}) {
+function PayForm({ payment }: { payment: ReturnType<typeof usePayment> }) {
   const colors = useColors()
-  const [typed, setTyped] = useState(amount ? toInputAmount(amount) : '')
+  const { typed, proof } = payment
   const [invalid, setInvalid] = useState(false)
   const pay = () => {
     const value = toApiAmount(typed)
     setInvalid(value === null)
-    if (value !== null) onPay(value)
+    if (value !== null) payment.pay(value)
   }
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 16, gap: 12 }}>
       <Txt size={18} weight={700} accessibilityRole="header">Já pagou?</Txt>
       <Txt size={15} tone="muted">Marque para o seu controle. O escritório também vê.</Txt>
-      <Field label="Valor pago" value={typed} onChangeText={(text) => { setTyped(text); setInvalid(false) }} keyboardType="decimal-pad" />
+      <Field label="Valor pago" value={typed} onChangeText={(text) => { payment.type(text); setInvalid(false) }} keyboardType="decimal-pad" />
       {invalid && <Notice>Valor inválido. Use o formato 1.234,56.</Notice>}
       {proof ? (
         <View>
           <Txt size={14} weight={600}>Comprovante</Txt>
           <Txt size={15} tone="muted">{proof.name}</Txt>
-          {!payment.isPending && <Button kind="plain" align="start" label="Tirar o comprovante" onPress={onTakeOff} />}
+          {!payment.sending && <Button kind="plain" align="start" label="Tirar o comprovante" onPress={payment.takeOff} />}
         </View>
-      ) : <PickFile kind="outline" label="Anexar comprovante" onPicked={onProof} />}
-      {payment.isError && <Notice>{errorText(payment.error)}</Notice>}
-      <Button label="Marcar como paga" busy={payment.isPending} onPress={pay} />
+      ) : <PickFile kind="outline" label="Anexar comprovante" onPicked={payment.choose} />}
+      {payment.error && <Notice>{errorText(payment.error)}</Notice>}
+      <Button label="Marcar como paga" busy={payment.sending} onPress={pay} />
     </View>
   )
 }

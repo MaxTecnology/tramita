@@ -682,17 +682,58 @@ describe('comprovante', () => {
     await waitFor(() => expect(left()).toEqual([]))
   })
 
-  it('left before the answer, and it failed: the proof does not stay on the phone', async () => {
-    let fail: (e: Error) => void = () => undefined
-    server((c) => (c.path === '/portal/protocols/g-1/pay' ? new Promise((_ok, no) => { fail = no }) : undefined))
+  // Leaving is also what a tap on a notice of another office does
+  const withProof = async () => {
     const user = await openApp('/document/g-1')
     chooses('comprovante.pdf')
-    await user.press(await screen.findByRole('button', { name: 'Anexar comprovante' }))
+    const amount = await screen.findByLabelText('Valor pago')
+    await user.clear(amount)
+    await user.paste(amount, '1.300,00')
+    await user.press(screen.getByRole('button', { name: 'Anexar comprovante' }))
     await user.press(screen.getByRole('button', { name: 'Escolher arquivo' }))
     await screen.findByText('comprovante.pdf')
+    return user
+  }
+  const comeBack = () => act(async () => { router.push('/document/g-1') })
+
+  it('left halfway: the amount and the proof are still there, and leave the phone once paid', async () => {
+    const calls = server((c) => (c.path === '/portal/protocols/g-1/pay' ? { status: 200, body: {} } : undefined))
+    const user = await withProof()
+    await user.press(screen.getByRole('button', { name: 'Voltar' }))
+    expect(calls.some((c) => c.path.endsWith('/pay'))).toBe(false)
+    await comeBack()
+    expect(await screen.findByDisplayValue('1.300,00')).toBeOnTheScreen()
+    expect(screen.getByText('comprovante.pdf')).toBeOnTheScreen()
+    await user.press(screen.getByRole('button', { name: 'Marcar como paga' }))
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/pay'))?.body).toEqual({ amount: '1300.00', file: 'comprovante.pdf' }))
+    await waitFor(() => expect(left()).toEqual([]))
+  })
+
+  it('left before the answer, and it failed: coming back says so, with everything ready to try again', async () => {
+    let fail: (e: Error) => void = () => undefined
+    server((c) => (c.path === '/portal/protocols/g-1/pay' ? new Promise((_ok, no) => { fail = no }) : undefined))
+    const user = await withProof()
     await user.press(screen.getByRole('button', { name: 'Marcar como paga' }))
     await user.press(screen.getByRole('button', { name: 'Voltar' }))
+    // Still on its way: not a second time
+    await comeBack()
+    expect(await screen.findByRole('button', { name: 'Marcar como paga' })).toBeBusy()
+    expect(screen.queryByRole('button', { name: 'Tirar o comprovante' })).toBeNull()
+    await user.press(screen.getByRole('button', { name: 'Voltar' }))
     await act(async () => { fail(new Error('offline')) })
+    await comeBack()
+    expect(await screen.findByText(/Sem resposta do Tramita/)).toBeOnTheScreen()
+    expect(screen.getByDisplayValue('1.300,00')).toBeOnTheScreen()
+    expect(screen.getByText('comprovante.pdf')).toBeOnTheScreen()
+  })
+
+  it('someone else marked it as paid: the proof does not stay on the phone', async () => {
+    let paid = false
+    server((c) => (c.path === '/portal/protocols/g-1' && paid ? { status: 200, body: { ...GUIDE, paidAt: '2026-12-20T12:00:00.000Z' } } : undefined))
+    await withProof()
+    paid = true
+    await act(async () => { screen.getByTestId('document').props.refreshControl.props.onRefresh() })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar como paga' })).toBeNull())
     await waitFor(() => expect(left()).toEqual([]))
   })
 

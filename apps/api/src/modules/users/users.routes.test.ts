@@ -2,6 +2,17 @@ import { describe, it, expect } from 'vitest'
 import { app } from '@/test/setup'
 import { createTestPlan, createTestOrg, createTestUser, getAuthHeader } from '@/test/helpers'
 
+describe('PATCH /users/me', () => {
+  it('the phone is saved the way WhatsApp takes it, and one that is not a phone is refused', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const user = await createTestUser(org.id)
+    const authorization = await getAuthHeader(user.email, 'Test@1234')
+    const patch = (phone: string) => app.inject({ method: 'PATCH', url: '/users/me', headers: { authorization }, payload: { phone } })
+    expect((await patch('(82) 99999-1234')).json()).toMatchObject({ phone: '5582999991234' })
+    expect((await patch('12345678')).statusCode).toBe(400)
+  })
+})
+
 describe('GET /users/me — Fastify addHook retroactivity regression', () => {
   it('ORG_MEMBER can read own profile (GET /me) even though later routes require ORG_ADMIN', async () => {
     const plan = await createTestPlan()

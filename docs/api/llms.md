@@ -64,6 +64,7 @@ API do Tramita (AutoHubs): processos, ordens de serviço, tarefas e portal do cl
 - [GET /clients/search-users](#scalar-operation-get-clientssearch-users)
 - [DELETE /clients/{id}](#scalar-operation-delete-clientsid)
 - [PATCH /clients/{id}](#scalar-operation-patch-clientsid)
+- [GET /clients/{id}/open-items](#scalar-operation-get-clientsidopen-items)
 - [POST /clients/{id}/reactivate](#scalar-operation-post-clientsidreactivate)
 - [GET /clients/{id}/users](#scalar-operation-get-clientsidusers)
 - [GET /clients/{id}/assignments](#scalar-operation-get-clientsidassignments)
@@ -1764,7 +1765,7 @@ Ativos por padrão; `status=inactive` lista os desativados (para reativar).
 - **Path:** `/users`
 - **Tags:** Usuários
 
-`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.
+`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`. Telefone inválido → 400.
 
 **Quem pode:** Admin
 
@@ -2259,7 +2260,7 @@ Preenche razão social e endereço no cadastro, com estado e cidade (código IBG
 - **Path:** `/clients/{id}`
 - **Tags:** Clientes
 
-Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são.
+Sai das listas, o portal dele fica só para consulta (quem já tinha acesso vê o histórico, toda gravação responde 404) e nenhuma tarefa recorrente é mais gerada para ele. As tarefas abertas não mudam: `openTasks` diz quantas são. A partir daí nenhum aviso sai para o cliente e o que chegaria a ele (documento, guia, pedido, comentário, aprovação, tarefa nova) responde 409; concluir, desconsiderar, cancelar e aceitar documento continuam.
 
 **Quem pode:** Admin, Gerente
 
@@ -2398,6 +2399,32 @@ no additional properties
 
 ##### 200 Default Response
 
+<a id="scalar-operation-get-clientsidopen-items"></a>
+
+### O que está em aberto com o cliente
+
+- **Method:** `GET`
+- **Path:** `/clients/{id}/open-items`
+- **Tags:** Clientes
+
+Para avisar antes de desativar: `tasks` (tarefas abertas), `unpaidGuides` (guias não pagas) e `requests` (solicitações sem resposta).
+
+**Quem pode:** Admin, Gerente
+
+**Servers:** [Inherited servers](#scalar-context-global-servers)
+
+#### Authentication
+
+- **bearerAuth**: HTTP bearer (`JWT`)
+
+#### Path parameters
+
+- **`id` (required)**: `string`
+
+#### Responses
+
+##### 200 Default Response
+
 <a id="scalar-operation-post-clientsidreactivate"></a>
 
 ### Reativar cliente
@@ -2406,7 +2433,7 @@ no additional properties
 - **Path:** `/clients/{id}/reactivate`
 - **Tags:** Clientes
 
-Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
+Volta a ficar ativo e o portal volta a aceitar envios, respostas e solicitações. Envia os convites ao portal que esperavam a reativação. Conta no limite de clientes do plano (422); responsável de departamento desativado ou código/CPF/CNPJ já em uso → 409.
 
 **Quem pode:** Admin, Gerente
 
@@ -3392,7 +3419,7 @@ no additional properties
 - **Path:** `/tasks/{id}/actions`
 - **Tags:** Tarefas
 
-`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada).
+`canDelete` (admin ou gerente, tarefa sem histórico) e `canReconsider` (admin, tarefa desconsiderada). `clientDeactivated`: nada mais sai para o cliente desta tarefa.
 
 **Quem pode:** Admin, Gerente, Membro
 
@@ -8076,7 +8103,7 @@ no additional properties
 - **Path:** `/client-users`
 - **Tags:** Usuários do portal
 
-Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais.
+Pessoa do cliente que acompanha os processos; os acessos são por cliente e departamento. Sem `password`, a pessoa recebe um convite para criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e a resposta traz `invite` com os canais. Se só acompanha clientes desativados, o convite espera a reativação e a resposta vem sem `invite`.
 
 **Quem pode:** Admin, Gerente
 
@@ -8452,7 +8479,7 @@ no additional properties
 - **Path:** `/client-users/{id}/invite`
 - **Tags:** Usuários do portal
 
-Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 minuto.
+Envia um novo link para criar a senha; o anterior deixa de valer. 404 fora do escritório ou desativado; 409 se a pessoa já criou a senha ou só acompanha clientes desativados; 429 se reenviado há menos de 1 minuto.
 
 **Quem pode:** Admin, Gerente
 

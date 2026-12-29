@@ -159,7 +159,12 @@ export async function enqueueNotification(job: NotificationJob): Promise<void> {
     logger.error({ event: job.event, organizationId: job.organizationId, taskId: job.taskId, error: errorName(err) }, 'notification not saved')
     return
   }
+  await queueSaved(noticeId, job)
+}
+
+// After the commit of who wrote the notice together with something else
+export async function queueSaved(noticeId: string, { event, organizationId }: Pick<NotificationJob, 'event' | 'organizationId'>): Promise<void> {
   await queueNotice(noticeId).catch((err: unknown) => {
-    logger.warn({ noticeId, event: job.event, organizationId: job.organizationId, error: errorName(err) }, 'notification not queued now; the worker will find it')
+    logger.warn({ noticeId, event, organizationId, error: errorName(err) }, 'notification not queued now; the worker will find it')
   })
 }

@@ -10,6 +10,7 @@ import { resolveCompletedAt } from '@/lib/task-completion'
 import { clientScopeFor, canSeeTask, type ClientAccessMode } from '@/modules/client-users/client-access'
 import type { DocumentRequirementStatus, TaskStatus } from '@prisma/client'
 import { parseMoney } from '@/lib/money'
+import { assertClientActive } from '@/modules/clients/client-active'
 import { assertProtocolEditable, upsertProtocolForDeliverable, replaceProtocolFileCore, discardUploadedAttachment } from '@/modules/protocols/protocol-from-deliverable'
 
 // "YYYY-MM-DD" → midnight UTC (date-only label, same convention as Task.dueDate)
@@ -149,6 +150,7 @@ export async function listTaskDocuments(taskId: string, organizationId: string, 
 
 export async function addDocumentRequirement(taskId: string, organizationId: string, name: string, actorId: string) {
   const task = await verifyTaskAccess(taskId, organizationId)
+  if (task.visibleToClient) await assertClientActive(task.column.board.clientId)
   const position = await prisma.taskDocumentRequirement.count({ where: { taskId } })
   const requirement = await prisma.taskDocumentRequirement.create({ data: { taskId, name, position } })
   await trail(taskId, 'document_requested', { type: 'user', id: actorId }, null, name)
@@ -181,6 +183,7 @@ export async function uploadForRequirement(
   const task = await verifyTaskAccess(taskId, organizationId, clientUserId)
   const requirement = await prisma.taskDocumentRequirement.findFirst({ where: { id: requirementId, taskId } })
   if (!requirement) throw new AppError(404, 'Documento não encontrado')
+  if (actor.type === 'user' && task.visibleToClient) await assertClientActive(task.column.board.clientId)
   // The client sends while the office still waits for it: an approved document is the record of what
   // was accepted, and a finished task takes nothing more (the office itself may still replace a file)
   if (actor.type === 'client') {
@@ -329,9 +332,11 @@ export async function reviewDocumentRequirement(
   // The file the reviewer looked at (screens send it); a different current file refuses the review
   expectedAttachmentId?: string,
 ) {
-  await verifyTaskAccess(taskId, organizationId)
+  const { visibleToClient, column } = await verifyTaskAccess(taskId, organizationId)
   const requirement = await prisma.taskDocumentRequirement.findFirst({ where: { id: requirementId, taskId } })
   if (!requirement) throw new AppError(404, 'Documento não encontrado')
+  // Refusing asks the client for another file; accepting only closes what was open
+  if (decision === 'REJECTED' && visibleToClient) await assertClientActive(column.board.clientId)
   // A client's "Nada a enviar" can be contested (rejected with a reason), never approved again
   if (expectedAttachmentId !== undefined && expectedAttachmentId !== requirement.attachmentId) {
     throw new AppError(409, FILE_CHANGED_UNDER_REVIEW)
@@ -407,9 +412,11 @@ export async function deliverDocument(
   // robot = confirmed from the document reader queue (history says the robot checked it)
   options: { source?: 'robot'; warnings?: string[] } = {},
 ) {
-  await verifyTaskAccess(taskId, organizationId)
+  const { visibleToClient, column } = await verifyTaskAccess(taskId, organizationId)
   const deliverable = await prisma.taskDeliverable.findFirst({ where: { id: deliverableId, taskId }, include: { protocol: true } })
   if (!deliverable) throw new AppError(404, 'Entregável não encontrado')
+  // An internal delivery never reaches the client, unless they already have this document
+  if (visibleToClient || deliverable.protocol) await assertClientActive(column.board.clientId)
   // The robot only fills a pending delivery; replacing a file is a person's decision
   const onlyIfPending = options.source === 'robot'
   if (onlyIfPending && deliverable.deliveredAt) throw new AppError(409, 'Essa entrega já foi feita')

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { randomInt } from 'node:crypto'
 import { v4 as uuidv4 } from 'uuid'
-import { normalizarTelefoneBr } from '@/lib/phone'
+import { phoneToSave } from '@/lib/phone'
 import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 import { ACCESS_TOKEN_TTL_SECONDS, generateAccessToken } from '@/lib/jwt'
@@ -290,12 +290,6 @@ export async function getMyProfile(sub: string, role: string) {
   })
   if (!user) throw new AppError(404, 'Usuário não encontrado')
   return user
-}
-
-// One saved before it was checked goes on as it is until the person changes it: it must not hold the name
-function phoneToSave(sent: string | null | undefined, saved: string | null): string | null | undefined {
-  if (sent === undefined || (sent && sent.trim() === saved?.trim())) return undefined
-  return sent ? normalizarTelefoneBr(sent) : null
 }
 
 export async function updateMyProfile(sub: string, role: string, { name, phone }: UpdateProfileBody) {

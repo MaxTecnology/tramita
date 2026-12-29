@@ -10,6 +10,7 @@ import { sendEmail } from '@/lib/mailer'
 import { sendWhatsApp } from '@/lib/maximizebot'
 import { wrapEmailHtml } from '@/lib/email-template'
 import { normalizarTelefoneBr } from '@/lib/phone'
+import { CLIENT_DEACTIVATED } from '@/modules/clients/client-active'
 import { AppError } from '@/errors/AppError'
 import { buildSession, clearLoginAttempts, hashPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions } from '@/modules/auth/auth.service'
 import type { LoginResponse, Role } from '@/modules/auth/auth.types'
@@ -195,6 +196,47 @@ export async function sendInvite(subject: LinkSubject): Promise<Delivery> {
   }
 }
 
+// Every company they follow is deactivated: nothing goes out to them until one is back
+async function waitsForClient(clientUserId: string): Promise<boolean> {
+  const [active, all] = await Promise.all([
+    prisma.clientUserAccess.count({ where: { clientUserId, client: { isActive: true } } }),
+    prisma.clientUserAccess.count({ where: { clientUserId } }),
+  ])
+  return active === 0 && all > 0
+}
+
+// Invite of a portal user by the office. Null: it waits for the client to be reactivated (see sendHeldInvites)
+export async function invitePortalUser(clientUserId: string): Promise<Delivery | null> {
+  try {
+    if (!(await waitsForClient(clientUserId))) return await sendInvite({ clientUserId })
+    await holdInvite({ clientUserId })
+    return null
+  } catch (err) {
+    logger.error({ subject: { clientUserId }, ...failure(err) }, 'invite failed')
+    return NOT_SENT
+  }
+}
+
+// The client is back: whoever was added meanwhile gets the invite that waited
+// Never throws: the client is active already, and the pending ones are in the portal access list
+export async function sendHeldInvites(clientId: string): Promise<void> {
+  try {
+    const people = await prisma.clientUser.findMany({
+      where: {
+        isActive: true, passwordSetAt: null, accesses: { some: { clientId } },
+        passwordLinks: { some: { kind: 'INVITE' }, none: { kind: 'INVITE', deliveredAt: { not: null } } },
+      },
+      select: { id: true },
+    })
+    for (const { id } of people) {
+      // Being invited right now by a resend or the batch: a second one would kill the link of the first
+      if (await takeInviteTurn({ clientUserId: id })) await sendInvite({ clientUserId: id })
+    }
+  } catch (err) {
+    logger.error({ clientId, ...failure(err) }, 'held invites not sent')
+  }
+}
+
 // Someone created deactivated: the invite waits (shown as pending) and goes when they are reactivated
 export async function holdInvite(subject: LinkSubject): Promise<void> {
   await issue(subject, 'INVITE')
@@ -228,6 +270,7 @@ export async function resendUserInvite(userId: string, organizationId: string): 
 export async function resendClientUserInvite(clientUserId: string, organizationId: string): Promise<Delivery> {
   const clientUser = await prisma.clientUser.findFirst({ where: { id: clientUserId, organizationId, isActive: true }, select: { id: true } })
   if (!clientUser) throw new AppError(404, 'Usuário de cliente não encontrado')
+  if (await waitsForClient(clientUserId)) throw new AppError(409, CLIENT_DEACTIVATED)
   const delivery = await resend({ clientUserId })
   // Reached at last: leaves the "not delivered" list of the batch
   if (delivery.email || delivery.whatsapp) {

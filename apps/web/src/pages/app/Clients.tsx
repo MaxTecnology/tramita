@@ -47,6 +47,26 @@ function companyFromClient(client: Client): CompanyForm {
   }
 }
 
+interface OpenItems { tasks: number; unpaidGuides: number; requests: number }
+
+const counted = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`])
+const inWords = (items: string[]) => [items.slice(0, -1).join(', '), ...items.slice(-1)].filter(Boolean).join(' e ')
+
+// Nothing goes out to the client after deactivating: whoever does it sees first what is still open
+async function openItemsText(clientId: string): Promise<string> {
+  try {
+    const { data } = await api.get<OpenItems>(`/clients/${clientId}/open-items`)
+    const open = [
+      ...counted(data.tasks, 'tarefa', 'tarefas'),
+      ...counted(data.unpaidGuides, 'guia não paga', 'guias não pagas'),
+      ...counted(data.requests, 'solicitação sem resposta', 'solicitações sem resposta'),
+    ]
+    return open.length > 0 ? `Ainda em aberto: ${inWords(open)}.\n\n` : ''
+  } catch {
+    return 'Não foi possível conferir o que ainda está em aberto com este cliente.\n\n'
+  }
+}
+
 export default function Clients() {
   const queryClient = useQueryClient()
   const isAdmin = useAuth().user?.role === 'ORG_ADMIN'
@@ -119,14 +139,14 @@ export default function Clients() {
   async function reactivate(client: Client) {
     if (!(await askConfirm({
       title: `Reativar o cliente "${client.name}"?`,
-      description: 'O portal dele volta a funcionar por completo, e as tarefas recorrentes voltam a ser geradas a partir deste mês. Os meses em que ficou desativado não são gerados.',
+      description: 'O cliente volta a receber avisos e o portal dele volta a funcionar por completo.\n\nAs tarefas recorrentes voltam a ser geradas a partir deste mês, mesmo que você esteja reativando só para enviar um documento. Os meses em que ficou desativado não são gerados.',
       confirmLabel: 'Reativar',
     }))) return
     reactivateMutation.mutate(client.id)
   }
 
   async function deactivate(client: Client) {
-    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: 'O cliente sai das listas e nenhuma tarefa recorrente nova é gerada para ele. No portal, quem já tinha acesso continua vendo o histórico, só para consulta: não envia, não responde e não pede nada. Para tirar também a consulta, mude ou desative o acesso da pessoa em Configurações > Acessos ao portal. Dá para reativar depois.', confirmLabel: 'Desativar', danger: true }))) return
+    if (!(await askConfirm({ title: `Desativar o cliente "${client.name}"?`, description: `${await openItemsText(client.id)}Depois de desativar, o cliente não recebe mais nenhum aviso nem documento. Se falta enviar algo, envie antes.\n\nEle sai das listas, nenhuma tarefa recorrente nova é gerada, e quem tem acesso ao portal só consulta o histórico. Dá para reativar depois.`, confirmLabel: 'Desativar', danger: true }))) return
     setDeletingId(client.id)
     deleteMutation.mutate(client.id)
   }

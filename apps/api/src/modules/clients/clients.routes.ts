@@ -10,6 +10,7 @@ import {
   createClient,
   updateClient,
   deleteClient,
+  getClientOpenItems,
   reactivateClient,
   listAssignments,
   lookupClientByCnpj,
@@ -72,6 +73,12 @@ export async function clientsRoutes(app: FastifyInstance) {
     return reply.send(await deleteClient(id, request.user.organizationId!))
   })
 
+  app.get('/:id/open-items', {
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return reply.send(await getClientOpenItems(id, request.user.organizationId!))
+  })
   app.post('/:id/reactivate', {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER'), checkSubscription, checkPlanLimit],
   }, async (request, reply) => {
