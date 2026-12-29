@@ -28,7 +28,7 @@ export const ACCESS_DOCS: RouteDocs = {
   'POST /auth/password/token/renew': { summary: 'Receber um novo convite', description: 'Pública. Para quem abriu um convite vencido: manda um link novo ao e-mail cadastrado (só e-mail). Vale se o link era o último convite de uma pessoa ativa que ainda não criou a senha, no máximo uma vez por minuto. Resposta sempre igual (202), exista o link ou não.', body: inspectLinkSchema },
   'POST /auth/password/token': { summary: 'Criar a senha pelo link', description: 'Grava a senha (8 caracteres ou mais, até 72 bytes, com letra, número e caractere especial), encerra as sessões antigas e devolve uma sessão nova, como o login. O link vale uma única vez; 410 se não vale mais.', body: usePasswordLinkSchema },
   'GET /auth/me': { summary: 'Perfil de quem está logado' },
-  'PATCH /auth/me': { summary: 'Atualizar o próprio perfil', body: updateProfileSchema },
+  'PATCH /auth/me': { summary: 'Atualizar o próprio perfil', description: 'Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado só com números e o 55 na frente, e 400 se não for um telefone brasileiro.', body: updateProfileSchema },
 
   'GET /master/plans': { summary: 'Listar planos' },
   'POST /master/plans': { summary: 'Criar plano', body: createPlanSchema },

@@ -117,6 +117,9 @@ Login unificado — role no JWT discrimina acesso (`MASTER`, `ORG_ADMIN`, `ORG_M
 ### POST `/auth/refresh` — `{ "refreshToken": "string" }`
 → Equipe/Master: recarrega o usuário do banco — desativado → 401 (e as sessões dele caem); o novo access token sai com o papel e a organização **atuais** (um gerente rebaixado não mantém o papel antigo). CLIENT desativado → 401.
 ### POST `/auth/logout` — invalida refresh token no Redis
+### PATCH `/auth/me` — `{ name?, phone? }`
+Perfil de quem está logado (equipe, portal e aplicativo). Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado como nos outros cadastros (só números, com 55) e 400 se não for um telefone brasileiro.
+
 ### POST `/auth/change-password` — `{ currentPassword, newPassword, keepRefreshToken? }`
 → Encerra as outras sessões da pessoa; mantém a do `keepRefreshToken` (do portal ou do aplicativo) quando ele é dela.
 → Senha atual errada: 400; depois de `RATE_LIMIT_LOGIN_MAX` tentativas da mesma pessoa em 15 min → 429.

@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Lock, Mail, Volume2 } from 'lucide-react'
 import { playSound } from '@/lib/sla-sound'
 import { changePassword } from '@/lib/change-password'
+import { mensagemDeErro } from '@/lib/utils'
 import { LoadNotice } from '@/components/ui/load-error'
 
 interface Profile {
@@ -74,7 +75,7 @@ export default function Profile() {
       toast.success('Perfil atualizado')
       queryClient.invalidateQueries({ queryKey: ['my-profile'] })
     },
-    onError: () => toast.error('Erro ao atualizar perfil'),
+    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao atualizar perfil')),
   })
 
   const pwMutation = useMutation({

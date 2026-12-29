@@ -611,6 +611,7 @@
         "tags": [
           "Autenticação"
         ],
+        "description": "Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado só com números e o 55 na frente, e 400 se não for um telefone brasileiro.\n\n**Quem pode:** Admin, Gerente, Membro, Cliente, Master",
         "requestBody": {
           "required": true,
           "content": {
@@ -620,10 +621,19 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 2
+                    "minLength": 2,
+                    "maxLength": 200
                   },
                   "phone": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -647,8 +657,7 @@
           "Membro",
           "Cliente",
           "Master"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro, Cliente, Master"
+        ]
       }
     },
     "/master/plans": {

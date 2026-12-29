@@ -801,6 +801,8 @@ no additional properties
 - **Path:** `/auth/me`
 - **Tags:** Autenticação
 
+Campo não enviado não muda. `phone` vazio ou `null` apaga o telefone; preenchido, é gravado só com números e o 55 na frente, e 400 se não for um telefone brasileiro.
+
 **Quem pode:** Admin, Gerente, Membro, Cliente, Master
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -817,8 +819,8 @@ no additional properties
 
 no additional properties
 
-- **`name`**: `string`, minLength: `2`
-- **`phone`**: `string`
+- **`name`**: `string`, minLength: `2`, maxLength: `200`
+- **`phone`**: `string | null`, maxLength: `40`
 
 <a id="scalar-example-11"></a>
 

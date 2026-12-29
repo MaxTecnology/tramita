@@ -31,8 +31,9 @@ export const changePasswordSchema = z.object({
 })
 
 export const updateProfileSchema = z.object({
-  name: z.string().min(2, 'Nome deve ter no mínimo 2 caracteres').optional(),
-  phone: z.string().optional(),
+  name: z.string().trim().min(2, 'Nome deve ter no mínimo 2 caracteres').max(200, 'Nome muito longo').optional(),
+  // Empty or null: removes it
+  phone: z.string().trim().max(40, 'Telefone muito longo').nullable().optional(),
 })
 
 export const APP_VERSION = /^\d+\.\d+\.\d+$/
