@@ -1691,7 +1691,7 @@
         "tags": [
           "Usuários"
         ],
-        "description": "`access: \"invite\"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: \"password\"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.\n\n**Quem pode:** Admin",
+        "description": "`access: \"invite\"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: \"password\"` gera uma senha provisória que volta uma única vez em `temporaryPassword`. Telefone inválido → 400.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {

@@ -1,3 +1,4 @@
+import { formatPhone } from '@/lib/phone'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -37,7 +38,7 @@ function toForm(user: User): UserFormValues {
   return {
     name: user.name,
     email: user.email,
-    phone: user.phone ?? '',
+    phone: formatPhone(user.phone ?? ''),
     role: user.role === 'ORG_MANAGER' ? 'ORG_MANAGER' : 'ORG_MEMBER',
     departmentIds: (user.departments ?? []).map((d) => d.id),
     seesDepartmentWork: user.seesDepartmentWork ?? true,
@@ -289,7 +290,7 @@ export default function Users() {
                         )}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-                      {user.phone && <p className="truncate text-xs text-muted-foreground">{user.phone}</p>}
+                      {user.phone && <p className="truncate text-xs text-muted-foreground">{formatPhone(user.phone)}</p>}
                     </div>
                   </div>
 

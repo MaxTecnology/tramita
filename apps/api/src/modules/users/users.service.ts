@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { phoneToSave } from '@/lib/phone'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword, passwordWrittenNow, refuseCurrentAccess, revokeSessions, sessionsEndNow } from '@/modules/auth/auth.service'
 import { closeOpenLinks, sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
@@ -76,7 +77,7 @@ export async function createUser(organizationId: string, data: CreateUserBody) {
       passwordHash: temporaryPassword ? await hashPassword(temporaryPassword) : await unusablePasswordHash(),
       passwordSetAt: temporaryPassword ? new Date() : null,
       role: data.role,
-      phone: data.phone,
+      phone: phoneToSave(data.phone, null),
       seesDepartmentWork: data.seesDepartmentWork ?? true,
       organizationId,
       departments: { create: departmentIds.map((departmentId) => ({ departmentId })) },
@@ -98,7 +99,7 @@ export async function reactivateUser(id: string, organizationId: string) {
 
 export async function updateUser(id: string, organizationId: string, data: UpdateUserBody) {
   if (!(await prisma.user.count({ where: { id, organizationId, isActive: true } }))) throw new AppError(404, 'Usuário não encontrado')
-  const { departmentIds, ...fields } = data
+  const { departmentIds, phone, ...fields } = data
 
   const { updated, endsSessions, invitePending } = await prisma.$transaction(async (tx) => {
     const next = departmentIds && await assertDepartmentsOfOrg(tx, organizationId, departmentIds)
@@ -129,7 +130,7 @@ export async function updateUser(id: string, organizationId: string, data: Updat
     // A link sent to the old address must not set the password of the account now at the new one
     if (emailChanged) await closeOpenLinks({ userId: id }, tx)
     if (endsSessions) await refuseCurrentAccess(id)
-    const saved = await tx.user.update({ where: { id }, data: { ...fields, ...(endsSessions && sessionsEndNow) }, select: SELECT })
+    const saved = await tx.user.update({ where: { id }, data: { ...fields, phone: phoneToSave(phone, user.phone), ...(endsSessions && sessionsEndNow) }, select: SELECT })
     return { updated: present(saved), endsSessions, invitePending: emailChanged && user.passwordSetAt === null }
   }).catch(rethrowEmailTaken)
   // A new role or e-mail takes effect now: the sessions issued before end

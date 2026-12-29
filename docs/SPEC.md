@@ -265,6 +265,7 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ```
 → `access: "invite"` (padrão, 2026-11-30): a pessoa é criada com uma senha que ninguém conhece e recebe o convite (ver **Links de senha**); resposta traz `invitePending: true` e `invite: { email, whatsapp }`. `access: "password"`: o servidor gera a senha temporária e devolve `temporaryPassword` só nesta resposta. Senha enviada no corpo é ignorada.
 → `GET /users` traz `invitePending` (convite ainda não usado).
+→ `phone` é gravado como o WhatsApp espera (`5582999991234`); número inválido → 400 `'Telefone inválido: …'`. Vale também no `PATCH`; um número antigo fora do padrão fica como está até ser trocado.
 ### POST `/users/:id/invite` _(ORG_ADMIN)_ — reenvia o convite (Gerente/Colaborador ativo da própria org; 404 fora disso; 409 se a pessoa já criou a senha; 429 se reenviado há menos de 1 min) → `{ email, whatsapp }`
 ### POST `/users/:id/reactivate` _(ORG_ADMIN)_ — reativa Gerente/Colaborador desativado da própria org, com os departamentos que tinha; 409 `'Usuário já está ativo'`
 ### PATCH `/users/:id` _(ORG_ADMIN)_

@@ -15,7 +15,7 @@ vi.mock('@/components/ui/app-dialogs', () => ({ askConfirm: (o: unknown) => conf
 const DEPARTMENTS = [{ id: 'fiscal', name: 'Fiscal' }, { id: 'legal', name: 'Legalização' }]
 const ACTIVE = [
   { id: 'u1', name: 'Ana Souza', email: 'ana@x.com', role: 'ORG_ADMIN', phone: null, isActive: true, createdAt: '2026-01-01', departments: [], seesDepartmentWork: true },
-  { id: 'u2', name: 'Bruno Lima', email: 'bruno@x.com', role: 'ORG_MEMBER', phone: '(82) 99999-1234', isActive: true, createdAt: '2026-01-02', departments: [DEPARTMENTS[0], DEPARTMENTS[1]], seesDepartmentWork: true },
+  { id: 'u2', name: 'Bruno Lima', email: 'bruno@x.com', role: 'ORG_MEMBER', phone: '5582999991234', isActive: true, createdAt: '2026-01-02', departments: [DEPARTMENTS[0], DEPARTMENTS[1]], seesDepartmentWork: true },
   { id: 'u3', name: 'Carla Dias', email: 'carla@x.com', role: 'ORG_MANAGER', phone: null, isActive: true, createdAt: '2026-01-03', departments: [DEPARTMENTS[1]], seesDepartmentWork: false },
 ]
 const INACTIVE = [

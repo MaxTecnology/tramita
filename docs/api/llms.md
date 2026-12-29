@@ -1765,7 +1765,7 @@ Ativos por padrão; `status=inactive` lista os desativados (para reativar).
 - **Path:** `/users`
 - **Tags:** Usuários
 
-`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`.
+`access: "invite"` (padrão) envia um convite com link para a pessoa criar a senha (e-mail, e WhatsApp se o escritório usa e ela tem telefone; vale 48 horas) e devolve em `invite` por quais canais saiu. `access: "password"` gera uma senha provisória que volta uma única vez em `temporaryPassword`. Telefone inválido → 400.
 
 **Quem pode:** Admin
 

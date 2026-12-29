@@ -85,6 +85,27 @@ describe('createUser', () => {
   })
 })
 
+describe('phone of the team member', () => {
+  it('is saved ready for WhatsApp, on creating and on editing; an invalid one is refused', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const department = await createTestDepartment(org.id)
+    const data = { name: 'Bruno Lima', email: 'bruno.fone@exemplo.com.br', role: 'ORG_MEMBER' as const, departmentIds: [department.id], access: 'password' as const }
+    await expect(createUser(org.id, { ...data, phone: '9999' })).rejects.toMatchObject({ statusCode: 400 })
+    const user = await createUser(org.id, { ...data, phone: '(82) 99999-1234' })
+    expect(user.phone).toBe('5582999991234')
+    expect((await updateUser(user.id, org.id, { phone: '82 3333-4444' })).phone).toBe('558233334444')
+    await expect(updateUser(user.id, org.id, { phone: '123' })).rejects.toMatchObject({ statusCode: 400 })
+    expect((await updateUser(user.id, org.id, { phone: null })).phone).toBeNull()
+  })
+
+  it('one saved before this check does not hold the other changes', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const user = await createTestUser(org.id, { role: 'ORG_MEMBER' })
+    await prisma.user.update({ where: { id: user.id }, data: { phone: 'ramal 12' } })
+    expect(await updateUser(user.id, org.id, { name: 'Bruno', phone: 'ramal 12' })).toMatchObject({ name: 'Bruno', phone: 'ramal 12' })
+  })
+})
+
 describe('updateUser', () => {
   it('updates name and phone for a user in the same organization', async () => {
     const plan = await createTestPlan()

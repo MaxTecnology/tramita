@@ -10,7 +10,7 @@ sidebar:
 ## Cadastrar uma pessoa
 Clique em **Novo usuário**. O painel pede:
 
-- **Nome**, **E-mail** (é o login da pessoa) e **Telefone** (opcional — usado para avisos por WhatsApp e para o convite).
+- **Nome**, **E-mail** (é o login da pessoa) e **Telefone** (opcional — com DDD; usado para avisos por WhatsApp e para o convite).
 - **Perfil**:
   - **Colaborador** — trabalha nas próprias tarefas.
   - **Gerente** — vê e redistribui o trabalho dos departamentos dele e pode liberar uma OS antes da dependência.
