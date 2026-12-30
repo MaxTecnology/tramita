@@ -997,9 +997,3 @@ Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicat
   Já era assim. Para resolver: confirmar o número com um código antes de usar.
 - Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
   miniatura na lista de aplicativos abertos.
-
-## Fotos guardadas antes de 2026-12-29 ainda levam a localização (2026-12-29)
-
-A limpeza vale para o que chega a partir desta versão (`lib/image-metadata.ts`: JPEG, PNG e WebP). As fotos já guardadas no B2 continuam
-como foram enviadas. Para resolver: um script que baixa, limpa e grava de novo cada imagem (mexe em dado real: combinar com o Max e fazer
-backup antes). GIF não passa pela limpeza.
