@@ -253,6 +253,20 @@ pnpm --filter web test
 pnpm --filter web test:e2e
 ```
 
+### Antes de merge na main: `pnpm ci:local`
+
+Faz na máquina o que o CI do GitHub fazia (créditos limitados: lá o CI só roda à mão, em Actions > CI > Run workflow).
+Clona o último commit numa pasta limpa, sem o `.env`, com Postgres e Redis descartáveis (portas 5543 e 6399), e apaga tudo no fim.
+
+```bash
+pnpm ci:local              # só as partes que mudaram desde origin/main
+pnpm ci:local all          # tudo
+pnpm ci:local api web      # partes escolhidas: api, web, e2e, mobile
+```
+
+O que está fora do commit não entra, e o que se testa é a branch atual: se a main andou, juntar a main nela antes. Falhou: os logs ficam na pasta indicada em `/tmp`. Mudou o `ci.yml`, mudar também
+`scripts/ci-local.sh`. O deploy no Dokploy não espera nenhum dos dois.
+
 ### Configuração Vitest (`apps/api/vitest.config.ts`)
 ```typescript
 import { defineConfig } from 'vitest/config'
