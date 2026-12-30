@@ -1,10 +1,11 @@
 import type { ExpoConfig } from 'expo/config'
+import { AndroidConfig, withAndroidColors, withAndroidColorsNight, withAndroidStyles, type ConfigPlugin } from 'expo/config-plugins'
 
 const NAVY = '#0B1F3F'
 const BLUE = '#0B57A4'
 const faceIDPermission = 'Usamos o Face ID só para abrir o Tramita neste celular.'
 
-const config: ExpoConfig = {
+const app: ExpoConfig = {
   name: 'Tramita',
   slug: 'tramita',
   scheme: 'tramita',
@@ -47,4 +48,25 @@ const config: ExpoConfig = {
   extra: { eas: { projectId: process.env.EAS_PROJECT_ID } },
 }
 
-export default config
+const { assignColorValue } = AndroidConfig.Colors
+const { assignStylesValue, getAppThemeGroup } = AndroidConfig.Styles
+
+// The color Android gives to the buttons of its own dialogs. Expo has no option for it, and does not load a second
+// TypeScript file from here
+const withAccentColor: ConfigPlugin<{ light: string; dark: string }> = (config, { light, dark }) => {
+  const day = withAndroidColors(config, (c) => {
+    c.modResults = assignColorValue(c.modResults, { name: 'colorAccent', value: light })
+    return c
+  })
+  const night = withAndroidColorsNight(day, (c) => {
+    c.modResults = assignColorValue(c.modResults, { name: 'colorAccent', value: dark })
+    return c
+  })
+  return withAndroidStyles(night, (c) => {
+    c.modResults = assignStylesValue(c.modResults, { add: true, parent: getAppThemeGroup(), name: 'colorAccent', value: '@color/colorAccent' })
+    return c
+  })
+}
+
+// The accent of src/ui/theme.ts, which the config cannot read
+export default withAccentColor(app, { light: BLUE, dark: '#8CC0F8' })
