@@ -1,13 +1,15 @@
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { renderRouter } from 'expo-router/testing-library'
-import { AppState, Linking } from 'react-native'
+import { AppState, Keyboard, Linking, StyleSheet } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import { processProgress, processStage, type ProcessTask } from '@/lib/processes'
 import { getState, load, signOut } from '@/lib/session'
 import { answerWith, files, sizes, vault, type Call } from '@/test/helpers'
 
 jest.setTimeout(20_000)
+// A phone with the three buttons of Android at the bottom of the screen
+jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 48, left: 0 }) }))
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), useFonts: () => [true, null] }))
 
 const COMPANY = { id: 'c-1', name: 'Padaria Central Ltda' }
@@ -60,6 +62,7 @@ const server = (over: (call: Call) => Answer | Promise<Answer> | undefined = () 
   if (call.path === '/portal/office') return { status: 200, body: { name: 'Horizonte', logoUrl: null } }
   if (call.path.startsWith('/portal/conversations')) return { status: 200, body: { items: [talk()], hasMore: false } }
   if (call.path.startsWith('/portal/document-requests')) return { status: 200, body: [] }
+  if (call.path.startsWith('/portal/requests')) return { status: 200, body: [] }
   if (call.path.startsWith('/boards?')) return { status: 200, body: boards }
   if (call.path.startsWith('/boards/')) { const found = boards.find((b) => call.path === `/boards/${b.id}`); return found ? { status: 200, body: found } : { status: 404, body: { message: 'Board não encontrado' } } }
   if (call.path === '/portal/tasks/t-1/documents') return { status: 200, body: { requirements: [requirement], deliverables: DELIVERABLES, approvals } }
@@ -398,5 +401,72 @@ describe('caminhos até o processo', () => {
     const user = await openApp('/conversation/t-1?kind=task&clientId=c-1')
     await user.press(await screen.findByRole('button', { name: 'Ver processo' }))
     expect(await screen.findByText('Levar o contrato assinado.')).toBeOnTheScreen()
+  })
+})
+
+describe('celular pequeno', () => {
+  const endOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.contentContainerStyle).paddingBottom
+
+  it('the end of every list stays above the buttons of the phone', async () => {
+    server()
+    await openApp('/processes')
+    await screen.findByText('Processos')
+    expect(endOf('processes')).toBeGreaterThan(48)
+    await act(async () => { router.push('/process/b-1') })
+    expect(endOf('process')).toBeGreaterThan(48)
+    await act(async () => { router.push('/process/b-1/t-1?tab=documents') })
+    await screen.findByText('Você envia')
+    expect(endOf('task')).toBeGreaterThan(48)
+    await act(async () => { router.push('/requests') })
+    expect(endOf('requests')).toBeGreaterThan(48)
+  })
+
+  // Upside down: its top is the bottom of the screen
+  it('in a closed company, where nobody writes, the newest message stays above the buttons too', async () => {
+    server((call) => (call.path === '/portal/clients' ? { status: 200, body: [{ ...COMPANY, closed: true }] } : undefined))
+    await openApp('/conversation/t-1?kind=task&clientId=c-1')
+    await screen.findByText('Falta a assinatura.')
+    await waitFor(() => expect(screen.queryByLabelText('Mensagem')).toBeNull())
+    expect(StyleSheet.flatten(screen.getByTestId('messages').props.contentContainerStyle).paddingTop).toBeGreaterThan(48)
+  })
+
+  // The two together do not fit: what was being typed ended up behind the keyboard
+  const keyboard = () => {
+    const listeners: { name: string; listener: () => void }[] = []
+    jest.spyOn(Keyboard, 'addListener').mockImplementation((name, listener) => {
+      listeners.push({ name, listener: listener as () => void })
+      return { remove: () => undefined } as ReturnType<typeof Keyboard.addListener>
+    })
+    return (name: 'keyboardDidShow' | 'keyboardDidHide') => act(async () => { for (const l of listeners) if (l.name === name) l.listener() })
+  }
+
+  it('with the keyboard open, a task leaves its place to the message; closed, everything is back', async () => {
+    const say = keyboard()
+    server()
+    await openApp(TASK)
+    expect(await screen.findByText(/^Prioridade/)).toBeOnTheScreen()
+    await say('keyboardDidShow')
+    expect(screen.queryByText(/^Prioridade/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Documentos' })).toBeNull()
+    expect(screen.getByRole('header', { name: 'Registro na Junta' })).toBeOnTheScreen()
+    expect(screen.getByLabelText('Mensagem')).toBeOnTheScreen()
+    await say('keyboardDidHide')
+    expect(screen.getByText(/^Prioridade/)).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Documentos' })).toBeOnTheScreen()
+  })
+
+  it('and so does a conversation', async () => {
+    const say = keyboard()
+    server()
+    await openApp('/conversation/t-1?kind=task&clientId=c-1')
+    expect(await screen.findByRole('button', { name: 'Ver processo' })).toBeOnTheScreen()
+    const roomBelow = () => StyleSheet.flatten(screen.getByTestId('write').props.style).paddingBottom
+    expect(roomBelow()).toBe(60)
+    await say('keyboardDidShow')
+    expect(screen.queryByRole('button', { name: 'Ver processo' })).toBeNull()
+    // The keyboard already covers the buttons of the phone
+    expect(roomBelow()).toBe(12)
+    await say('keyboardDidHide')
+    expect(screen.getByRole('button', { name: 'Ver processo' })).toBeOnTheScreen()
   })
 })

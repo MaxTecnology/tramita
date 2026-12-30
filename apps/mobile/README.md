@@ -24,6 +24,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 pnpm android   # Android por cabo, com
 
 Expo Go não serve (não recebe push). No iPhone, a instalação de teste vem do EAS e depende da conta paga da Apple.
 
+## Ver no emulador do Android
+
+Serve para telas, tamanhos e navegação. Push, bateria e câmera de verdade pedem um celular.
+
+1. O emulador roda no Windows (Android Studio, `emulator.exe -avd <nome>`); o `adb.exe` do Windows atende também quem está no WSL.
+2. Depois que o Android terminar de ligar: `adb reverse tcp:8081 tcp:8081` e o mesmo para a porta da API. Feito antes, se perde.
+3. Compilar só para o emulador: `pnpm exec expo prebuild -p android --no-install` e, em `android/`, `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`. Só repete quando muda configuração nativa (`app.config.ts`, dependência com código nativo).
+4. Metro sem `CI=1`: com ele, serve código antigo. Ao terminar, `git checkout tsconfig.json`, que o Expo reescreve.
+
+O que conferir ao mexer em tela, porque os testes não mostram: tema claro e escuro (relógio e bateria legíveis), tela de
+720x1280 com letra em 1.3, navegação por três botões (nada atrás deles) e teclado aberto (o campo e o botão de enviar à vista).
+
 ## Notificações
 
 Duas variáveis na hora de gerar o pacote, nenhuma secreta: `EAS_PROJECT_ID` (projeto na conta do Expo; sem ela o aplicativo esconde

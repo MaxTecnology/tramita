@@ -33,7 +33,7 @@ function ProcessOf({ accountId, id }: { accountId: string; id: string }) {
   const wanted = plain(search.trim())
 
   return (
-    <ScrollView testID="process" keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, gap: 16 }} refreshControl={<RefreshControl {...pull} />}>
+    <ScrollView testID="process" keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, gap: 16 }} refreshControl={<RefreshControl {...pull} />}>
       <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/processes'))} />
       {gone && <Txt tone="muted">Este processo não está mais disponível.</Txt>}
       {query.isError && !gone && <><Notice>{errorText(query.error)}</Notice><Button label="Tentar de novo" onPress={() => void query.refetch()} /></>}

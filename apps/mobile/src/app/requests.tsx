@@ -48,7 +48,7 @@ function RequestsOf({ accountId, orgName }: { accountId: string; orgName: string
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView testID="requests" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, gap: 14 }} refreshControl={<RefreshControl {...pull} />}>
+      <ScrollView testID="requests" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, gap: 14 }} refreshControl={<RefreshControl {...pull} />}>
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/more'))} />
         <View>
           <Title>Solicitações</Title>

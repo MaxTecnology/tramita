@@ -29,7 +29,7 @@ function ProcessesOf({ accountId }: { accountId: string }) {
   const finished = processes.data?.filter(isFinished) ?? []
 
   return (
-    <ScrollView testID="processes" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, gap: 14 }} refreshControl={<RefreshControl {...pull} />}>
+    <ScrollView testID="processes" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, gap: 14 }} refreshControl={<RefreshControl {...pull} />}>
       <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/more'))} />
       <View>
         <Title>Processos</Title>
