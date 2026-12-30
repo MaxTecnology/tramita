@@ -46,6 +46,7 @@ function Form({ accountId, clientId, about }: { accountId: string; clientId: str
   const prefix = filesOfNew(accountId, clientId)
   const files = useUploads(prefix, useIsFocused())
   const [checked, setChecked] = useState(false)
+  const [picking, setPicking] = useState(false)
 
   const catalog = services.data ?? []
   const service = catalog.find((s) => `${s.kind}:${s.id}` === form.service)
@@ -129,7 +130,7 @@ function Form({ accountId, clientId, about }: { accountId: string; clientId: str
             </View>
           ))}
           {files.length < MAX_FILES
-            ? <PickFile kind="outline" label="Anexar arquivo" busy={creating.sending} onPicked={(file) => addFile(prefix, accountId, file)} />
+            ? <PickFile kind="outline" label="Anexar arquivo" busy={creating.sending} onPicked={(file) => addFile(prefix, accountId, file)} onPicking={setPicking} />
             : <Txt size={14} tone="muted">Até {MAX_FILES} arquivos aqui. Depois de enviar, você pode anexar mais.</Txt>}
         </View>
         {checked && missing.map((m) => <Notice key={m}>{m}</Notice>)}
@@ -138,9 +139,9 @@ function Form({ accountId, clientId, about }: { accountId: string; clientId: str
           <>
             {files.length > 0 && <Notice tone="warning">Os arquivos escolhidos aqui não foram junto. Você pode anexá-los na solicitação que chegou.</Notice>}
             <Button label="Descartar e ver solicitações" onPress={files.length > 0 ? askToDiscard : discardAll} />
-            <Button kind="outline" label="Enviar como um pedido novo" onPress={() => send({ ...form, key: undefined })} />
+            <Button kind="outline" label="Enviar como um pedido novo" busy={picking} onPress={() => send({ ...form, key: undefined })} />
           </>
-        ) : <Button label="Enviar solicitação" busy={creating.sending} onPress={() => send()} />}
+        ) : <Button label="Enviar solicitação" busy={creating.sending || picking} onPress={() => send()} />}
       </ScrollView>
     </KeyboardAvoidingView>
   )

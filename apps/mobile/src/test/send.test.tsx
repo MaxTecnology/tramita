@@ -751,6 +751,22 @@ describe('comprovante', () => {
     expect(screen.getByText('comprovante.pdf')).toBeOnTheScreen()
   })
 
+  // A big photo takes seconds on a slow phone: paid meanwhile, it would be left behind without a word
+  it('still being prepared: nobody pays without it', async () => {
+    const calls = server((c) => (c.path === '/portal/protocols/g-1/pay' ? { status: 200, body: {} } : undefined))
+    const user = await openApp('/document/g-1')
+    let ready: (answer: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>) => void = () => undefined
+    jest.mocked(DocumentPicker.getDocumentAsync).mockImplementationOnce(() => new Promise((ok) => { ready = ok }))
+    await user.press(await screen.findByRole('button', { name: 'Anexar comprovante' }))
+    await user.press(screen.getByRole('button', { name: 'Escolher arquivo' }))
+    expect(screen.getByRole('button', { name: 'Marcar como paga' })).toBeBusy()
+    await user.press(screen.getByRole('button', { name: 'Marcar como paga' }))
+    // Gave up choosing: pays without it, as before
+    await act(async () => { ready({ canceled: true, assets: null }) })
+    expect(calls.some((c) => c.path.endsWith('/pay'))).toBe(false)
+    expect(screen.getByRole('button', { name: 'Marcar como paga' })).not.toBeBusy()
+  })
+
   it('can be taken off before paying', async () => {
     const calls = server((c) => (c.path === '/portal/protocols/g-1/pay' ? { status: 200, body: {} } : undefined))
     const user = await openApp('/document/g-1')
