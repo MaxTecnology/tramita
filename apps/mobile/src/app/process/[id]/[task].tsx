@@ -14,6 +14,7 @@ import { BackButton, Button, Card, Chip, Notice, Tag, Txt } from '@/ui/kit'
 import { ClosedNotice, OfCompany } from '@/ui/ReadOnly'
 import { Talk, useTalk } from '@/ui/Talk'
 import { useColors } from '@/ui/theme'
+import { useKeyboardOpen } from '@/ui/useKeyboardOpen'
 import { usePull } from '@/ui/usePull'
 
 export default function Task() {
@@ -53,6 +54,7 @@ function TaskOf({ accountId, orgName, board, task: t, documents, refresh }: { ac
   const [tab, setTab] = useState<Tab>(documents ? 'documents' : 'comments')
   const talk = useTalk(accountId, 'task', t.id, board.clientId, { shown: tab === 'comments' })
   const unread = talk.conversation?.unread ?? 0
+  const writing = useKeyboardOpen() && tab === 'comments'
   const late = !!t.dueDate && isTaskOpen(t) && daysUntil(t.dueDate) < 0
   const { label, tone } = TASK_STATUS[t.status]
   const tabs: { id: Tab; label: string; name?: string }[] = [
@@ -68,17 +70,21 @@ function TaskOf({ accountId, orgName, board, task: t, documents, refresh }: { ac
       <View style={{ borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 12, gap: 12 }}>
         <View style={{ paddingHorizontal: 20, gap: 6 }}>
           <Txt size={20} weight={800} accessibilityRole="header" numberOfLines={3}>{t.title}</Txt>
-          <Txt size={14} tone="muted" numberOfLines={2}>{board.title}{t.competence ? `, ${competenceOf(t.competence)}` : ''}</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            <Tag tone={tone}>{label}</Tag>
-            <Tag tone="neutral">{`Prioridade ${PRIORITY[t.priority].toLowerCase()}`}</Tag>
-            {t.dueDate && <Txt size={14} weight={late ? 700 : 500} tone={late ? 'dangerText' : 'muted'}>{late ? 'Venceu em' : 'Prazo'} {fullDay(t.dueDate)}</Txt>}
-          </View>
-          <ClosedNotice accountId={accountId} clientId={board.clientId} />
+          {!writing && (
+            <>
+              <Txt size={14} tone="muted" numberOfLines={2}>{board.title}{t.competence ? `, ${competenceOf(t.competence)}` : ''}</Txt>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                <Tag tone={tone}>{label}</Tag>
+                <Tag tone="neutral">{`Prioridade ${PRIORITY[t.priority].toLowerCase()}`}</Tag>
+                {t.dueDate && <Txt size={14} weight={late ? 700 : 500} tone={late ? 'dangerText' : 'muted'}>{late ? 'Venceu em' : 'Prazo'} {fullDay(t.dueDate)}</Txt>}
+              </View>
+              <ClosedNotice accountId={accountId} clientId={board.clientId} />
+            </>
+          )}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+        {!writing && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
           {tabs.map((x) => <Chip key={x.id} label={x.label} name={x.name} selected={tab === x.id} onPress={() => setTab(x.id)} />)}
-        </ScrollView>
+        </ScrollView>}
       </View>
       {tab === 'comments' && <Talk talk={talk} about={about} />}
       {tab === 'documents' && <Documents {...part} orgName={orgName} closed={!isTaskOpen(t)} />}
@@ -90,10 +96,11 @@ function TaskOf({ accountId, orgName, board, task: t, documents, refresh }: { ac
 
 function Body({ query, about, refresh, children }: { query: { data: unknown; error: Error | null; refetch: () => Promise<unknown> }; about: ReactNode; refresh: () => Promise<unknown>; children: ReactNode }) {
   const colors = useColors()
+  const insets = useSafeAreaInsets()
   const all = () => Promise.all([refresh(), query.refetch()])
   const pull = usePull(all)
   return (
-    <ScrollView testID="task" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }} refreshControl={<RefreshControl {...pull} />}>
+    <ScrollView testID="task" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 16 }} refreshControl={<RefreshControl {...pull} />}>
       {about}
       {query.error && <><Notice>{errorText(query.error)}</Notice><Button label="Tentar de novo" onPress={() => void all()} /></>}
       {!query.error && !query.data && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} />}

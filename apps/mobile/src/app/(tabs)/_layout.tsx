@@ -18,6 +18,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
+        // The bar does not grow with the text of the phone: larger, the names were cut
+        tabBarAllowFontScaling: false,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         tabBarLabelStyle: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: narrow ? 10 : 11, marginHorizontal: -5 },
         tabBarItemStyle: narrow && { paddingHorizontal: 0 },

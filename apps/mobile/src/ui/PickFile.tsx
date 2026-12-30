@@ -5,8 +5,9 @@ import { Button, Notice } from '@/ui/kit'
 
 const SOURCES: [Source, string][] = [['camera', 'Tirar foto'], ['gallery', 'Escolher da galeria'], ['file', 'Escolher arquivo']]
 
-// name: for the screen reader, when several of these are on the same screen
-export function PickFile({ label, name, kind, busy, onPicked }: { label: string; name?: string; kind?: 'primary' | 'plain' | 'outline'; busy?: boolean; onPicked: (file: Picked) => void }) {
+// name: for the screen reader, when several of these are on the same screen. onPicking: a photo takes a while to be
+// ready, and whoever sends it together with something else has to wait for it
+export function PickFile({ label, name, kind, busy, onPicked, onPicking }: { label: string; name?: string; kind?: 'primary' | 'plain' | 'outline'; busy?: boolean; onPicked: (file: Picked) => void; onPicking?: (picking: boolean) => void }) {
   const [open, setOpen] = useState(false)
   const [picking, setPicking] = useState<Source | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -22,6 +23,7 @@ export function PickFile({ label, name, kind, busy, onPicked }: { label: string;
     if (running.current) return
     running.current = true
     setPicking(source)
+    onPicking?.(true)
     setError(null)
     try {
       const file = await pick(source)
@@ -35,6 +37,7 @@ export function PickFile({ label, name, kind, busy, onPicked }: { label: string;
     } finally {
       running.current = false
       setPicking(null)
+      onPicking?.(false)
     }
   }
 
@@ -43,7 +46,7 @@ export function PickFile({ label, name, kind, busy, onPicked }: { label: string;
       {error && <Notice>{error}</Notice>}
       {!open && <Button kind={kind} label={label} name={name} busy={busy} onPress={() => { setError(null); setOpen(true) }} />}
       {open && SOURCES.map(([source, text]) => <Button key={source} kind="outline" label={text} busy={picking === source} onPress={() => void choose(source)} />)}
-      {open && <Button kind="plain" label="Cancelar" onPress={() => { setError(null); setOpen(false) }} />}
+      {open && !picking && <Button kind="plain" label="Cancelar" onPress={() => { setError(null); setOpen(false) }} />}
     </View>
   )
 }

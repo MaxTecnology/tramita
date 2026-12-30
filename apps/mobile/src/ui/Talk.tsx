@@ -10,6 +10,7 @@ import { useIsCovered } from '@/lib/lock'
 import { Button, Field, Notice, Txt } from '@/ui/kit'
 import { useReadOnly } from '@/ui/ReadOnly'
 import { useColors } from '@/ui/theme'
+import { useKeyboardOpen } from '@/ui/useKeyboardOpen'
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404
 
@@ -46,6 +47,7 @@ export function Talk({ about, talk: { messages, text, setText, sending, removing
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const readOnly = useReadOnly()
+  const writing = useKeyboardOpen()
   const newestFirst = useMemo(() => [...(messages.data ?? [])].reverse(), [messages.data])
   const send = () => {
     const content = text.trim()
@@ -61,19 +63,24 @@ export function Talk({ about, talk: { messages, text, setText, sending, removing
     <>
       {failed && <View style={{ padding: 20, gap: 12 }}><Notice>{errorText(failed)}</Notice><Button label="Tentar de novo" onPress={retry} /></View>}
       {messages.isPending && <ActivityIndicator accessibilityLabel="Carregando" color={colors.accent} style={{ marginTop: 24 }} />}
-      {messages.data?.length === 0 && <Txt tone="muted" style={{ padding: 20 }}>{readOnly ? 'Nenhuma mensagem.' : 'Nenhuma mensagem ainda. Escreva a primeira.'}</Txt>}
-      {/* Inverted: opens at the newest one, and stays there when the keyboard comes up */}
+      {/* Inverted: opens at the newest one, and stays there when the keyboard comes up. Its top is the bottom of the screen */}
       <FlatList
+        testID="messages"
         inverted
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 20, gap: 10 }}
+        contentContainerStyle={{ padding: 20, paddingTop: readOnly ? insets.bottom + 24 : 20, gap: 10 }}
         keyboardShouldPersistTaps="handled"
         data={newestFirst}
         keyExtractor={(m) => m.id}
-        ListFooterComponent={about ?? undefined}
+        ListFooterComponent={
+          <View style={{ gap: 10 }}>
+            {about}
+            {messages.data?.length === 0 && <Txt tone="muted">{readOnly ? 'Nenhuma mensagem.' : 'Nenhuma mensagem ainda. Escreva a primeira.'}</Txt>}
+          </View>
+        }
         renderItem={({ item }) => <Bubble message={item} onRemove={readOnly ? undefined : () => remove(item.id)} />}
       />
-      {!readOnly && <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+      {!readOnly && <View testID="write" style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: (writing ? 0 : insets.bottom) + 12, gap: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
         {removing.isError && <Notice>{errorText(removing.error)}</Notice>}
         {sending.error && <Notice>{errorText(sending.error)}</Notice>}
         <Field label="Mensagem" value={text} onChangeText={setText} editable={!sending.sending} multiline maxLength={MAX_MESSAGE} placeholder="Escreva para o escritório" />

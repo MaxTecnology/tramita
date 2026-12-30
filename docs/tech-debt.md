@@ -930,6 +930,9 @@ Para quando a tela for mexida (push como terceiro canal):
 
 ## Aplicativo do cliente
 
+- **Barra dos três botões do Android ao trocar de tema (visto no emulador em 2026-12-30):** quem muda entre claro e escuro com o
+  aplicativo aberto vê essa barra na cor antiga até reabrir. Os botões continuam visíveis, e com gestos não acontece. Vem do React
+  Native; conferir de novo ao atualizar.
 - **Sem lint:** o projeto não usa ESLint em nenhuma parte; no aplicativo valem o TypeScript estrito e os testes. O
   `expo lint` pegaria dependência esquecida em hook; decidir junto com o lint do resto do projeto.
 
@@ -997,9 +1000,3 @@ Downloads depois de sair da conta. Para resolver: baixar para a pasta do aplicat
   Já era assim. Para resolver: confirmar o número com um código antes de usar.
 - Aplicativo: conferir em celular de verdade a troca de aparência (Claro, Escuro, Igual ao celular) e se a senha mostrada some da
   miniatura na lista de aplicativos abertos.
-
-## Fotos guardadas antes de 2026-12-29 ainda levam a localização (2026-12-29)
-
-A limpeza vale para o que chega a partir desta versão (`lib/image-metadata.ts`: JPEG, PNG e WebP). As fotos já guardadas no B2 continuam
-como foram enviadas. Para resolver: um script que baixa, limpa e grava de novo cada imagem (mexe em dado real: combinar com o Max e fazer
-backup antes). GIF não passa pela limpeza.

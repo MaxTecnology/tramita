@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import * as ScreenCapture from 'expo-screen-capture'
+import { StatusBar } from 'expo-status-bar'
 import { CoveredContext, isLockOn, loadLock, mustLock, unlock, useLockOn } from '@/lib/lock'
 import { getState, signOut, useSession } from '@/lib/session'
 import { Button, Notice, Txt } from '@/ui/kit'
@@ -112,6 +113,7 @@ export function LockGate({ children }: { children: ReactNode }) {
       )}
       {hidden && (
         <View style={[StyleSheet.absoluteFill, styles.cover]}>
+          <StatusBar style="light" />
           <TramitaSymbol height={92} />
           {locked && (
             <View accessibilityViewIsModal style={[styles.box, { backgroundColor: colors.surface }]}>

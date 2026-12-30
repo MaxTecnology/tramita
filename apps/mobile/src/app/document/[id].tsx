@@ -133,6 +133,7 @@ function PayForm({ payment }: { payment: ReturnType<typeof usePayment> }) {
   const colors = useColors()
   const { typed, proof } = payment
   const [invalid, setInvalid] = useState(false)
+  const [picking, setPicking] = useState(false)
   const pay = () => {
     const value = toApiAmount(typed)
     setInvalid(value === null)
@@ -150,9 +151,9 @@ function PayForm({ payment }: { payment: ReturnType<typeof usePayment> }) {
           <Txt size={15} tone="muted">{proof.name}</Txt>
           {!payment.sending && <Button kind="plain" align="start" label="Tirar o comprovante" onPress={payment.takeOff} />}
         </View>
-      ) : <PickFile kind="outline" label="Anexar comprovante" onPicked={payment.choose} />}
+      ) : <PickFile kind="outline" label="Anexar comprovante" onPicked={payment.choose} onPicking={setPicking} />}
       {payment.error && <Notice>{errorText(payment.error)}</Notice>}
-      <Button label="Marcar como paga" busy={payment.sending} onPress={pay} />
+      <Button label="Marcar como paga" busy={payment.sending || picking} onPress={pay} />
     </View>
   )
 }

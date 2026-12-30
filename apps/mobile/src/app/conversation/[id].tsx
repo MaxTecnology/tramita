@@ -10,6 +10,7 @@ import { BackButton, Button, Txt } from '@/ui/kit'
 import { ClosedNotice, OfCompany } from '@/ui/ReadOnly'
 import { Talk, useTalk } from '@/ui/Talk'
 import { useColors } from '@/ui/theme'
+import { useKeyboardOpen } from '@/ui/useKeyboardOpen'
 
 export default function Conversation() {
   const { activeId } = useSession()
@@ -27,6 +28,7 @@ function ConversationOf({ accountId, id, kind, clientId, draft }: { accountId: s
   const insets = useSafeAreaInsets()
   const talk = useTalk(accountId, kind, id, clientId, { draft })
   const { conversation, gone } = talk
+  const writing = useKeyboardOpen()
   const place = processPlace(conversation?.link)
   const asked = sendPlace(conversation?.link)
   const from = requestPlace(conversation?.link)
@@ -40,9 +42,9 @@ function ConversationOf({ accountId, id, kind, clientId, draft }: { accountId: s
             <Txt size={20} weight={800} accessibilityRole="header" numberOfLines={2}>{conversation.title}</Txt>
             <Txt size={14} tone="muted">{whereOf(conversation)}</Txt>
             <ClosedNotice accountId={accountId} clientId={clientId} />
-            {place && <Button kind="plain" align="start" label="Ver processo" onPress={() => router.push({ pathname: '/process/[id]/[task]', params: { ...place, tab: 'documents' } })} />}
-            {from && <Button kind="plain" align="start" label="Ver solicitação" onPress={() => router.dismissTo({ pathname: '/requests', params: { request: from } })} />}
-            {asked && <Button kind="plain" align="start" label="Ver documentos pedidos" onPress={() => router.dismissTo({ pathname: '/send', params: asked })} />}
+            {!writing && place && <Button kind="plain" align="start" label="Ver processo" onPress={() => router.push({ pathname: '/process/[id]/[task]', params: { ...place, tab: 'documents' } })} />}
+            {!writing && from && <Button kind="plain" align="start" label="Ver solicitação" onPress={() => router.dismissTo({ pathname: '/requests', params: { request: from } })} />}
+            {!writing && asked && <Button kind="plain" align="start" label="Ver documentos pedidos" onPress={() => router.dismissTo({ pathname: '/send', params: asked })} />}
           </>
         )}
       </View>

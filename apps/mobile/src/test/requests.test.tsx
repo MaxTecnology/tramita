@@ -217,6 +217,23 @@ describe('nova solicitação', () => {
     expect(left()).toEqual([])
   })
 
+  it('does not go while a file is still being prepared', async () => {
+    const calls = server()
+    const user = await openApp('/new-request')
+    await fill(user)
+    let ready: (answer: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>) => void = () => undefined
+    jest.mocked(DocumentPicker.getDocumentAsync).mockImplementationOnce(() => new Promise((ok) => { ready = ok }))
+    await user.press(screen.getByRole('button', { name: 'Anexar arquivo' }))
+    await user.press(screen.getByRole('button', { name: 'Escolher arquivo' }))
+    expect(screen.getByRole('button', { name: 'Enviar solicitação' })).toBeBusy()
+    // It would come in anyway
+    expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull()
+    await user.press(screen.getByRole('button', { name: 'Enviar solicitação' }))
+    await act(async () => { ready({ canceled: true, assets: null }) })
+    expect(posts(calls, '/portal/requests')).toEqual([])
+    expect(screen.getByRole('button', { name: 'Enviar solicitação' })).not.toBeBusy()
+  })
+
   it('a service brings its name, its department and asks for the month', async () => {
     const calls = server()
     const user = await openApp('/new-request')
