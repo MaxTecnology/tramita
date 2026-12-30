@@ -16,6 +16,7 @@ import '@/lib/uploads'
 import { useNoticeTap, usePush } from '@/lib/push'
 import { load, useSession } from '@/lib/session'
 import { LockGate } from '@/ui/LockGate'
+import { TopStrip } from '@/ui/TopStrip'
 import { Button, Title, Txt } from '@/ui/kit'
 import { useColors } from '@/ui/theme'
 
@@ -71,6 +72,7 @@ function Screens() {
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="forgot-password" />
       </Stack>
+      <TopStrip />
       <NoticeTap />
     </LockGate>
   )
@@ -91,7 +93,7 @@ export default function RootLayout() {
   if (!ready) return null
   return (
     <QueryClientProvider client={client}>
-      <StatusBar style="light" />
+      <StatusBar style="auto" />
       <Screens />
     </QueryClientProvider>
   )
