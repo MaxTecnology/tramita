@@ -930,6 +930,9 @@ Para quando a tela for mexida (push como terceiro canal):
 
 ## Aplicativo do cliente
 
+- **Barra dos três botões do Android ao trocar de tema (visto no emulador em 2026-12-30):** quem muda entre claro e escuro com o
+  aplicativo aberto vê essa barra na cor antiga até reabrir. Os botões continuam visíveis, e com gestos não acontece. Vem do React
+  Native; conferir de novo ao atualizar.
 - **Sem lint:** o projeto não usa ESLint em nenhuma parte; no aplicativo valem o TypeScript estrito e os testes. O
   `expo lint` pegaria dependência esquecida em hook; decidir junto com o lint do resto do projeto.
 
