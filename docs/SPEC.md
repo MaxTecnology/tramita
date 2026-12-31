@@ -248,8 +248,8 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 
 ### GET `/org/settings` — dados da organização + plano atual + uso
 ### PATCH `/org/settings` — atualizar nome, email, telefone
-### GET `/org/subscription` — status Asaas, próxima cobrança, histórico
-### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Não altera a cobrança no Asaas (`docs/tech-debt.md`)
+### GET `/org/subscription` — situação, plano, `billingMode`, clientes ativos e histórico
+### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura para as próximas cobranças (as já emitidas não mudam); se o Asaas recusa → 502 e nada muda. Acordo direto (`billingMode = MANUAL`): não toca na cobrança
 ### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
 ### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
 ### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome
@@ -380,7 +380,7 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 
 ### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas
 ### GET `/boards/:id` — board com colunas e tarefas ordenadas por position
-### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_
+### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_ — o Colaborador só abre processo ao aprovar uma solicitação (`POST /requests/:id/approve`)
 ```json
 { "title": "string", "description": "string?", "clientId": "string", "processTemplateId": "string?" }
 ```
@@ -736,7 +736,7 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 
 **Abrir**
 ### POST `/os` `{ osModelId, clientId, competence?: 'AAAA-MM', assigneeId?, dueDate? }` → tarefa da OS (201). 422 `'Informe a competência'`, `'Essa OS é só de processo'`, `'Modelo de OS inativo'`; 404 `'Cliente não encontrado'` fora do escopo.
-### POST `/boards` com `processTemplateId` (+ `competence?`) cria o processo e uma OS por item (OS com dependência nasce com `releasedAt = null`). POST `/boards/:id/os` `{ osModelId, columnId, dependsOnTaskIds?, competence?, assigneeId?, dueDate? }` adiciona OS ao processo. Abrir processo revalida os modelos dos itens (422 `'Modelo de OS inativo'`, `'Essa OS não é usada em processos'`), sem deixar board vazio. Os boards `SERVICE_SYSTEM` e `RECURRING_SYSTEM` são únicos por cliente (índices parciais `boards_client_service_system_key` e `boards_client_recurring_system_key`). Streams SSE reconferem a cada minuto se a pessoa continua ativa (e, no processo, o acesso a ele). O cliente recebe `TASK_CREATED` de uma OS que aguarda outra só quando ela é liberada. Na web, "Novo Processo" escolhe o modelo (pede a competência quando alguma OS do modelo é de um período) e o board do processo tem "Adicionar OS" (modelos usados em processos, coluna e OS que ela espera).
+### POST `/boards` com `processTemplateId` (+ `competence?`) cria o processo e uma OS por item (OS com dependência nasce com `releasedAt = null`). POST `/boards/:id/os` `{ osModelId, columnId, dependsOnTaskIds?, competence?, assigneeId?, dueDate? }` adiciona OS ao processo. Abrir processo revalida os modelos dos itens (422 `'Modelo de OS inativo'`, `'Essa OS não é usada em processos'`), sem deixar board vazio. Os boards `SERVICE_SYSTEM` e `RECURRING_SYSTEM` são únicos por cliente (índices parciais `boards_client_service_system_key` e `boards_client_recurring_system_key`). Streams SSE reconferem a cada minuto se a pessoa continua ativa (e, no processo, o acesso a ele). O cliente recebe `TASK_CREATED` de uma OS que aguarda outra só quando ela é liberada; até lá o portal e o aplicativo a mostram como "Aguardando outra etapa" (`osModelId` com `releasedAt` nulo; `waitingFor` nunca vai ao cliente). Na web, "Novo Processo" escolhe o modelo (pede a competência quando alguma OS do modelo é de um período) e o board do processo tem "Adicionar OS" (modelos usados em processos, coluna e OS que ela espera).
 
 **Prazo, pausa, dependência**
 - Meta (`targetDate`) = `releasedAt` + `deadlineBusinessDays` + dias úteis pausados. Pausa (`TaskPause`) enquanto houver documento obrigatório do cliente `PENDING`/`REJECTED` ou aprovação do cliente pendente (`UPLOADED` não pausa) — inclusive a OS que já nasce liberada pedindo documento (nasce pausada). Processo: `BoardPause` quando todas as OS liberadas e abertas estão pausadas; meta do processo = abertura + prazo + pausas; `completedAt` quando todas as tarefas terminam.

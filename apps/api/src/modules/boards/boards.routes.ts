@@ -101,8 +101,9 @@ export async function boardsRoutes(app: FastifyInstance) {
     return reply.send(await searchTasks(id, request.user.organizationId!, result.data))
   })
 
+  // A member opens a process only by approving a request (requests.service)
   app.post('/', {
-    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), checkSubscription],
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER'), checkSubscription],
   }, async (request, reply) => {
     const result = createBoardSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)

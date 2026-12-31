@@ -17,29 +17,21 @@ import {
 } from '@/test/helpers'
 
 describe('POST /boards', () => {
-  it('ORG_MEMBER cria board e fica como responsável automático', async () => {
-    const plan = await createTestPlan()
-    const org = await createTestOrg(plan.id)
+  it('a member does not open a process, not even for a client of their portfolio', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
     const member = await createTestUser(org.id, { role: 'ORG_MEMBER' })
     const client = await createTestClient(org.id)
-    await serveClientDepartment(client.id, (await createTestDepartment(org.id)).id, member.id) // client in their portfolio
+    await serveClientDepartment(client.id, (await createTestDepartment(org.id)).id, member.id)
 
-    const auth = await getAuthHeader(member.email, 'Test@1234')
     const res = await app.inject({
       method: 'POST',
       url: '/boards',
-      headers: { authorization: auth },
+      headers: { authorization: await getAuthHeader(member.email, 'Test@1234') },
       payload: { title: 'Abertura LTDA', clientId: client.id },
     })
 
-    expect(res.statusCode).toBe(201)
-    const body = JSON.parse(res.body)
-    expect(body.title).toBe('Abertura LTDA')
-    expect(body.responsibleUserId).toBe(member.id)
-    expect(body.columns).toHaveLength(3)
-    expect(body.columns[0].title).toBe('Pendente')
-    expect(body.columns[2].title).toBe('Concluído')
-    expect(body.columns[2].statusEffect).toBe('DONE')
+    expect(res.statusCode).toBe(403)
+    expect(await prisma.board.count({ where: { organizationId: org.id } })).toBe(0)
   })
 
   it('ORG_MANAGER cria board sem responsável automático', async () => {
@@ -61,6 +53,9 @@ describe('POST /boards', () => {
     const body = JSON.parse(res.body)
     expect(body.responsibleUserId).toBeNull()
     expect(body.columns).toHaveLength(3)
+    expect(body.columns[0].title).toBe('Pendente')
+    expect(body.columns[2].title).toBe('Concluído')
+    expect(body.columns[2].statusEffect).toBe('DONE')
   })
 
   it('ORG_MANAGER pode atribuir responsável ao criar board', async () => {
@@ -98,12 +93,11 @@ describe('GET /boards', () => {
     const authMember = await getAuthHeader(member.email, 'Test@1234')
     const authAdmin = await getAuthHeader(admin.email, 'Test@1234')
 
-    // Board do member (criado pelo member → responsibleUserId = member.id)
     await app.inject({
       method: 'POST',
       url: '/boards',
-      headers: { authorization: authMember },
-      payload: { title: 'Board do Member', clientId: client.id },
+      headers: { authorization: authAdmin },
+      payload: { title: 'Board do Member', clientId: client.id, responsibleUserId: member.id },
     })
 
     // Board do admin (sem responsável)
@@ -137,8 +131,6 @@ describe('GET /boards', () => {
     await serveClientDepartment(client.id, dept.id, manager.id)
 
     const authManager = await getAuthHeader(manager.email, 'Test@1234')
-    const authMember = await getAuthHeader(member.email, 'Test@1234')
-
     await app.inject({
       method: 'POST',
       url: '/boards',
@@ -148,8 +140,8 @@ describe('GET /boards', () => {
     await app.inject({
       method: 'POST',
       url: '/boards',
-      headers: { authorization: authMember },
-      payload: { title: 'Board Member', clientId: client.id },
+      headers: { authorization: authManager },
+      payload: { title: 'Board Member', clientId: client.id, responsibleUserId: member.id },
     })
 
     const res = await app.inject({
