@@ -18,10 +18,10 @@ const approvedRequest = {
   osModelId: null, processTemplateId: null, competence: null,
 }
 
-function renderPage(cancelAnswer: { status: number; message: string }) {
-  localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Bruna', role: 'ORG_ADMIN', organizationId: 'o1' }))
+function renderPage(cancelAnswer: { status: number; message: string }, role = 'ORG_ADMIN') {
+  localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Bruna', role, organizationId: 'o1' }))
   server.use(
-    http.get(`${API}/users/me`, () => HttpResponse.json({ id: 'u1', role: 'ORG_ADMIN', departments: [], seesDepartmentWork: true })),
+    http.get(`${API}/users/me`, () => HttpResponse.json({ id: 'u1', role, departments: [], seesDepartmentWork: true })),
     http.get(`${API}/requests`, () => HttpResponse.json([approvedRequest])),
     http.get(`${API}/os-models`, () => HttpResponse.json([])),
     http.post(`${API}/requests/r1/cancel`, () => HttpResponse.json({ message: cancelAnswer.message }, { status: cancelAnswer.status })),
@@ -66,4 +66,15 @@ it('an unexpected error keeps the dialog open to try again', async () => {
   await cancel()
   await waitFor(() => expect(toastError).toHaveBeenCalledWith('Erro interno do servidor'))
   expect(screen.getByRole('dialog', { name: 'Cancelar solicitação aprovada' })).toBeInTheDocument()
+})
+
+it('a collaborator does not see the button: only an admin or manager can cancel an approved request', async () => {
+  renderPage({ status: 403, message: 'Sem permissão' }, 'ORG_MEMBER')
+  expect(await screen.findByText('Recálculo DAS')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Cancelar solicitação' })).not.toBeInTheDocument()
+})
+
+it('a manager sees the button', async () => {
+  renderPage({ status: 409, message: 'x' }, 'ORG_MANAGER')
+  expect(await screen.findByRole('button', { name: 'Cancelar solicitação' })).toBeInTheDocument()
 })

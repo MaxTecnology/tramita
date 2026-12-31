@@ -65,16 +65,22 @@ export async function deleteDepartment(id: string, organizationId: string) {
   const department = await prisma.department.findFirst({ where: { id, organizationId } })
   if (!department) throw new AppError(404, 'Departamento não encontrado')
 
-  const [assignmentsCount, tasksCount, requestsCount] = await Promise.all([
+  const [assignmentsCount, tasksCount, requestsCount, recurringCount, osModelsCount] = await Promise.all([
     prisma.clientAssignment.count({ where: { departmentId: id } }),
     prisma.task.count({ where: { departmentId: id } }),
     prisma.request.count({ where: { departmentId: id } }),
+    prisma.recurringTaskTemplate.count({ where: { departmentId: id } }),
+    prisma.oSModel.count({ where: { departmentId: id } }),
   ])
   if (assignmentsCount > 0 || tasksCount > 0 || requestsCount > 0) {
     throw new AppError(
       409,
       'Departamento em uso — remova as atribuições de responsável e desvincule tarefas/solicitações antes de excluir',
     )
+  }
+
+  if (recurringCount > 0 || osModelsCount > 0) {
+    throw new AppError(409, 'Departamento em uso por tarefas recorrentes ou modelos de OS. Troque o departamento deles (ou exclua-os) antes de excluir')
   }
 
   await prisma.department.delete({ where: { id } })

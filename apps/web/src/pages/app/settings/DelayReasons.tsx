@@ -64,12 +64,19 @@ export default function DelayReasons() {
               >
                 <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', r.requiresNote ? 'left-[1.125rem]' : 'left-0.5')} />
               </button>
-              <button
-                onClick={async () => { if (await askConfirm({ title: `Remover o motivo "${r.name}"?`, confirmLabel: 'Remover', danger: true })) remove.mutate(r.id) }}
-                className="p-1.5 rounded-md text-muted-foreground hover:bg-danger-bg hover:text-danger-text" aria-label={`Remover ${r.name}`}
-              >
-                <Trash2 size={14} />
-              </button>
+              {!r.isActive ? (
+                <Button type="button" variant="outline" size="sm" disabled={update.isPending} aria-label={`Reativar ${r.name}`}
+                  onClick={() => update.mutate({ id: r.id, body: { isActive: true } })}>
+                  Reativar
+                </Button>
+              ) : (
+                <button
+                  onClick={async () => { if (await askConfirm({ title: `Remover o motivo "${r.name}"?`, confirmLabel: 'Remover', danger: true })) remove.mutate(r.id) }}
+                  className="p-1.5 rounded-md text-muted-foreground hover:bg-danger-bg hover:text-danger-text" aria-label={`Remover ${r.name}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
           ))}
         </Card>

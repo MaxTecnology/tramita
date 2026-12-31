@@ -48,3 +48,13 @@ it('adds a reason and toggles "pede observação"', async () => {
   await userEvent.click(screen.getByRole('switch', { name: 'Pede observação: Aguardando órgão público' }))
   await waitFor(() => expect(patched).toEqual({ requiresNote: true }))
 })
+
+it('a deactivated reason can be turned back on, and cannot be removed again', async () => {
+  server.use(http.get(`${API}/delay-reasons`, () => HttpResponse.json([
+    { id: 'r1', name: 'Sistema fora do ar', requiresNote: false, isActive: false, position: 0 },
+  ])))
+  renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'Reativar Sistema fora do ar' }))
+  await waitFor(() => expect(patched).toEqual({ isActive: true }))
+  expect(screen.queryByRole('button', { name: 'Remover Sistema fora do ar' })).not.toBeInTheDocument()
+})

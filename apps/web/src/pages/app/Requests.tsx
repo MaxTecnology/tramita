@@ -48,6 +48,8 @@ type Mode = 'NEW_BOARD' | 'EXISTING_BOARD' | 'OS'
 export default function Requests() {
   const qc = useQueryClient()
   const { user } = useAuth()
+  // The API refuses it to a collaborator: the button would only lead to an error
+  const canCancelApproved = user?.role === 'ORG_ADMIN' || user?.role === 'ORG_MANAGER'
   const [statusFilter, setStatusFilter] = useState<ClientRequest['status'] | ''>('PENDING')
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -303,7 +305,7 @@ export default function Requests() {
                       </Button>
                     </>
                   )}
-                  {r.status === 'APPROVED' && (
+                  {r.status === 'APPROVED' && canCancelApproved && (
                     <Button size="sm" variant="outline" onClick={() => setCancelling(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                       Cancelar solicitação
                     </Button>

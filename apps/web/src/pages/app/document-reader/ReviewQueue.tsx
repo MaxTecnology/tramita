@@ -411,7 +411,7 @@ export default function ReviewQueue() {
             {filaQuery.isLoadingError ? (
               <LoadError what="a fila de documentos" query={filaQuery} />
             ) : fila.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Nenhum documento para conferir. Os PDFs enviados aqui ou entregues nas tarefas aparecem nesta fila depois que o robô lê.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">Nenhum documento para conferir. Os PDFs enviados por aqui aparecem nesta fila depois que o robô lê.</p>
             ) : (
               <div className="space-y-2">
                 {fila.map((doc) => {

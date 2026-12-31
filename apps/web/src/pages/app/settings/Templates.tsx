@@ -10,8 +10,9 @@ const EVENTS = [
   'RECURRING_GENERATION_FAILED', 'SLA_DIGEST', 'TASK_ASSUMED', 'APPROVAL_REQUESTED', 'APPROVAL_CHANGES_REQUESTED',
 ] as const
 const CHANNELS = ['WHATSAPP', 'EMAIL'] as const
-// Notices that never go by WhatsApp: there is no text of it to write
-const EMAIL_ONLY = new Set<string>(['DUE_REMINDER'])
+// Notices that never go by WhatsApp: there is no text of it to write. Besides the due reminder,
+// they are the ones only the team receives (the API sends those by e-mail, except SLA_DIGEST)
+const EMAIL_ONLY = new Set<string>(['DUE_REMINDER', 'TASK_ASSUMED', 'REQUEST_CREATED', 'RECURRING_GENERATION_FAILED', 'APPROVAL_CHANGES_REQUESTED'])
 const CHANNEL_LABEL: Record<(typeof CHANNELS)[number], string> = { WHATSAPP: 'WhatsApp', EMAIL: 'E-mail' }
 
 const EVENT_LABEL: Record<string, string> = {

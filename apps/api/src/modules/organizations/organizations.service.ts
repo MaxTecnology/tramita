@@ -190,7 +190,12 @@ export async function getOrgSubscription(organizationId: string) {
 export async function changePlan(organizationId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
-  return prisma.organization.update({ where: { id: organizationId }, data: { planId } })
+  return prisma.$transaction(async (tx) => {
+    // Choosing the plan already in use changes nothing, so it leaves no line in the history
+    const { count } = await tx.organization.updateMany({ where: { id: organizationId, planId: { not: planId } }, data: { planId } })
+    if (count > 0) await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
+    return tx.organization.findUniqueOrThrow({ where: { id: organizationId } })
+  })
 }
 
 // ── Master functions (kept from Phase 2) ─────────────────────────────────────

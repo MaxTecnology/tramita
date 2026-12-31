@@ -107,6 +107,19 @@ describe('changePlan', () => {
     expect(updated.planId).toBe(newPlan.id)
   })
 
+  it('records the change in the subscription history; choosing the current plan records nothing', async () => {
+    const oldPlan = await createTestPlan({ name: 'Starter' })
+    const newPlan = await createTestPlan({ name: 'Pro', maxClients: 100 })
+    const org = await createTestOrg(oldPlan.id)
+
+    await changePlan(org.id, newPlan.id)
+    await changePlan(org.id, newPlan.id)
+
+    const history = await prisma.subscriptionHistory.findMany({ where: { organizationId: org.id, event: 'PLAN_CHANGED' } })
+    expect(history).toHaveLength(1)
+    expect(history[0]?.planId).toBe(newPlan.id)
+  })
+
   it('throws 404 for nonexistent plan', async () => {
     const plan = await createTestPlan()
     const org = await createTestOrg(plan.id)
