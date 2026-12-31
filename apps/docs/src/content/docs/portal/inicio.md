@@ -11,17 +11,17 @@ sidebar:
 O título diz quantos itens esperam ("4 itens esperam você"). Cada linha leva direto ao lugar certo:
 
 - **Guias a pagar** — o vencimento e o valor. Guia vencida aparece em vermelho. Leva ao documento, em [Documentos](/portal/documentos-recebidos/).
-- **Documentos a enviar** — o que o escritório pediu, com o prazo. Um documento **recusado** mostra o motivo e pede outro arquivo. Leva a [Enviar](/portal/enviar-documentos/).
+- **Documentos a enviar** — o que o escritório pediu, com o prazo. Um documento **recusado** mostra o motivo e pede outro arquivo. Leva a [Enviar](/portal/enviar-documentos/) ou, se o pedido é de um processo, à tarefa dele.
 - **Aprovações** — arquivos que esperam o "de acordo" do cliente. Veja [Aprovar um arquivo](/portal/processos/#aprovar-um-arquivo).
 
-Os botões acima da lista mostram só um tipo: **Tudo**, **Guias a pagar**, **A enviar** ou **Aprovar**. Sem nada pendente, aparece **Tudo em dia**.
+Quando há mais de um tipo de pendência, os botões acima da lista mostram só um: **Tudo**, **Guias a pagar**, **A enviar** ou **Aprovar**. Sem nada pendente, aparece **Tudo em dia**.
 
 ## Ao lado da lista
 No celular, estes blocos ficam embaixo:
 
 - **Mensagens novas** — conversas com mensagem do escritório ainda não lida. Leva a [Conversas](/portal/conversas/).
-- **Chegou do escritório** — os últimos documentos ainda não abertos.
-- **Processos em andamento** — a etapa e o andamento de cada um. Leva a [Processos](/portal/processos/).
+- **Chegou do escritório** — os últimos documentos ainda não abertos, até cinco. Guia a pagar não entra aqui, porque já está na lista.
+- **Processos em andamento** — a etapa e o andamento de até três processos. Leva a [Processos](/portal/processos/), que mostra todos.
 
 ## Empresa que o escritório desativou
 Quando o escritório encerra o atendimento de uma empresa, ela aparece como **encerrada** na troca de empresa, e o portal dela fica só para consulta: dá para abrir documentos, conversas, processos e solicitações, mas não enviar, responder, aprovar, marcar guia como paga nem pedir nada. O título do Início vira **Só para consulta**. As outras empresas da pessoa continuam normais.
@@ -31,4 +31,9 @@ No computador, o menu fica à esquerda: **Início**, **Documentos**, **Enviar**,
 
 No celular, a barra de baixo tem **Início**, **Documentos**, **Enviar**, **Conversas** e **Mais**. Em **Mais** estão Processos, Solicitações, Notificações, os dados e a senha, a aparência e **Sair**.
 
-O sino mostra os avisos (tarefa nova, mudança de etapa, conclusão, pendência sua, lembrete na véspera de um vencimento, documento novo, pedido respondido, mensagem) e cada aviso leva direto ao lugar certo. No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).
+No topo aparece o **logo do escritório**, ou o nome, quando o escritório [não enviou logo](/configuracoes/logo-do-escritorio/).
+
+## O sino e as notificações
+O **sino** mostra os avisos: tarefa nova, mudança de etapa, conclusão, pendência sua, pedido de aprovação, documento recusado, documento novo, lembrete na véspera de um vencimento, resposta a uma solicitação e mensagem. Cada aviso leva direto ao lugar certo.
+
+No sino também dá para **ligar ou desligar o som** e **Ativar notificações do navegador**, que aparecem mesmo com o Tramita em outra aba. **Ver todas** abre a página **Notificações**, com filtro de lidas e não lidas, por tipo e por período, e a busca. **Marcar todas como lidas** zera o contador.

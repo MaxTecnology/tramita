@@ -8,15 +8,15 @@ sidebar:
 O robô lê cada PDF de guia ou declaração — CNPJ/CPF, competência, valor e vencimento —, encontra o cliente e a tarefa daquele mês e sugere a entrega. Você confirma antes de chegar ao cliente.
 
 ## A fila de leitura
-**Leitura de documentos** (menu à esquerda) recebe os PDFs: envie vários de uma vez, ou eles chegam pelas entregas das tarefas. Depois que o robô lê, cada documento aparece com:
+**Leitura de documentos** (menu à esquerda) recebe os PDFs em **Enviar PDF** (Admin e Gerente): um por vez, com até 20 MB. Arquivo repetido é recusado. O que é entregue direto na tarefa é só [conferido](#conferência-na-entrega) e não passa por esta fila. Depois que o robô lê, cada documento aparece com:
 
-- o cliente e a tarefa encontrados (*"Competência 10/2026 — tarefa DAS"*), ou **Sem tarefa aberta** / **Sem entrega sugerida**;
+- o cliente e a tarefa encontrados (*"Competência 10/2026 — tarefa DAS"*), ou **Sem entrega sugerida**;
 - **Valor e vencimento** lidos, e **Ver campos lidos** com tudo o que o robô extraiu;
 - avisos como **Possível duplicata de outro documento já enviado** ou **O robô não reconheceu este documento**.
 
-Se o robô errou a tarefa, **Trocar tarefa** (escolha o cliente e a tarefa). Confirmado, o documento é **entregue ao cliente** na tarefa. **Confirmar N sem pendência** entrega de uma vez todos os que o robô casou sem dúvida, e **Concluir N tarefas prontas** encerra as tarefas que ficaram com tudo entregue.
+Se o robô errou a tarefa, **Trocar tarefa** (escolha o cliente e a tarefa; cliente sem nenhuma aparece com **Sem tarefa aberta**). Confirmado, o documento é **entregue ao cliente** na tarefa. **Confirmar os N sem pendência** entrega de uma vez todos os que o robô casou sem dúvida, e **Concluir N tarefas prontas** encerra as tarefas que ficaram com tudo entregue.
 
-Documentos recusados ficam numa aba própria e podem ser reabertos (voltam para a fila).
+Para um documento que não deve ser entregue, **Recusar**: ele vai para a aba **Rejeitados**, de onde **Reabrir** traz de volta para a fila.
 
 ## Conferência na entrega
 Quando o [modelo de OS](/configuracoes/modelos-de-os/) ou a tarefa recorrente marca uma entrega com 🤖, o robô confere o arquivo na hora de entregar:
@@ -30,9 +30,9 @@ Quando o [modelo de OS](/configuracoes/modelos-de-os/) ou a tarefa recorrente ma
 
 Para um documento que o robô ainda não conhece (ex.: Recibo de Pagamento RH):
 
-1. **Novo modelo** e **Escolher PDF de amostra**.
-2. **Marcar âncoras** — clique em textos fixos que identificam esse layout (o título, um rótulo).
-3. Marque os campos: clique no campo (competência, valor, vencimento, ou **+ Campo customizado** — texto livre, valor em dinheiro, período trimestral) e depois no valor dele na amostra.
+1. **Novo modelo**: dê o **nome**, diga a **obrigação** e **Escolher PDF de amostra**.
+2. **Marcar âncoras** — clique em textos fixos que identificam esse layout (o título, um rótulo). Precisa de pelo menos uma.
+3. Marque os campos: clique no campo (CNPJ, competência, período trimestral, valor, vencimento) e depois no valor dele na amostra. **CNPJ** e **competência** (ou período) são obrigatórios. Em **+ Campo customizado** cabem data, valor em dinheiro e texto livre.
 4. **Salvar modelo**.
 
 Se a amostra também bater com outro modelo, o Tramita avisa: salvar pode fazer o robô parar de reconhecer automaticamente documentos do outro. **Arquivar** um modelo faz o robô deixar de usar aquele layout.

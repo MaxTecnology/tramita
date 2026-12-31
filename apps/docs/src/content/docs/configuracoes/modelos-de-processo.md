@@ -17,7 +17,7 @@ sidebar:
 Cada coluna tem:
 
 - **Título da coluna**.
-- **Efeito na situação** da tarefa que entra nela: **Fase (sem efeito no status)**, **Aberto**, **Iniciado**, **Com Impedimento**, **Desconsiderado** ou **Concluído**.
+- **Tipo** — o efeito na situação da tarefa que entra nela: **Fase (sem efeito no status)**, **Aberto**, **Iniciado**, **Com Impedimento**, **Desconsiderado** ou **Concluído**.
 - **Notificar cliente** — avisa o cliente quando uma tarefa entra na coluna.
 - **Documentos** — pedidos ao cliente quando uma tarefa entra na coluna (sem repetir se ela passar de novo pela mesma coluna).
 

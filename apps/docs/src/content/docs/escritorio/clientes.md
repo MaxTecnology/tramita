@@ -5,16 +5,16 @@ sidebar:
   order: 7
 ---
 
-**Clientes** (menu à esquerda) lista as empresas e pessoas que o escritório atende, com os departamentos e quem acompanha pelo portal. Busca por **nome, código, CPF ou CNPJ** (com ou sem pontuação) e filtro **Empresas (PJ) · Pessoas (PF)**. **Mostrar desativados** traz também os desativados, marcados como **Desativado**.
+**Clientes** (menu à esquerda) lista as empresas e pessoas que o escritório atende, com o documento, a cidade e o contato. Busca por **nome, código, CPF ou CNPJ** (com ou sem pontuação) e filtro **Empresas (PJ) · Pessoas (PF)**. **Mostrar desativados** traz também os desativados, marcados como **Desativado**.
 
 ## Novo cliente
-**Novo cliente** abre o cadastro em três abas. Cada aba mostra se está completa, e **Salvar** só libera com as três prontas.
+**Novo cliente** abre o cadastro em três abas. Um ponto vermelho marca a aba incompleta, e **Cadastrar** só libera com as três prontas (ao editar, o botão é **Salvar**).
 
 ### Empresa
 - **Pessoa Jurídica** ou **Pessoa Física**.
 - **Código (ERP)** — o código do cliente no seu sistema contábil. Obrigatório e único no escritório.
-- PJ: **CNPJ** com **Buscar CNPJ**, que preenche razão social, endereço e contato a partir da Receita (conferir antes de salvar). Também **Razão social**, **Inscrição Estadual**, **CEP**, **bairro**, **logradouro** e **número** (obrigatórios) e **complemento**.
-- PF: **CPF** (válido).
+- PJ: **CNPJ** com **Buscar CNPJ**, que preenche a razão social e o endereço a partir da Receita (conferir antes de salvar). Também **Razão social**, **Inscrição Estadual**, **CEP**, **bairro**, **logradouro** e **número** (obrigatórios) e **complemento**.
+- PF: **CPF** (válido) e, se tiver, **CEI/CAEPF**.
 - **Estado** e **Cidade** — obrigatórios para PF e PJ. Definem os vencimentos estaduais e municipais das [tarefas recorrentes](/configuracoes/tarefas-recorrentes/).
 - **WhatsApp da empresa (contato)**, **Telefone fixo** e **Observações internas** (visíveis só para o escritório).
 
@@ -47,4 +47,4 @@ Clicar no nome abre o cliente para editar — inclusive um desativado, para corr
   Antes de confirmar, a tela mostra o que ainda está em aberto: tarefas, guias não pagas e solicitações sem resposta. **Depois de desativar, nada mais sai para o cliente**: nenhum aviso, documento, pedido ou comentário. Se falta uma última guia, envie antes. O escritório ainda conclui ou desconsidera as tarefas que ficaram abertas. Tentar enviar algo mostra *"Cliente desativado. Reative para enviar."* O convite de quem for cadastrado no portal enquanto o cliente está desativado espera e sai quando ele for reativado.
 - **Reativar** — o cliente volta a receber avisos, o portal volta a funcionar por completo e as tarefas recorrentes voltam a ser geradas **a partir do mês atual**, mesmo que a reativação seja só para enviar um documento. Os meses em que ficou desativado não são gerados.
 
-Tirar um departamento de um cliente é recusado se ainda houver trabalho aberto dele naquele departamento. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/configuracoes/assinatura/)).
+Tirar um departamento de um cliente é recusado se ainda houver, naquele departamento, trabalho aberto, tarefa recorrente vinculada ou solicitação sem resposta. O número de clientes ativos é limitado pelo plano do escritório ([Assinatura](/configuracoes/assinatura/)).

@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-**Configurações › Assinatura** (Admin) mostra o **plano atual**, quantos **clientes ativos** o escritório tem frente ao limite do plano e o **histórico** da assinatura (criada, ativada, pagamento confirmado ou falhou, carência, plano alterado, suspensa, cancelada).
+**Configurações › Assinatura** (Admin) mostra o **plano atual**, quantos **clientes ativos** o escritório tem frente ao limite do plano e o **histórico** da assinatura (criada, ativada, pagamento confirmado ou falhou, carência, plano alterado, suspensa, cancelada). No período de teste, a tela mostra até quando ele vai.
 
 - **Trocar plano** — escolha outro plano em **Selecionar**.
 - **Limite de clientes** — com o limite atingido, cadastrar ou reativar um cliente é recusado. Desative clientes que saíram ou troque de plano.

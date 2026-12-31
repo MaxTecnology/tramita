@@ -5,9 +5,11 @@ sidebar:
   order: 4
 ---
 
-**Enviar documentos** mostra o que o escritório pediu para a empresa, organizado **por mês** (competência). O mês atual abre primeiro; o seletor de mês diz quantos faltam em cada um.
+**Enviar documentos** mostra o que o escritório pediu para a empresa, organizado **por mês** (competência). O mês atual abre primeiro; se ele não tem nenhum pedido, abre o mês mais recente com pendência. O seletor de mês diz quantos faltam em cada um.
 
-Os pedidos vêm agrupados pelo trabalho a que pertencem (a obrigação do mês, uma ordem de serviço, um processo).
+Os pedidos vêm agrupados pelo trabalho a que pertencem: a obrigação do mês ou uma ordem de serviço. Os de um **processo** são enviados dentro dele, na aba **Documentos** da tarefa; aqui, um aviso diz quantos são e leva até lá.
+
+Arquivos que esperam o "de acordo" do cliente também aparecem aqui. Veja [Aprovar um arquivo](/portal/processos/#aprovar-um-arquivo).
 
 ## Situação de cada documento
 
@@ -22,7 +24,9 @@ Os pedidos vêm agrupados pelo trabalho a que pertencem (a obrigação do mês, 
 Uma tarefa que o escritório **desconsiderou** (por exemplo, o mês sem movimento) sai desta tela e não conta mais como pendente. Uma tarefa que o escritório **concluiu** continua aparecendo, marcada **Encerrada pelo escritório**: o que ainda estava pendente aparece como **Não precisa mais enviar**, sem botões.
 
 ## Enviar
-Clique em **Enviar arquivo** no pedido. Se não existe esse documento no mês, **Nada a enviar** avisa o escritório — ele ainda pode discordar e pedir o arquivo.
+Clique em **Enviar arquivo** no pedido. Se não existe esse documento no mês, **Nada a enviar** avisa o escritório — ele ainda pode discordar e pedir o arquivo. Marcou por engano? **Desfazer** volta o pedido para Pendente.
+
+São aceitos PDF, imagem, Word, Excel, TXT, CSV, XML, OFX e ZIP, com até **20 MB** por arquivo.
 
 O arquivo enviado aparece num cartão com o nome, o tamanho e a hora do envio, e **Abrir** para conferir.
 

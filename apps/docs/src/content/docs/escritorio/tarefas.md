@@ -19,7 +19,7 @@ Sempre à vista:
 
 - **Minhas · Meu departamento · Todas** — de quem são as tarefas ([o que cada perfil vê](/comeco/perfis/#o-filtro-minhas--meu-departamento--todas)).
 - **Busca** — por título, nome ou código do cliente.
-- **Situação** — começa em **Pendentes** (abertas, iniciadas e com impedimento: tudo o que ainda precisa de alguém). Também dá para ver **Todos** ou uma situação só. No Kanban esse filtro some, porque cada coluna já é uma situação.
+- **Status** — começa em **Pendentes** (abertas, iniciadas e com impedimento: tudo o que ainda precisa de alguém). Também dá para ver **Todos** ou uma situação só. No Kanban esse filtro some, porque cada coluna já é uma situação.
 - **Período** — **Este mês**, **Mês passado** ou **Personalizado** (de/até). "Este mês" mostra também as tarefas sem data e as **atrasadas de meses anteriores** que continuam abertas, para nada ficar esquecido.
 
 No botão **Filtros**: **Cliente**, **Colaborador**, **Departamento** e **Tipo de tarefa** (uma tarefa recorrente específica, por exemplo só o DAS). O que estiver escolhido aparece como etiqueta embaixo da barra; clicar na etiqueta tira o filtro. **Limpar filtros** volta tudo ao padrão.
@@ -84,7 +84,7 @@ O que já aconteceu numa tarefa fica guardado, como prova para o futuro. Por iss
 - **Reconsiderar** traz de volta uma tarefa desconsiderada, também com motivo. Só o **Admin** pode. Se outra tarefa foi gerada no lugar dela, não dá para reconsiderar enquanto a nova existir; a tarefa mostra o link da outra.
 
 ## Assumir uma tarefa
-Ao abrir a tarefa de um colega, a gaveta avisa *Esta tarefa está com outro colaborador* e oferece **Assumir**. O colega recebe um aviso.
+Ao abrir a tarefa de um colega, a gaveta avisa *Esta tarefa está com outro colaborador* e oferece **Assumir**. O colega recebe um aviso. O Colaborador só assume se tiver **Ver o trabalho dos colegas do departamento** marcado no cadastro, e só tarefas dos departamentos dele.
 
 Para cobrir uma ausência de uma vez: em **Filtros › Colaborador**, escolha a pessoa (com o filtro em **Meu departamento**). Aparece **Assumir todas as abertas de *nome***.
 

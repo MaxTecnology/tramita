@@ -10,7 +10,7 @@ sidebar:
 ## Campos do modelo
 
 ### Identificação
-- **Nome** (ex.: Recálculo de DAS), **Departamento** e **Prioridade**.
+- **Nome** (ex.: Recálculo de DAS), **Descrição**, **Departamento** e **Prioridade**.
 - **Prazo interno (dias úteis)** — de 1 a 365. Vazio = sem prazo.
 
 ### Onde é usada
@@ -25,8 +25,10 @@ Marque um ou os dois:
 - **Ativo** — inativo não aparece para abrir novas OS.
 
 ### Documentos
-- **Documentos a cobrar do cliente** (ex.: Extrato bancário) — viram pedidos em [Enviar documentos](/portal/enviar-documentos/) no portal.
-- **Documentos a entregar ao cliente** (ex.: Guia recalculada) — o que o escritório entrega. O 🤖 numa entrega indica o [modelo de documento](/escritorio/leitura-de-documentos/) que o robô reconhece para conferi-la.
+- **Documentos a cobrar do cliente** (ex.: Extrato bancário) — viram pedidos no portal: em [Enviar documentos](/portal/enviar-documentos/), na OS avulsa, ou dentro do processo.
+- **Documentos a entregar ao cliente** (ex.: Guia recalculada) — o que o escritório entrega. Marque **guia** quando é uma guia de pagamento. O 🤖 numa entrega indica o [modelo de documento](/escritorio/leitura-de-documentos/) que o robô reconhece para conferi-la.
 
 ## A lista
 Mostra onde cada modelo é usado (**Avulsa**, **Só em processos**, **Avulsa e em processos**), o prazo interno e **Robô confere a entrega**. **Excluir** um modelo já usado o desativa em vez de apagar — o histórico continua.
+
+Para cadastrar muitos de uma vez, use a [importação por planilha](/escritorio/importar-tarefas-e-os/).

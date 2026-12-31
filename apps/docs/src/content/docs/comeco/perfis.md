@@ -11,6 +11,7 @@ Todo mundo entra pelo mesmo endereço, [tramita.autohubs.com.br](https://tramita
 |---|:---:|:---:|:---:|
 | Dashboard, Processos, Ordens de Serviço, Tarefas | ✓ | ✓ | ✓ |
 | Solicitações, Leitura de Documentos, Guias não pagas | ✓ | ✓ | ✓ |
+| Abrir processo, enviar PDF à Leitura de Documentos, cancelar solicitação aprovada | ✓ | ✓ | — |
 | Clientes (cadastro, departamentos, acesso ao portal) | ✓ | ✓ | — |
 | Usuários (cadastrar a equipe, perfis, senhas) | ✓ | — | — |
 | Configurações | todas | só Acessos ao portal | — |

@@ -1,19 +1,35 @@
 # Débito Técnico — Tramita
 
-## Portal novo: ajustes pequenos (2026-12-27)
+O que depende do Max ou espera data está em `docs/pendencias.md`.
 
-Achados da última revisão, sem perda de dado nem exposição:
+## Plano e cobrança: trocar de plano não muda a cobrança (2026-12-30)
 
-- **Mensagem que chega com a conversa já aberta** em Enviar, em Solicitações ou na tarefa do processo aparece na tela, mas
-  continua contada como não lida até fechar e abrir de novo. Em Conversas já é tratado. Caminho: chamar
-  `useReadConversation` de dentro do `Comments` (papel CLIENT), pelo id da última mensagem do escritório.
-- **Rascunho de "Pedir guia atualizada"** volta ao campo se a pessoa envia, troca de empresa e volta sem sair da
-  conversa. Caminho: limpar o rascunho no envio.
-- **`useReadConversation`** recarrega os contadores mesmo quando não havia nada a ler (`count: 0`).
-- **Teste e2e "sem logo, o cliente volta a ver o nome"** pode passar antes de `GET /portal/office` responder.
-  Caminho: esperar a resposta, conferir `logoUrl` nulo e o nome no menu.
-- **Processo sem tarefa visível** aparece em Processos, mas não em "Processos em andamento" do Início (igual à
-  contagem da API). Decidir se conta.
+Encontrado ao conferir o guia. **Trocar plano** muda o plano no Tramita, mas não muda o valor da assinatura no Asaas nem
+confere se os clientes ativos cabem no plano novo. Desde 2026-12-30 a troca fica registrada no histórico. Falta decidir:
+quando o valor novo passa a valer (na hora ou no próximo vencimento) e se um plano menor que o uso atual é recusado.
+Resolver antes de um escritório novo assinar pelo sistema.
+
+## Decisões de produto em aberto (2026-12-30)
+
+- **Produtividade não segue o departamento:** o Gerente vê os números e os nomes de todos os departamentos, enquanto no
+  resto do sistema ele só enxerga os dele (`GET /dashboard/productivity` e `/dashboard/team-members` não usam o escopo).
+- **OS que espera outra já aparece no portal,** sem dizer que está aguardando; só o aviso ao cliente espera a liberação.
+  Esconder até liberar, mostrar como "aguardando" ou deixar assim (o guia descreve o comportamento atual).
+
+## Notas de baixa prioridade (2026-12-30)
+
+- O push não confere de novo se o escritório continua ativo quando um envio é repetido.
+- A lista do sino não refiltra avisos antigos se a pessoa perde o acesso a um departamento. Abrir o aviso é recusado.
+- `native-versions.test.ts` (aplicativo) não enxerga uma biblioteca nativa duplicada dentro de outra.
+- `scripts/ci-local.sh` espera 2 s fixos ao desligar os processos; numa máquina muito lenta pode sobrar um.
+
+## ~~Portal novo: ajustes pequenos (2026-12-27)~~ (resolvido em 2026-12-30)
+
+- Mensagem que chega com a conversa aberta conta como lida em todas as telas: a leitura fica dentro do `Comments` e acontece a
+  cada carga. Pelo id da última mensagem não funcionaria: a tela recarrega antes de o aviso do sino existir.
+- O rascunho de "Pedir guia atualizada" é limpo no envio, e os contadores só recarregam quando havia algo a ler.
+- O e2e "sem logo" espera a resposta de `/portal/office`.
+- **Processo sem tarefa visível** (decidido): continua fora do Início, que mostra só o que dá para acompanhar, igual à contagem da API.
 
 ## Blindagem de produção (2026-12-19)
 
@@ -904,15 +920,10 @@ Com só a TechBR usando, o WhatsApp fica como está. Retomar antes de entrar um 
 recorrentes e convites em lote saem em massa e podem bloquear o número. Plano pronto em
 `docs/superpowers/plans/2026-12-26-controle-envio-whatsapp.md`. O aplicativo com push vem antes.
 
-## Tela de Notificações: casos raros aceitos (2026-12-26)
+## ~~Tela de Notificações: casos raros aceitos (2026-12-26)~~ (resolvido em 2026-12-30)
 
-Para quando a tela for mexida (push como terceiro canal):
-- Se o salvamento gravar, a resposta se perder **e** a releitura também falhar, a mudança segue como pendente. Se outro
-  administrador mudar a mesma opção antes do próximo salvar, esta tela desfaz a escolha dele. O comentário no `onError`
-  diz "locked until read again", o que só vale quando a releitura dá certo.
-- `Notifications.test.tsx`: "saved but the answer was lost" prova a trava e o descarte da remoção do token, não o descarte das
-  outras opções. Falta simular outro administrador depois de destravar e esperar o valor dele aparecer.
-- O axios do web não tem `timeout`: um salvamento pendurado trava o formulário até a pessoa sair da tela.
+O salvamento tem limite de 30 s. Se a resposta se perder e a releitura também falhar, a tela fica travada e pede para ler de
+novo antes de continuar, em vez de seguir com uma mudança que ninguém sabe se gravou.
 
 ## Login: pontos da auditoria de 2026-12-27 que ficaram
 
