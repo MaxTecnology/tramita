@@ -35,8 +35,8 @@ export const SYSTEM_DOCS: RouteDocs = {
   'GET /requests/stream': { summary: 'Novas solicitações em tempo real', description: STREAM },
 
   'GET /dashboard/metrics': { summary: 'Números do painel: tarefas abertas, atrasadas, concluídas' },
-  'GET /dashboard/team-members': { summary: 'Pessoas para filtrar o painel' },
-  'GET /dashboard/productivity': { summary: 'Produtividade da equipe no período', querystring: productivityQuerySchema },
+  'GET /dashboard/team-members': { summary: 'Pessoas para filtrar o painel', description: 'O Gerente recebe as pessoas dos departamentos dele.' },
+  'GET /dashboard/productivity': { summary: 'Produtividade da equipe no período', description: 'O Gerente recebe os números dos departamentos dele; o Colaborador, só os próprios.', querystring: productivityQuerySchema },
 
   'POST /document-reader/upload': { summary: 'Enviar documentos para o robô ler', description: 'O robô identifica cliente, obrigação e competência e sugere a tarefa.', upload: { file: 'PDF de até 20 MB.' } },
   'GET /document-reader/fila': { summary: 'Fila de revisão do robô', querystring: filaQuerySchema },

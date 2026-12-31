@@ -21,7 +21,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/team-members', {
     preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER')],
   }, async (request, reply) => {
-    return reply.send(await getTeamMembers(request.user.organizationId!))
+    return reply.send(await getTeamMembers(request.user.organizationId!, await getStaffScope(request)))
   })
 
   app.get('/productivity', {
@@ -42,6 +42,6 @@ export async function dashboardRoutes(app: FastifyInstance) {
       departmentId: query.departmentId,
       userId: forcedUserId,
       boardType: query.boardType,
-    }))
+    }, await getStaffScope(request)))
   })
 }

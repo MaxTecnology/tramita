@@ -5,6 +5,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { OSIndicators } from '@/components/shared/StageTimesPanel'
 import { useAuth } from '@/hooks/useAuth'
+import { useMyScope } from '@/hooks/useMyScope'
 import { FailedGenerationsAlert } from '@/components/FailedGenerationsAlert'
 import { UnpaidGuidesCard } from '@/components/UnpaidGuidesCard'
 import { Input } from '@/components/ui/input'
@@ -283,7 +284,9 @@ function ProductivityTab() {
     queryFn: () => api.get('/departments').then((r) => r.data),
     enabled: isManagerOrAdmin,
   })
-  const { data: departments = [] } = departmentsQuery
+  // A manager only gets the numbers of their own departments (the API enforces it)
+  const me = useMyScope()
+  const departments = (departmentsQuery.data ?? []).filter((d) => me?.role !== 'ORG_MANAGER' || me.departments.some((mine) => mine.id === d.id))
 
   const teamMembersQuery = useQuery<{ id: string; name: string }[]>({
     queryKey: ['dashboard-team-members'],
