@@ -7,9 +7,9 @@ sidebar:
 
 **Configurações › Motivos de atraso** (Admin) mantém a lista que aparece quando alguém conclui uma [OS](/escritorio/ordens-de-servico/#concluir-fora-do-prazo) ou um [processo](/escritorio/processos/#prazo-e-atraso-do-processo) **depois do prazo interno**. O tempo esperando o cliente não conta: um atraso aqui é do escritório.
 
-Exemplos: *Sistema da prefeitura fora do ar*, *Acúmulo de demandas*, *Erro refeito*.
+A lista já vem com *Aguardando órgão público*, *Retrabalho interno*, *Volume de trabalho* e *Outro* (que pede observação). Acrescente os seus, por exemplo *Sistema da prefeitura fora do ar*.
 
-- **Adicionar motivo** — nome e, se for o caso, **Pede observação** (a pessoa precisa escrever um detalhe ao escolher esse motivo, como em "Outro").
-- **Remover** — um motivo já usado é desativado em vez de apagado (o histórico continua).
+- **Adicionar motivo** — só o nome. Depois, na lista, ligue **Pede observação** se a pessoa precisar escrever um detalhe ao escolher esse motivo.
+- **Remover** — um motivo já usado é desativado em vez de apagado (o histórico continua). **Reativar** traz de volta.
 
-Ao informar o motivo, a pessoa pode marcar **Usar este motivo nas próximas OS atrasadas** para não ter que escolher de novo a cada OS.
+Ao concluir **várias OS de uma vez** na [Leitura de documentos](/escritorio/leitura-de-documentos/), a pessoa pode marcar **Usar este motivo nas próximas OS atrasadas** para não escolher de novo a cada OS.

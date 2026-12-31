@@ -5,10 +5,11 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { cn, mensagemDeErro } from '@/lib/utils'
 import { AlertTriangle, Clock, CheckCircle2, Check } from 'lucide-react'
 import { formatPrice } from '@/lib/money'
 import { LoadError } from '@/components/ui/load-error'
+import { askConfirm } from '@/components/ui/app-dialogs'
 
 interface Plan { id: string; name: string; maxClients: number; priceMonthly: number }
 interface HistoryItem { id: string; event: string; amount: number | null; createdAt: string }
@@ -16,6 +17,8 @@ interface SubscriptionData {
   subscriptionStatus: string
   trialEndsAt: string | null
   gracePeriodEndsAt: string | null
+  billingMode: 'ASAAS' | 'MANUAL'
+  asaasSubscriptionId: string | null
   plan: Plan
   clientsCount: number
   subscriptionHistory: HistoryItem[]
@@ -84,8 +87,15 @@ export default function OrgSubscription() {
       qc.invalidateQueries({ queryKey: ['org', 'subscription'] })
       setShowChangePlan(false)
     },
-    onError: () => toast.error('Erro ao alterar plano'),
+    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao alterar plano')),
   })
+  async function choosePlan(plan: Plan) {
+    // Only a subscription in Asaas has a value to change
+    const price = data?.billingMode !== 'ASAAS' || !data.asaasSubscriptionId
+      ? 'O valor é combinado com a AutoHubs.'
+      : `O valor passa a ser ${formatPrice(plan.priceMonthly)} por mês nas próximas cobranças. As cobranças já emitidas continuam com o valor atual.`
+    if (await askConfirm({ title: `Trocar para o plano ${plan.name}?`, description: price, confirmLabel: 'Trocar plano' })) changePlanMutation.mutate(plan.id)
+  }
 
   if (!isAuthenticated || user?.role !== 'ORG_ADMIN') return null
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>
@@ -173,6 +183,7 @@ export default function OrgSubscription() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {plans.map((plan) => {
               const isCurrent = plan.id === data.plan.id
+              const tooSmall = !isCurrent && data.clientsCount > plan.maxClients
               return (
                 <div
                   key={plan.id}
@@ -189,17 +200,21 @@ export default function OrgSubscription() {
                     {formatPrice(plan.priceMonthly)}
                     <span className="text-xs font-normal text-muted-foreground">/mês</span>
                   </p>
-                  <p className="text-xs text-muted-foreground mb-4">Até {plan.maxClients} clientes</p>
+                  <div className="mb-4 space-y-1 text-xs text-muted-foreground">
+                    <p>Até {plan.maxClients} clientes</p>
+                    {tooSmall && <p className="text-warning-text">Seu escritório tem {data.clientsCount} clientes ativos.</p>}
+                  </div>
                   <Button
                     size="sm"
+                    aria-label={isCurrent ? undefined : `Selecionar o plano ${plan.name}`}
                     className={cn(
                       'w-full mt-auto',
                       isCurrent
                         ? 'bg-neutral-bg text-muted-foreground cursor-default hover:bg-neutral-bg'
                         : 'bg-accent hover:bg-accent-hover text-accent-foreground',
                     )}
-                    onClick={() => !isCurrent && changePlanMutation.mutate(plan.id)}
-                    disabled={isCurrent || changePlanMutation.isPending}
+                    onClick={() => void choosePlan(plan)}
+                    disabled={isCurrent || tooSmall || changePlanMutation.isPending}
                   >
                     {isCurrent ? 'Plano atual' : changePlanMutation.isPending ? 'Alterando...' : 'Selecionar'}
                   </Button>

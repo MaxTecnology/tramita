@@ -6,6 +6,7 @@ import { X, Pencil, Paperclip, MessageSquare, Clock, Trash2, FileCheck, Stamp, C
 import { api } from '@/lib/api'
 import { UPLOAD_ACCEPT } from '@/lib/upload'
 import { cn, mensagemDeErro } from '@/lib/utils'
+import { waitsForAnotherOS } from '@/lib/os'
 import { Button } from '@/components/ui/button'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import { Comments } from '@/components/shared/Comments'
@@ -21,7 +22,6 @@ import { withDelayReason, registerDelayReason } from './task-documents/delayReas
 import { DeadlineChip } from './DeadlineChip'
 import { ProtocolOfficeCard } from './task-documents/ProtocolOfficeCard'
 import { AddDeliverableForm } from './task-documents/AddDeliverableForm'
-import { useReadConversation } from '@/components/portal/useReadConversation'
 import { PortalApproval } from '@/components/portal/PortalApproval'
 import type { Approval } from './approvals'
 import { ApprovalsSection, useTaskApprovals } from './task-documents/ApprovalsSection'
@@ -140,6 +140,8 @@ export const CLIENT_STATUS_LABEL: Record<Task['status'], string> = {
   DISREGARDED: 'Cancelado',
   BLOCKED: 'Com pendência',
 }
+// Waiting for another task: not which one, it may be internal to the office
+export const CLIENT_WAITING_LABEL = 'Aguardando outra etapa'
 
 export const STATUS_COLOR: Record<Task['status'], string> = {
   OPEN: 'bg-neutral-bg text-muted-foreground',
@@ -166,7 +168,6 @@ const documentsEndpoint = (taskId: string, role: DrawerRole) =>
 export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, initialTab = 'comments', onClose }: Props) {
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>(initialTab)
-  useReadConversation('task', role === 'CLIENT' && tab === 'comments' ? task.id : null)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(task.title)
   // Follow changes that arrive while the drawer is open (SSE, refetch) unless the person is editing
@@ -209,7 +210,7 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
   const { departments, query: servedQuery } = useServedDepartments(isStaff ? clientId : undefined)
 
   // OS waiting for another one: no status change until it is released (the manager may release early)
-  const waitingDependency = !!task.osModelId && !task.releasedAt && isOpen
+  const waitingDependency = waitsForAnotherOS(task)
   const canReleaseEarly = role === 'ORG_ADMIN' || role === 'ORG_MANAGER'
   const releaseMutation = useMutation({
     mutationFn: (reason: string) => api.post(`/tasks/${task.id}/release`, { reason }),
@@ -619,12 +620,12 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
             )}
 
             {/* Where the task stands: approval, internal deadline, waiting for another OS */}
-            {(awaitingApproval || (task.osModel && task.deadline) || waitingDependency || (task.delayReasonPending && canEdit)) && (
+            {(awaitingApproval || (task.osModel && task.deadline) || (waitingDependency && isStaff) || (task.delayReasonPending && canEdit)) && (
               <div className="flex flex-wrap items-center gap-2">
                 {awaitingApproval && (
                   <span className="inline-flex rounded-full bg-warning-bg px-2.5 py-0.5 text-xs font-medium text-warning-text">Aguardando aprovação do cliente</span>
                 )}
-                {waitingDependency && (
+                {waitingDependency && isStaff && (
                   <DeadlineChip deadline={task.deadline ?? { state: 'WAITING_DEPENDENCY', officeBusinessDays: 0, clientBusinessDays: 0 }} waitingFor={task.waitingFor?.join(', ')} />
                 )}
                 {waitingDependency && canReleaseEarly && (
@@ -658,6 +659,11 @@ export function TaskDrawer({ task, currentUserId, role, boardDueDate, clientId, 
 
             {/* The fields of the task, each with its name */}
             <ul aria-label="Dados da tarefa" className="grid grid-cols-2 gap-x-4 gap-y-3">
+              {waitingDependency && !isStaff && (
+                <DrawerField label="Status">
+                  <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', STATUS_COLOR.OPEN)}>{CLIENT_WAITING_LABEL}</span>
+                </DrawerField>
+              )}
               {!waitingDependency && (
                 <DrawerField label="Status" htmlFor={canEdit && !statusLocked ? 'task-status' : undefined}>
                   {statusLocked ? (

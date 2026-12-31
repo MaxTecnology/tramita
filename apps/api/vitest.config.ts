@@ -7,6 +7,7 @@ export default defineConfig({
     environment: 'node',
     // Real database and bcrypt in every test: the default 5 s is tight on a loaded machine (CI, shards)
     testTimeout: 15_000,
+    hookTimeout: 15_000, // the cleanup after each test empties the same database
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     fileParallelism: false,

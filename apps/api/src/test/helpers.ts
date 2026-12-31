@@ -5,12 +5,12 @@ import type { LoginResponse } from '@/modules/auth/auth.types'
 import { createRequest } from '@/modules/requests/requests.service'
 import { createAssignment } from '@/modules/recurring-templates/recurring-templates.service'
 
-export async function createTestPlan(overrides?: Partial<{ name: string; maxClients: number }>) {
+export async function createTestPlan(overrides?: Partial<{ name: string; maxClients: number; priceMonthly: number }>) {
   return prisma.plan.create({
     data: {
       name: overrides?.name ?? 'Test Plan',
       maxClients: overrides?.maxClients ?? 50,
-      priceMonthly: 197.0,
+      priceMonthly: overrides?.priceMonthly ?? 197.0,
       features: { pdf: true, sse: true, attachments: true },
       isActive: true,
     },

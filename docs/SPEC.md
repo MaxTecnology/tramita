@@ -248,8 +248,8 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 
 ### GET `/org/settings` — dados da organização + plano atual + uso
 ### PATCH `/org/settings` — atualizar nome, email, telefone
-### GET `/org/subscription` — status Asaas, próxima cobrança, histórico
-### POST `/org/subscription/change-plan` — `{ "planId": "string" }`
+### GET `/org/subscription` — situação, plano, `billingMode`, clientes ativos e histórico
+### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura para as próximas cobranças (as já emitidas não mudam); se o Asaas recusa ou não responde → 502, o plano não muda e o valor anterior é mandado de volta. Assinatura cancelada → 409. Até 10 trocas por hora por escritório. Acordo direto (`billingMode = MANUAL`): não toca na cobrança
 ### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
 ### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
 ### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome
@@ -378,9 +378,9 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 
 ## Boards
 
-### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas
+### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas, nem o responsável pelo processo
 ### GET `/boards/:id` — board com colunas e tarefas ordenadas por position
-### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_
+### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_ — o Colaborador só abre processo ao aprovar uma solicitação (`POST /requests/:id/approve`)
 ```json
 { "title": "string", "description": "string?", "clientId": "string", "processTemplateId": "string?" }
 ```
@@ -644,6 +644,7 @@ ou
 { "mode": "NEW_BOARD" }
 ```
 → `EXISTING_BOARD`: cria a tarefa direto na coluna informada de um board já existente do cliente
+→ A solicitação fica reservada enquanto é aprovada: outra aprovação, rejeição, pedido de informação ou cancelamento ao mesmo tempo → 409. `EXISTING_BOARD` só aceita processo do cliente que pediu (404)
 → `NEW_BOARD`: cria um board novo pro cliente antes de criar a tarefa — se a `Request` tiver `processTemplateId` (escolhido pelo cliente em `POST /portal/requests`, a partir do catálogo `GET /portal/services`), o board nasce com as colunas desse template (igual a `POST /boards` com `processTemplateId`) e o título do board vira `"<codigo do cliente> - <nome do cliente> — <nome do template>"`; sem `processTemplateId`, o board nasce com as 3 colunas padrão e o título é o próprio título da Solicitação
 ### POST `/requests/:id/reject` _(ORG_ADMIN | ORG_MANAGER)_
 ```json
@@ -736,7 +737,7 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 
 **Abrir**
 ### POST `/os` `{ osModelId, clientId, competence?: 'AAAA-MM', assigneeId?, dueDate? }` → tarefa da OS (201). 422 `'Informe a competência'`, `'Essa OS é só de processo'`, `'Modelo de OS inativo'`; 404 `'Cliente não encontrado'` fora do escopo.
-### POST `/boards` com `processTemplateId` (+ `competence?`) cria o processo e uma OS por item (OS com dependência nasce com `releasedAt = null`). POST `/boards/:id/os` `{ osModelId, columnId, dependsOnTaskIds?, competence?, assigneeId?, dueDate? }` adiciona OS ao processo. Abrir processo revalida os modelos dos itens (422 `'Modelo de OS inativo'`, `'Essa OS não é usada em processos'`), sem deixar board vazio. Os boards `SERVICE_SYSTEM` e `RECURRING_SYSTEM` são únicos por cliente (índices parciais `boards_client_service_system_key` e `boards_client_recurring_system_key`). Streams SSE reconferem a cada minuto se a pessoa continua ativa (e, no processo, o acesso a ele). O cliente recebe `TASK_CREATED` de uma OS que aguarda outra só quando ela é liberada. Na web, "Novo Processo" escolhe o modelo (pede a competência quando alguma OS do modelo é de um período) e o board do processo tem "Adicionar OS" (modelos usados em processos, coluna e OS que ela espera).
+### POST `/boards` com `processTemplateId` (+ `competence?`) cria o processo e uma OS por item (OS com dependência nasce com `releasedAt = null`). POST `/boards/:id/os` `{ osModelId, columnId, dependsOnTaskIds?, competence?, assigneeId?, dueDate? }` adiciona OS ao processo. Abrir processo revalida os modelos dos itens (422 `'Modelo de OS inativo'`, `'Essa OS não é usada em processos'`), sem deixar board vazio. Os boards `SERVICE_SYSTEM` e `RECURRING_SYSTEM` são únicos por cliente (índices parciais `boards_client_service_system_key` e `boards_client_recurring_system_key`). Streams SSE reconferem a cada minuto se a pessoa continua ativa (e, no processo, o acesso a ele). O cliente recebe `TASK_CREATED` de uma OS que aguarda outra só quando ela é liberada; até lá o portal e o aplicativo a mostram como "Aguardando outra etapa" (`osModelId` com `releasedAt` nulo; `waitingFor` nunca vai ao cliente). Na web, "Novo Processo" escolhe o modelo (pede a competência quando alguma OS do modelo é de um período) e o board do processo tem "Adicionar OS" (modelos usados em processos, coluna e OS que ela espera).
 
 **Prazo, pausa, dependência**
 - Meta (`targetDate`) = `releasedAt` + `deadlineBusinessDays` + dias úteis pausados. Pausa (`TaskPause`) enquanto houver documento obrigatório do cliente `PENDING`/`REJECTED` ou aprovação do cliente pendente (`UPLOADED` não pausa) — inclusive a OS que já nasce liberada pedindo documento (nasce pausada). Processo: `BoardPause` quando todas as OS liberadas e abertas estão pausadas; meta do processo = abertura + prazo + pausas; `completedAt` quando todas as tarefas terminam.
@@ -746,14 +747,14 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 - Listas trazem `deadline: { state: NONE|ON_TIME|DUE_SOON|LATE|PAUSED|WAITING_DEPENDENCY|DONE, businessDaysLeft?, businessDaysLate?, pausedSinceDays?, officeBusinessDays, clientBusinessDays }` (GET `/tasks`, `/boards`, `/boards/:id` — tarefas e processo) e `waitingFor: string[]`.
 
 **Motivo de atraso**
-### `/delay-reasons` — GET (cria os padrões na primeira leitura: Aguardando órgão público, Retrabalho interno, Volume de trabalho, Outro com observação), POST/PATCH/DELETE (ORG_ADMIN; usado → desativa).
+### `/delay-reasons` — GET (cria os padrões na primeira leitura: Aguardando órgão público, Retrabalho interno, Volume de trabalho, Outro com observação), POST/PATCH/DELETE (ORG_ADMIN; usado → desativa; `PATCH { isActive: true }` reativa).
 - PATCH `/tasks/:id` com `status: DONE` e `/tasks/:id/move` para coluna de conclusão aceitam `delayReasonId`, `delayNote`, `processDelayReasonId`, `processDelayNote`. OS atrasada sem motivo → 422 `'Informe o motivo do atraso'`; última OS de processo atrasado → 422 `'Informe o motivo do atraso do processo'`; motivo com observação obrigatória → 422 `'Descreva o motivo'`. Conclusão automática não bloqueia: `delayReasonPending = true`.
 - PATCH `/tasks/:id/delay-reason` e `/boards/:id/delay-reason` `{ delayReasonId, delayNote? }` registram antes ou resolvem pendente (escopo de escrita da carteira: fora dela → 404). Histórico `delay_reason_set` / `process_delay_reason_set`. Na web, um processo concluído com atraso sem motivo (fechou sozinho) mostra "Processo concluído com atraso — registrar o motivo" no cabeçalho.
 
 **Listas e indicadores**
 ### GET `/os?clientId&osModelId&assigneeId&departmentId&boardId&situation&search` — OS (avulsas e de processo) com `deadline`, `process`, `link`; atrasadas primeiro; escopo de Tarefas.
 ### GET `/boards/:id/stage-times` → `{ columns: {columnId,title,totalBusinessDays,avgBusinessDays}[], os: {taskId,title,officeBusinessDays,clientBusinessDays,state}[] }` (histórico `moved_to` com `fromColumnId`/`toColumnId`; registros antigos sem id casam pelo título).
-### GET `/dashboard/os?from=AAAA-MM-DD&to=AAAA-MM-DD` → `{ delaysByReason, pendingReasons, byModel: {kind,id,name,count,avgOfficeBusinessDays,avgClientBusinessDays,lateCount}[] }`.
+### GET `/dashboard/os?from=AAAA-MM-DD&to=AAAA-MM-DD` → `{ delaysByReason, pendingReasons, byModel: {kind,id,name,count,avgOfficeBusinessDays,avgClientBusinessDays,lateCount}[] }`. Gerente: só OS dos departamentos dele e processos com alguma tarefa deles.
 
 **Portal e solicitações**
 ### GET `/portal/services?clientId=` → `{ kind: 'OS'|'PROCESS', id, name, description, departmentId, requiresCompetence }[]` (OS avulsas e processos com `clientCanRequest` dos departamentos do usuário).

@@ -2,9 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, expect, it } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from 'sonner'
+import { api } from '@/lib/api'
 import { server } from '@/test/server'
 import Notifications from './Notifications'
 
@@ -230,4 +231,53 @@ it('a change stays even if another admin made the same one and then undid it', a
   reread()
   await screen.findByText('b.mp3')
   expect(moved).toHaveAttribute('aria-checked', 'false')
+})
+
+it('saved but the answer and the new reading were lost: locked until the settings are read, keeping what another admin chose', async () => {
+  const sent: unknown[] = []
+  let down = true
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  server.use(
+    http.get(`${API}/notifications/config`, () => (down ? HttpResponse.json({}, { status: 502 }) : HttpResponse.json(config()))),
+    http.patch(`${API}/notifications/config`, async ({ request }) => { sent.push(await request.json()); return HttpResponse.json({ message: 'Falhou' }, { status: 502 }) }),
+  )
+  await userEvent.click(moved)
+  await save()
+  await screen.findByText('Falhou')
+  const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+  expect(moved).toBeDisabled()
+  expect(screen.getByLabelText('Bearer Token')).toBeDisabled()
+  down = false
+  taskMoved = false // it had been saved
+  await userEvent.click(retry)
+  await waitFor(() => expect(moved).toBeEnabled())
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+  taskMoved = true // another admin, after that
+  sound = 'alerta.mp3'
+  expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('switch', { name: 'Habilitar WhatsApp' }))
+  await save()
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]).toEqual({ whatsappEnabled: false }) // the choice already saved is not sent again
+})
+
+it('offline after the save, the new reading waits for the network: still locked, never confirmed with the old settings', async () => {
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  server.use(http.patch(`${API}/notifications/config`, () => { onlineManager.setOnline(false); return HttpResponse.json({ message: 'Falhou' }, { status: 502 }) }))
+  try {
+    await userEvent.click(moved)
+    await save()
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(moved).toBeDisabled()
+  } finally { onlineManager.setOnline(true) }
+})
+
+it('reading the settings ends too: without a limit, the form would stay locked with no way out', async () => {
+  const get = vi.spyOn(api, 'get')
+  renderPage()
+  await screen.findByRole('switch', { name: 'Tarefa movida' })
+  expect(get).toHaveBeenCalledWith('/notifications/config', expect.objectContaining({ timeout: expect.any(Number) }))
+  get.mockRestore()
 })

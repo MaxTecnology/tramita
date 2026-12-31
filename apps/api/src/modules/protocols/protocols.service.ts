@@ -1,6 +1,6 @@
 // apps/api/src/modules/protocols/protocols.service.ts
 import { prisma } from '@/lib/prisma'
-import { Prisma } from '@prisma/client'
+import { Prisma, type ProtocolEventType } from '@prisma/client'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
 import { onProtocolCreated, staffTaskLink } from '@/modules/inbox/inbox-events'
@@ -22,7 +22,7 @@ interface ProtocolDetail {
   dueDate: Date | null
   client: { name: string }
   attachment: { filename: string } | null
-  events: { type: string; actorName: string | null; actorEmail: string | null; ip: string | null; createdAt: Date }[]
+  events: { type: ProtocolEventType; actorName: string | null; actorEmail: string | null; ip: string | null; createdAt: Date }[]
 }
 
 async function nextProtocolNumber(organizationId: string): Promise<string> {
@@ -420,11 +420,16 @@ export async function expireOverdueProtocols(organizationId: string, now: Date):
   return expiredCount
 }
 
-const EVENT_TYPE_LABEL: Record<string, string> = {
+const EVENT_TYPE_LABEL: Record<ProtocolEventType, string> = {
   SENT: 'Enviado',
   VIEWED: 'Visualizado',
   DOWNLOADED: 'Baixado',
   EXPIRED: 'Vencido sem visualização',
+  PAID: 'Marcado como pago',
+  UNPAID: 'Pagamento desfeito',
+  AMOUNT_CHANGED: 'Valor ou vencimento corrigido pelo escritório',
+  REPLACED: 'Documento atualizado pelo escritório',
+  CANCELLED: 'Cancelado',
 }
 
 function escapeHtml(str: string): string {
@@ -434,7 +439,7 @@ function escapeHtml(str: string): string {
 export function buildProtocolReceiptHtml(protocol: ProtocolDetail): string {
   const rows = protocol.events.map((e) => `
     <tr>
-      <td>${escapeHtml(EVENT_TYPE_LABEL[e.type] ?? e.type)}</td>
+      <td>${escapeHtml(EVENT_TYPE_LABEL[e.type])}</td>
       <td>${escapeHtml(e.actorName ?? '—')}${e.actorEmail ? ` (${escapeHtml(e.actorEmail)})` : ''}</td>
       <td>${escapeHtml(e.ip ?? '—')}</td>
       <td>${new Date(e.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</td>

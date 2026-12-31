@@ -4,10 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useBoardStream } from '@/hooks/useBoardStream'
 import { TaskDrawer } from '@/components/portal/TaskDrawer'
-import { CLIENT_STATUS_LABEL, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_COLOR } from '@/components/shared/TaskDrawer'
+import { CLIENT_STATUS_LABEL, CLIENT_WAITING_LABEL, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_COLOR } from '@/components/shared/TaskDrawer'
 import { PortalPage, portalField, ProgressBar } from '@/components/portal/ui'
 import { processProgress } from '@/components/portal/data'
 import { cn } from '@/lib/utils'
+import { waitsForAnotherOS } from '@/lib/os'
 import { formatDateOnlyUTC, isPastDateOnlyUTC } from '@/lib/dates'
 import type { Board, Task } from '@/types'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
@@ -94,7 +95,9 @@ export default function PortalBoard() {
                 >
                   <span className="line-clamp-3 break-words text-[15px] font-bold text-foreground">{task.title}</span>
                   <span className="flex flex-wrap items-center gap-1.5">
-                    {task.status !== 'OPEN' && (
+                    {waitsForAnotherOS(task) ? (
+                      <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-bold leading-4', STATUS_COLOR.OPEN)}>{CLIENT_WAITING_LABEL}</span>
+                    ) : task.status !== 'OPEN' && (
                       <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-bold leading-4', STATUS_COLOR[task.status])}>{CLIENT_STATUS_LABEL[task.status]}</span>
                     )}
                     <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-bold leading-4', PRIORITY_COLOR[task.priority])}>{PRIORITY_LABEL[task.priority]}</span>

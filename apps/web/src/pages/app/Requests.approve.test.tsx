@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse, delay } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'sonner'
 import { beforeEach, expect, it } from 'vitest'
 import { server } from '@/test/server'
 import Requests from './Requests'
@@ -16,12 +17,12 @@ const request = (extra: object) => ({
   osModelId: null, processTemplateId: null, competence: null, ...extra,
 })
 
-function renderPage(req: object) {
+function renderPage(...reqs: object[]) {
   approved = null
   localStorage.setItem('user', JSON.stringify({ id: 'u1', name: 'Bruna', role: 'ORG_ADMIN', organizationId: 'o1' }))
   server.use(
     http.get(`${API}/users/me`, () => HttpResponse.json({ id: 'u1', role: 'ORG_ADMIN', departments: [], seesDepartmentWork: true })),
-    http.get(`${API}/requests`, () => HttpResponse.json([request(req)])),
+    http.get(`${API}/requests`, () => HttpResponse.json(reqs.map(request))),
     http.get(`${API}/os-models`, () => HttpResponse.json([{ id: 'm1', name: 'Recálculo DAS' }, { id: 'm2', name: 'Certidão' }])),
     http.post(`${API}/requests/r1/approve`, async ({ request: r }) => { approved = await r.json(); return HttpResponse.json({}) }),
   )
@@ -101,4 +102,34 @@ it('"Recebidas até" includes the whole last day, up to its last second', async 
   const until = screen.getByLabelText('Recebidas até')
   await userEvent.type(until, '2026-11-15')
   expect(screen.getByText('Pedido da meia-noite')).toBeInTheDocument()
+})
+
+it('someone else is already evaluating it: says so, closes and reads the list again', async () => {
+  renderPage({})
+  let reads = 0
+  const message = 'Esta solicitação está sendo avaliada ou já mudou de situação. Atualize a tela.'
+  server.use(
+    http.get(`${API}/requests`, () => { reads++; return HttpResponse.json([request({})]) }),
+    http.post(`${API}/requests/r1/approve`, () => HttpResponse.json({ message }, { status: 409 })),
+  )
+  render(<Toaster />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Aprovar' }))
+  const before = reads
+  await userEvent.click(screen.getAllByRole('button', { name: 'Aprovar' }).at(-1)!)
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  await waitFor(() => expect(reads).toBeGreaterThan(before))
+  expect(screen.getAllByRole('button', { name: 'Aprovar' })).toHaveLength(1)
+})
+
+it.each([
+  ['Rejeitar', 'Motivo (opcional)'],
+  ['Pedir mais informação', 'O que você precisa saber?'],
+])('%s: what was typed for one client does not show up for the next', async (button, field) => {
+  renderPage({}, { id: 'r2', title: 'Certidão', client: { id: 'c2', name: 'Mercado Sol' } })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: button })).toHaveLength(2))
+  await userEvent.click(screen.getAllByRole('button', { name: button })[0])
+  await userEvent.type(screen.getByLabelText(field), 'Só para a ACME')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  await userEvent.click(screen.getAllByRole('button', { name: button })[1])
+  expect(screen.getByLabelText(field)).toHaveValue('')
 })

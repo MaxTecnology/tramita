@@ -97,3 +97,15 @@ it('the reminder of due dates goes only by e-mail: no WhatsApp text to write', a
   await userEvent.selectOptions(screen.getByLabelText('Aviso'), 'TASK_MOVED')
   expect(screen.getByRole('option', { name: 'WhatsApp' })).toBeInTheDocument()
 })
+
+it.each(['TASK_ASSUMED', 'REQUEST_CREATED', 'RECURRING_GENERATION_FAILED', 'APPROVAL_CHANGES_REQUESTED'])(
+  '%s goes only to the team, by e-mail: no WhatsApp text to write', async (event) => {
+    serveTwoNotices()
+    server.use(http.get(`${API}/notifications/templates/${event}/EMAIL`, () => HttpResponse.json({ subject: 'Aviso', body: 'Texto da equipe', isDefault: true, variables: VARS })))
+    renderPage()
+    await screen.findByDisplayValue('Texto da tarefa movida')
+    await userEvent.selectOptions(screen.getByLabelText('Aviso'), event)
+    expect(await screen.findByDisplayValue('Texto da equipe')).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'WhatsApp' })).not.toBeInTheDocument()
+  },
+)

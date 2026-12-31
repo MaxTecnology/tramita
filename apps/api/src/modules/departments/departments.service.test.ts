@@ -144,3 +144,25 @@ describe('deleteDepartment', () => {
     await expect(deleteDepartment(department.id, org.id)).rejects.toMatchObject({ statusCode: 409 })
   })
 })
+
+describe('deleteDepartment: work that would be left without a department', () => {
+  async function setup() {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const department = await prisma.department.create({ data: { name: 'Fiscal', organizationId: org.id } })
+    return { org, department }
+  }
+
+  it('refuses while a recurring task belongs to it', async () => {
+    const { org, department } = await setup()
+    await prisma.recurringTaskTemplate.create({
+      data: { organizationId: org.id, departmentId: department.id, title: 'DAS', periodicity: 'MONTHLY', dueDayOfPeriod: 20 },
+    })
+    await expect(deleteDepartment(department.id, org.id)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('tarefas recorrentes') })
+  })
+
+  it('refuses while an OS model belongs to it', async () => {
+    const { org, department } = await setup()
+    await prisma.oSModel.create({ data: { organizationId: org.id, departmentId: department.id, name: 'Certidão' } })
+    await expect(deleteDepartment(department.id, org.id)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('modelos de OS') })
+  })
+})

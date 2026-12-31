@@ -30,14 +30,15 @@ function signedInUser(request: FastifyRequest): string | null {
 // thread): admins and managers of one office share them. Other roles cannot use these routes, so they
 // count per person — a stray token never spends the office budget. Checked before verifyJWT runs, so
 // the token is read here. RATE_LIMIT_IMPORT_FACTOR raises them for the E2E suite.
-const IMPORT_ROLES = new Set(['ORG_ADMIN', 'ORG_MANAGER'])
+// `officeRoles`: who can use the route, when it is not both.
+const IMPORT_ROLES = ['ORG_ADMIN', 'ORG_MANAGER']
 
-export function importRateLimitKey(request: Pick<FastifyRequest, 'headers' | 'ip'>, tag: string): string {
+export function importRateLimitKey(request: Pick<FastifyRequest, 'headers' | 'ip'>, tag: string, officeRoles: string[] = IMPORT_ROLES): string {
   const auth = request.headers.authorization
   if (auth?.startsWith('Bearer ')) {
     try {
       const payload = verifyAccessToken(auth.slice(7))
-      if (IMPORT_ROLES.has(payload.role) && payload.organizationId) return `org:${payload.organizationId}:${tag}`
+      if (officeRoles.includes(payload.role) && payload.organizationId) return `org:${payload.organizationId}:${tag}`
       return `user:${payload.sub}:${tag}`
     } catch {
       // forged or expired: counted by IP like any anonymous request
@@ -48,12 +49,12 @@ export function importRateLimitKey(request: Pick<FastifyRequest, 'headers' | 'ip
 
 // These routes cost the most (a parse in its own thread, a batch of messages): with Redis down they are
 // refused instead of running unlimited (the other routes still let requests through)
-export function organizationRateLimit(max: number, timeWindow: string, tag: string) {
+export function organizationRateLimit(max: number, timeWindow: string, tag: string, officeRoles?: string[]) {
   const factor = budget('RATE_LIMIT_IMPORT_FACTOR', 1)
   return {
     max: max * factor,
     timeWindow,
-    keyGenerator: (request: FastifyRequest) => importRateLimitKey(request, tag),
+    keyGenerator: (request: FastifyRequest) => importRateLimitKey(request, tag, officeRoles),
     skipOnError: false,
   }
 }

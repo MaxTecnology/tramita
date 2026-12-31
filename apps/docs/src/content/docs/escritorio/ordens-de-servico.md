@@ -28,7 +28,7 @@ Três caminhos:
 | **Aguardando outra OS** | Só começa quando a OS de que depende terminar. |
 | **Concluídas** | Encerradas. |
 
-**Motivo do atraso pendente** marca a OS concluída fora do prazo que ainda não teve o motivo informado.
+**Motivo do atraso pendente** marca a OS concluída fora do prazo que ainda não teve o motivo informado. Para resolver, abra a OS e clique em **Concluída com atraso — registrar o motivo**.
 
 A OS abre na mesma gaveta das [tarefas](/escritorio/tarefas/#a-gaveta-da-tarefa), com os [documentos da tarefa](/escritorio/documentos-da-tarefa/).
 

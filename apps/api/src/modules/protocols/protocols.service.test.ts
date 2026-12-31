@@ -1,5 +1,6 @@
 // apps/api/src/modules/protocols/protocols.service.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ProtocolEventType } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import {
   createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment,
@@ -501,5 +502,20 @@ describe('buildProtocolReceiptHtml', () => {
     const html = buildProtocolReceiptHtml(detail)
     expect(html).toContain(admin.name)
     expect(html).toContain('20/10/2026')
+  })
+
+  it('every event of the history has a name in Portuguese', async () => {
+    const plan = await createTestPlan()
+    const org = await createTestOrg(plan.id)
+    const admin = await createTestUser(org.id, { role: 'ORG_ADMIN' })
+    const { task, attachment } = await setupTaskWithAttachment(org.id, admin.id)
+    const protocol = await createProtocol(task.id, org.id, admin.id, { title: 'Guia DARF', attachmentId: attachment.id })
+    const detail = await getProtocolById(protocol.id, org.id)
+    const base = detail.events[0]
+
+    for (const type of Object.values(ProtocolEventType)) {
+      const html = buildProtocolReceiptHtml({ ...detail, events: [{ ...base, type }] })
+      expect(html, type).not.toMatch(new RegExp(`\\b${type}\\b`))
+    }
   })
 })

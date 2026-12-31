@@ -181,9 +181,6 @@ export async function deleteComment(id: string, actor: CommentActor) {
     throw new AppError(404, 'Comentário não encontrado')
   }
 
-  // Guard against double soft-delete
-  if (comment.deletedAt) throw new AppError(410, 'Comentário já foi removido')
-
   // For CLIENT role, also validate that this ClientUser has access to the board's client AND
   // to the task's department. 404, not 403: a ClientUser outside the scope must never learn
   // this comment exists (same "never reveal" rule as listComments/createComment).
@@ -193,6 +190,9 @@ export async function deleteComment(id: string, actor: CommentActor) {
       throw new AppError(404, 'Comentário não encontrado')
     }
   }
+
+  // Already removed: only said to who may know the comment existed
+  if (comment.deletedAt) throw new AppError(410, 'Comentário já foi removido')
 
   // A comment authored by "the client" is attributed to the company (clientId), not to a
   // single ClientUser — any ClientUser with access to that company counts as the author for

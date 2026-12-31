@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, errorText } from '@/lib/api'
 import { competenceOf, dateAndTime, daysUntil, fullDay } from '@/lib/format'
 import {
-  eventText, fileSize, isTaskOpen, paymentText, PRIORITY, purposeText, readAsked, TASK_STATUS, useAttachments, useProcess, useTaskDocuments, useTaskHistory, type ProcessDetail, type ProcessTask,
+  eventText, fileSize, isTaskOpen, paymentText, PRIORITY, purposeText, readAsked, taskSituation, useAttachments, useProcess, useTaskDocuments, useTaskHistory, type ProcessDetail, type ProcessTask,
 } from '@/lib/processes'
 import { useSession } from '@/lib/session'
 import { ApprovalRequest } from '@/ui/ApprovalRequest'
@@ -56,7 +56,7 @@ function TaskOf({ accountId, orgName, board, task: t, documents, refresh }: { ac
   const unread = talk.conversation?.unread ?? 0
   const writing = useKeyboardOpen() && tab === 'comments'
   const late = !!t.dueDate && isTaskOpen(t) && daysUntil(t.dueDate) < 0
-  const { label, tone } = TASK_STATUS[t.status]
+  const { label, tone } = taskSituation(t)
   const tabs: { id: Tab; label: string; name?: string }[] = [
     { id: 'comments', label: 'Comentários', ...(unread > 0 && { label: `Comentários (${unread})`, name: `Comentários, ${unread === 1 ? '1 não lida' : `${unread} não lidas`}` }) },
     { id: 'documents', label: 'Documentos' },

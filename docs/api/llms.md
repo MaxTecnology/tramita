@@ -1309,6 +1309,8 @@ no additional properties
 - **Path:** `/org/subscription/change-plan`
 - **Tags:** Organização
 
+Recusa (422) um plano que não comporta os clientes ativos. Cobrado pelo Asaas, muda o valor das próximas cobranças; as já emitidas não mudam. Se o Asaas não confirma (502), o plano continua o mesmo e o valor anterior é restaurado. Até 10 trocas por hora.
+
 **Quem pode:** Admin
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -2839,9 +2841,9 @@ A equipe vê os do seu escopo; o cliente, os das empresas e departamentos a que 
 - **Path:** `/boards`
 - **Tags:** Processos
 
-A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente.
+A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente. O Colaborador só abre processo ao aprovar uma solicitação.
 
-**Quem pode:** Admin, Gerente, Membro
+**Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
 
@@ -5996,6 +5998,8 @@ no additional properties
 - **Path:** `/dashboard/team-members`
 - **Tags:** Dashboard
 
+O Gerente recebe as pessoas dos departamentos dele.
+
 **Quem pode:** Admin, Gerente
 
 **Servers:** [Inherited servers](#scalar-context-global-servers)
@@ -6015,6 +6019,8 @@ no additional properties
 - **Method:** `GET`
 - **Path:** `/dashboard/productivity`
 - **Tags:** Dashboard
+
+O Gerente recebe os números dos departamentos dele; o Colaborador, só os próprios.
 
 **Quem pode:** Admin, Gerente, Membro
 

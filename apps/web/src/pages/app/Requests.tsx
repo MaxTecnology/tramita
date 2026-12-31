@@ -48,6 +48,8 @@ type Mode = 'NEW_BOARD' | 'EXISTING_BOARD' | 'OS'
 export default function Requests() {
   const qc = useQueryClient()
   const { user } = useAuth()
+  // The API refuses it to a collaborator: the button would only lead to an error
+  const canCancelApproved = user?.role === 'ORG_ADMIN' || user?.role === 'ORG_MANAGER'
   const [statusFilter, setStatusFilter] = useState<ClientRequest['status'] | ''>('PENDING')
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -132,6 +134,14 @@ export default function Requests() {
     setOsModelId(req.osModelId ?? '')
   }
 
+  // 409: someone else is evaluating it or already did; what is on screen is old
+  const evaluationFailed = (err: unknown, fallback: string, close: () => void) => {
+    toast.error(mensagemDeErro(err, fallback))
+    if ((err as { response?: { status?: number } }).response?.status !== 409) return
+    qc.invalidateQueries({ queryKey: ['requests'] })
+    close()
+  }
+
   const approveMutation = useMutation({
     mutationFn: () =>
       api.post(
@@ -147,7 +157,7 @@ export default function Requests() {
       setBoardId('')
       setColumnId('')
     },
-    onError: () => toast.error('Erro ao aprovar solicitação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao aprovar solicitação', () => setApproving(null)),
   })
 
   const rejectMutation = useMutation({
@@ -158,7 +168,7 @@ export default function Requests() {
       setRejecting(null)
       setRejectReason('')
     },
-    onError: () => toast.error('Erro ao rejeitar solicitação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao rejeitar solicitação', () => setRejecting(null)),
   })
 
   const needsInfoMutation = useMutation({
@@ -169,7 +179,7 @@ export default function Requests() {
       setNeedsInfoTarget(null)
       setNeedsInfoComment('')
     },
-    onError: () => toast.error('Erro ao pedir mais informação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao pedir mais informação', () => setNeedsInfoTarget(null)),
   })
 
   const cancelApprovedMutation = useMutation({
@@ -285,10 +295,10 @@ export default function Requests() {
                       <Button size="sm" onClick={() => openApproval(r)} className="bg-accent hover:bg-accent-hover text-accent-foreground">
                         Aprovar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setRejecting(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                      <Button size="sm" variant="outline" onClick={() => { setRejectReason(''); setRejecting(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                         Rejeitar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setNeedsInfoTarget(r)}>
+                      <Button size="sm" variant="outline" onClick={() => { setNeedsInfoComment(''); setNeedsInfoTarget(r) }}>
                         Pedir mais informação
                       </Button>
                     </>
@@ -298,13 +308,13 @@ export default function Requests() {
                       <Button size="sm" onClick={() => openApproval(r)} className="bg-accent hover:bg-accent-hover text-accent-foreground">
                         Aprovar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setRejecting(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                      <Button size="sm" variant="outline" onClick={() => { setRejectReason(''); setRejecting(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                         Rejeitar
                       </Button>
                     </>
                   )}
-                  {r.status === 'APPROVED' && (
-                    <Button size="sm" variant="outline" onClick={() => setCancelling(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                  {r.status === 'APPROVED' && canCancelApproved && (
+                    <Button size="sm" variant="outline" onClick={() => { setCancelReason(''); setCancelling(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                       Cancelar solicitação
                     </Button>
                   )}

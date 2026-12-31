@@ -1220,6 +1220,7 @@
         "tags": [
           "Organização"
         ],
+        "description": "Recusa (422) um plano que não comporta os clientes ativos. Cobrado pelo Asaas, muda o valor das próximas cobranças; as já emitidas não mudam. Se o Asaas não confirma (502), o plano continua o mesmo e o valor anterior é restaurado. Até 10 trocas por hora.\n\n**Quem pode:** Admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -1252,8 +1253,7 @@
         },
         "x-roles": [
           "Admin"
-        ],
-        "description": "**Quem pode:** Admin"
+        ]
       }
     },
     "/org/logo": {
@@ -3278,7 +3278,7 @@
         "tags": [
           "Processos"
         ],
-        "description": "A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente.\n\n**Quem pode:** Admin, Gerente, Membro",
+        "description": "A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente. O Colaborador só abre processo ao aprovar uma solicitação.\n\n**Quem pode:** Admin, Gerente",
         "requestBody": {
           "required": true,
           "content": {
@@ -3335,8 +3335,7 @@
         },
         "x-roles": [
           "Admin",
-          "Gerente",
-          "Membro"
+          "Gerente"
         ]
       }
     },
@@ -7808,6 +7807,7 @@
         "tags": [
           "Dashboard"
         ],
+        "description": "O Gerente recebe as pessoas dos departamentos dele.\n\n**Quem pode:** Admin, Gerente",
         "security": [
           {
             "bearerAuth": []
@@ -7821,8 +7821,7 @@
         "x-roles": [
           "Admin",
           "Gerente"
-        ],
-        "description": "**Quem pode:** Admin, Gerente"
+        ]
       }
     },
     "/dashboard/productivity": {
@@ -7831,6 +7830,7 @@
         "tags": [
           "Dashboard"
         ],
+        "description": "O Gerente recebe os números dos departamentos dele; o Colaborador, só os próprios.\n\n**Quem pode:** Admin, Gerente, Membro",
         "parameters": [
           {
             "schema": {
@@ -7896,8 +7896,7 @@
           "Admin",
           "Gerente",
           "Membro"
-        ],
-        "description": "**Quem pode:** Admin, Gerente, Membro"
+        ]
       }
     },
     "/departments": {

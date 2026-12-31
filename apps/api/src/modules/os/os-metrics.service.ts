@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { businessDaysBetween } from '@/lib/business-days'
 import { loadHolidaySet } from '@/modules/holidays/holidays.service'
-import { loadStaffScope, boardWhere, taskWhere } from '@/modules/staff-scope/staff-scope'
+import { loadStaffScope, boardWhere, taskWhere, managedTaskWhere } from '@/modules/staff-scope/staff-scope'
 import { deadlineInfo, brtDay } from './os-deadline.service'
 import { warnDaysFor } from './os-list.service'
 
@@ -76,7 +76,10 @@ const avg = (values: number[]) => (values.length ? Math.round((values.reduce((a,
 // office took versus how long it waited for the client (OS finished in the period)
 export async function getOSDashboard(organizationId: string, user: { id: string; role: string }, period: { from: Date; to: Date }, now: Date = new Date()) {
   const scope = await loadStaffScope({ sub: user.id, role: user.role, organizationId })
-  const scopedTasks = { column: { board: { organizationId } }, AND: [taskWhere(scope)] }
+  const scopedTasks = { column: { board: { organizationId } }, AND: [taskWhere(scope), managedTaskWhere(scope)] }
+  // A process has no department: for who answers for some, it counts when it has work of theirs
+  const managed = managedTaskWhere(scope)
+  const scopedBoards = { AND: [boardWhere(scope), ...(managed.departmentId ? [{ columns: { some: { tasks: { some: managed } } } }] : [])] }
   const finished = await prisma.task.findMany({
     where: { ...scopedTasks, osModelId: { not: null }, status: 'DONE', completedAt: { gte: period.from, lte: period.to } },
     select: {
@@ -88,7 +91,7 @@ export async function getOSDashboard(organizationId: string, user: { id: string;
     },
   })
   const boards = await prisma.board.findMany({
-    where: { organizationId, type: 'PROCESS', completedAt: { gte: period.from, lte: period.to }, processTemplateId: { not: null }, AND: [boardWhere(scope)] },
+    where: { organizationId, type: 'PROCESS', completedAt: { gte: period.from, lte: period.to }, processTemplateId: { not: null }, ...scopedBoards },
     select: {
       createdAt: true, completedAt: true, delayReasonId: true, delayReasonPending: true,
       processTemplate: { select: { id: true, name: true } },
@@ -97,7 +100,7 @@ export async function getOSDashboard(organizationId: string, user: { id: string;
     },
   })
   const pendingTasks = await prisma.task.count({ where: { ...scopedTasks, delayReasonPending: true } })
-  const pendingBoards = await prisma.board.count({ where: { organizationId, type: 'PROCESS', delayReasonPending: true, AND: [boardWhere(scope)] } })
+  const pendingBoards = await prisma.board.count({ where: { organizationId, type: 'PROCESS', delayReasonPending: true, ...scopedBoards } })
   const holidays = await holidaysAround(organizationId, now)
 
   const reasons = new Map<string, { reasonId: string; name: string; count: number }>()

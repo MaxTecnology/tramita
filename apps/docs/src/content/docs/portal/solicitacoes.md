@@ -8,10 +8,16 @@ sidebar:
 Em **Solicitações** o cliente faz pedidos ao escritório e acompanha a resposta de cada um.
 
 ## Nova solicitação
-1. **Departamento** — a quem é o pedido.
-2. **Solicitar serviço** — os serviços que o escritório oferece pelo portal (ordens de serviço e processos; estes aparecem com "(processo)"), ou **Outro (descrever o pedido)**. Alguns serviços pedem a **competência** (o mês).
-3. **Descrição** — o que é preciso, com detalhes.
-4. **Arquivos** (opcional).
+Clique em **Nova solicitação** e preencha:
+
+1. **Serviço** — um dos que o escritório oferece pelo portal (os processos aparecem com "(processo)"), ou **Outro (descrever o pedido)**.
+2. **Competência** — o mês, só quando o serviço pede.
+3. **Título** — já vem com o nome do serviço, e dá para mudar.
+4. **Descrição** (opcional) — os detalhes do que é preciso.
+5. **Departamento** — só em "Outro". Nos serviços, já é o do serviço.
+6. **Arquivos** (opcional).
+
+Depois, **Enviar**. Enquanto o pedido está em análise ou aguardando resposta, ainda dá para **Anexar arquivo**.
 
 A **Conversa** de cada solicitação aparece também em [Conversas](/portal/conversas/).
 
@@ -20,7 +26,7 @@ A **Conversa** de cada solicitação aparece também em [Conversas](/portal/conv
 | Situação | Significa |
 |---|---|
 | **Em análise** | O escritório ainda não respondeu. |
-| **Aguardando resposta** | O escritório pediu mais informações — responda na própria solicitação. |
-| **Aprovada** | Aceita; o trabalho foi aberto. |
+| **Aguardando resposta** | O escritório pediu mais informações — use **Responder** na própria solicitação, e ela volta para **Em análise**. |
+| **Aprovada** | Aceita; o trabalho foi aberto. Quando é um processo, **Ver processo** leva até ele. |
 | **Não aprovada** | Recusada, com o motivo. |
-| **Cancelada** | Cancelada pelo cliente (**Cancelar solicitação**, possível enquanto está em análise ou aguardando resposta) ou pelo escritório. |
+| **Cancelada** | Cancelada pelo cliente (botão **Cancelar**, possível enquanto está em análise ou aguardando resposta) ou pelo escritório. |

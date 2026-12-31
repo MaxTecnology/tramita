@@ -21,6 +21,20 @@ import { presentRequestAttachments } from './request-attachments.service'
 const CANCELLABLE_BY_CLIENT: RequestStatus[] = ['PENDING', 'NEEDS_INFO']
 const REVIEWABLE: RequestStatus[] = ['PENDING', 'NEEDS_INFO']
 
+// Approving creates the task or the process before the request changes status. Meanwhile the request is
+// reserved: `reviewedAt` filled with a status still open. An approval that died frees it after this time.
+const APPROVAL_RESERVED_MS = 2 * 60_000
+
+// Changes a request only if it is still in one of these statuses and nobody is approving it
+async function changeOpenRequest(db: Prisma.TransactionClient, id: string, from: RequestStatus[], data: Prisma.RequestUncheckedUpdateManyInput) {
+  const { count } = await db.request.updateMany({
+    where: { id, status: { in: from }, OR: [{ reviewedAt: null }, { reviewedAt: { lt: new Date(Date.now() - APPROVAL_RESERVED_MS) } }] },
+    data,
+  })
+  if (count === 0) throw new AppError(409, 'Esta solicitação está sendo avaliada ou já mudou de situação. Atualize a tela.')
+  return db.request.findUniqueOrThrow({ where: { id } })
+}
+
 function withBoardId<T extends { task: { column: { boardId: string } } | null }>(
   row: T,
 ): Omit<T, 'task'> & { boardId: string | null } {
@@ -210,10 +224,7 @@ export async function cancelRequest(id: string, organizationId: string, clientId
   if (!CANCELLABLE_BY_CLIENT.includes(request.status)) {
     throw new AppError(422, 'Essa solicitação não pode mais ser cancelada por aqui — fale com o escritório')
   }
-  const updated = await prisma.request.update({
-    where: { id },
-    data: { status: 'CANCELLED', cancelledByType: 'CLIENT', cancelledById: clientId },
-  })
+  const updated = await changeOpenRequest(prisma, id, CANCELLABLE_BY_CLIENT, { status: 'CANCELLED', cancelledByType: 'CLIENT', cancelledById: clientId })
   await publishOrgEvent(organizationId, { event: 'request:changed', data: {} })
   return updated
 }
@@ -225,12 +236,13 @@ export async function markNeedsInfo(id: string, organizationId: string, staffId:
   }
   await assertClientActive(request.clientId)
 
-  const [updated] = await prisma.$transaction([
-    prisma.request.update({ where: { id }, data: { status: 'NEEDS_INFO' } }),
-    prisma.requestComment.create({
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await changeOpenRequest(tx, id, ['PENDING'], { status: 'NEEDS_INFO' })
+    await tx.requestComment.create({
       data: { content: comment, requestId: id, authorType: 'USER', userId: staffId },
-    }),
-  ])
+    })
+    return row
+  })
 
   await enqueueNotification({
     event: 'REQUEST_NEEDS_INFO',
@@ -357,10 +369,44 @@ export async function approveRequest(
 
   await assertClientActive(request.clientId)
 
+  // Reserved before anything is created: two approvals at once would open two processes
+  const reservedAt = new Date()
+  await changeOpenRequest(prisma, id, REVIEWABLE, { reviewedAt: reservedAt })
+  try {
+    return await approveReserved(request, reviewerId, reviewerRole, data)
+  } catch (err) {
+    await prisma.request.updateMany({ where: { id, status: { in: REVIEWABLE }, reviewedAt: reservedAt }, data: { reviewedAt: null } })
+    throw err
+  }
+}
+
+async function approveReserved(request: Request, reviewerId: string, reviewerRole: string, data: ApproveRequestBody) {
+  const { id, organizationId } = request
   const actor = { id: reviewerId, role: reviewerRole }
+  // The process chosen on screen must be of the company that asked
+  if (data.mode === 'EXISTING_BOARD') {
+    const own = await prisma.board.count({ where: { id: data.boardId, organizationId, clientId: request.clientId, isActive: true, type: 'PROCESS' } })
+    if (own === 0) throw new AppError(404, 'Processo não encontrado para este cliente')
+  }
   const competence = request.competence ? request.competence.toISOString().slice(0, 7) : undefined
   // Free request (no model): a task in a new plain board or in an existing process, as before
   const freeTask = async () => {
+    // Before the process exists: a refusal must not leave an empty one behind
+    const departmentId = request.departmentId
+    try {
+      await assertDepartmentServesClient(prisma, request.clientId, departmentId)
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err
+      const [department, client] = await Promise.all([
+        prisma.department.findUnique({ where: { id: departmentId }, select: { name: true } }),
+        prisma.client.findUnique({ where: { id: request.clientId }, select: { name: true } }),
+      ])
+      throw new AppError(
+        409,
+        `O departamento ${department?.name ?? ''} não atende mais o cliente ${client?.name ?? ''}. Ajuste o cadastro do cliente antes de aprovar.`,
+      )
+    }
+
     let columnId: string
 
     if (data.mode === 'NEW_BOARD') {
@@ -378,28 +424,9 @@ export async function approveRequest(
       columnId = board.columns[0].id
     } else {
       if (data.mode !== 'EXISTING_BOARD') throw new AppError(400, 'Modo de aprovação inválido')
-      const board = await prisma.board.findFirst({
-        where: { id: data.boardId, organizationId, clientId: request.clientId, isActive: true, type: 'PROCESS' },
-      })
-      if (!board) throw new AppError(404, 'Processo não encontrado para este cliente')
-      const column = await prisma.column.findFirst({ where: { id: data.columnId, boardId: board.id } })
+      const column = await prisma.column.findFirst({ where: { id: data.columnId, boardId: data.boardId } })
       if (!column) throw new AppError(404, 'Coluna não encontrada neste processo')
       columnId = column.id
-    }
-
-    const departmentId = request.departmentId
-    try {
-      await assertDepartmentServesClient(prisma, request.clientId, departmentId)
-    } catch (err) {
-      if (!(err instanceof AppError)) throw err
-      const [department, client] = await Promise.all([
-        prisma.department.findUnique({ where: { id: departmentId }, select: { name: true } }),
-        prisma.client.findUnique({ where: { id: request.clientId }, select: { name: true } }),
-      ])
-      throw new AppError(
-        409,
-        `O departamento ${department?.name ?? ''} não atende mais o cliente ${client?.name ?? ''}. Ajuste o cadastro do cliente antes de aprovar.`,
-      )
     }
 
     return createTask(
@@ -481,14 +508,11 @@ export async function rejectRequest(
   const request = await getRequestOrThrow(id, organizationId)
   if (!REVIEWABLE.includes(request.status)) throw new AppError(422, 'Solicitação já foi avaliada')
 
-  const updated = await prisma.request.update({
-    where: { id },
-    data: {
-      status: 'REJECTED',
-      rejectionReason: data.reason,
-      reviewedById: reviewerId,
-      reviewedAt: new Date(),
-    },
+  const updated = await changeOpenRequest(prisma, id, REVIEWABLE, {
+    status: 'REJECTED',
+    rejectionReason: data.reason,
+    reviewedById: reviewerId,
+    reviewedAt: new Date(),
   })
 
   await enqueueNotification({

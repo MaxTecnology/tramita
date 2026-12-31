@@ -14,4 +14,4 @@ O departamento é a peça que liga tudo:
 - cada pessoa do cliente acompanha no portal **só os departamentos a que tem acesso** ([Acessos ao portal](/configuracoes/acessos-ao-portal/));
 - tarefas recorrentes, modelos de OS e solicitações são de um departamento.
 
-A lista mostra quantos **clientes são atendidos** por cada departamento. **Editar** renomeia. **Excluir** só funciona num departamento sem clientes, tarefas e solicitações ligados a ele — antes, tire-o dos clientes e transfira o trabalho.
+A lista mostra quantos **clientes são atendidos** por cada departamento. **Editar** renomeia. **Excluir** só funciona num departamento sem clientes, tarefas, solicitações, tarefas recorrentes e modelos de OS ligados a ele — antes, tire-o dos clientes, transfira o trabalho e troque o departamento dos modelos.

@@ -69,4 +69,29 @@ describe('indicadores de OS no Dashboard', () => {
     expect(res.pendingReasons).toBe(0)
     expect(res.byModel).toEqual([])
   })
+
+  it('a manager counts the OS of their departments, not the others of the same client', async () => {
+    const c = await setup()
+    const folha = await createTestDepartment(c.org.id, { name: 'Folha' })
+    const manager = await createTestUser(c.org.id, { role: 'ORG_MANAGER', departmentIds: [folha.id] })
+    await serveClientDepartment(c.client.id, folha.id, manager.id)
+    const board = await prisma.board.create({ data: { organizationId: c.org.id, clientId: c.client.id, title: 'P', type: 'PROCESS', columns: { create: [{ title: 'A', position: 0 }] } }, include: { columns: true } })
+    const own = await prisma.oSModel.create({ data: { organizationId: c.org.id, departmentId: folha.id, name: 'Rescisão', usableInProcess: true } })
+    for (const model of [c.model, own]) {
+      await prisma.task.create({ data: { title: model.name, columnId: board.columns[0].id, departmentId: model.departmentId, osModelId: model.id, position: 0, creatorId: c.admin.id, status: 'DONE', releasedAt: at('2026-11-02'), completedAt: at('2026-11-10'), delayReasonPending: true } })
+    }
+    const res = JSON.parse((await app.inject({ method: 'GET', url: '/dashboard/os?from=2026-11-01&to=2026-11-30', headers: { authorization: await getAuthHeader(manager.email, 'Test@1234') } })).body)
+    expect(res.byModel.map((m: { name: string }) => m.name)).toEqual(['Rescisão'])
+    expect(res.pendingReasons).toBe(1)
+
+    // A whole process counts when it has work of their departments
+    const template = await prisma.processTemplate.create({ data: { organizationId: c.org.id, name: 'Abertura' } })
+    await prisma.board.update({ where: { id: board.id }, data: { processTemplateId: template.id, completedAt: at('2026-11-10'), delayReasonPending: true } })
+    const read = async () => JSON.parse((await app.inject({ method: 'GET', url: '/dashboard/os?from=2026-11-01&to=2026-11-30', headers: { authorization: await getAuthHeader(manager.email, 'Test@1234') } })).body)
+    const mixed = await read()
+    expect([mixed.byModel.some((m: { name: string }) => m.name === 'Abertura'), mixed.pendingReasons]).toEqual([true, 2])
+    await prisma.task.updateMany({ where: { departmentId: folha.id }, data: { departmentId: c.model.departmentId } })
+    const others = await read()
+    expect([others.byModel, others.pendingReasons]).toEqual([[], 0])
+  })
 })

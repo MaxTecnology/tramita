@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-**Conversas** junta tudo o que o cliente e o escritório escreveram um para o outro na empresa escolhida: nos pedidos de documento, nas tarefas de processo e nas solicitações. As conversas com mensagem mais recente ficam em cima. **Não lidas** mostra só as que têm mensagem nova.
+**Conversas** junta tudo o que o cliente e o escritório escreveram um para o outro na empresa escolhida: nos pedidos de documento, nas tarefas de processo e nas solicitações. As conversas com mensagem mais recente ficam em cima. **Não lidas** mostra só as que têm mensagem nova. A lista traz as 100 conversas mais recentes.
 
 ## Ler e responder
 Abra a conversa na lista, escreva e toque em **Enviar**. Abrir a conversa marca as mensagens como lidas. O link ao lado do título (**Ver documentos pedidos**, **Ver processo** ou **Ver solicitação**) leva ao assunto dela.

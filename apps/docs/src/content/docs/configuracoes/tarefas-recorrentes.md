@@ -15,12 +15,12 @@ A partir desse dia, o Tramita **confere toda manhã, às 6h**, e gera o que falt
 O que conta é o **mês do vencimento**. Exemplo com o dia 20: em 20 de janeiro nascem as tarefas que vencem em fevereiro, mesmo as que se referem a janeiro.
 
 ## Identificação
-**Nome** (ex.: Folha de pagamento), **Departamento**, **Prioridade** e **Instruções para a equipe** (ex.: "conferir horas extras e faltas antes de fechar a folha"), que aparecem na descrição de cada tarefa gerada.
+**Título** (ex.: Folha de pagamento), **Departamento**, **Prioridade** e **Instruções para a equipe** (ex.: "conferir horas extras e faltas antes de fechar a folha"), que aparecem na descrição de cada tarefa gerada. Para cadastrar muitas de uma vez, use a [importação por planilha](/escritorio/importar-tarefas-e-os/).
 
 ## Periodicidade e datas
 - **Periodicidade** — **Mensal**, **Trimestral** (escolha os meses: Jan/Abr/Jul/Out, Fev/Mai/Ago/Nov ou Mar/Jun/Set/Dez), **Anual** ou **Semanal** (uma tarefa por semana, sem prévia mensal).
-- **Vence todo dia** — o dia do vencimento legal.
-- **Refere-se a (competência)** — **Mesmo mês**, **Mês anterior**, 2 ou 3 meses antes. Ex.: a folha de outubro vence em novembro → "Mês anterior".
+- **Vence todo dia** — o dia do vencimento legal. Na anual, escolha também o mês em **No mês**; na trimestral, em **Nos meses**; na semanal, o campo é **Vence toda** (o dia da semana).
+- **Refere-se a (competência)** — **Mesmo mês**, **Mês anterior**, 2 ou 3 meses antes. Ex.: a folha de outubro vence em novembro → "Mês anterior". A semanal não tem competência.
 - **Meta interna** — dias em relação ao vencimento. Negativo = antes: **-2** = dois dias antes.
 - **Se o vencimento cair no fim de semana** e **Se a meta cair no fim de semana** — **Manter**, **Antecipar** (para o dia útil anterior) ou **Adiar** (para o próximo). Os [feriados](/configuracoes/feriados/) contam como dia não útil.
 - **Gerar com mais antecedência** — de 1 a 6 meses a mais que a regra do escritório, só para o que precisa nascer antes (ex.: uma obrigação anual).
@@ -49,7 +49,7 @@ O que o cliente envia e o que o escritório entrega em cada período:
 ## Comportamento
 - **O cliente pode ver esta tarefa** — aparece no portal com os documentos e a conversa.
 - **Concluir automaticamente** — quando todos os documentos forem resolvidos e entregues.
-- **Avisar o cliente por WhatsApp** / **por e-mail** — as mensagens desta tarefa também vão por esse canal (respeitando as [notificações](/configuracoes/notificacoes/) do escritório).
+- **Avisar o cliente por WhatsApp** / **por e-mail** — valem para o aviso de tarefa criada ou atualizada, respeitando as [notificações](/configuracoes/notificacoes/) do escritório. Pedido de documento, conclusão, comentário e os demais avisos seguem só as notificações do escritório.
 - **Template ativo** — desligado, para de gerar tarefas novas; as existentes continuam.
 
 ## Vínculos e geração
@@ -68,6 +68,9 @@ O primeiro mês marcado é onde começa o controle automático daquele cliente. 
 
 O mesmo dá para fazer pelo **cadastro do cliente**, na aba **Tarefas recorrentes**: marque várias recorrências e gere tudo de uma vez.
 
+### Desvincular e conferir a geração
+**Desvincular** tira o cliente da recorrência: as próximas tarefas não nascem, e as já geradas continuam. **Log de geração** mostra o que foi gerado e o que falhou.
+
 ### Gerar e dispensar
 - **Gerar selecionados** — cria a tarefa dos clientes marcados que ainda não a têm. Repetir não duplica.
 - **Dispensar** — para uma falha ou um mês que não deve ser gerado. Sai da lista, e dá para gerar depois.
@@ -81,7 +84,7 @@ Mudou o vencimento, os documentos ou o texto da recorrência? As próximas taref
 2. **Sem movimentação** (ninguém comentou, enviou documento, moveu ou editou): a tarefa é apagada e gerada de novo.
 3. **Com movimentação**: nunca é apagada. Escolha para todas, ou para cada uma:
    - **Ajustar a própria tarefa** (recomendado): muda datas, textos e documentos pedidos, e mantém a conversa e os arquivos. O que alguém editou à mão fica como está.
-   - **Desconsiderar e gerar outra**: a antiga fica guardada com o histórico e o motivo, e uma nova entra no lugar. Documento já enviado fica na tarefa antiga e será pedido de novo.
+   - **Desconsiderar e gerar outra**: a antiga fica guardada com o histórico e o motivo (obrigatório), e uma nova entra no lugar. Documento já enviado fica na tarefa antiga e será pedido de novo.
    - **Deixar como está**.
 4. **Avisar os clientes sobre a mudança** vem desmarcado. Marcado, cada cliente recebe uma mensagem só. Vai pelo WhatsApp e pelo e-mail que estiverem ligados em Notificações e na recorrência, mesmo com o aviso **Tarefa criada** desligado. Se ninguém puder receber, a tela avisa. O texto é o de **Tarefas recorrentes atualizadas**, em Mensagens.
 
@@ -91,7 +94,7 @@ Em tarefas antigas, de antes deste recurso, o Tramita não sabe se alguém edito
 
 Tarefas concluídas ou desconsideradas não mudam. Se alguém mexer numa tarefa depois da prévia, ela não é apagada: aparece no resultado como **ficou como estava**.
 
-Para uma tarefa só, abra a tarefa e use **Atualizar pelo modelo**.
+Para uma tarefa só, abra a tarefa e use **Atualizar pelo modelo** (só o Admin).
 
 ### Tarefas faltando
 O **Dashboard** avisa o Admin e o Gerente do que não foi gerado. Quem resolve é o Admin:

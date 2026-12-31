@@ -22,7 +22,7 @@ export const WORK_DOCS: RouteDocs = {
   'GET /boards': { summary: 'Listar processos', description: 'A equipe vê os do seu escopo; o cliente, os das empresas e departamentos a que tem acesso, ou só os da empresa em `clientId` (sem acesso a ela → 404).', querystring: listBoardsQuerySchema },
   'GET /boards/:id': { summary: 'Processo com colunas e tarefas' },
   'GET /boards/:id/tasks/search': { summary: 'Buscar tarefas no processo', querystring: searchQuerySchema },
-  'POST /boards': { summary: 'Abrir processo', description: 'A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente.', body: createBoardSchema },
+  'POST /boards': { summary: 'Abrir processo', description: 'A partir de um modelo de processo: cria as colunas e as OS do modelo para o cliente. O Colaborador só abre processo ao aprovar uma solicitação.', body: createBoardSchema },
   'PATCH /boards/:id': { summary: 'Alterar processo', body: updateBoardSchema },
   'GET /boards/:id/stage-times': { summary: 'Tempo gasto em cada etapa do processo' },
   'POST /boards/:id/os': { summary: 'Incluir OS em processo aberto', body: addOSToProcessSchema },

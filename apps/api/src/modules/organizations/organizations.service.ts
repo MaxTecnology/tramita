@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { Prisma } from '@prisma/client'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { sameEmail } from '@/lib/email-match'
@@ -181,16 +182,114 @@ export async function getOrgSubscription(organizationId: string) {
     trialEndsAt: org.trialEndsAt,
     gracePeriodEndsAt: org.gracePeriodEndsAt,
     asaasSubscriptionId: org.asaasSubscriptionId,
+    billingMode: org.billingMode,
     plan: org.plan,
     clientsCount: org._count.clients,
     subscriptionHistory: org.subscriptionHistory,
   }
 }
 
+// Everything or nothing: the plan, its history and the value charged change together. The billing is
+// the last step inside the transaction, so a failure there undoes the rest.
 export async function changePlan(organizationId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
-  return prisma.organization.update({ where: { id: organizationId }, data: { planId } })
+
+  const billed: { charge?: Charge; fromPlanId?: string } = {}
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
+      const org = await tx.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        include: { _count: { select: { clients: { where: { isActive: true } } } } },
+      })
+      if (org.planId === planId) return org
+      if (org.subscriptionStatus === 'CANCELLED') throw new AppError(409, 'A assinatura está cancelada. Fale com a AutoHubs para reativar.')
+
+      const active = org._count.clients
+      if (active > plan.maxClients) {
+        const fits = plan.maxClients === 1 ? '1 cliente ativo' : `${plan.maxClients} clientes ativos`
+        throw new AppError(422, `O plano ${plan.name} comporta ${fits} e o escritório tem ${active}. Desative clientes ou escolha um plano maior.`)
+      }
+
+      const updated = await tx.organization.update({ where: { id: organizationId }, data: { planId } })
+      await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
+      // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
+      if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
+        billed.fromPlanId = org.planId
+        billed.charge = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
+      }
+      return updated
+    }, { timeout: 50_000 }) // up to three calls to the billing, 15 s each
+  } catch (err) {
+    if (billed.charge && billed.fromPlanId) {
+      logger.error({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'Troca de plano: o Asaas aceitou e o banco não confirmou a gravação')
+      await undoCharge(billed.charge, billed.fromPlanId)
+    }
+    throw err
+  }
+}
+
+interface Charge { organizationId: string; subscriptionId: string; attemptedValue: number; before: { value: number; description: string } }
+
+const PLAN_KEPT = 'Não foi possível mudar o valor da cobrança. O plano continua o mesmo; tente de novo em alguns minutos.'
+
+async function changeCharge(organizationId: string, subscriptionId: string, next: { value: number; description: string }): Promise<Charge> {
+  const failed = (err: unknown) => logger.error(
+    { organizationId, asaasErrors: asaas.asaasErrorReasons(err), status: axios.isAxiosError(err) ? err.response?.status : undefined, error: err instanceof Error ? err.name : 'unknown' },
+    'Troca de plano: o Asaas não confirmou a mudança do valor da assinatura',
+  )
+  let charge: Charge
+  try {
+    // The value in force may not be the price of the plan (a price that changed later): it is what goes back
+    const { value, description } = await asaas.getSubscription(subscriptionId)
+    charge = { organizationId, subscriptionId, attemptedValue: next.value, before: { value, description: description ?? '' } }
+  } catch (err) {
+    failed(err)
+    throw new AppError(502, PLAN_KEPT)
+  }
+  try {
+    await asaas.updateSubscription(subscriptionId, next)
+    return charge
+  } catch (err) {
+    failed(err)
+    // Only a 4xx says that nothing changed there: without an answer the new value may be in force
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    if (status === undefined || status >= 500) await putChargeBack(charge)
+    throw new AppError(502, PLAN_KEPT)
+  }
+}
+
+// The billing accepted and the database did not save. The rollback released the lock, so another change
+// may have been saved since: the value goes back only if the office is still in the plan it had.
+async function undoCharge(charge: Charge, fromPlanId: string): Promise<void> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${charge.organizationId} FOR NO KEY UPDATE`
+      const { planId } = await tx.organization.findUniqueOrThrow({ where: { id: charge.organizationId }, select: { planId: true } })
+      if (planId === fromPlanId) await putChargeBack(charge)
+    }, { timeout: 70_000 }) // may wait for another change before its own call
+  } catch (err) {
+    if (err instanceof AppError) throw err
+    throw chargeUnconfirmed(charge, err)
+  }
+}
+
+async function putChargeBack(charge: Charge): Promise<void> {
+  try {
+    await asaas.updateSubscription(charge.subscriptionId, charge.before)
+  } catch (err) {
+    throw chargeUnconfirmed(charge, err)
+  }
+}
+
+function chargeUnconfirmed({ organizationId, subscriptionId, attemptedValue, before }: Charge, err: unknown): AppError {
+  logger.error(
+    { organizationId, subscriptionId, expectedValue: before.value, attemptedValue, error: err instanceof Error ? err.name : 'unknown' },
+    'Troca de plano desfeita, mas o valor da assinatura no Asaas pode ter ficado o novo: conferir',
+  )
+  return new AppError(502, 'O plano continua o mesmo, mas não deu para confirmar o valor da cobrança. Fale com a AutoHubs antes da próxima.')
 }
 
 // ── Master functions (kept from Phase 2) ─────────────────────────────────────

@@ -13,7 +13,7 @@ jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('reac
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), useFonts: () => [true, null] }))
 
 const COMPANY = { id: 'c-1', name: 'Padaria Central Ltda' }
-const task = (over: Partial<ProcessTask> = {}): ProcessTask => ({ id: 't-1', title: 'Registro na Junta', description: 'Levar o contrato assinado.', status: 'STARTED', priority: 'HIGH', columnId: 'k-2', dueDate: '2020-12-08T00:00:00.000Z', competence: null, ...over })
+const task = (over: Partial<ProcessTask> = {}): ProcessTask => ({ id: 't-1', title: 'Registro na Junta', description: 'Levar o contrato assinado.', status: 'STARTED', priority: 'HIGH', columnId: 'k-2', dueDate: '2020-12-08T00:00:00.000Z', competence: null, osModelId: null, releasedAt: null, ...over })
 const DONE_TASK = task({ id: 't-0', title: 'Reunir documentos dos sócios', status: 'DONE', columnId: 'k-1' })
 const board = (tasks = [task()], over: object = {}) => ({
   id: 'b-1', clientId: 'c-1', title: 'Alteração contratual', dueDate: '2030-01-15T00:00:00.000Z',
@@ -185,6 +185,15 @@ describe('processos', () => {
     expect(screen.getByText('Nenhuma tarefa nesta etapa.')).toBeOnTheScreen()
     await user.press(screen.getByRole('button', { name: 'Registro na Junta, Venceu em 08/12/2020, Em andamento, prioridade Alta' }))
     expect(await screen.findByText('Levar o contrato assinado.')).toBeOnTheScreen()
+  })
+
+  it('a task that waits for another one says so, in the stage and when opened', async () => {
+    boards = [board([task({ status: 'OPEN', dueDate: null, osModelId: 'm-1', releasedAt: null })])]
+    server()
+    const user = await openApp('/process/b-1')
+    await user.press(await screen.findByRole('button', { name: 'Registro na Junta, Aguardando outra etapa, prioridade Alta' }))
+    await screen.findByText('Levar o contrato assinado.')
+    expect(screen.getByText('Aguardando outra etapa')).toBeOnTheScreen()
   })
 
   it('finds a task by its title, ignoring accents', async () => {

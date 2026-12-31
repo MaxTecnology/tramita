@@ -11,8 +11,8 @@ import { openProcess } from '@/modules/os/os.service'
 import { getClientReadScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 
 // Office-only data never reaches the portal: delay reasons, the internal clock (business days,
-// office x client time), the OS a task waits for (they may be internal tasks), who holds it and its tags
-const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate', 'assigneeId', 'creatorId', 'tags'] as const
+// office x client time), the OS a task waits for (they may be internal tasks), who holds the task or the process and its tags
+const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate', 'assigneeId', 'creatorId', 'responsibleUserId', 'responsibleUser', 'tags'] as const
 
 function withoutInternal<T extends Record<string, unknown>>(row: T): Omit<T, (typeof INTERNAL_KEYS)[number]> {
   const copy: Record<string, unknown> = { ...row }
@@ -101,8 +101,9 @@ export async function boardsRoutes(app: FastifyInstance) {
     return reply.send(await searchTasks(id, request.user.organizationId!, result.data))
   })
 
+  // A member opens a process only by approving a request (requests.service)
   app.post('/', {
-    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER', 'ORG_MEMBER'), checkSubscription],
+    preHandler: [requireRole('ORG_ADMIN', 'ORG_MANAGER'), checkSubscription],
   }, async (request, reply) => {
     const result = createBoardSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)

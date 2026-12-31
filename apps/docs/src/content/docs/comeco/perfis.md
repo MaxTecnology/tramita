@@ -11,6 +11,7 @@ Todo mundo entra pelo mesmo endereço, [tramita.autohubs.com.br](https://tramita
 |---|:---:|:---:|:---:|
 | Dashboard, Processos, Ordens de Serviço, Tarefas | ✓ | ✓ | ✓ |
 | Solicitações, Leitura de Documentos, Guias não pagas | ✓ | ✓ | ✓ |
+| Botão **Novo processo**, enviar PDF à Leitura de Documentos, cancelar solicitação aprovada | ✓ | ✓ | — |
 | Clientes (cadastro, departamentos, acesso ao portal) | ✓ | ✓ | — |
 | Usuários (cadastrar a equipe, perfis, senhas) | ✓ | — | — |
 | Configurações | todas | só Acessos ao portal | — |
@@ -23,7 +24,7 @@ Vê o escritório inteiro: todas as tarefas, processos e clientes, de todos os d
 Vê e redistribui o trabalho **dos departamentos dele**. Pode liberar uma OS antes da que ela espera terminar, cadastrar clientes e cuidar de quem acessa o portal.
 
 ### Colaborador
-Trabalha nas **próprias tarefas**. Se no cadastro estiver marcado **Ver o trabalho dos colegas do departamento**, ele também vê as tarefas dos colegas — útil para cobrir uma falta e [assumir as tarefas](/escritorio/tarefas/#assumir-uma-tarefa) de quem está fora.
+Trabalha nas **próprias tarefas** e responde às solicitações, inclusive abrindo um processo ao aprovar uma. Se no cadastro estiver marcado **Ver o trabalho dos colegas do departamento**, ele também vê as tarefas dos colegas — útil para cobrir uma falta e [assumir as tarefas](/escritorio/tarefas/#assumir-uma-tarefa) de quem está fora.
 
 :::note[Departamentos decidem o que cada pessoa vê]
 Cada cliente é atendido por um ou mais departamentos (Fiscal, Pessoal, Legalização...), e cada tarefa pertence a um deles. Gerentes e colaboradores só enxergam clientes e tarefas dos departamentos em que estão. O Admin enxerga tudo.

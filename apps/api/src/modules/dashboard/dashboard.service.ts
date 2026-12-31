@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import type { ProductivityQuery, ProductivityMetrics, MetricsBreakdown } from './dashboard.types'
-import { boardWhere, taskWhere, type StaffScope } from '@/modules/staff-scope/staff-scope'
+import { boardWhere, managedTaskWhere, taskWhere, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { utcDayLabel, todayInBRT, startOfTodayInBRT, startOfMonthInBRT } from '@/lib/date-only'
 
 export async function getDashboardMetrics(
@@ -166,9 +166,21 @@ export async function getDashboardMetrics(
   }
 }
 
-export async function getTeamMembers(organizationId: string): Promise<{ id: string; name: string }[]> {
+// Limited: the people of the viewer's departments, who holds work of them, and the viewer
+export async function getTeamMembers(organizationId: string, scope: StaffScope = { kind: 'ALL' }): Promise<{ id: string; name: string }[]> {
   return prisma.user.findMany({
-    where: { organizationId, isActive: true },
+    where: {
+      organizationId, isActive: true,
+      ...(scope.kind === 'LIMITED'
+        ? {
+            OR: [
+              { id: scope.userId },
+              { departments: { some: { departmentId: { in: scope.departmentIds } } } },
+              { assignedTasks: { some: { departmentId: { in: scope.departmentIds } } } },
+            ],
+          }
+        : {}),
+    },
     select: { id: true, name: true },
     orderBy: { name: 'asc' },
   })
@@ -226,6 +238,7 @@ function average(values: number[]): number | null {
 export async function getProductivityMetrics(
   organizationId: string,
   query: ProductivityQuery,
+  scope: StaffScope = { kind: 'ALL' },
 ): Promise<ProductivityMetrics> {
   const config = await prisma.notificationConfig.findUnique({ where: { organizationId } })
   const lateClosureThresholdDays = config?.lateClosureThresholdDays ?? 2
@@ -239,6 +252,8 @@ export async function getProductivityMetrics(
     },
     ...(query.departmentId ? { departmentId: query.departmentId } : {}),
     ...(query.userId ? { assigneeId: query.userId } : {}),
+    // A member is limited to their own tasks, of any department, by query.userId
+    AND: [managedTaskWhere(scope)],
   }
 
   const taskSelect = {

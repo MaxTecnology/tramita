@@ -39,6 +39,15 @@ test.describe.serial('Ordens de Serviço e processos', () => {
     await expect(page.getByText('Tarefa atualizada')).toBeVisible({ timeout: 8_000 })
   })
 
+  test('o cliente vê que a OS espera outra, sem o nome dela', async ({ clientPage: page }) => {
+    await page.goto('/portal/board')
+    await page.getByRole('link', { name: 'Abertura ACME E2E' }).click()
+    const card = page.getByRole('button', { name: 'Abrir tarefa: Registro E2E' })
+    await expect(card).toContainText('Aguardando outra etapa', { timeout: 10_000 })
+    await card.click()
+    await expect(drawer(page, 'Registro E2E').getByText('Aguardando outra etapa')).toBeVisible()
+  })
+
   test('uma OS do processo espera a anterior e é liberada quando ela termina', async ({ orgAdminPage: page }) => {
     await openTask(page, 'Registro E2E')
     await expect(drawer(page, 'Registro E2E').getByText('aguardando Consulta E2E')).toBeVisible()

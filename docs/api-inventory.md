@@ -84,7 +84,7 @@
 | Método | Rota | Quem passa | Usada por | Teste de rota |
 |---|---|---|---|---|
 | GET | `/boards` | Admin, Gerente, Membro, Cliente | web | sim |
-| POST | `/boards` | Admin, Gerente, Membro | web | sim |
+| POST | `/boards` | Admin, Gerente | web | sim |
 | GET | `/boards/:id` | Admin, Gerente, Membro, Cliente | web | sim |
 | PATCH | `/boards/:id` | Admin, Gerente | web (indireto) | sim |
 | PATCH | `/boards/:id/delay-reason` | Admin, Gerente, Membro | web | sim |

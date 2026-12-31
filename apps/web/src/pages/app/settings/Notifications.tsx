@@ -151,6 +151,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const DAYS_KEYS = ['slaTargetWarningDays', 'slaDueCriticalDays', 'lateClosureThresholdDays', 'protocolWarningDays'] as const
 type DaysKey = typeof DAYS_KEYS[number]
+const REQUEST_TIMEOUT_MS = 30_000
 const validDays = (value?: number) => value !== undefined && Number.isInteger(value) && value >= 0 && value <= 90
 
 // Can be left empty while typing: an erased number must not turn into zero days
@@ -185,12 +186,15 @@ export default function Notifications() {
   // Only what was changed here and not saved yet, over the saved settings
   const [edits, setEdits] = useState<Config>({})
   const [showErrors, setShowErrors] = useState(false)
+  // A save failed and the settings could not be read since: nobody knows what is saved
+  const [unconfirmed, setUnconfirmed] = useState(false)
   const [logSearch, setLogSearch] = useState('')
   const [logStatus, setLogStatus] = useState<'' | 'SENT' | 'FAILED' | 'PENDING'>('')
 
   const configQuery = useQuery<Config>({
     queryKey: ['notifications-config'],
-    queryFn: () => api.get('/notifications/config').then((r) => r.data),
+    // A save that failed waits for this reading with the form locked: it must end too
+    queryFn: () => api.get('/notifications/config', { timeout: REQUEST_TIMEOUT_MS }).then((r) => r.data),
   })
   const { data: config } = configQuery
 
@@ -215,7 +219,8 @@ export default function Notifications() {
       const changed = Object.fromEntries(Object.entries(rest).filter(([key, value]) => value !== config?.[key as keyof Config]))
       // The saved token is never shown, so an empty field means "keep it"; removing it is explicit (null)
       const token = maximizebotToken === null ? null : maximizebotToken?.trim() || undefined
-      return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }).then((r) => r.data)
+      // The form is locked meanwhile: a save that never answers must end
+      return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }, { timeout: REQUEST_TIMEOUT_MS }).then((r) => r.data)
     },
     onSuccess: async (updated) => {
       // A read started before the save would bring the old values back
@@ -228,14 +233,22 @@ export default function Notifications() {
     },
     onError: async (err) => {
       toast.error(mensagemDeErro(err, 'Erro ao salvar configurações'))
-      // It may have been saved and only the answer lost: locked until read again, and what is already saved is
-      // no longer a change
-      await queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
-      const now = queryClient.getQueryData<Config>(['notifications-config'])
-      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key, value]) =>
-        key === 'maximizebotToken' ? value !== null || !!now?.maximizebotTokenPreview : value !== now?.[key as keyof Config])))
+      await readAgain()
     },
   })
+
+  // It may have been saved and only the answer lost: locked until read again, and what is already saved is no
+  // longer a change
+  async function readAgain() {
+    await queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
+    const read = queryClient.getQueryState<Config>(['notifications-config'])
+    // Still invalidated: the reading did not happen (it waits for the network), and what is here is the old one
+    if (read?.status !== 'success' || read.isInvalidated) return setUnconfirmed(true)
+    const now = read.data
+    setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key, value]) =>
+      key === 'maximizebotToken' ? value !== null || !!now?.maximizebotTokenPreview : value !== now?.[key as keyof Config])))
+    setUnconfirmed(false)
+  }
 
   function save() {
     const invalid = DAYS_KEYS.some((key) => key in edits && !validDays(edits[key]))
@@ -327,8 +340,14 @@ export default function Notifications() {
       {/* Without the saved choices every switch would show off, as if nothing were sent */}
       {tab === 'config' && configQuery.isLoadingError && <LoadError what="as configurações" query={configQuery} />}
       {tab === 'config' && configQuery.isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
+      {tab === 'config' && config && unconfirmed && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning-text">
+          <span>Não foi possível confirmar o que ficou salvo. Leia as configurações de novo para continuar.</span>
+          <Button type="button" variant="outline" size="sm" disabled={configQuery.isFetching} onClick={() => void readAgain()}>Tentar de novo</Button>
+        </div>
+      )}
       {tab === 'config' && config && (
-        <fieldset disabled={saveMutation.isPending} className="min-w-0 space-y-4">
+        <fieldset disabled={saveMutation.isPending || unconfirmed} className="min-w-0 space-y-4">
           <Section title="Avisos de tarefas">
             <SwitchRow
               label="Tarefa criada"

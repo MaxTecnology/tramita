@@ -87,6 +87,9 @@ describe('limite por escritório (importação)', () => {
     expect(importRateLimitKey(req(token('u1', 'ORG_ADMIN', 'o1')), 'tag')).toBe('org:o1:tag')
     expect(importRateLimitKey(req(token('u2', 'ORG_MANAGER', 'o1')), 'tag')).toBe('org:o1:tag')
     expect(importRateLimitKey(req(token('u3', 'ORG_MEMBER', 'o1')), 'tag')).toBe('user:u3:tag')
+    // A route of the admin only: the refused calls of a manager do not spend the office's budget
+    expect(importRateLimitKey(req(token('u2', 'ORG_MANAGER', 'o1')), 'tag', ['ORG_ADMIN'])).toBe('user:u2:tag')
+    expect(importRateLimitKey(req(token('u1', 'ORG_ADMIN', 'o1')), 'tag', ['ORG_ADMIN'])).toBe('org:o1:tag')
     expect(importRateLimitKey(req('Bearer forjado'), 'tag')).toBe('ip:10.1.1.1:tag')
     expect(importRateLimitKey(req(), 'tag')).toBe('ip:10.1.1.1:tag')
   })

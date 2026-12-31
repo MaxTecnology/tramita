@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import multipart from '@fastify/multipart'
+import { organizationRateLimit } from '@/plugins/rate-limit'
 import { AppError } from '@/errors/AppError'
 import { prisma } from '@/lib/prisma'
 import {
@@ -81,7 +82,8 @@ export async function orgRoutes(app: FastifyInstance) {
     return reply.send(await getOrgSubscription(request.user.organizationId!))
   })
 
-  app.post('/subscription/change-plan', async (request, reply) => {
+  // Each change holds the office's lock while the billing answers, with a key shared by every office
+  app.post('/subscription/change-plan', { config: { rateLimit: organizationRateLimit(10, '1 hour', 'change-plan', ['ORG_ADMIN']) } }, async (request, reply) => {
     const result = changePlanSchema.safeParse(request.body)
     if (!result.success) throw new AppError(400, result.error.errors[0].message)
     await changePlan(request.user.organizationId!, result.data.planId)

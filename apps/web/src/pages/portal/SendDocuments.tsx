@@ -10,7 +10,6 @@ import { useReadOnly } from '@/components/shared/read-only'
 import { useAuth } from '@/hooks/useAuth'
 import { useLinkedItem } from '@/hooks/useLinkedItem'
 import { Comments } from '@/components/shared/Comments'
-import { notificationsApi, UNREAD_KEY, LIST_KEY } from '@/components/shared/notifications'
 import { PortalApproval } from '@/components/portal/PortalApproval'
 import { ClientDocumentRow } from '@/components/portal/ClientDocumentRow'
 import { CountBadge, Empty, PortalPage, portalField, Tag } from '@/components/portal/ui'
@@ -120,20 +119,6 @@ export function SendDocumentsView({ clientId }: { clientId: string }) {
   })
 
   const groups = data?.tasks ?? []
-
-  // Opening a conversation marks its office messages as read (the bell is the source of "unread")
-  useEffect(() => {
-    if (!conversationTaskId) return
-    notificationsApi.readByTask(conversationTaskId)
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['portal-requests-month', clientId] })
-        queryClient.invalidateQueries({ queryKey: ['portal-home', clientId] })
-        queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
-        queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
-        queryClient.invalidateQueries({ queryKey: LIST_KEY })
-      })
-      .catch(() => undefined)
-  }, [conversationTaskId])
 
   // Scroll to the opened conversation once its group is on screen (the month may still be loading)
   const scrolledTo = useRef<string | null>(null)

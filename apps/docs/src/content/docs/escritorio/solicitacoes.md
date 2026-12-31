@@ -5,19 +5,21 @@ sidebar:
   order: 9
 ---
 
-**Solicitações** (menu à esquerda) recebe o que os clientes pedem pelo portal ([como o cliente pede](/portal/solicitacoes/)). Busca por cliente ou título, filtro por situação e **Recebidas até**.
+**Solicitações** (menu à esquerda) recebe o que os clientes pedem pelo portal ([como o cliente pede](/portal/solicitacoes/)). Busca por cliente ou título, filtro por situação e pela data em que foram recebidas (**de** e **até**).
 
 ## Responder
 Abra a solicitação e escolha:
 
-- **Aprovar solicitação**:
-  - pedido de um **serviço (OS)** — abre a OS do modelo escolhido;
-  - pedido de um **processo** — *"Será aberto o processo do modelo…, com as colunas e as OS desse modelo"*;
-  - pedido livre (**Outro**) — escolha um **Modelo de OS**, ou crie a tarefa num **processo existente** (processo e coluna), ou num processo novo com 3 colunas padrão (Pendente → Em andamento → Concluído).
-- **Pedir mais informação** — escreva **o que você precisa saber**; a solicitação fica **Aguardando o cliente** até ele responder.
-- **Rejeitar solicitação** — o **motivo** é obrigatório e o cliente o vê.
+- **Aprovar** — escolha o que abrir:
+  - **Criar novo processo** — se o cliente pediu um processo, ele nasce com as colunas e as OS do modelo; senão, com 3 colunas padrão (Pendente → Em andamento → Concluído);
+  - **Anexar a processo existente** — a tarefa entra no processo e na coluna escolhidos;
+  - **Abrir como OS** — uma ordem de serviço do modelo escolhido.
+- **Pedir mais informação** — escreva **o que você precisa saber**. A solicitação fica como **Precisa de informação** até o cliente responder (no filtro, **Aguardando o cliente**). Enquanto espera, ainda dá para aprovar ou rejeitar.
+- **Rejeitar** — o **motivo** é opcional, mas o cliente o vê: vale escrever.
 
 O texto que o cliente escreveu aparece na tarefa criada. Responder ali fala na solicitação, não na tarefa.
 
 ## Cancelar uma aprovada
-**Cancelar solicitação aprovada** desfaz a aprovação e apaga a tarefa criada — só se ela ainda não teve movimentação (*"Essa tarefa já teve movimentação — não pode ser cancelada por aqui"*).
+**Cancelar solicitação** (Admin e Gerente) desfaz a aprovação. O Tramita pede o motivo, avisa o cliente e marca a tarefa como **Desconsiderada**, sem apagar nada.
+
+Só funciona se a tarefa ainda não teve movimentação nem tem documentos a cobrar ou entregar. Se já teve, aparece *"Essa tarefa já teve movimentação — não pode ser cancelada por este caminho"*: desconsidere a [tarefa](/escritorio/tarefas/) e fale com o cliente.
