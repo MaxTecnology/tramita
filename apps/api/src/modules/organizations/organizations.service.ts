@@ -195,7 +195,7 @@ export async function changePlan(organizationId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
 
-  let charged: Charge | null = null
+  const billed: { charge?: Charge; fromPlanId?: string } = {}
   try {
     return await prisma.$transaction(async (tx) => {
       // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
@@ -217,13 +217,16 @@ export async function changePlan(organizationId: string, planId: string) {
       await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
       // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
       if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
-        charged = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
+        billed.fromPlanId = org.planId
+        billed.charge = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
       }
       return updated
     }, { timeout: 50_000 }) // up to three calls to the billing, 15 s each
   } catch (err) {
-    // The billing accepted and the database did not save
-    if (charged) await putChargeBack(charged)
+    if (billed.charge && billed.fromPlanId) {
+      logger.error({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'Troca de plano: o Asaas aceitou e o banco não confirmou a gravação')
+      await undoCharge(billed.charge, billed.fromPlanId)
+    }
     throw err
   }
 }
@@ -258,16 +261,35 @@ async function changeCharge(organizationId: string, subscriptionId: string, next
   }
 }
 
-async function putChargeBack({ organizationId, subscriptionId, attemptedValue, before }: Charge): Promise<void> {
+// The billing accepted and the database did not save. The rollback released the lock, so another change
+// may have been saved since: the value goes back only if the office is still in the plan it had.
+async function undoCharge(charge: Charge, fromPlanId: string): Promise<void> {
   try {
-    await asaas.updateSubscription(subscriptionId, before)
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${charge.organizationId} FOR NO KEY UPDATE`
+      const { planId } = await tx.organization.findUniqueOrThrow({ where: { id: charge.organizationId }, select: { planId: true } })
+      if (planId === fromPlanId) await putChargeBack(charge)
+    }, { timeout: 70_000 }) // may wait for another change before its own call
   } catch (err) {
-    logger.error(
-      { organizationId, subscriptionId, expectedValue: before.value, attemptedValue, error: err instanceof Error ? err.name : 'unknown' },
-      'Troca de plano desfeita, mas o valor da assinatura no Asaas pode ter ficado o novo: conferir',
-    )
-    throw new AppError(502, 'O plano continua o mesmo, mas não deu para confirmar o valor da cobrança. Fale com a AutoHubs antes da próxima.')
+    if (err instanceof AppError) throw err
+    throw chargeUnconfirmed(charge, err)
   }
+}
+
+async function putChargeBack(charge: Charge): Promise<void> {
+  try {
+    await asaas.updateSubscription(charge.subscriptionId, charge.before)
+  } catch (err) {
+    throw chargeUnconfirmed(charge, err)
+  }
+}
+
+function chargeUnconfirmed({ organizationId, subscriptionId, attemptedValue, before }: Charge, err: unknown): AppError {
+  logger.error(
+    { organizationId, subscriptionId, expectedValue: before.value, attemptedValue, error: err instanceof Error ? err.name : 'unknown' },
+    'Troca de plano desfeita, mas o valor da assinatura no Asaas pode ter ficado o novo: conferir',
+  )
+  return new AppError(502, 'O plano continua o mesmo, mas não deu para confirmar o valor da cobrança. Fale com a AutoHubs antes da próxima.')
 }
 
 // ── Master functions (kept from Phase 2) ─────────────────────────────────────

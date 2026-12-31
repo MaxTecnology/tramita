@@ -174,6 +174,29 @@ describe('changePlan', () => {
     expect(error).toHaveBeenCalledWith(expect.objectContaining({ organizationId: org.id, expectedValue: 150, attemptedValue: 199.9 }), expect.any(String))
   })
 
+  // The connection drops after the billing accepted: the commit fails
+  const dropTransaction = () => prisma.$executeRaw`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' AND pid <> pg_backend_pid()`
+
+  it('the billing accepted and the database did not save: the value goes back', async () => {
+    const { oldPlan, newPlan, org } = await billedByAsaas()
+    vi.mocked(asaas.updateSubscription).mockImplementationOnce(async () => { await dropTransaction(); return { id: 'sub_1', status: 'ACTIVE' } })
+    await expect(changePlan(org.id, newPlan.id)).rejects.toThrow()
+    expect(asaas.updateSubscription).toHaveBeenLastCalledWith('sub_1', { value: 150, description: 'Preço antigo' })
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).planId).toBe(oldPlan.id)
+  })
+
+  it('another change was saved meanwhile: its value is not overwritten', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    const other = await createTestPlan({ name: 'Outro', maxClients: 100 })
+    vi.mocked(asaas.updateSubscription).mockImplementationOnce(async () => {
+      await dropTransaction()
+      await prisma.organization.update({ where: { id: org.id }, data: { planId: other.id } })
+      return { id: 'sub_1', status: 'ACTIVE' }
+    })
+    await expect(changePlan(org.id, newPlan.id)).rejects.toThrow()
+    expect(asaas.updateSubscription).toHaveBeenCalledTimes(1)
+  })
+
   it('a cancelled subscription has no charge to change', async () => {
     const { newPlan, org } = await billedByAsaas()
     await prisma.organization.update({ where: { id: org.id }, data: { subscriptionStatus: 'CANCELLED' } })
