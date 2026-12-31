@@ -190,45 +190,83 @@ export async function getOrgSubscription(organizationId: string) {
 }
 
 // Everything or nothing: the plan, its history and the value charged change together. The billing is
-// the last step inside the transaction, so a refusal there undoes the rest.
+// the last step inside the transaction, so a failure there undoes the rest.
 export async function changePlan(organizationId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
 
-  return prisma.$transaction(async (tx) => {
-    // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
-    await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
-    const org = await tx.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-      include: { _count: { select: { clients: { where: { isActive: true } } } } },
-    })
-    if (org.planId === planId) return org
+  let charged: Charge | null = null
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
+      const org = await tx.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        include: { _count: { select: { clients: { where: { isActive: true } } } } },
+      })
+      if (org.planId === planId) return org
+      if (org.subscriptionStatus === 'CANCELLED') throw new AppError(409, 'A assinatura está cancelada. Fale com a AutoHubs para reativar.')
 
-    const active = org._count.clients
-    if (active > plan.maxClients) {
-      const fits = plan.maxClients === 1 ? '1 cliente ativo' : `${plan.maxClients} clientes ativos`
-      throw new AppError(422, `O plano ${plan.name} comporta ${fits} e o escritório tem ${active}. Desative clientes ou escolha um plano maior.`)
-    }
+      const active = org._count.clients
+      if (active > plan.maxClients) {
+        const fits = plan.maxClients === 1 ? '1 cliente ativo' : `${plan.maxClients} clientes ativos`
+        throw new AppError(422, `O plano ${plan.name} comporta ${fits} e o escritório tem ${active}. Desative clientes ou escolha um plano maior.`)
+      }
 
-    const updated = await tx.organization.update({ where: { id: organizationId }, data: { planId } })
-    await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
-    // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
-    if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
-      await updateCharge(org.asaasSubscriptionId, organizationId, plan)
-    }
-    return updated
-  }, { timeout: 25_000 }) // the billing may take up to 15 s to answer
+      const updated = await tx.organization.update({ where: { id: organizationId }, data: { planId } })
+      await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
+      // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
+      if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
+        charged = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
+      }
+      return updated
+    }, { timeout: 50_000 }) // up to three calls to the billing, 15 s each
+  } catch (err) {
+    // The billing accepted and the database did not save
+    if (charged) await putChargeBack(charged)
+    throw err
+  }
 }
 
-async function updateCharge(subscriptionId: string, organizationId: string, plan: { name: string; priceMonthly: Prisma.Decimal }) {
+interface Charge { organizationId: string; subscriptionId: string; attemptedValue: number; before: { value: number; description: string } }
+
+const PLAN_KEPT = 'Não foi possível mudar o valor da cobrança. O plano continua o mesmo; tente de novo em alguns minutos.'
+
+async function changeCharge(organizationId: string, subscriptionId: string, next: { value: number; description: string }): Promise<Charge> {
+  const failed = (err: unknown) => logger.error(
+    { organizationId, asaasErrors: asaas.asaasErrorReasons(err), status: axios.isAxiosError(err) ? err.response?.status : undefined, error: err instanceof Error ? err.name : 'unknown' },
+    'Troca de plano: o Asaas não confirmou a mudança do valor da assinatura',
+  )
+  let charge: Charge
   try {
-    await asaas.updateSubscription(subscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
+    // The value in force may not be the price of the plan (a price that changed later): it is what goes back
+    const { value, description } = await asaas.getSubscription(subscriptionId)
+    charge = { organizationId, subscriptionId, attemptedValue: next.value, before: { value, description: description ?? '' } }
+  } catch (err) {
+    failed(err)
+    throw new AppError(502, PLAN_KEPT)
+  }
+  try {
+    await asaas.updateSubscription(subscriptionId, next)
+    return charge
+  } catch (err) {
+    failed(err)
+    // Only a 4xx says that nothing changed there: without an answer the new value may be in force
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    if (status === undefined || status >= 500) await putChargeBack(charge)
+    throw new AppError(502, PLAN_KEPT)
+  }
+}
+
+async function putChargeBack({ organizationId, subscriptionId, attemptedValue, before }: Charge): Promise<void> {
+  try {
+    await asaas.updateSubscription(subscriptionId, before)
   } catch (err) {
     logger.error(
-      { organizationId, asaasErrors: asaas.asaasErrorReasons(err), status: axios.isAxiosError(err) ? err.response?.status : undefined, error: err instanceof Error ? err.name : 'unknown' },
-      'Troca de plano: Asaas recusou a mudança do valor da assinatura',
+      { organizationId, subscriptionId, expectedValue: before.value, attemptedValue, error: err instanceof Error ? err.name : 'unknown' },
+      'Troca de plano desfeita, mas o valor da assinatura no Asaas pode ter ficado o novo: conferir',
     )
-    throw new AppError(502, 'Não foi possível mudar o valor da cobrança. O plano continua o mesmo; tente de novo em alguns minutos.')
+    throw new AppError(502, 'O plano continua o mesmo, mas não deu para confirmar o valor da cobrança. Fale com a AutoHubs antes da próxima.')
   }
 }
 

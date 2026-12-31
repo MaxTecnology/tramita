@@ -37,6 +37,11 @@ export async function createSubscription(data: {
   return res.data
 }
 
+export async function getSubscription(subscriptionId: string): Promise<AsaasSubscription & { value: number; description: string | null }> {
+  const res = await asaasHttp.get<AsaasSubscription & { value: number; description: string | null }>(`/subscriptions/${subscriptionId}`)
+  return res.data
+}
+
 // Asaas issues charges ahead: the new value goes to the next ones, those already issued keep theirs
 export async function updateSubscription(subscriptionId: string, data: { value: number; description: string }): Promise<AsaasSubscription> {
   const res = await asaasHttp.put<AsaasSubscription>(`/subscriptions/${subscriptionId}`, { ...data, updatePendingPayments: false })
