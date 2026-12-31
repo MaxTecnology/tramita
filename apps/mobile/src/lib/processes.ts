@@ -16,6 +16,8 @@ export interface ProcessTask {
   columnId: string
   dueDate: string | null
   competence: string | null
+  osModelId: string | null
+  releasedAt: string | null
 }
 export type ProcessSummary = Board<Pick<ProcessTask, 'id' | 'status' | 'columnId'>>
 export type ProcessDetail = Board<ProcessTask> & { clientId: string }
@@ -27,6 +29,10 @@ export const TASK_STATUS: Record<TaskStatus, { label: string; tone: Tone }> = {
   DONE: { label: 'Concluído', tone: 'success' },
   DISREGARDED: { label: 'Cancelado', tone: 'neutral' },
   BLOCKED: { label: 'Com pendência', tone: 'warning' },
+}
+// One that depends on another has no situation of its own until the office releases it
+export function taskSituation(t: Pick<ProcessTask, 'status' | 'osModelId' | 'releasedAt'>): { label: string; tone: Tone } {
+  return t.osModelId && !t.releasedAt && isTaskOpen(t) ? { label: 'Aguardando outra etapa', tone: 'neutral' } : TASK_STATUS[t.status]
 }
 export const PRIORITY: Record<ProcessTask['priority'], string> = { LOW: 'Baixa', MEDIUM: 'Média', HIGH: 'Alta', URGENT: 'Urgente' }
 

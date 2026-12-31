@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, errorText } from '@/lib/api'
 import { daysUntil, fullDay } from '@/lib/format'
-import { isCurrentStage, isFinished, isTaskOpen, PRIORITY, processProgress, TASK_STATUS, useProcess, type ProcessTask } from '@/lib/processes'
+import { isCurrentStage, isFinished, isTaskOpen, PRIORITY, processProgress, taskSituation, useProcess, type ProcessTask } from '@/lib/processes'
 import { useSession } from '@/lib/session'
 import { BackButton, Button, Card, Field, Notice, Progress, Row, Tag, Title, Txt } from '@/ui/kit'
 import { Icon } from '@/ui/Icon'
@@ -65,7 +65,7 @@ function ProcessOf({ accountId, id }: { accountId: string; id: string }) {
 function TaskRow({ task: t, last, onPress }: { task: ProcessTask; last: boolean; onPress: () => void }) {
   const colors = useColors()
   const late = !!t.dueDate && isTaskOpen(t) && daysUntil(t.dueDate) < 0
-  const { label, tone } = TASK_STATUS[t.status]
+  const { label, tone } = taskSituation(t)
   return (
     <Row
       title={t.title}

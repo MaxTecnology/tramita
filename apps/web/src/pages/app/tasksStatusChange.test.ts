@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
-import { changeTaskStatus, waitsForAnotherOS } from './tasksStatusChange'
+import { waitsForAnotherOS } from '@/lib/os'
+import { changeTaskStatus } from './tasksStatusChange'
 import type { Task } from '@/types'
 
 const API = 'http://localhost:3000'
