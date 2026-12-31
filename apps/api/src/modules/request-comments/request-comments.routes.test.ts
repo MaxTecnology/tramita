@@ -99,4 +99,19 @@ describe('DELETE /request-comments/:id', () => {
     })
     expect(deleted.statusCode).toBe(200)
   })
+
+  it('a removed comment is "not found" to a client without access, and "already removed" to who sees it', async () => {
+    const org = await createTestOrg((await createTestPlan()).id)
+    const admin = await createTestUser(org.id, { role: 'ORG_ADMIN' })
+    const client = await createTestClient(org.id)
+    const request = await createTestRequest(org.id, client.id, { title: 'Pedido' })
+    const { clientUser: outsider, password } = await createTestClientUser(org.id)
+    const staff = await getAuthHeader(admin.email, 'Test@1234')
+    const created = await app.inject({ method: 'POST', url: `/requests/${request.id}/comments`, headers: { authorization: staff }, payload: { content: 'Olá' } })
+    const { id } = JSON.parse(created.body) as { id: string }
+    const remove = async (authorization: string) => (await app.inject({ method: 'DELETE', url: `/request-comments/${id}`, headers: { authorization } })).statusCode
+    expect(await remove(staff)).toBe(200)
+    expect(await remove(await getAuthHeader(outsider.email, password))).toBe(404)
+    expect(await remove(staff)).toBe(410)
+  })
 })

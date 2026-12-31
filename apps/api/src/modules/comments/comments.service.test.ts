@@ -109,6 +109,15 @@ describe('deleteComment - soft delete', () => {
     await expect(
       deleteComment(comment.id, { id: otherClientUser.id, role: 'CLIENT', organizationId: org.id })
     ).rejects.toMatchObject({ statusCode: 404 })
+
+    // Nor that it existed: already removed is still "not found" to them
+    await deleteComment(comment.id, { id: user.id, role: 'ORG_ADMIN', organizationId: org.id })
+    await expect(
+      deleteComment(comment.id, { id: otherClientUser.id, role: 'CLIENT', organizationId: org.id })
+    ).rejects.toMatchObject({ statusCode: 404 })
+    await expect(
+      deleteComment(comment.id, { id: user.id, role: 'ORG_ADMIN', organizationId: org.id })
+    ).rejects.toMatchObject({ statusCode: 410 })
   })
 
   it('CLIENT que apaga comentário grava deletedBy como Client.id (empresa), não o ClientUser.id', async () => {

@@ -92,3 +92,37 @@ it('entityType="request" lê e grava em /requests/:id/comments', async () => {
     expect(capturedBody).toMatchObject({ content: 'Follow-up' })
   })
 })
+
+describe('reading the office messages', () => {
+  const API = 'http://localhost:3000'
+  function open(role: 'CLIENT' | 'ORG_ADMIN', counts: number[]) {
+    const read: unknown[] = []
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const refreshed = vi.spyOn(queryClient, 'invalidateQueries')
+    server.use(
+      http.get(`${API}/tasks/task-1/comments`, () => HttpResponse.json(existingComments)),
+      http.post(`${API}/notifications/read-by-task`, async ({ request }) => { read.push(await request.json()); return HttpResponse.json({ count: counts.shift() ?? 0 }) }),
+    )
+    render(<QueryClientProvider client={queryClient}><Comments entityType="task" entityId="task-1" currentUserId="cl1" role={role} /></QueryClientProvider>)
+    const counters = () => refreshed.mock.calls.filter(([f]) => f?.queryKey?.[0] === 'portal-conversations').length
+    return { read, queryClient, counters }
+  }
+
+  it('is done when the conversation opens and again whenever it is reloaded, even with no new line', async () => {
+    // The message can reach the screen before its notice exists: the reload the notice asks for reads it
+    const { read, queryClient, counters } = open('CLIENT', [0, 1])
+    await screen.findByText('Processo iniciado')
+    await waitFor(() => expect(read).toEqual([{ taskId: 'task-1' }]))
+    expect(counters()).toBe(0) // nothing was unread: no counter to refresh
+    await queryClient.refetchQueries({ queryKey: ['comments'] })
+    await waitFor(() => expect(read).toHaveLength(2))
+    await waitFor(() => expect(counters()).toBe(1))
+  })
+
+  it('is only for the client: the office has its own bell', async () => {
+    const { read } = open('ORG_ADMIN', [])
+    await screen.findByText('Processo iniciado')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(read).toEqual([])
+  })
+})

@@ -165,7 +165,6 @@ export async function deleteRequestComment(id: string, actor: CommentActor) {
   if (!comment || comment.request.organizationId !== actor.organizationId) {
     throw new AppError(404, 'Comentário não encontrado')
   }
-  if (comment.deletedAt) throw new AppError(410, 'Comentário já foi removido')
 
   if (actor.role === 'CLIENT') {
     const scope = await getClientAccessScope(actor.id)
@@ -173,6 +172,9 @@ export async function deleteRequestComment(id: string, actor: CommentActor) {
       throw new AppError(404, 'Comentário não encontrado')
     }
   }
+
+  // Already removed: only said to who may know the comment existed
+  if (comment.deletedAt) throw new AppError(410, 'Comentário já foi removido')
 
   const isAuthor =
     (actor.role === 'CLIENT' && comment.clientId === comment.request.clientId) ||

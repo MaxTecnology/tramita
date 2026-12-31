@@ -1,4 +1,4 @@
-import type { Protocol } from '@prisma/client'
+import type { Prisma, Protocol } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/errors/AppError'
 import { enqueueNotification } from '@/lib/queue'
@@ -18,8 +18,8 @@ export interface ProtocolPaymentPatch {
 
 // A guarded write found the document changed since it was read (paid or cancelled in between):
 // re-read so the 409 names the real reason instead of always blaming a payment.
-export async function lockedProtocolError(protocolId: string): Promise<AppError> {
-  const current = await prisma.protocol.findUnique({ where: { id: protocolId }, select: { paidAt: true, cancelledAt: true } })
+export async function lockedProtocolError(tx: Prisma.TransactionClient, protocolId: string): Promise<AppError> {
+  const current = await tx.protocol.findUnique({ where: { id: protocolId }, select: { paidAt: true, cancelledAt: true } })
   if (current?.cancelledAt) return new AppError(409, CANCELLED_PROTOCOL_LOCKED)
   if (current?.paidAt) return new AppError(409, PAID_GUIDE_LOCKED)
   return new AppError(409, 'O documento foi alterado por outra pessoa. Recarregue e tente de novo.')
@@ -78,7 +78,7 @@ export async function replaceProtocolFileCore(
         ...(payment.dueDate !== undefined ? { dueDate: payment.dueDate } : {}),
       },
     })
-    if (count === 0) throw await lockedProtocolError(protocolId)
+    if (count === 0) throw await lockedProtocolError(tx, protocolId)
     await tx.protocolEvent.create({
       data: {
         protocolId,

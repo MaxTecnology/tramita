@@ -231,3 +231,32 @@ it('a change stays even if another admin made the same one and then undid it', a
   await screen.findByText('b.mp3')
   expect(moved).toHaveAttribute('aria-checked', 'false')
 })
+
+it('saved but the answer and the new reading were lost: locked until the settings are read, keeping what another admin chose', async () => {
+  const sent: unknown[] = []
+  let down = true
+  renderPage()
+  const moved = await screen.findByRole('switch', { name: 'Tarefa movida' })
+  server.use(
+    http.get(`${API}/notifications/config`, () => (down ? HttpResponse.json({}, { status: 502 }) : HttpResponse.json(config()))),
+    http.patch(`${API}/notifications/config`, async ({ request }) => { sent.push(await request.json()); return HttpResponse.json({ message: 'Falhou' }, { status: 502 }) }),
+  )
+  await userEvent.click(moved)
+  await save()
+  await screen.findByText('Falhou')
+  const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+  expect(moved).toBeDisabled()
+  expect(screen.getByLabelText('Bearer Token')).toBeDisabled()
+  down = false
+  taskMoved = false // it had been saved
+  await userEvent.click(retry)
+  await waitFor(() => expect(moved).toBeEnabled())
+  expect(moved).toHaveAttribute('aria-checked', 'false')
+  taskMoved = true // another admin, after that
+  sound = 'alerta.mp3'
+  expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('switch', { name: 'Habilitar WhatsApp' }))
+  await save()
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]).toEqual({ whatsappEnabled: false }) // the choice already saved is not sent again
+})

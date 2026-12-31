@@ -7,6 +7,7 @@ import type { Comment, DrawerRole } from '@/types'
 import { toast } from 'sonner'
 import { LoadError } from '@/components/ui/load-error'
 import { useReadOnly } from '@/components/shared/read-only'
+import { useReadConversation } from '@/components/portal/useReadConversation'
 
 type EntityType = 'task' | 'request'
 
@@ -20,6 +21,8 @@ interface Props {
   allowInternal?: boolean
   // Message already written, waiting for the person to send it
   initialContent?: string
+  // The message left: a text prepared by another page is not to be offered again
+  onSent?: () => void
 }
 
 const CAN_SEE_DELETED = new Set<DrawerRole>(['ORG_ADMIN', 'ORG_MANAGER'])
@@ -32,7 +35,7 @@ function deletePath(entityType: EntityType, commentId: string): string {
   return entityType === 'task' ? `/comments/${commentId}` : `/request-comments/${commentId}`
 }
 
-export function Comments({ entityType, entityId, currentUserId, role, allowInternal = false, initialContent = '' }: Props) {
+export function Comments({ entityType, entityId, currentUserId, role, allowInternal = false, initialContent = '', onSent }: Props) {
   const queryClient = useQueryClient()
   const readOnly = useReadOnly()
   const [content, setContent] = useState(initialContent)
@@ -44,6 +47,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
     queryFn: () => api.get(basePath(entityType, entityId)).then((r) => r.data),
   })
   const { data: comments = [] } = commentsQuery
+  useReadConversation(entityType, role === 'CLIENT' ? entityId : null, commentsQuery.dataUpdatedAt)
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -63,6 +67,7 @@ export function Comments({ entityType, entityId, currentUserId, role, allowInter
       if (role === 'CLIENT') queryClient.invalidateQueries({ queryKey: ['portal-conversations'] })
       setContent('')
       setInternal(false)
+      onSent?.()
     },
     onError: () => toast.error('Erro ao adicionar comentário'),
   })

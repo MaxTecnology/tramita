@@ -16,6 +16,7 @@ it('a notification link scrolls to the request once, not again on every render',
   let read: unknown = null
   server.use(
     http.post(`${API}/notifications/read-by-request`, async ({ request }) => { read = await request.json(); return HttpResponse.json({ count: 1 }) }),
+    http.get(`${API}/requests/r1/comments`, () => HttpResponse.json([])),
     http.get(`${API}/portal/requests`, () => HttpResponse.json([
       { id: 'r1', title: 'Alterar endereço', description: null, status: 'PENDING', createdAt: '2026-11-10T12:00:00.000Z', department: { id: 'd1', name: 'Fiscal' }, comments: [] },
     ])),

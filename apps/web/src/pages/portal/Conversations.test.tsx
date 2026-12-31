@@ -108,6 +108,21 @@ describe('Conversas do portal', () => {
     expect(screen.getByTestId('state')).toHaveTextContent('null')
   })
 
+  it('a message already sent is not written again when the person comes back to that conversation', async () => {
+    show({ pathname: '/portal/conversations', search: '?task=t1', state: { draft: 'Pode enviar a guia atualizada?' } })
+    server.use(http.post(`${API}/tasks/t1/comments`, () => HttpResponse.json({})))
+    await waitFor(() => expect(screen.getByPlaceholderText('Adicionar comentário...')).toHaveValue('Pode enviar a guia atualizada?'))
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(screen.getByPlaceholderText('Adicionar comentário...')).toHaveValue(''))
+    // Another company: this conversation leaves the screen and comes back, with the same address
+    server.use(http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items: [], hasMore: false })))
+    await qc.refetchQueries({ queryKey: ['portal-conversations'] })
+    await screen.findByText('Conversa não encontrada.')
+    server.use(http.get(`${API}/portal/conversations`, () => HttpResponse.json({ items, hasMore: false })))
+    await qc.refetchQueries({ queryKey: ['portal-conversations'] })
+    expect(await screen.findByPlaceholderText('Adicionar comentário...')).toHaveValue('')
+  })
+
   it('a conversation that is not there says so and keeps the list', async () => {
     show('/portal/conversations?task=gone')
     expect(await screen.findByText('Conversa não encontrada.')).toBeInTheDocument()

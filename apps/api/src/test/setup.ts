@@ -40,6 +40,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close()
   await prisma.$disconnect()
+  // What a beforeAll/afterAll of the file tried, after the last test
+  expect(takeRefused(), 'external connections: mock the service').toEqual([])
   // Redis never connected in tests (lazyConnect: true), so skip quit
 })
 

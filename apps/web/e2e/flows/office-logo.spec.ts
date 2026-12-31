@@ -25,7 +25,12 @@ test.describe.serial('Logo do escritório', () => {
   })
 
   test('sem logo, o cliente volta a ver o nome', async ({ clientPage: page }) => {
+    // Before the answer there is no logo on screen either: that would prove nothing
+    const answer = page.waitForResponse((r) => r.url().endsWith('/portal/office') && r.ok())
     await page.goto('/portal/home')
+    const office = (await (await answer).json()) as { name: string; logoUrl: string | null }
+    expect(office.logoUrl).toBeNull()
+    await expect(page.getByRole('complementary').getByText(office.name).first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('complementary').getByRole('link', { name: 'Início' })).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('complementary').locator('img')).toHaveCount(0)
   })

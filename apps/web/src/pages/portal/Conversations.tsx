@@ -7,7 +7,6 @@ import { Comments } from '@/components/shared/Comments'
 import { timeAgo } from '@/components/shared/notifications'
 import { Avatar, CountBadge, Empty, PortalPage, Row } from '@/components/portal/ui'
 import { usePortalConversations, type Conversation } from '@/components/portal/data'
-import { useReadConversation } from '@/components/portal/useReadConversation'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import { usePortalClient } from './Layout'
@@ -53,9 +52,6 @@ export default function PortalConversations() {
   // After the last unread one is read, a new message doesn't bring the filter back by itself
   const allRead = !!query.data && unread.length === 0
   useEffect(() => { if (allRead) setFilter('all') }, [allRead])
-
-  // Opening it reads the office messages; one arriving while it is open is read too
-  useReadConversation(open?.kind ?? 'task', open && open.unread > 0 ? open.id : null)
 
   const list = (
     <div className={cn('flex flex-col gap-3 lg:w-[340px] lg:shrink-0', openId && 'hidden lg:flex')}>
@@ -111,7 +107,7 @@ export default function PortalConversations() {
                   </div>
                   <Link to={open.link} className="inline-flex min-h-8 items-center text-sm font-bold text-accent hover:underline">{placeLabel(open)}</Link>
                 </div>
-                <Comments key={open.id} entityType={open.kind} entityId={open.id} currentUserId={clientId} role="CLIENT" initialContent={open.id === draft.id ? draft.text : ''} />
+                <Comments key={open.id} entityType={open.kind} entityId={open.id} currentUserId={clientId} role="CLIENT" initialContent={open.id === draft.id ? draft.text : ''} onSent={() => setDraft({ id: undefined, text: '' })} />
               </>
             ) : (
               <p className="py-14 text-center text-sm text-muted-foreground">{!openId ? 'Escolha uma conversa.' : query.isPlaceholderData ? 'Carregando...' : 'Conversa não encontrada.'}</p>
