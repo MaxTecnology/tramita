@@ -145,7 +145,7 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 - Falha de envio não desfaz o cadastro: é registrada no log e a resposta diz por quais canais saiu (`invite: { email, whatsapp }`); o escritório reenvia.
 
 #### POST `/auth/password/forgot` — `{ email }` → sempre **202** `{ message }`, igual para e-mail existente ou não
-→ Conta o pedido antes de responder — 3 por hora por e-mail+IP (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`) e 10 por hora por e-mail (`PASSWORD_FORGOT_PER_EMAIL_MAX`), chaves com o e-mail em hash; acima disso a resposta é a mesma e nada sai; a busca e o envio são feitos pelo **worker**, pela fila `password-reset-queue` (5 tentativas, esperando 30s, 1, 2 e 4 min entre elas — cerca de 7,5 min; um reinício no meio não perde o e-mail; o tempo da resposta não revela se o e-mail existe). Envia um link de redefinição para cada `User`/`ClientUser` **ativo** com esse e-mail (sem diferenciar maiúsculas).
+→ Conta o pedido antes de responder — 3 por hora por e-mail+IP (`PASSWORD_FORGOT_PER_EMAIL_IP_MAX`) e 10 por hora por e-mail (`PASSWORD_FORGOT_PER_EMAIL_MAX`), chaves com o e-mail em hash; acima disso a resposta é a mesma e nada sai; a busca e o envio são feitos pelo **worker**, pela fila `password-reset-queue` (7 tentativas em cerca de uma hora, esperando 30s, 1, 2 e 4 min entre elas — cerca de 7,5 min; um reinício no meio não perde o e-mail; o tempo da resposta não revela se o e-mail existe). Envia um link de redefinição para cada `User`/`ClientUser` **ativo** com esse e-mail (sem diferenciar maiúsculas).
 #### GET `/auth/password/link-validity` → `{ inviteHours, resetMinutes }`
 → Pública. Validade atual do convite e da redefinição (seguem `INVITE_LINK_TTL_HOURS` / `RESET_LINK_TTL_MINUTES`): as telas (formulários de convite, diálogo "Convite enviado", "Confira seu e-mail") mostram esse prazo em vez de texto fixo; sem resposta, mostram 48 horas / 60 minutos.
 #### POST `/auth/password/token/inspect` — `{ token }` → `{ kind: 'INVITE'|'RESET', firstName }` (token no corpo, nunca no caminho: logs e proxy guardam caminhos)
@@ -190,7 +190,7 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 #### GET `/master/organizations` — lista com status da assinatura e uso
 #### GET `/master/organizations/:id` — detalhes + histórico de pagamentos + lista de usuários
 #### PATCH `/master/organizations/:id` — alterar plano, suspender, reativar
-→ Body: `{ planId?, subscriptionStatus?, manualNextDueDate?: 'AAAA-MM-DD' | null }`. `manualNextDueDate` só em escritório `billingMode: MANUAL` (422 `'Escritório cobrado pelo Asaas não tem vencimento manual'`). `planId` segue a regra de `POST /org/subscription/change-plan` (404, 409, 422 e 502).
+→ Body: `{ planId?, subscriptionStatus?, manualNextDueDate?: 'AAAA-MM-DD' | null }`. `manualNextDueDate` só em escritório `billingMode: MANUAL` (422 `'Escritório cobrado pelo Asaas não tem vencimento manual'`). `planId` segue a regra de `POST /org/subscription/change-plan` (404, 409, 422, 502 e 503).
 #### POST `/master/organizations` — cadastro manual pelo Master (sem passar pelo `/organizations/register` público)
 ```json
 {

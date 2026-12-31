@@ -1309,7 +1309,7 @@ no additional properties
 - **Path:** `/org/subscription/change-plan`
 - **Tags:** Organização
 
-Recusa (422) um plano que não comporta os clientes ativos. Por acordo direto, só a AutoHubs troca (403). O plano vale na hora; no Asaas, a cobrança deste mês não muda e as dos meses seguintes, mesmo já emitidas, passam para o valor novo. A AutoHubs recebe um e-mail. Se o Asaas não confirma (502), o plano continua o mesmo e o valor anterior é restaurado. Até 10 trocas por hora.
+Recusa (422) um plano que não comporta os clientes ativos. Por acordo direto, só a AutoHubs troca (403). O plano vale na hora; no Asaas, a cobrança deste mês não muda e as dos meses seguintes, mesmo já emitidas, passam para o valor novo. A AutoHubs recebe um e-mail. Sem a fila (503), nada muda. Se o Asaas não confirma (502), o plano continua o mesmo e o valor anterior é restaurado. Até 10 trocas por hora.
 
 **Quem pode:** Admin
 

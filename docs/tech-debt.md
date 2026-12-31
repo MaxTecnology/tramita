@@ -24,6 +24,8 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
 
 ## Troca de plano: o que ainda depende de conferir (2026-12-31)
 
+- O ajuste das cobranças e o aviso esperam na fila, no Redis. Se o Redis perder os dados nesse intervalo, os próximos meses ficam
+  com o valor antigo sem aviso; a troca continua no histórico do escritório. Persistência: `docs/OPERACAO.md` §5.
 - A regra conta com o padrão do Asaas de emitir 40 dias antes. Com 14 ou 7 dias configurados na conta, uma cobrança do próprio mês
   ainda não emitida sairia com o valor novo.
 

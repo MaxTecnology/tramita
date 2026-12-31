@@ -6,6 +6,7 @@ import {
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, generateValidCnpj } from '@/test/helpers'
 import * as asaas from '@/lib/asaas'
 import * as planQueue from './plan-change.queue'
+import { PLAN_CHANGE_JOB_OPTIONS } from './plan-change.queue'
 import type { PlanChange } from './plan-change.service'
 import * as mailer from '@/lib/mailer'
 import { AxiosError, AxiosHeaders } from 'axios'
@@ -13,7 +14,7 @@ import { logger } from '@/lib/logger'
 
 let enqueued: PlanChange[]
 // The worker, after the change
-const work = (attemptsMade = 0) => planQueue.processPlanChangeJob({ data: enqueued.at(-1)!, attemptsMade, opts: { attempts: 5 } })
+const work = (attemptsMade = 0) => planQueue.processPlanChangeJob({ data: enqueued.at(-1)!, attemptsMade, opts: PLAN_CHANGE_JOB_OPTIONS })
 const brtDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 
 beforeEach(() => {
@@ -293,8 +294,32 @@ describe('changePlan', () => {
     expect(mailer.sendEmail).not.toHaveBeenCalled()
 
     vi.mocked(asaas.updateChargeValue).mockRejectedValue(new Error('down'))
-    await work(4)
+    await work(PLAN_CHANGE_JOB_OPTIONS.attempts - 1)
     expect(vi.mocked(mailer.sendEmail).mock.calls[0][2]).toMatch(/Confira no Asaas/)
+  })
+
+  it('changed on the last day of a month and done after midnight: the month that counts is the one of the change', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    const today = charge('pay_today', brtDate())
+    vi.mocked(asaas.listPendingCharges).mockResolvedValue({ charges: [today], hasMore: false })
+    await changePlan(org.id, newPlan.id)
+    await prisma.subscriptionHistory.updateMany({ where: { organizationId: org.id }, data: { createdAt: new Date(`${day(-1, 28)}T15:00:00Z`) } })
+    await work()
+    expect(vi.mocked(asaas.updateChargeValue).mock.calls).toEqual([[today, 199.9]])
+  })
+
+  it('an address that fails does not keep the others from hearing; what they hear has a key of its own', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    await master(org.id)
+    await prisma.user.create({ data: { organizationId: org.id, name: 'Outro', email: `outro-${Date.now()}@test.com`, passwordHash: 'x', role: 'MASTER' } })
+    await changePlan(org.id, newPlan.id)
+    vi.mocked(mailer.sendEmail).mockRejectedValueOnce(new Error('refused'))
+    await expect(work()).rejects.toThrow()
+    expect(mailer.sendEmail).toHaveBeenCalledTimes(2)
+    vi.mocked(asaas.listPendingCharges).mockRejectedValue(new Error('down'))
+    await work(PLAN_CHANGE_JOB_OPTIONS.attempts - 1)
+    const keys = vi.mocked(mailer.sendEmail).mock.calls.map((call) => call[5])
+    expect(new Set(keys).size).toBe(4)
   })
 
   it('more charges than the billing listed: never says that all of them changed', async () => {
@@ -329,9 +354,11 @@ describe('changePlan', () => {
     await master(org.id)
     await changePlan(org.id, newPlan.id)
     await prisma.subscriptionHistory.deleteMany({ where: { organizationId: org.id } })
+    const warn = vi.spyOn(logger, 'warn')
     await work()
     expect(asaas.listPendingCharges).not.toHaveBeenCalled()
     expect(mailer.sendEmail).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ organizationId: org.id }), expect.stringContaining('não foi salva'))
   })
 
   it('refuses a plan smaller than the active clients; the inactive ones do not count', async () => {

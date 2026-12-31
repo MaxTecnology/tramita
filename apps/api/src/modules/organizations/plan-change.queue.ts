@@ -7,8 +7,8 @@ import { finishPlanChange, type PlanChange } from './plan-change.service'
 // a restart in the middle or a billing that does not answer must not leave a wrong charge that nobody knows of
 export const planChangeQueue = new Queue('plan-change-queue', { connection: queueRedis })
 
-// 5 attempts, waiting 30s, 1min, 2min and 4min between them
-export const PLAN_CHANGE_JOB_OPTIONS = { attempts: 5, backoff: { type: 'exponential' as const, delay: 30_000 }, ...JOB_RETENTION }
+// 7 attempts, waiting 1, 2, 4, 8, 16 and 32 minutes between them: about an hour to ride out an outage
+export const PLAN_CHANGE_JOB_OPTIONS = { attempts: 7, backoff: { type: 'exponential' as const, delay: 60_000 }, ...JOB_RETENTION }
 
 // Called inside the transaction of the change, before the commit: the job waits for its lock, and does
 // nothing if the change was not saved in the end

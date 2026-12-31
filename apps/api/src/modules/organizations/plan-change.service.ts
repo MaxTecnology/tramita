@@ -25,18 +25,22 @@ export async function finishPlanChange(change: PlanChange, lastAttempt: boolean)
   // Waits for the change being saved right now, if it is
   const saved = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
-    return tx.subscriptionHistory.findUnique({ where: { id: change.historyId }, select: { organization: { select: { name: true } } } })
+    return tx.subscriptionHistory.findFirst({ where: { id: change.historyId, organizationId }, select: { createdAt: true, organization: { select: { name: true } } } })
   }, { timeout: 90_000 })
-  if (!saved) return
+  if (!saved) {
+    // Undone, or the API stopped between the billing and the commit: then the value there is the new one
+    logger.warn({ organizationId, subscriptionId: change.subscriptionId, expectedValue: change.from.price, attemptedValue: change.to.price }, 'Troca de plano que não foi salva: conferir o valor da assinatura no Asaas')
+    return
+  }
 
-  const chargesUpdated = change.subscriptionId ? await updateIssuedCharges(change, change.subscriptionId) : null
+  const chargesUpdated = change.subscriptionId ? await updateIssuedCharges(change, change.subscriptionId, saved.createdAt) : null
   if (chargesUpdated === false && !lastAttempt) throw new Error('Troca de plano: cobranças já emitidas ainda não alteradas')
   if (by === 'OFFICE' || chargesUpdated === false) await tellAutoHubs(change, saved.organization.name, chargesUpdated)
 }
 
 // Asaas issues each charge up to 40 days before it is due, and a new value of the subscription does not
 // reach the ones already issued: those of the next months are changed one by one.
-async function updateIssuedCharges({ organizationId, planId, to }: PlanChange, subscriptionId: string): Promise<boolean> {
+async function updateIssuedCharges({ organizationId, planId, to }: PlanChange, subscriptionId: string, changedAt: Date): Promise<boolean> {
   const failed = (err: unknown, chargeId?: string) => logger.warn(
     { organizationId, subscriptionId, chargeId, value: to.price, asaasErrors: asaasErrorReasons(err), error: err instanceof Error ? err.name : 'unknown' },
     'Troca de plano: cobrança já emitida ainda com o valor antigo',
@@ -45,9 +49,10 @@ async function updateIssuedCharges({ organizationId, planId, to }: PlanChange, s
     return await prisma.$transaction(async (tx) => {
       // Same lock as the change of plan: if another one was saved since, the charges are up to that one
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
-      const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { planId: true } })
-      if (org.planId !== planId) return true
-      const month = monthInBrazil(new Date())
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { planId: true, asaasSubscriptionId: true } })
+      if (org.planId !== planId || org.asaasSubscriptionId !== subscriptionId) return true
+      // The month of the change, not the one of this attempt, which may come after midnight of the last day
+      const month = monthInBrazil(changedAt)
       const { charges, hasMore } = await listPendingCharges(subscriptionId)
       let allChanged = !hasMore
       for (const charge of charges) {
@@ -85,6 +90,9 @@ async function tellAutoHubs({ historyId, organizationId, by, from, to }: PlanCha
   ].join('\n\n')
   const masters = await prisma.user.findMany({ where: { role: 'MASTER', isActive: true }, select: { id: true, email: true } })
   if (masters.length === 0) logger.error({ organizationId, from: from.name, to: to.name }, 'Troca de plano: nenhum usuário Master ativo para avisar')
-  // Same key on a new attempt: who already got it does not get it again
-  for (const { id, email } of masters) await sendEmail(email, subject, body, wrapEmailHtml(subject, body), undefined, `plan-change-${historyId}-${id}`)
+  // Same key on a new attempt: who already got it does not get it again, unless what it says changed
+  const sent = await Promise.allSettled(masters.map(({ id, email }) =>
+    sendEmail(email, subject, body, wrapEmailHtml(subject, body), undefined, `plan-change-${historyId}-${id}-${chargesUpdated === false ? 'check' : 'ok'}`)))
+  const failure = sent.find((r) => r.status === 'rejected')
+  if (failure) throw failure.reason
 }
