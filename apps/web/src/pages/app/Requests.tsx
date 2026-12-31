@@ -295,10 +295,10 @@ export default function Requests() {
                       <Button size="sm" onClick={() => openApproval(r)} className="bg-accent hover:bg-accent-hover text-accent-foreground">
                         Aprovar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setRejecting(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                      <Button size="sm" variant="outline" onClick={() => { setRejectReason(''); setRejecting(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                         Rejeitar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setNeedsInfoTarget(r)}>
+                      <Button size="sm" variant="outline" onClick={() => { setNeedsInfoComment(''); setNeedsInfoTarget(r) }}>
                         Pedir mais informação
                       </Button>
                     </>
@@ -308,13 +308,13 @@ export default function Requests() {
                       <Button size="sm" onClick={() => openApproval(r)} className="bg-accent hover:bg-accent-hover text-accent-foreground">
                         Aprovar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setRejecting(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                      <Button size="sm" variant="outline" onClick={() => { setRejectReason(''); setRejecting(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                         Rejeitar
                       </Button>
                     </>
                   )}
                   {r.status === 'APPROVED' && canCancelApproved && (
-                    <Button size="sm" variant="outline" onClick={() => setCancelling(r)} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
+                    <Button size="sm" variant="outline" onClick={() => { setCancelReason(''); setCancelling(r) }} className="text-danger-text border-danger-text/30 hover:bg-danger-bg">
                       Cancelar solicitação
                     </Button>
                   )}
