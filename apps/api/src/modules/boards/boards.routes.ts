@@ -11,8 +11,8 @@ import { openProcess } from '@/modules/os/os.service'
 import { getClientReadScope, canSeeTask, type ClientAccessScope } from '@/modules/client-users/client-access'
 
 // Office-only data never reaches the portal: delay reasons, the internal clock (business days,
-// office x client time), the OS a task waits for (they may be internal tasks), who holds it and its tags
-const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate', 'assigneeId', 'creatorId', 'tags'] as const
+// office x client time), the OS a task waits for (they may be internal tasks), who holds the task or the process and its tags
+const INTERNAL_KEYS = ['delayReasonId', 'delayNote', 'delayReasonPending', 'deadlineBusinessDays', 'deadline', 'waitingFor', 'targetDate', 'assigneeId', 'creatorId', 'responsibleUserId', 'responsibleUser', 'tags'] as const
 
 function withoutInternal<T extends Record<string, unknown>>(row: T): Omit<T, (typeof INTERNAL_KEYS)[number]> {
   const copy: Record<string, unknown> = { ...row }

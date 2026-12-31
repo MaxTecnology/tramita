@@ -117,6 +117,12 @@ export function taskWhere(scope: StaffScope): Prisma.TaskWhereInput {
   }
 }
 
+// Numbers of the team: a manager answers for the work of their departments, narrower than what they can
+// open (a process of a client they serve also has tasks of other departments). No department: nothing.
+export function managedTaskWhere(scope: StaffScope): Prisma.TaskWhereInput {
+  return scope.kind === 'LIMITED' && scope.role === 'ORG_MANAGER' ? { departmentId: { in: scope.departmentIds } } : {}
+}
+
 export function mineTaskWhere(userId: string): Prisma.TaskWhereInput {
   return { assigneeId: userId }
 }

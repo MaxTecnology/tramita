@@ -223,7 +223,9 @@ describe('processo de outro departamento', () => {
     const { body } = await get('/boards', c.anaAuth)
     expect(body.map((b: { id: string }) => b.id)).toEqual([c.b.board.id])
     expect((await get(`/boards/${c.a.board.id}`, c.anaAuth)).status).toBe(404)
-    const task = (await get(`/boards/${c.b.board.id}`, c.anaAuth)).body.columns[0].tasks[0]
+    const board = (await get(`/boards/${c.b.board.id}`, c.anaAuth)).body
+    for (const key of ['responsibleUser', 'responsibleUserId']) expect([board, body[0]].some((b) => key in b)).toBe(false)
+    const task = board.columns[0].tasks[0]
     expect(task.title).toBe('Alvará')
     for (const key of ['tags', 'assigneeId', 'creatorId']) expect(task).not.toHaveProperty(key)
   })

@@ -108,6 +108,13 @@ describe('a manager sees the productivity of their own departments', () => {
     expect(await ids(c.admin)).toEqual([c.manager.id, c.admin.id, c.ana.id, c.bruno.id].sort())
   })
 
+  it('who holds work of their departments can be filtered too, even without belonging to them', async () => {
+    const c = await setup()
+    await prisma.task.updateMany({ where: { departmentId: c.fiscal.id }, data: { assigneeId: c.admin.id } })
+    const people = (await c.get(c.manager, '/dashboard/team-members')) as { id: string }[]
+    expect(people.map((m) => m.id).sort()).toEqual([c.manager.id, c.admin.id, c.ana.id].sort())
+  })
+
   it('a manager without a department sees no numbers of anyone', async () => {
     const c = await setup('none')
     expect(seen(await c.get(c.manager, `/dashboard/productivity?${PERIOD}`))).toEqual({ people: [], departments: [] })

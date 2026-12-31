@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import type { ProductivityQuery, ProductivityMetrics, MetricsBreakdown } from './dashboard.types'
-import { boardWhere, taskWhere, type StaffScope } from '@/modules/staff-scope/staff-scope'
+import { boardWhere, managedTaskWhere, taskWhere, type StaffScope } from '@/modules/staff-scope/staff-scope'
 import { utcDayLabel, todayInBRT, startOfTodayInBRT, startOfMonthInBRT } from '@/lib/date-only'
 
 export async function getDashboardMetrics(
@@ -166,13 +166,19 @@ export async function getDashboardMetrics(
   }
 }
 
-// Limited: the people of the viewer's departments, and the viewer
+// Limited: the people of the viewer's departments, who holds work of them, and the viewer
 export async function getTeamMembers(organizationId: string, scope: StaffScope = { kind: 'ALL' }): Promise<{ id: string; name: string }[]> {
   return prisma.user.findMany({
     where: {
       organizationId, isActive: true,
       ...(scope.kind === 'LIMITED'
-        ? { OR: [{ id: scope.userId }, { departments: { some: { departmentId: { in: scope.departmentIds } } } }] }
+        ? {
+            OR: [
+              { id: scope.userId },
+              { departments: { some: { departmentId: { in: scope.departmentIds } } } },
+              { assignedTasks: { some: { departmentId: { in: scope.departmentIds } } } },
+            ],
+          }
         : {}),
     },
     select: { id: true, name: true },
@@ -246,10 +252,8 @@ export async function getProductivityMetrics(
     },
     ...(query.departmentId ? { departmentId: query.departmentId } : {}),
     ...(query.userId ? { assigneeId: query.userId } : {}),
-    // A manager answers for the work of their departments: narrower than what they can open (a process
-    // of a client they serve also has tasks of other departments). No department: nothing.
-    // A member is limited to their own tasks, of any department, by query.userId.
-    ...(scope.kind === 'LIMITED' && scope.role === 'ORG_MANAGER' ? { AND: [{ departmentId: { in: scope.departmentIds } }] } : {}),
+    // A member is limited to their own tasks, of any department, by query.userId
+    AND: [managedTaskWhere(scope)],
   }
 
   const taskSelect = {
