@@ -29,12 +29,15 @@ O desenvolvimento está pronto; falta a etapa 7 de `docs/superpowers/plans/2026-
 - [ ] Enviar o logo de cada escritório em Configurações › Logo do escritório.
 - [ ] Conferir o primeiro lembrete de véspera quando sair a primeira guia com vencimento.
 
+## Troca de plano
+
+- [ ] Conferir no Asaas se a antecedência de emissão das cobranças é a padrão, de 40 dias (`docs/tech-debt.md`).
+- [ ] Confirmar que o e-mail do usuário Master em produção é uma caixa lida: é para lá que vai o aviso de troca de plano.
+
 ## Decisões à espera do Max
 
 - O cliente deve ver, nos Anexos do portal, o nome de quem conferiu o documento?
 - Só a própria pessoa cria a senha do portal, pelo convite? (recomendado; ver "Login" em `docs/tech-debt.md`)
-- No acordo direto, o próprio Admin do escritório pode trocar de plano sem a AutoHubs saber? (início de `docs/tech-debt.md`)
-- Ao subir de plano, cobrar a diferença do mês ou deixar valer só na próxima cobrança, como está hoje? (`docs/tech-debt.md`)
 
 ## Adiado de propósito
 

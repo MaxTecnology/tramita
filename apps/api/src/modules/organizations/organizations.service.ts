@@ -6,6 +6,7 @@ import { sameEmail } from '@/lib/email-match'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword } from '@/modules/auth/auth.service'
 import * as asaas from '@/lib/asaas'
+import { tellAutoHubs, updateIssuedCharges } from '@/modules/organizations/plan-change.service'
 import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type {
   UpdateOrgBody, RegisterOrgBody, CreateOrgByMasterBody, CreateOrgByMasterInput,
@@ -191,21 +192,24 @@ export async function getOrgSubscription(organizationId: string) {
 
 // Everything or nothing: the plan, its history and the value charged change together. The billing is
 // the last step inside the transaction, so a failure there undoes the rest.
-export async function changePlan(organizationId: string, planId: string) {
+// `by`: in a direct agreement the plan is arranged with AutoHubs, so only the Master changes it.
+export async function changePlan(organizationId: string, planId: string, by: 'OFFICE' | 'MASTER' = 'OFFICE') {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
 
   const billed: { charge?: Charge; fromPlanId?: string } = {}
+  let saved
   try {
-    return await prisma.$transaction(async (tx) => {
+    saved = await prisma.$transaction(async (tx) => {
       // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
       const org = await tx.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        include: { _count: { select: { clients: { where: { isActive: true } } } } },
+        include: { plan: { select: { name: true, priceMonthly: true } }, _count: { select: { clients: { where: { isActive: true } } } } },
       })
-      if (org.planId === planId) return org
-      if (org.subscriptionStatus === 'CANCELLED') throw new AppError(409, 'A assinatura está cancelada. Fale com a AutoHubs para reativar.')
+      if (by === 'OFFICE' && org.billingMode === 'MANUAL') throw new AppError(403, 'O plano do escritório é combinado com a AutoHubs. Fale com a AutoHubs para trocar.')
+      if (org.planId === planId) return { org, from: null }
+      if (org.subscriptionStatus === 'CANCELLED') throw new AppError(409, by === 'MASTER' ? 'A assinatura está cancelada. Reative antes de trocar o plano.' : 'A assinatura está cancelada. Fale com a AutoHubs para reativar.')
 
       const active = org._count.clients
       if (active > plan.maxClients) {
@@ -220,7 +224,7 @@ export async function changePlan(organizationId: string, planId: string) {
         billed.fromPlanId = org.planId
         billed.charge = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
       }
-      return updated
+      return { org: updated, from: { name: org.plan.name, price: Number(org.plan.priceMonthly) } }
     }, { timeout: 50_000 }) // up to three calls to the billing, 15 s each
   } catch (err) {
     if (billed.charge && billed.fromPlanId) {
@@ -229,6 +233,18 @@ export async function changePlan(organizationId: string, planId: string) {
     }
     throw err
   }
+
+  const { org, from } = saved
+  if (!from) return { ...org, chargesUpdated: null }
+  const to = { name: plan.name, price: Number(plan.priceMonthly) }
+  const chargesUpdated = billed.charge
+    ? await updateIssuedCharges({ organizationId, planId, subscriptionId: billed.charge.subscriptionId, value: to.price })
+    : null
+  if (by === 'OFFICE' || chargesUpdated === false) {
+    const charged = billed.charge?.before.value ?? from.price
+    await tellAutoHubs({ organizationId, officeName: org.name, from: { name: from.name, price: charged }, to, chargesUpdated })
+  }
+  return { ...org, chargesUpdated }
 }
 
 interface Charge { organizationId: string; subscriptionId: string; attemptedValue: number; before: { value: number; description: string } }
@@ -341,7 +357,7 @@ export async function getOrganization(id: string) {
     phone: org.phone, subscriptionStatus: org.subscriptionStatus, planId: org.planId,
     planName: org.plan.name, clientsCount: org._count.clients, usersCount: org._count.users,
     gracePeriodEndsAt: org.gracePeriodEndsAt, trialEndsAt: org.trialEndsAt,
-    billingMode: org.billingMode, manualNextDueDate: org.manualNextDueDate,
+    billingMode: org.billingMode, manualNextDueDate: org.manualNextDueDate, hasAsaasSubscription: org.asaasSubscriptionId !== null,
     subscriptionHistory: org.subscriptionHistory, createdAt: org.createdAt,
     users: org.users,
   }
@@ -350,17 +366,21 @@ export async function getOrganization(id: string) {
 export async function updateOrganization(id: string, data: UpdateOrgBody) {
   const org = await prisma.organization.findUnique({ where: { id } })
   if (!org) throw new AppError(404, 'Organização não encontrada')
-  const { manualNextDueDate, ...rest } = data
+  const { manualNextDueDate, planId, ...rest } = data
   if (manualNextDueDate !== undefined && org.billingMode !== 'MANUAL') {
     throw new AppError(422, 'Escritório cobrado pelo Asaas não tem vencimento manual')
   }
-  return prisma.organization.update({
+  // Same path as the office's own change: limit of clients, charge and history
+  const changed = planId !== undefined && planId !== org.planId ? await changePlan(id, planId, 'MASTER') : null
+  const updated = await prisma.organization.update({
     where: { id },
     data: {
       ...rest,
       ...(manualNextDueDate !== undefined ? { manualNextDueDate: manualNextDueDate ? dateOnlyToDate(manualNextDueDate) : null } : {}),
     },
   })
+  // false: the plan changed and a charge already issued may not have
+  return { ...updated, chargesUpdated: changed?.chargesUpdated ?? null }
 }
 
 function dateOnlyToDate(value: string): Date {

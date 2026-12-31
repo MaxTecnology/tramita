@@ -4,8 +4,8 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
 
 ## ~~Plano, Produtividade, OS que espera e abrir processo (2026-12-30)~~ (resolvido em 2026-12-30)
 
-- **Trocar plano** muda a cobrança no Asaas e recusa um plano que não comporta os clientes ativos. O valor novo vale para as
-  próximas cobranças; as já emitidas não mudam. Se o Asaas recusa, o plano continua o mesmo.
+- **Trocar plano** muda a cobrança no Asaas e recusa um plano que não comporta os clientes ativos. O valor novo vale
+  a partir do mês seguinte. Se o Asaas recusa, o plano continua o mesmo.
 - **Produtividade:** o Gerente vê os números e as pessoas dos departamentos dele.
 - **OS que espera outra** aparece no portal e no aplicativo como **Aguardando outra etapa**, sem o nome da outra.
 - **Achados da auditoria, corrigidos junto:** aprovar com OS num processo existente não conferia se o processo era do cliente que
@@ -14,16 +14,20 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
   em 2 minutos.
 - **Abrir processo:** `POST /boards` é do Admin e do Gerente; o Colaborador abre um só ao aprovar uma solicitação.
 
-## Plano no acordo direto: a troca não avisa a AutoHubs (2026-12-30)
+## ~~Plano no acordo direto e diferença do mês~~ (decidido e resolvido em 2026-12-31)
 
-No escritório cobrado por acordo direto (`billingMode = MANUAL`), o Admin troca de plano sozinho, inclusive para um maior: a tela
-diz que o valor é combinado com a AutoHubs e a troca fica no histórico, mas ninguém é avisado. Decidir se a troca passa a ser só
-pelo Master ou se basta um aviso.
+- Por acordo direto, só o Master troca o plano (tela do escritório).
+- Ao subir de plano, o limite muda na hora, a cobrança do mês fica no valor antigo e o valor cheio começa no mês seguinte. O Max
+  combina a diferença à parte: cada troca feita pelo escritório avisa por e-mail os usuários Master.
+- O Asaas emite as cobranças até 40 dias antes. As pendentes dos meses seguintes são alteradas uma a uma; se falhar, o e-mail pede
+  para conferir.
 
-## Troca de plano não cobra a diferença do mês (2026-12-30)
+## Troca de plano: o que ainda depende de conferir (2026-12-31)
 
-Ao subir de plano, o limite de clientes muda na hora, e as cobranças já emitidas continuam com o valor antigo (sem pró-rata).
-Decidir se está bom assim ou se a diferença deve ser cobrada.
+- As cobranças já emitidas e o e-mail à AutoHubs são tratados logo depois de gravar a troca, sem fila. Se a API cair nesse
+  instante, os próximos meses podem ficar com o valor antigo sem aviso; a troca aparece no histórico do escritório.
+- A regra conta com o padrão do Asaas de emitir 40 dias antes. Com 14 ou 7 dias configurados na conta, uma cobrança do próprio mês
+  ainda não emitida sairia com o valor novo.
 
 ## Aprovação de solicitação: dois casos raros (2026-12-30)
 

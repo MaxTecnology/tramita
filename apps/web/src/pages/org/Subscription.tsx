@@ -91,9 +91,10 @@ export default function OrgSubscription() {
   })
   async function choosePlan(plan: Plan) {
     // Only a subscription in Asaas has a value to change
-    const price = data?.billingMode !== 'ASAAS' || !data.asaasSubscriptionId
+    const price = !data?.asaasSubscriptionId
       ? 'O valor é combinado com a AutoHubs.'
-      : `O valor passa a ser ${formatPrice(plan.priceMonthly)} por mês nas próximas cobranças. As cobranças já emitidas continuam com o valor atual.`
+      : `O plano novo já vale a partir de agora. A cobrança deste mês não muda, e a partir do mês que vem o valor é ${formatPrice(plan.priceMonthly)}.${
+        Number(plan.priceMonthly) > Number(data.plan.priceMonthly) ? ' Se houver diferença neste mês, ela é combinada à parte com a AutoHubs.' : ''}`
     if (await askConfirm({ title: `Trocar para o plano ${plan.name}?`, description: price, confirmLabel: 'Trocar plano' })) changePlanMutation.mutate(plan.id)
   }
 
@@ -166,13 +167,17 @@ export default function OrgSubscription() {
           )}
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => setShowChangePlan(!showChangePlan)}
-          className="border-accent text-accent hover:bg-info-bg"
-        >
-          {showChangePlan ? 'Cancelar' : 'Trocar plano'}
-        </Button>
+        {data.billingMode === 'MANUAL' ? (
+          <p className="text-sm text-muted-foreground">Seu plano é combinado com a AutoHubs. Para trocar, fale com a AutoHubs.</p>
+        ) : (
+          <Button
+            variant="outline"
+            onClick={() => setShowChangePlan(!showChangePlan)}
+            className="border-accent text-accent hover:bg-info-bg"
+          >
+            {showChangePlan ? 'Cancelar' : 'Trocar plano'}
+          </Button>
+        )}
       </div>
 
       {/* Seleção de plano */}

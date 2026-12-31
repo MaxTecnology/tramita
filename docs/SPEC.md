@@ -190,7 +190,7 @@ Tabela `PasswordLink` (`kind` INVITE | RESET, de um `User` **ou** de um `ClientU
 #### GET `/master/organizations` — lista com status da assinatura e uso
 #### GET `/master/organizations/:id` — detalhes + histórico de pagamentos + lista de usuários
 #### PATCH `/master/organizations/:id` — alterar plano, suspender, reativar
-→ Body: `{ planId?, subscriptionStatus?, manualNextDueDate?: 'AAAA-MM-DD' | null }`. `manualNextDueDate` só em escritório `billingMode: MANUAL` (422 `'Escritório cobrado pelo Asaas não tem vencimento manual'`).
+→ Body: `{ planId?, subscriptionStatus?, manualNextDueDate?: 'AAAA-MM-DD' | null }`. `manualNextDueDate` só em escritório `billingMode: MANUAL` (422 `'Escritório cobrado pelo Asaas não tem vencimento manual'`). `planId` segue a regra de `POST /org/subscription/change-plan` (404, 409, 422 e 502); a resposta traz `chargesUpdated`: `false` = conferir no Asaas as cobranças já emitidas, `null` = nada a cobrar.
 #### POST `/master/organizations` — cadastro manual pelo Master (sem passar pelo `/organizations/register` público)
 ```json
 {
@@ -249,7 +249,7 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### GET `/org/settings` — dados da organização + plano atual + uso
 ### PATCH `/org/settings` — atualizar nome, email, telefone
 ### GET `/org/subscription` — situação, plano, `billingMode`, clientes ativos e histórico
-### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura para as próximas cobranças (as já emitidas não mudam); se o Asaas recusa ou não responde → 502, o plano não muda e o valor anterior é mandado de volta. Assinatura cancelada → 409. Até 10 trocas por hora por escritório. Acordo direto (`billingMode = MANUAL`): não toca na cobrança
+### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura e o das cobranças pendentes já emitidas que vencem em meses seguintes (o Asaas emite até 40 dias antes); a deste mês não muda, e a diferença é combinada à parte. Se uma cobrança já emitida não puder ser alterada, a troca vale e a AutoHubs é avisada para conferir. Se o Asaas recusa ou não responde ao mudar a assinatura → 502, o plano não muda e o valor anterior é mandado de volta. Toda troca feita pelo escritório avisa por e-mail os usuários Master ativos. Assinatura cancelada → 409. Até 10 trocas por hora por escritório. Acordo direto (`billingMode = MANUAL`): 403, só o Master troca, em `PATCH /master/organizations/:id` com `planId` (mesmo limite, histórico e regra de cobrança)
 ### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
 ### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
 ### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome

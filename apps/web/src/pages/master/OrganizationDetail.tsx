@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BillingBadge, type BillingMode } from '@/components/master/BillingBadge'
+import { askConfirm } from '@/components/ui/app-dialogs'
+import { formatPrice } from '@/lib/money'
 import { mensagemDeErro } from '@/lib/utils'
 import { LoadError } from '@/components/ui/load-error'
 
@@ -24,12 +26,14 @@ interface OrgDetail {
   id: string
   name: string
   email: string
+  planId: string
   planName: string
   subscriptionStatus: string
   clientsCount: number
   usersCount: number
   users: OrgUser[]
   billingMode: BillingMode
+  hasAsaasSubscription: boolean
   manualNextDueDate: string | null
 }
 
@@ -74,6 +78,8 @@ export default function MasterOrganizationDetail() {
           <div className="flex items-center gap-2"><span className="text-muted-foreground">Cobrança:</span> <BillingBadge billingMode={org.billingMode} manualNextDueDate={org.manualNextDueDate} /></div>
         </CardContent>
       </Card>
+
+      <ChangePlan org={org} />
 
       {org.billingMode === 'MANUAL' && <ManualDueDate orgId={org.id} current={org.manualNextDueDate} />}
 
@@ -139,6 +145,54 @@ export default function MasterOrganizationDetail() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+interface Plan { id: string; name: string; maxClients: number; priceMonthly: number | string; isActive: boolean }
+
+function ChangePlan({ org }: { org: OrgDetail }) {
+  const qc = useQueryClient()
+  const [planId, setPlanId] = useState('')
+  const plansQuery = useQuery<Plan[]>({ queryKey: ['master', 'plans'], queryFn: () => api.get('/master/plans').then((r) => r.data as Plan[]) })
+  const options = (plansQuery.data ?? []).filter((p) => p.isActive && p.id !== org.planId)
+  const save = useMutation({
+    mutationFn: () => api.patch(`/master/organizations/${org.id}`, { planId }).then((r) => r.data as { chargesUpdated: boolean | null }),
+    onSuccess: ({ chargesUpdated }) => {
+      toast.success('Plano alterado')
+      if (chargesUpdated === false) toast.warning('Não deu para confirmar o valor das cobranças já emitidas dos próximos meses. Confira no Asaas.', { duration: Infinity })
+      setPlanId('')
+      qc.invalidateQueries({ queryKey: ['master'] })
+    },
+    onError: (err) => toast.error(mensagemDeErro(err, 'Erro ao trocar o plano')),
+  })
+  async function change() {
+    const plan = options.find((p) => p.id === planId)
+    if (!plan) return
+    const charge = org.billingMode === 'MANUAL'
+      ? 'A cobrança é por acordo direto: combine o valor com o escritório.'
+      : !org.hasAsaasSubscription ? 'O escritório não tem assinatura no Asaas: nenhuma cobrança muda.'
+      : `A cobrança deste mês não muda, e a partir do mês que vem o valor no Asaas é ${formatPrice(plan.priceMonthly)}.`
+    if (await askConfirm({ title: `Trocar ${org.name} para o plano ${plan.name}?`, description: `O limite de clientes muda agora. ${charge}`, confirmLabel: 'Trocar plano' })) save.mutate()
+  }
+  if (plansQuery.isLoadingError) return <LoadError what="os planos" query={plansQuery} />
+  return (
+    <Card className="mb-6">
+      <CardContent className="p-4 flex flex-wrap items-end gap-3 text-sm">
+        <div className="space-y-1">
+          <Label htmlFor="new-plan">Trocar plano</Label>
+          <select
+            id="new-plan"
+            value={planId}
+            onChange={(e) => setPlanId(e.target.value)}
+            className="h-9 w-full sm:w-80 rounded-md border border-border bg-surface text-foreground px-3 text-sm"
+          >
+            <option value="">Escolha o novo plano</option>
+            {options.map((p) => <option key={p.id} value={p.id}>{p.name}, {formatPrice(p.priceMonthly)}, até {p.maxClients} clientes</option>)}
+          </select>
+        </div>
+        <Button size="sm" onClick={() => void change()} disabled={!planId || save.isPending}>Trocar plano</Button>
+      </CardContent>
+    </Card>
   )
 }
 
