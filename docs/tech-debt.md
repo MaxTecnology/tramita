@@ -22,12 +22,15 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
 - O Asaas emite as cobranças até 40 dias antes. As pendentes dos meses seguintes são alteradas uma a uma pelo worker, com novas tentativas; se falhar, o e-mail pede
   para conferir.
 
-## Troca de plano: o que ainda depende de conferir (2026-12-31)
+## Troca de plano: conferência manual por enquanto (2026-12-31)
+
+Decisão do Max: a cada troca de plano, conferir à mão no Asaas a cobrança deste mês e as próximas, e combinar o que for preciso.
+A regra automática volta a ser discutida quando houver mais clientes.
 
 - O ajuste das cobranças e o aviso esperam na fila, no Redis. Se o Redis perder os dados nesse intervalo, os próximos meses ficam
   com o valor antigo sem aviso; a troca continua no histórico do escritório. Persistência: `docs/OPERACAO.md` §5.
 - A regra conta com o padrão do Asaas de emitir 40 dias antes. Com 14 ou 7 dias configurados na conta, uma cobrança do próprio mês
-  ainda não emitida sairia com o valor novo.
+  ainda não emitida sairia com o valor novo. A configuração da conta não foi conferida: olhar isso em cada troca.
 
 ## Aprovação de solicitação: dois casos raros (2026-12-30)
 

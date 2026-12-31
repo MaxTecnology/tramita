@@ -29,11 +29,6 @@ O desenvolvimento está pronto; falta a etapa 7 de `docs/superpowers/plans/2026-
 - [ ] Enviar o logo de cada escritório em Configurações › Logo do escritório.
 - [ ] Conferir o primeiro lembrete de véspera quando sair a primeira guia com vencimento.
 
-## Troca de plano
-
-- [ ] Conferir no Asaas se a antecedência de emissão das cobranças é a padrão, de 40 dias (`docs/tech-debt.md`).
-- [ ] Confirmar que o e-mail do usuário Master em produção é uma caixa lida: é para lá que vai o aviso de troca de plano.
-
 ## Decisões à espera do Max
 
 - O cliente deve ver, nos Anexos do portal, o nome de quem conferiu o documento?
@@ -41,6 +36,8 @@ O desenvolvimento está pronto; falta a etapa 7 de `docs/superpowers/plans/2026-
 
 ## Adiado de propósito
 
+- Troca de plano: por enquanto o Max confere à mão as cobranças de cada troca, a partir do e-mail que chega ao Master (caixa
+  que o Max lê, confirmado em 2026-12-31). Rever a regra automática quando houver mais clientes (`docs/tech-debt.md`).
 - Controle de envio por WhatsApp: antes de entrar um escritório com muitos clientes.
 - Deploy sem interrupção: depois que o escritório piloto terminar a implantação.
 - CI no GitHub: só pelo botão, quando fizer falta. Antes de cada merge vale o `pnpm ci:local`.
