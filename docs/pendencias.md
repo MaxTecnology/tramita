@@ -34,6 +34,7 @@ O desenvolvimento está pronto; falta a etapa 7 de `docs/superpowers/plans/2026-
 - O cliente deve ver, nos Anexos do portal, o nome de quem conferiu o documento?
 - Só a própria pessoa cria a senha do portal, pelo convite? (recomendado; ver "Login" em `docs/tech-debt.md`)
 - No acordo direto, o próprio Admin do escritório pode trocar de plano sem a AutoHubs saber? (início de `docs/tech-debt.md`)
+- Ao subir de plano, cobrar a diferença do mês ou deixar valer só na próxima cobrança, como está hoje? (`docs/tech-debt.md`)
 
 ## Adiado de propósito
 

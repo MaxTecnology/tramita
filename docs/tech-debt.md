@@ -20,6 +20,17 @@ No escritório cobrado por acordo direto (`billingMode = MANUAL`), o Admin troca
 diz que o valor é combinado com a AutoHubs e a troca fica no histórico, mas ninguém é avisado. Decidir se a troca passa a ser só
 pelo Master ou se basta um aviso.
 
+## Troca de plano não cobra a diferença do mês (2026-12-30)
+
+Ao subir de plano, o limite de clientes muda na hora, e as cobranças já emitidas continuam com o valor antigo (sem pró-rata).
+Decidir se está bom assim ou se a diferença deve ser cobrada.
+
+## Aprovação de solicitação: dois casos raros (2026-12-30)
+
+- A reserva vence em 2 minutos. Se uma aprovação demorar mais que isso, outra pessoa pode avaliar a mesma solicitação, e a primeira
+  grava por cima ao terminar.
+- Se algo falhar depois de criar a tarefa ou o processo e antes de marcar a solicitação como aprovada, tentar de novo cria outro.
+
 ## Notas de baixa prioridade (2026-12-30)
 
 - O push não confere de novo se o escritório continua ativo quando um envio é repetido.
