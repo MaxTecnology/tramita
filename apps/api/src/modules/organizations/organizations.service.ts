@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { Prisma } from '@prisma/client'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { sameEmail } from '@/lib/email-match'
@@ -181,21 +182,54 @@ export async function getOrgSubscription(organizationId: string) {
     trialEndsAt: org.trialEndsAt,
     gracePeriodEndsAt: org.gracePeriodEndsAt,
     asaasSubscriptionId: org.asaasSubscriptionId,
+    billingMode: org.billingMode,
     plan: org.plan,
     clientsCount: org._count.clients,
     subscriptionHistory: org.subscriptionHistory,
   }
 }
 
+// Everything or nothing: the plan, its history and the value charged change together. The billing is
+// the last step inside the transaction, so a refusal there undoes the rest.
 export async function changePlan(organizationId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } })
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
+
   return prisma.$transaction(async (tx) => {
-    // Choosing the plan already in use changes nothing, so it leaves no line in the history
-    const { count } = await tx.organization.updateMany({ where: { id: organizationId, planId: { not: planId } }, data: { planId } })
-    if (count > 0) await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
-    return tx.organization.findUniqueOrThrow({ where: { id: organizationId } })
-  })
+    // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
+    await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
+    const org = await tx.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      include: { _count: { select: { clients: { where: { isActive: true } } } } },
+    })
+    if (org.planId === planId) return org
+
+    const active = org._count.clients
+    if (active > plan.maxClients) {
+      const fits = plan.maxClients === 1 ? '1 cliente ativo' : `${plan.maxClients} clientes ativos`
+      throw new AppError(422, `O plano ${plan.name} comporta ${fits} e o escritório tem ${active}. Desative clientes ou escolha um plano maior.`)
+    }
+
+    const updated = await tx.organization.update({ where: { id: organizationId }, data: { planId } })
+    await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
+    // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
+    if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
+      await updateCharge(org.asaasSubscriptionId, organizationId, plan)
+    }
+    return updated
+  }, { timeout: 25_000 }) // the billing may take up to 15 s to answer
+}
+
+async function updateCharge(subscriptionId: string, organizationId: string, plan: { name: string; priceMonthly: Prisma.Decimal }) {
+  try {
+    await asaas.updateSubscription(subscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
+  } catch (err) {
+    logger.error(
+      { organizationId, asaasErrors: asaas.asaasErrorReasons(err), status: axios.isAxiosError(err) ? err.response?.status : undefined, error: err instanceof Error ? err.name : 'unknown' },
+      'Troca de plano: Asaas recusou a mudança do valor da assinatura',
+    )
+    throw new AppError(502, 'Não foi possível mudar o valor da cobrança. O plano continua o mesmo; tente de novo em alguns minutos.')
+  }
 }
 
 // ── Master functions (kept from Phase 2) ─────────────────────────────────────

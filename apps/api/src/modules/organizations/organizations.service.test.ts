@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import {
   register, getOrgSubscription, changePlan, getOrganization, createOrganizationByMaster,
 } from '@/modules/organizations/organizations.service'
-import { createTestPlan, createTestOrg, createTestUser, generateValidCnpj } from '@/test/helpers'
+import { createTestPlan, createTestOrg, createTestUser, createTestClient, generateValidCnpj } from '@/test/helpers'
 import * as asaas from '@/lib/asaas'
 import * as mailer from '@/lib/mailer'
 
@@ -12,6 +12,7 @@ beforeEach(() => {
   vi.spyOn(asaas, 'createCustomer').mockResolvedValue({ id: 'cus_test123', name: 'Test', email: 'test@test.com' })
   vi.spyOn(asaas, 'createSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE' })
   vi.spyOn(asaas, 'cancelSubscription').mockResolvedValue(undefined)
+  vi.spyOn(asaas, 'updateSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE' })
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -125,6 +126,58 @@ describe('changePlan', () => {
     const org = await createTestOrg(plan.id)
 
     await expect(changePlan(org.id, 'nonexistent-plan')).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  const billedByAsaas = async () => {
+    const oldPlan = await createTestPlan({ name: 'Starter' })
+    const newPlan = await createTestPlan({ name: 'Pro', maxClients: 100, priceMonthly: 199.9 })
+    const org = await createTestOrg(oldPlan.id)
+    await prisma.organization.update({ where: { id: org.id }, data: { asaasSubscriptionId: 'sub_1' } })
+    return { oldPlan, newPlan, org }
+  }
+
+  it('charges the new price from the next charge on; choosing the current plan calls nothing', async () => {
+    const { newPlan, org } = await billedByAsaas()
+
+    await changePlan(org.id, newPlan.id)
+    await changePlan(org.id, newPlan.id)
+
+    expect(asaas.updateSubscription).toHaveBeenCalledTimes(1)
+    expect(asaas.updateSubscription).toHaveBeenCalledWith('sub_1', { value: 199.9, description: 'Assinatura Pro — Tramita' })
+  })
+
+  it('a refusal of the billing leaves the plan and the history as they were', async () => {
+    const { oldPlan, newPlan, org } = await billedByAsaas()
+    vi.mocked(asaas.updateSubscription).mockRejectedValue(new Error('down'))
+
+    await expect(changePlan(org.id, newPlan.id)).rejects.toMatchObject({ statusCode: 502 })
+
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).planId).toBe(oldPlan.id)
+    expect(await prisma.subscriptionHistory.count({ where: { organizationId: org.id } })).toBe(0)
+  })
+
+  it('an office of direct agreement changes plan without touching the billing', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    await prisma.organization.update({ where: { id: org.id }, data: { billingMode: 'MANUAL' } })
+
+    expect((await changePlan(org.id, newPlan.id)).planId).toBe(newPlan.id)
+    expect(asaas.updateSubscription).not.toHaveBeenCalled()
+  })
+
+  it('refuses a plan smaller than the active clients; the inactive ones do not count', async () => {
+    const { oldPlan, org } = await billedByAsaas()
+    const small = await createTestPlan({ name: 'Mini', maxClients: 1 })
+    const first = await createTestClient(org.id)
+    await createTestClient(org.id)
+
+    await expect(changePlan(org.id, small.id)).rejects.toMatchObject({
+      statusCode: 422, message: 'O plano Mini comporta 1 cliente ativo e o escritório tem 2. Desative clientes ou escolha um plano maior.',
+    })
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).planId).toBe(oldPlan.id)
+    expect(asaas.updateSubscription).not.toHaveBeenCalled()
+
+    await prisma.client.update({ where: { id: first.id }, data: { isActive: false } })
+    expect((await changePlan(org.id, small.id)).planId).toBe(small.id)
   })
 })
 
