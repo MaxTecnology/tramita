@@ -13,6 +13,7 @@ import { startPasswordLinksPurgeCronWorker } from '@/workers/password-links-purg
 import { startClientImportsPurgeCronWorker } from '@/workers/client-imports-purge.cron'
 import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
+import { startPlanChangeWorker } from '@/modules/organizations/plan-change.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startInviteRunsTicker, startInviteRunsWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
 import { startRecurringBatchesTicker, startRecurringBatchesWorker, stopRecurringBatches } from '@/modules/recurring-templates/batches.queue'
@@ -39,6 +40,7 @@ async function main() {
     startNoticesTicker(),
     startPushReceiptsTicker(),
     startPasswordResetWorker(),
+    startPlanChangeWorker(),
     await startSlaDigestCronWorker(),
     await startRecurringTasksCronWorker(),
     await startDueRemindersCronWorker(),

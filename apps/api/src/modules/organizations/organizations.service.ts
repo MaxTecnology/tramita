@@ -6,7 +6,7 @@ import { sameEmail } from '@/lib/email-match'
 import { AppError } from '@/errors/AppError'
 import { hashPassword, generateRandomPassword } from '@/modules/auth/auth.service'
 import * as asaas from '@/lib/asaas'
-import { tellAutoHubs, updateIssuedCharges } from '@/modules/organizations/plan-change.service'
+import { enqueuePlanChange } from '@/modules/organizations/plan-change.queue'
 import { sendInvite, unusablePasswordHash } from '@/modules/password-links/password-links.service'
 import type {
   UpdateOrgBody, RegisterOrgBody, CreateOrgByMasterBody, CreateOrgByMasterInput,
@@ -198,9 +198,8 @@ export async function changePlan(organizationId: string, planId: string, by: 'OF
   if (!plan || !plan.isActive) throw new AppError(404, 'Plano não encontrado')
 
   const billed: { charge?: Charge; fromPlanId?: string } = {}
-  let saved
   try {
-    saved = await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
       // Same lock as a new active client (assertClientSlot): the count below cannot change meanwhile
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR NO KEY UPDATE`
       const org = await tx.organization.findUniqueOrThrow({
@@ -208,7 +207,7 @@ export async function changePlan(organizationId: string, planId: string, by: 'OF
         include: { plan: { select: { name: true, priceMonthly: true } }, _count: { select: { clients: { where: { isActive: true } } } } },
       })
       if (by === 'OFFICE' && org.billingMode === 'MANUAL') throw new AppError(403, 'O plano do escritório é combinado com a AutoHubs. Fale com a AutoHubs para trocar.')
-      if (org.planId === planId) return { org, from: null }
+      if (org.planId === planId) return org
       if (org.subscriptionStatus === 'CANCELLED') throw new AppError(409, by === 'MASTER' ? 'A assinatura está cancelada. Reative antes de trocar o plano.' : 'A assinatura está cancelada. Fale com a AutoHubs para reativar.')
 
       const active = org._count.clients
@@ -218,33 +217,32 @@ export async function changePlan(organizationId: string, planId: string, by: 'OF
       }
 
       const updated = await tx.organization.update({ where: { id: organizationId }, data: { planId } })
-      await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
+      const history = await tx.subscriptionHistory.create({ data: { organizationId, event: 'PLAN_CHANGED', planId } })
       // By direct agreement (MANUAL) the value is arranged with AutoHubs, outside Asaas
       if (org.billingMode === 'ASAAS' && org.asaasSubscriptionId) {
         billed.fromPlanId = org.planId
         billed.charge = await changeCharge(organizationId, org.asaasSubscriptionId, { value: Number(plan.priceMonthly), description: `Assinatura ${plan.name} — Tramita` })
       }
-      return { org: updated, from: { name: org.plan.name, price: Number(org.plan.priceMonthly) } }
+      // In a direct agreement changed by AutoHubs there is no charge to change nor anyone to tell
+      if (billed.charge || by === 'OFFICE') {
+        await enqueuePlanChange({
+          historyId: history.id, organizationId, planId, by, subscriptionId: billed.charge?.subscriptionId ?? null,
+          from: { name: org.plan.name, price: billed.charge?.before.value ?? Number(org.plan.priceMonthly) },
+          to: { name: plan.name, price: Number(plan.priceMonthly) },
+        }).catch((err: unknown) => {
+          logger.error({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'Troca de plano: fila indisponível')
+          throw new AppError(503, 'Não foi possível trocar o plano agora. O plano continua o mesmo; tente de novo em alguns minutos.')
+        })
+      }
+      return updated
     }, { timeout: 50_000 }) // up to three calls to the billing, 15 s each
   } catch (err) {
     if (billed.charge && billed.fromPlanId) {
-      logger.error({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'Troca de plano: o Asaas aceitou e o banco não confirmou a gravação')
+      logger.error({ organizationId, error: err instanceof Error ? err.name : 'unknown' }, 'Troca de plano: o Asaas aceitou e a troca não foi salva')
       await undoCharge(billed.charge, billed.fromPlanId)
     }
     throw err
   }
-
-  const { org, from } = saved
-  if (!from) return { ...org, chargesUpdated: null }
-  const to = { name: plan.name, price: Number(plan.priceMonthly) }
-  const chargesUpdated = billed.charge
-    ? await updateIssuedCharges({ organizationId, planId, subscriptionId: billed.charge.subscriptionId, value: to.price })
-    : null
-  if (by === 'OFFICE' || chargesUpdated === false) {
-    const charged = billed.charge?.before.value ?? from.price
-    await tellAutoHubs({ organizationId, officeName: org.name, from: { name: from.name, price: charged }, to, chargesUpdated })
-  }
-  return { ...org, chargesUpdated }
 }
 
 interface Charge { organizationId: string; subscriptionId: string; attemptedValue: number; before: { value: number; description: string } }
@@ -371,16 +369,14 @@ export async function updateOrganization(id: string, data: UpdateOrgBody) {
     throw new AppError(422, 'Escritório cobrado pelo Asaas não tem vencimento manual')
   }
   // Same path as the office's own change: limit of clients, charge and history
-  const changed = planId !== undefined && planId !== org.planId ? await changePlan(id, planId, 'MASTER') : null
-  const updated = await prisma.organization.update({
+  if (planId !== undefined && planId !== org.planId) await changePlan(id, planId, 'MASTER')
+  return prisma.organization.update({
     where: { id },
     data: {
       ...rest,
       ...(manualNextDueDate !== undefined ? { manualNextDueDate: manualNextDueDate ? dateOnlyToDate(manualNextDueDate) : null } : {}),
     },
   })
-  // false: the plan changed and a charge already issued may not have
-  return { ...updated, chargesUpdated: changed?.chargesUpdated ?? null }
 }
 
 function dateOnlyToDate(value: string): Date {

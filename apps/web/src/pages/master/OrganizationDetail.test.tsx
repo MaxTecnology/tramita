@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'sonner'
 import { expect, it } from 'vitest'
 import { AppDialogs } from '@/components/ui/app-dialogs'
 import { server } from '@/test/server'
@@ -11,7 +10,7 @@ import MasterOrganizationDetail from './OrganizationDetail'
 
 const API = 'http://localhost:3000'
 
-function renderDetail(billingMode: 'ASAAS' | 'MANUAL', chargesUpdated: boolean | null = null) {
+function renderDetail(billingMode: 'ASAAS' | 'MANUAL') {
   let patched: unknown = null
   server.use(
     http.get(`${API}/master/organizations/o1`, () => HttpResponse.json({
@@ -23,12 +22,12 @@ function renderDetail(billingMode: 'ASAAS' | 'MANUAL', chargesUpdated: boolean |
       { id: 'p2', name: 'Max', maxClients: 200, priceMonthly: '1000', isActive: true },
       { id: 'p3', name: 'Antigo', maxClients: 5, priceMonthly: '50', isActive: false },
     ])),
-    http.patch(`${API}/master/organizations/o1`, async ({ request }) => { patched = await request.json(); return HttpResponse.json({ chargesUpdated }) }),
+    http.patch(`${API}/master/organizations/o1`, async ({ request }) => { patched = await request.json(); return HttpResponse.json({}) }),
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/master/organizations/o1']}>
-        <AppDialogs /><Toaster />
+        <AppDialogs />
         <Routes><Route path="/master/organizations/:id" element={<MasterOrganizationDetail />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -67,13 +66,4 @@ it.each([
   expect(patched()).toBeNull()
   await userEvent.click(within(dialog).getByRole('button', { name: 'Trocar plano' }))
   await waitFor(() => expect(patched()).toEqual({ planId: 'p2' }))
-})
-
-it('a charge that could not be changed is said on the screen', async () => {
-  renderDetail('ASAAS', false)
-  await screen.findByRole('option', { name: /Max/ })
-  await userEvent.selectOptions(screen.getByLabelText('Trocar plano'), 'p2')
-  await userEvent.click(screen.getByRole('button', { name: 'Trocar plano' }))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trocar plano' }))
-  expect(await screen.findByText(/Confira no Asaas/)).toBeInTheDocument()
 })

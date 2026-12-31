@@ -15,9 +15,9 @@ describe('asaas http client', () => {
 
   it('reads the pending charges of a subscription and changes the value of one, keeping its due date and way of paying', async () => {
     const charge = { id: 'pay_1', value: 500, dueDate: '2027-01-20', billingType: 'BOLETO' }
-    const get = vi.spyOn(asaasHttp, 'get').mockResolvedValue({ data: { data: [charge] } })
+    const get = vi.spyOn(asaasHttp, 'get').mockResolvedValue({ data: { data: [charge], hasMore: false } })
     const put = vi.spyOn(asaasHttp, 'put').mockResolvedValue({ data: {} })
-    expect(await listPendingCharges('sub_1')).toEqual([charge])
+    expect(await listPendingCharges('sub_1')).toEqual({ charges: [charge], hasMore: false })
     expect(get).toHaveBeenCalledWith('/subscriptions/sub_1/payments', { params: { status: 'PENDING' } })
     await updateChargeValue(charge, 1000)
     expect(put).toHaveBeenCalledWith('/payments/pay_1', { billingType: 'BOLETO', dueDate: '2027-01-20', value: 1000 })

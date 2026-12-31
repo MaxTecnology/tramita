@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger'
 import { noticeQueue, queueNotice } from '@/lib/queue'
 import { documentReaderQueue, enqueueDocumentReader } from '@/lib/document-reader-queue'
 import { queueRedis } from '@/lib/redis'
+import { planChangeQueue } from '@/modules/organizations/plan-change.queue'
 import { passwordResetQueue } from '@/modules/password-links/password-reset.queue'
 import { clientImportQueue } from '@/modules/client-imports/client-import.queue'
 import { inviteRunsQueue } from '@/modules/client-users/pending-invites.queue'
@@ -96,7 +97,7 @@ describe('observeWorker', () => {
 describe('adding a job never hangs a request when Redis is down', () => {
   it('the queues the API adds to use a connection that gives up after one retry', () => {
     expect(queueRedis.options.maxRetriesPerRequest).toBe(1)
-    for (const queue of [noticeQueue, documentReaderQueue, passwordResetQueue, clientImportQueue, inviteRunsQueue, inviteRenewalQueue]) {
+    for (const queue of [noticeQueue, documentReaderQueue, passwordResetQueue, planChangeQueue, clientImportQueue, inviteRunsQueue, inviteRenewalQueue]) {
       expect(queue.opts.connection).toBe(queueRedis)
     }
   })

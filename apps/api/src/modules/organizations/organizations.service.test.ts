@@ -5,10 +5,15 @@ import {
 } from '@/modules/organizations/organizations.service'
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, generateValidCnpj } from '@/test/helpers'
 import * as asaas from '@/lib/asaas'
+import * as planQueue from './plan-change.queue'
+import type { PlanChange } from './plan-change.service'
 import * as mailer from '@/lib/mailer'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { logger } from '@/lib/logger'
 
+let enqueued: PlanChange[]
+// The worker, after the change
+const work = (attemptsMade = 0) => planQueue.processPlanChangeJob({ data: enqueued.at(-1)!, attemptsMade, opts: { attempts: 5 } })
 const brtDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 
 beforeEach(() => {
@@ -17,7 +22,9 @@ beforeEach(() => {
   vi.spyOn(asaas, 'createSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE' })
   vi.spyOn(asaas, 'cancelSubscription').mockResolvedValue(undefined)
   vi.spyOn(asaas, 'updateSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE' })
-  vi.spyOn(asaas, 'listPendingCharges').mockResolvedValue([])
+  vi.spyOn(asaas, 'listPendingCharges').mockResolvedValue({ charges: [], hasMore: false })
+  enqueued = []
+  vi.spyOn(planQueue, 'enqueuePlanChange').mockImplementation(async (change) => { enqueued.push(change) })
   vi.spyOn(asaas, 'updateChargeValue').mockResolvedValue()
   vi.spyOn(asaas, 'getSubscription').mockResolvedValue({ id: 'sub_test123', status: 'ACTIVE', value: 150, description: 'Preço antigo' })
 })
@@ -229,7 +236,7 @@ describe('changePlan', () => {
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).planId).toBe(newPlan.id)
     expect(await prisma.subscriptionHistory.count({ where: { organizationId: org.id, event: 'PLAN_CHANGED' } })).toBe(1)
     expect(asaas.updateSubscription).not.toHaveBeenCalled()
-    expect(asaas.listPendingCharges).not.toHaveBeenCalled()
+    expect(enqueued).toEqual([])
   })
 
   it('AutoHubs changing the plan of an office billed by Asaas changes the charge too, and follows the same limit', async () => {
@@ -249,38 +256,82 @@ describe('changePlan', () => {
   it('the charge of this month keeps its value; those already issued for the next months get the new one', async () => {
     const { newPlan, org } = await billedByAsaas()
     const next = charge('pay_next', day(1, 15))
-    vi.mocked(asaas.listPendingCharges).mockResolvedValue([charge('pay_now', brtDate()), next])
+    vi.mocked(asaas.listPendingCharges).mockResolvedValue({ charges: [charge('pay_now', brtDate()), next], hasMore: false })
     await changePlan(org.id, newPlan.id)
+    await work()
     expect(vi.mocked(asaas.updateChargeValue).mock.calls).toEqual([[next, 199.9]])
   })
 
+  const master = (organizationId: string) => prisma.user.create({ data: { organizationId, name: 'Master', email: `master-${Date.now()}@test.com`, passwordHash: 'x', role: 'MASTER' } })
+
   it('tells AutoHubs what changed, so the difference can be arranged; not when AutoHubs itself changed it', async () => {
     const { newPlan, org } = await billedByAsaas()
-    const master = await prisma.user.create({ data: { organizationId: org.id, name: 'Master', email: `master-${Date.now()}@test.com`, passwordHash: 'x', role: 'MASTER' } })
+    const { email } = await master(org.id)
     await changePlan(org.id, newPlan.id)
+    await work()
     expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
     const [to, subject, body] = vi.mocked(mailer.sendEmail).mock.calls[0]
-    expect([to, subject]).toEqual([master.email, `${org.name} trocou de plano: Starter para Pro`])
+    expect([to, subject]).toEqual([email, `${org.name} trocou de plano: Starter para Pro`])
     // The value that was charged, not the price of the plan
     expect(body).toMatch(/Antes: Starter, R\$\s150,00/)
     expect(body).toMatch(/A cobrança deste mês não mudou/)
     expect(body).toMatch(/próximos meses já saem com o valor novo/)
 
     await updateOrganization(org.id, { planId: org.planId })
+    await work()
     expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
   })
 
-  it('an issued charge that could not be changed: the plan stays changed and AutoHubs is told to check it', async () => {
+  it('an issued charge that could not be changed is tried again; in the end AutoHubs is told to check it, whoever changed the plan', async () => {
     const { newPlan, org } = await billedByAsaas()
-    await prisma.user.create({ data: { organizationId: org.id, name: 'Master', email: `master-${Date.now()}@test.com`, passwordHash: 'x', role: 'MASTER' } })
-    vi.mocked(asaas.listPendingCharges).mockResolvedValue([charge('pay_next', day(1, 15)), charge('pay_after', day(2, 15))])
+    await master(org.id)
+    vi.mocked(asaas.listPendingCharges).mockResolvedValue({ charges: [charge('pay_next', day(1, 15)), charge('pay_after', day(2, 15))], hasMore: false })
     vi.mocked(asaas.updateChargeValue).mockRejectedValueOnce(new Error('down'))
-    expect((await changePlan(org.id, newPlan.id)).planId).toBe(newPlan.id)
-    expect(vi.mocked(mailer.sendEmail).mock.calls[0][2]).toMatch(/Confira no Asaas/)
+    await updateOrganization(org.id, { planId: newPlan.id })
+    await expect(work()).rejects.toThrow()
     expect(asaas.updateChargeValue).toHaveBeenCalledTimes(2) // the first failure does not stop the others
-    vi.mocked(asaas.listPendingCharges).mockRejectedValue(new Error('down'))
-    expect((await updateOrganization(org.id, { planId: org.planId })).chargesUpdated).toBe(false)
-    expect(mailer.sendEmail).toHaveBeenCalledTimes(2)
+    expect(mailer.sendEmail).not.toHaveBeenCalled()
+
+    vi.mocked(asaas.updateChargeValue).mockRejectedValue(new Error('down'))
+    await work(4)
+    expect(vi.mocked(mailer.sendEmail).mock.calls[0][2]).toMatch(/Confira no Asaas/)
+  })
+
+  it('more charges than the billing listed: never says that all of them changed', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    vi.mocked(asaas.listPendingCharges).mockResolvedValue({ charges: [], hasMore: true })
+    await changePlan(org.id, newPlan.id)
+    await expect(work()).rejects.toThrow()
+  })
+
+  it('another change saved before the worker: the charges are up to that one, and AutoHubs hears of both', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    await master(org.id)
+    vi.mocked(asaas.listPendingCharges).mockResolvedValue({ charges: [charge('pay_next', day(1, 15))], hasMore: false })
+    await changePlan(org.id, newPlan.id)
+    const first = enqueued[0]
+    await changePlan(org.id, org.planId)
+    await planQueue.processPlanChangeJob({ data: first, attemptsMade: 0, opts: { attempts: 5 } })
+    expect(asaas.updateChargeValue).not.toHaveBeenCalled()
+    expect(mailer.sendEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('the queue is down: nothing changes and the value goes back', async () => {
+    const { oldPlan, newPlan, org } = await billedByAsaas()
+    vi.mocked(planQueue.enqueuePlanChange).mockRejectedValue(new Error('redis'))
+    await expect(changePlan(org.id, newPlan.id)).rejects.toMatchObject({ statusCode: 503 })
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).planId).toBe(oldPlan.id)
+    expect(asaas.updateSubscription).toHaveBeenLastCalledWith('sub_1', { value: 150, description: 'Preço antigo' })
+  })
+
+  it('a change that was not saved: the worker does nothing', async () => {
+    const { newPlan, org } = await billedByAsaas()
+    await master(org.id)
+    await changePlan(org.id, newPlan.id)
+    await prisma.subscriptionHistory.deleteMany({ where: { organizationId: org.id } })
+    await work()
+    expect(asaas.listPendingCharges).not.toHaveBeenCalled()
+    expect(mailer.sendEmail).not.toHaveBeenCalled()
   })
 
   it('refuses a plan smaller than the active clients; the inactive ones do not count', async () => {

@@ -50,9 +50,9 @@ export async function updateSubscription(subscriptionId: string, data: { value: 
 
 export interface AsaasCharge { id: string; value: number; dueDate: string; billingType: string }
 
-export async function listPendingCharges(subscriptionId: string): Promise<AsaasCharge[]> {
-  const res = await asaasHttp.get<{ data: AsaasCharge[] }>(`/subscriptions/${subscriptionId}/payments`, { params: { status: 'PENDING' } })
-  return res.data.data
+export async function listPendingCharges(subscriptionId: string): Promise<{ charges: AsaasCharge[]; hasMore: boolean }> {
+  const res = await asaasHttp.get<{ data: AsaasCharge[]; hasMore?: boolean }>(`/subscriptions/${subscriptionId}/payments`, { params: { status: 'PENDING' } })
+  return { charges: res.data.data, hasMore: res.data.hasMore === true }
 }
 
 // Asaas asks for the way of paying and the due date even when only the value changes

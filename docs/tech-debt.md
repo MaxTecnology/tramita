@@ -19,13 +19,11 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
 - Por acordo direto, só o Master troca o plano (tela do escritório).
 - Ao subir de plano, o limite muda na hora, a cobrança do mês fica no valor antigo e o valor cheio começa no mês seguinte. O Max
   combina a diferença à parte: cada troca feita pelo escritório avisa por e-mail os usuários Master.
-- O Asaas emite as cobranças até 40 dias antes. As pendentes dos meses seguintes são alteradas uma a uma; se falhar, o e-mail pede
+- O Asaas emite as cobranças até 40 dias antes. As pendentes dos meses seguintes são alteradas uma a uma pelo worker, com novas tentativas; se falhar, o e-mail pede
   para conferir.
 
 ## Troca de plano: o que ainda depende de conferir (2026-12-31)
 
-- As cobranças já emitidas e o e-mail à AutoHubs são tratados logo depois de gravar a troca, sem fila. Se a API cair nesse
-  instante, os próximos meses podem ficar com o valor antigo sem aviso; a troca aparece no histórico do escritório.
 - A regra conta com o padrão do Asaas de emitir 40 dias antes. Com 14 ou 7 dias configurados na conta, uma cobrança do próprio mês
   ainda não emitida sairia com o valor novo.
 
@@ -37,6 +35,7 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
 
 ## Notas de baixa prioridade (2026-12-30)
 
+- A área Master não se adapta ao celular: o menu lateral fica sempre aberto.
 - O push não confere de novo se o escritório continua ativo quando um envio é repetido.
 - A lista do sino não refiltra avisos antigos se a pessoa perde o acesso a um departamento. Abrir o aviso é recusado.
 - `native-versions.test.ts` (aplicativo) não enxerga uma biblioteca nativa duplicada dentro de outra.

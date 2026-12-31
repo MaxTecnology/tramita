@@ -156,10 +156,9 @@ function ChangePlan({ org }: { org: OrgDetail }) {
   const plansQuery = useQuery<Plan[]>({ queryKey: ['master', 'plans'], queryFn: () => api.get('/master/plans').then((r) => r.data as Plan[]) })
   const options = (plansQuery.data ?? []).filter((p) => p.isActive && p.id !== org.planId)
   const save = useMutation({
-    mutationFn: () => api.patch(`/master/organizations/${org.id}`, { planId }).then((r) => r.data as { chargesUpdated: boolean | null }),
-    onSuccess: ({ chargesUpdated }) => {
+    mutationFn: () => api.patch(`/master/organizations/${org.id}`, { planId }),
+    onSuccess: () => {
       toast.success('Plano alterado')
-      if (chargesUpdated === false) toast.warning('Não deu para confirmar o valor das cobranças já emitidas dos próximos meses. Confira no Asaas.', { duration: Infinity })
       setPlanId('')
       qc.invalidateQueries({ queryKey: ['master'] })
     },
@@ -184,7 +183,7 @@ function ChangePlan({ org }: { org: OrgDetail }) {
             id="new-plan"
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
-            className="h-9 w-full sm:w-80 rounded-md border border-border bg-surface text-foreground px-3 text-sm"
+            className="block h-9 w-full sm:w-80 rounded-md border border-border bg-surface text-foreground px-3 text-sm"
           >
             <option value="">Escolha o novo plano</option>
             {options.map((p) => <option key={p.id} value={p.id}>{p.name}, {formatPrice(p.priceMonthly)}, até {p.maxClients} clientes</option>)}
