@@ -8,6 +8,10 @@ O que depende do Max ou espera data está em `docs/pendencias.md`.
   próximas cobranças; as já emitidas não mudam. Se o Asaas recusa, o plano continua o mesmo.
 - **Produtividade:** o Gerente vê os números e as pessoas dos departamentos dele.
 - **OS que espera outra** aparece no portal e no aplicativo como **Aguardando outra etapa**, sem o nome da outra.
+- **Achados da auditoria, corrigidos junto:** aprovar com OS num processo existente não conferia se o processo era do cliente que
+  pediu; aprovações simultâneas abriam um processo cada; a recusa por departamento deixava um processo vazio; o portal recebia
+  (sem mostrar) o nome do responsável pelo processo. A reserva da solicitação usa `reviewedAt` com a situação ainda aberta e vence
+  em 2 minutos.
 - **Abrir processo:** `POST /boards` é do Admin e do Gerente; o Colaborador abre um só ao aprovar uma solicitação.
 
 ## Plano no acordo direto: a troca não avisa a AutoHubs (2026-12-30)

@@ -249,7 +249,7 @@ Cadastro de novo escritório (público — sem autenticação). Só com `PUBLIC_
 ### GET `/org/settings` — dados da organização + plano atual + uso
 ### PATCH `/org/settings` — atualizar nome, email, telefone
 ### GET `/org/subscription` — situação, plano, `billingMode`, clientes ativos e histórico
-### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura para as próximas cobranças (as já emitidas não mudam); se o Asaas recusa → 502 e nada muda. Acordo direto (`billingMode = MANUAL`): não toca na cobrança
+### POST `/org/subscription/change-plan` — `{ "planId": "string" }`; grava `PLAN_CHANGED` no histórico (escolher o plano atual não grava). Clientes ativos acima do limite do plano novo → 422. Cobrado pelo Asaas: muda o valor da assinatura para as próximas cobranças (as já emitidas não mudam); se o Asaas recusa ou não responde → 502, o plano não muda e o valor anterior é mandado de volta. Assinatura cancelada → 409. Até 10 trocas por hora por escritório. Acordo direto (`billingMode = MANUAL`): não toca na cobrança
 ### GET `/org/logo` _(ORG_ADMIN)_ — `{ name, logoUrl }` — como o portal mostra o escritório; `logoUrl` é link temporário ou nulo
 ### POST `/org/logo` _(ORG_ADMIN)_ — multipart, PNG, JPG ou WebP até 1 MB; troca o anterior (o arquivo antigo é apagado depois de salvar o novo)
 ### DELETE `/org/logo` _(ORG_ADMIN)_ — o portal volta a mostrar o nome
@@ -378,7 +378,7 @@ Fluxo: modelo do escritório → prévia (nada gravado em `clients`) → confirm
 
 ## Boards
 
-### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas
+### GET `/boards` — ORG_ADMIN/MANAGER: todos | CLIENT: próprio, sem os processos cujas tarefas são todas de departamentos que a pessoa não acompanha, salvo os abertos por uma solicitação dela (`GET /boards/:id` → 404) e sem `assigneeId`, `creatorId` e `tags` nas tarefas, nem o responsável pelo processo
 ### GET `/boards/:id` — board com colunas e tarefas ordenadas por position
 ### POST `/boards` _(ORG_ADMIN | ORG_MANAGER)_ — o Colaborador só abre processo ao aprovar uma solicitação (`POST /requests/:id/approve`)
 ```json
@@ -644,6 +644,7 @@ ou
 { "mode": "NEW_BOARD" }
 ```
 → `EXISTING_BOARD`: cria a tarefa direto na coluna informada de um board já existente do cliente
+→ A solicitação fica reservada enquanto é aprovada: outra aprovação, rejeição, pedido de informação ou cancelamento ao mesmo tempo → 409. `EXISTING_BOARD` só aceita processo do cliente que pediu (404)
 → `NEW_BOARD`: cria um board novo pro cliente antes de criar a tarefa — se a `Request` tiver `processTemplateId` (escolhido pelo cliente em `POST /portal/requests`, a partir do catálogo `GET /portal/services`), o board nasce com as colunas desse template (igual a `POST /boards` com `processTemplateId`) e o título do board vira `"<codigo do cliente> - <nome do cliente> — <nome do template>"`; sem `processTemplateId`, o board nasce com as 3 colunas padrão e o título é o próprio título da Solicitação
 ### POST `/requests/:id/reject` _(ORG_ADMIN | ORG_MANAGER)_
 ```json

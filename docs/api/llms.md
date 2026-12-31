@@ -1309,7 +1309,7 @@ no additional properties
 - **Path:** `/org/subscription/change-plan`
 - **Tags:** Organização
 
-Recusa (422) um plano que não comporta os clientes ativos. Cobrado pelo Asaas, muda o valor das próximas cobranças; as já emitidas não mudam. Se o Asaas recusa (502), o plano continua o mesmo.
+Recusa (422) um plano que não comporta os clientes ativos. Cobrado pelo Asaas, muda o valor das próximas cobranças; as já emitidas não mudam. Se o Asaas não confirma (502), o plano continua o mesmo e o valor anterior é restaurado. Até 10 trocas por hora.
 
 **Quem pode:** Admin
 
