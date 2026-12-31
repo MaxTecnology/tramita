@@ -22,7 +22,7 @@ A tabela pode ser vista por pessoa ou por departamento:
 
 | Coluna | O que mostra |
 |---|---|
-| **Volume** | Quantas tarefas foram concluídas: OS e recorrentes. |
+| **Volume** | Quantas tarefas foram concluídas: de um lado as OS e as tarefas de processo, do outro as recorrentes. |
 | **% Meta** | Quantas terminaram até a meta interna. |
 | **% Vencimento** | Quantas terminaram até o vencimento. |
 | **Tempo médio** | Dias até concluir. |

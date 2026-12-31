@@ -151,7 +151,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const DAYS_KEYS = ['slaTargetWarningDays', 'slaDueCriticalDays', 'lateClosureThresholdDays', 'protocolWarningDays'] as const
 type DaysKey = typeof DAYS_KEYS[number]
-const SAVE_TIMEOUT_MS = 30_000
+const REQUEST_TIMEOUT_MS = 30_000
 const validDays = (value?: number) => value !== undefined && Number.isInteger(value) && value >= 0 && value <= 90
 
 // Can be left empty while typing: an erased number must not turn into zero days
@@ -193,7 +193,8 @@ export default function Notifications() {
 
   const configQuery = useQuery<Config>({
     queryKey: ['notifications-config'],
-    queryFn: () => api.get('/notifications/config').then((r) => r.data),
+    // A save that failed waits for this reading with the form locked: it must end too
+    queryFn: () => api.get('/notifications/config', { timeout: REQUEST_TIMEOUT_MS }).then((r) => r.data),
   })
   const { data: config } = configQuery
 
@@ -219,7 +220,7 @@ export default function Notifications() {
       // The saved token is never shown, so an empty field means "keep it"; removing it is explicit (null)
       const token = maximizebotToken === null ? null : maximizebotToken?.trim() || undefined
       // The form is locked meanwhile: a save that never answers must end
-      return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }, { timeout: SAVE_TIMEOUT_MS }).then((r) => r.data)
+      return api.patch<Config>('/notifications/config', { ...changed, maximizebotToken: token }, { timeout: REQUEST_TIMEOUT_MS }).then((r) => r.data)
     },
     onSuccess: async (updated) => {
       // A read started before the save would bring the old values back
@@ -241,7 +242,8 @@ export default function Notifications() {
   async function readAgain() {
     await queryClient.invalidateQueries({ queryKey: ['notifications-config'] })
     const read = queryClient.getQueryState<Config>(['notifications-config'])
-    if (read?.status !== 'success') return setUnconfirmed(true)
+    // Still invalidated: the reading did not happen (it waits for the network), and what is here is the old one
+    if (read?.status !== 'success' || read.isInvalidated) return setUnconfirmed(true)
     const now = read.data
     setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key, value]) =>
       key === 'maximizebotToken' ? value !== null || !!now?.maximizebotTokenPreview : value !== now?.[key as keyof Config])))

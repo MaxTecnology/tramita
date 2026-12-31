@@ -119,6 +119,21 @@ describe('reading the office messages', () => {
     await waitFor(() => expect(counters()).toBe(1))
   })
 
+  it('waits for the tab to be seen: a message that arrives with it hidden stays unread', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const { read } = open('CLIENT', [1])
+    await screen.findByText('Processo iniciado')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(read).toEqual([])
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(read).toEqual([{ taskId: 'task-1' }]))
+    document.dispatchEvent(new Event('visibilitychange')) // seen again, nothing new: not repeated
+    await new Promise((r) => setTimeout(r, 50))
+    expect(read).toHaveLength(1)
+    hidden.mockRestore()
+  })
+
   it('is only for the client: the office has its own bell', async () => {
     const { read } = open('ORG_ADMIN', [])
     await screen.findByText('Processo iniciado')
