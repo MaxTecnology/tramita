@@ -13,7 +13,7 @@ const REQUIRED: Record<Role, string[]> = {
 // Without these one integration fails (files, e-mail, billing, WhatsApp token) and the rest keeps working: logged
 const EXPECTED: Record<Role, string[]> = {
   api: ['B2_KEY_ID', 'B2_APP_KEY', 'B2_BUCKET_NAME', 'B2_ENDPOINT', 'RESEND_API_KEY', 'ASAAS_API_KEY', 'ASAAS_WEBHOOK_SECRET', 'ENCRYPTION_KEY'],
-  worker: ['B2_KEY_ID', 'B2_APP_KEY', 'B2_BUCKET_NAME', 'B2_ENDPOINT', 'RESEND_API_KEY', 'ENCRYPTION_KEY'],
+  worker: ['B2_KEY_ID', 'B2_APP_KEY', 'B2_BUCKET_NAME', 'B2_ENDPOINT', 'RESEND_API_KEY', 'ASAAS_API_KEY', 'ENCRYPTION_KEY'],
 }
 
 export function checkEnv(role: Role, env: Record<string, string | undefined>): { missing: string[]; warnings: string[] } {

@@ -42,10 +42,22 @@ export async function getSubscription(subscriptionId: string): Promise<AsaasSubs
   return res.data
 }
 
-// Asaas issues charges ahead: the new value goes to the next ones, those already issued keep theirs
+// Only for the charges still to be issued; those already issued are changed one by one (updateChargeValue)
 export async function updateSubscription(subscriptionId: string, data: { value: number; description: string }): Promise<AsaasSubscription> {
   const res = await asaasHttp.put<AsaasSubscription>(`/subscriptions/${subscriptionId}`, { ...data, updatePendingPayments: false })
   return res.data
+}
+
+export interface AsaasCharge { id: string; value: number; dueDate: string; billingType: string }
+
+export async function listPendingCharges(subscriptionId: string): Promise<{ charges: AsaasCharge[]; hasMore: boolean }> {
+  const res = await asaasHttp.get<{ data: AsaasCharge[]; hasMore?: boolean }>(`/subscriptions/${subscriptionId}/payments`, { params: { status: 'PENDING' } })
+  return { charges: res.data.data, hasMore: res.data.hasMore === true }
+}
+
+// Asaas asks for the way of paying and the due date even when only the value changes
+export async function updateChargeValue({ id, billingType, dueDate }: AsaasCharge, value: number): Promise<void> {
+  await asaasHttp.put(`/payments/${id}`, { billingType, dueDate, value })
 }
 
 export async function cancelSubscription(subscriptionId: string): Promise<void> {

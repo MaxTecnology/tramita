@@ -76,6 +76,9 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       # Notices on the client's phone; empty: push off
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      # Changes the charges already issued when an office changes plan
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_BASE_URL: ${ASAAS_BASE_URL}
       RESEND_API_KEY: ${RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM}
       APP_URL: ${APP_URL}

@@ -13,6 +13,7 @@ import { startPasswordLinksPurgeCronWorker } from '@/workers/password-links-purg
 import { startClientImportsPurgeCronWorker } from '@/workers/client-imports-purge.cron'
 import { startAuditPartitionsCronWorker } from '@/workers/audit-partitions.cron'
 import { startPasswordResetWorker } from '@/modules/password-links/password-reset.queue'
+import { startPlanChangeWorker } from '@/modules/organizations/plan-change.queue'
 import { startClientImportWorker } from '@/modules/client-imports/client-import.queue'
 import { startInviteRunsTicker, startInviteRunsWorker, stopInviteRuns } from '@/modules/client-users/pending-invites.queue'
 import { startRecurringBatchesTicker, startRecurringBatchesWorker, stopRecurringBatches } from '@/modules/recurring-templates/batches.queue'
@@ -39,6 +40,7 @@ async function main() {
     startNoticesTicker(),
     startPushReceiptsTicker(),
     startPasswordResetWorker(),
+    startPlanChangeWorker(),
     await startSlaDigestCronWorker(),
     await startRecurringTasksCronWorker(),
     await startDueRemindersCronWorker(),
@@ -73,7 +75,7 @@ async function main() {
   })
 
   logger.info({
-    workers: ['notices', 'push', 'password-reset', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
+    workers: ['notices', 'push', 'password-reset', 'plan-change', 'document-reader', 'client-import', 'portal-invite-runs', 'recurring-batches', 'invite-renewal'],
     crons: ['sla-digest', 'recurring-tasks', 'due-reminders', 'document-reader-purge', 'inbox-purge', 'password-links-purge', 'client-imports-purge', 'audit-partitions', 'portal-invite-runs', 'pending-notices', 'push-receipts', 'recurring-batches'],
   }, 'worker started')
 }

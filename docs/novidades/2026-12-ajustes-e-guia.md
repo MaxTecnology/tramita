@@ -13,7 +13,7 @@ Escrito para: TechBR (o Max repassa depois que a versão estiver no ar).
 - **Departamentos:** ao excluir um que ainda tem tarefa recorrente ou modelo de OS, o sistema explica o que falta trocar.
 - **Processos no portal:** a tarefa que só começa quando outra terminar aparece para o cliente como **Aguardando outra etapa**.
 - **Produtividade:** o Gerente vê os números e as pessoas dos departamentos dele. O Admin continua vendo todos.
-- **Trocar plano:** o sistema mostra o que muda no valor e pede confirmação. Um plano que não comporta os clientes ativos não pode ser escolhido.
+- **Trocar plano:** o sistema mostra o que muda no valor e pede confirmação. O plano novo vale na hora, a cobrança do mês não muda e o valor novo começa no mês seguinte; a diferença do mês, se houver, é combinada com a AutoHubs. Um plano que não comporta os clientes ativos não pode ser escolhido. Quem paga por acordo direto pede a troca à AutoHubs.
 
 **Guia**
 

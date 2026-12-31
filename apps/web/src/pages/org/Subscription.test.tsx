@@ -28,26 +28,43 @@ async function show(over: object = {}, answer: () => Response = () => new HttpRe
       <MemoryRouter><Subscription /><AppDialogs /><Toaster /></MemoryRouter>
     </QueryClientProvider>,
   )
-  await userEvent.click(await screen.findByRole('button', { name: 'Trocar plano' }))
 }
-const choose = async (name: string) => userEvent.click(await screen.findByRole('button', { name: `Selecionar o plano ${name}` }))
+const open = async () => userEvent.click(await screen.findByRole('button', { name: 'Trocar plano' }))
+const choose = async (name: string) => {
+  await open()
+  await userEvent.click(await screen.findByRole('button', { name: `Selecionar o plano ${name}` }))
+}
 
 it('says the new value and from when, and only changes after the confirmation', async () => {
   await show()
   await choose('Max')
   const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent(/397,00/)
-  expect(dialog).toHaveTextContent('As cobranças já emitidas continuam com o valor atual.')
+  expect(dialog).toHaveTextContent('A cobrança deste mês não muda')
+  expect(dialog).toHaveTextContent('Se houver diferença neste mês, ela é combinada à parte com a AutoHubs.')
   expect(asked).toEqual([])
   await userEvent.click(within(dialog).getByRole('button', { name: 'Trocar plano' }))
   await waitFor(() => expect(asked).toEqual([{ planId: 'p3' }]))
 })
 
-it.each([
-  ['by direct agreement', { billingMode: 'MANUAL' }],
-  ['without a subscription in Asaas', { asaasSubscriptionId: null }],
-])('%s, says that the value is arranged with AutoHubs; giving up changes nothing', async (_, over) => {
-  await show(over)
+it('a smaller plan has no difference to arrange', async () => {
+  await show({ clientsCount: 5 })
+  await choose('Starter')
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent(/97,00/)
+  expect(dialog).not.toHaveTextContent('diferença')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+it('by direct agreement the office does not change the plan by itself', async () => {
+  await show({ billingMode: 'MANUAL' })
+  expect(await screen.findByText('Seu plano é combinado com a AutoHubs. Para trocar, fale com a AutoHubs.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Trocar plano' })).toBeNull()
+})
+
+it('without a subscription in Asaas, says that the value is arranged with AutoHubs; giving up changes nothing', async () => {
+  await show({ asaasSubscriptionId: null })
   await choose('Max')
   const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent('O valor é combinado com a AutoHubs.')
@@ -58,6 +75,7 @@ it.each([
 
 it('a plan smaller than the active clients cannot be chosen, and says why', async () => {
   await show()
+  await open()
   expect(await screen.findByRole('button', { name: 'Selecionar o plano Starter' })).toBeDisabled()
   expect(screen.getByText('Seu escritório tem 20 clientes ativos.')).toBeInTheDocument()
 })

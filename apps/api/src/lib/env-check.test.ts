@@ -15,9 +15,9 @@ describe('checkEnv', () => {
     expect(checkEnv('api', { ...API_FULL, REDIS_URL: '', JWT_PUBLIC_KEY: undefined }).missing).toEqual(['REDIS_URL', 'JWT_PUBLIC_KEY'])
   })
 
-  it('the worker does not need the JWT keys or Asaas', () => {
-    const { DATABASE_URL, REDIS_URL, B2_KEY_ID, B2_APP_KEY, B2_BUCKET_NAME, B2_ENDPOINT, RESEND_API_KEY, ENCRYPTION_KEY } = API_FULL
-    expect(checkEnv('worker', { DATABASE_URL, REDIS_URL, B2_KEY_ID, B2_APP_KEY, B2_BUCKET_NAME, B2_ENDPOINT, RESEND_API_KEY, ENCRYPTION_KEY }))
+  it('the worker does not need the JWT keys nor the webhook secret of Asaas', () => {
+    const { DATABASE_URL, REDIS_URL, B2_KEY_ID, B2_APP_KEY, B2_BUCKET_NAME, B2_ENDPOINT, RESEND_API_KEY, ASAAS_API_KEY, ENCRYPTION_KEY } = API_FULL
+    expect(checkEnv('worker', { DATABASE_URL, REDIS_URL, B2_KEY_ID, B2_APP_KEY, B2_BUCKET_NAME, B2_ENDPOINT, RESEND_API_KEY, ASAAS_API_KEY, ENCRYPTION_KEY }))
       .toEqual({ missing: [], warnings: [] })
   })
 
