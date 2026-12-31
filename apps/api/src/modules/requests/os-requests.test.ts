@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { app } from '@/test/setup'
 import { prisma } from '@/lib/prisma'
 import * as queue from '@/lib/queue'
+import { cancelRequest } from './requests.service'
 import { createTestPlan, createTestOrg, createTestUser, createTestClient, createTestDepartment, serveClientDepartment, createTestClientUser, grantClientAccess, getAuthHeader } from '@/test/helpers'
 
 beforeEach(() => {
@@ -97,6 +98,55 @@ describe('solicitar serviço', () => {
     expect(res.statusCode).toBe(200)
     const task = (await prisma.request.findUniqueOrThrow({ where: { id: free.id }, include: { task: true } })).task!
     expect([task.osModelId, task.releasedAt]).toEqual([c.junta.id, null])
+  })
+})
+
+describe('one request, one approval, for its own client', () => {
+  it('an OS never goes into the process of another company', async () => {
+    const c = await setup()
+    const other = await createTestClient(c.org.id, { name: 'Outra' })
+    await serveClientDepartment(other.id, c.legal.id, (await prisma.user.findFirstOrThrow({ where: { organizationId: c.org.id, role: 'ORG_ADMIN' } })).id)
+    const board = await prisma.board.create({ data: { organizationId: c.org.id, clientId: other.id, title: 'De outra', type: 'PROCESS', columns: { create: [{ title: 'A', position: 0 }] } }, include: { columns: true } })
+    const req = json(await ask(c, { departmentId: c.legal.id }))
+
+    const res = await approve(c, req.id, { mode: 'EXISTING_BOARD', boardId: board.id, columnId: board.columns[0].id, osModelId: c.junta.id })
+
+    expect([res.statusCode, json(res).message]).toEqual([404, 'Processo não encontrado para este cliente'])
+    expect(await prisma.task.count({ where: { column: { boardId: board.id } } })).toBe(0)
+  })
+
+  it('approved many times at once opens one process', async () => {
+    const c = await setup()
+    const req = json(await ask(c, { departmentId: c.legal.id }))
+    const codes = (await Promise.all([1, 2, 3, 4].map(() => approve(c, req.id, { mode: 'NEW_BOARD' })))).map((r) => r.statusCode)
+    expect(codes.filter((code) => code === 200)).toHaveLength(1)
+    expect(codes.filter((code) => code === 409 || code === 422)).toHaveLength(3)
+    expect(await prisma.board.count({ where: { clientId: c.client.id, type: 'PROCESS' } })).toBe(1)
+  })
+
+  it('while it is being approved, nobody refuses, cancels or asks for more; an approval that died does not hold it forever', async () => {
+    const c = await setup()
+    const req = json(await ask(c, { departmentId: c.legal.id }))
+    await prisma.request.update({ where: { id: req.id }, data: { reviewedAt: new Date() } })
+    const staff = (path: string, payload: object) => app.inject({ method: 'POST', url: `/requests/${req.id}/${path}`, headers: { authorization: c.staff }, payload })
+    expect((await staff('reject', { reason: 'Fora do escopo' })).statusCode).toBe(409)
+    expect((await staff('needs-info', { comment: 'Qual o endereço?' })).statusCode).toBe(409)
+    await expect(cancelRequest(req.id, c.org.id, c.client.id)).rejects.toMatchObject({ statusCode: 409 })
+    expect((await prisma.request.findUniqueOrThrow({ where: { id: req.id } })).status).toBe('PENDING')
+
+    await prisma.request.update({ where: { id: req.id }, data: { reviewedAt: new Date(Date.now() - 3 * 60_000) } })
+    expect((await approve(c, req.id, { mode: 'NEW_BOARD' })).statusCode).toBe(200)
+  })
+
+  it('refused by a rule: no empty process is left, and the request can be approved again', async () => {
+    const c = await setup()
+    const req = json(await ask(c, { departmentId: c.legal.id }))
+    const served = await prisma.clientAssignment.findFirstOrThrow({ where: { clientId: c.client.id, departmentId: c.legal.id } })
+    await prisma.clientAssignment.delete({ where: { id: served.id } })
+    expect((await approve(c, req.id, { mode: 'NEW_BOARD' })).statusCode).toBe(409)
+    expect(await prisma.board.count({ where: { clientId: c.client.id, type: 'PROCESS' } })).toBe(0)
+    await serveClientDepartment(c.client.id, c.legal.id, served.userId)
+    expect((await approve(c, req.id, { mode: 'NEW_BOARD' })).statusCode).toBe(200)
   })
 })
 
