@@ -36,5 +36,7 @@ Os outros dois quadros são das OS e dos processos:
 - **Atrasos por motivo** — quantos atrasos cada [motivo](/configuracoes/motivos-de-atraso/) explica, e quantos ainda estão sem motivo.
 - **Tempo médio: escritório × cliente** — por modelo, quantos dias úteis o trabalho ficou com o escritório e quantos ficou esperando o cliente.
 
+Para o Gerente, contam as OS dos departamentos dele e os processos que têm alguma tarefa deles.
+
 ## Protocolos
 Quantos documentos enviados estão em cada situação (**Enviados**, **Visualizados**, **Baixados**…) e a lista deles. Clicar num documento abre a tarefa de onde ele saiu.

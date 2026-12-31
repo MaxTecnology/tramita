@@ -754,7 +754,7 @@ Spec: `docs/superpowers/specs/2026-11-15-os-processos-design.md`. **OS** = uma t
 **Listas e indicadores**
 ### GET `/os?clientId&osModelId&assigneeId&departmentId&boardId&situation&search` — OS (avulsas e de processo) com `deadline`, `process`, `link`; atrasadas primeiro; escopo de Tarefas.
 ### GET `/boards/:id/stage-times` → `{ columns: {columnId,title,totalBusinessDays,avgBusinessDays}[], os: {taskId,title,officeBusinessDays,clientBusinessDays,state}[] }` (histórico `moved_to` com `fromColumnId`/`toColumnId`; registros antigos sem id casam pelo título).
-### GET `/dashboard/os?from=AAAA-MM-DD&to=AAAA-MM-DD` → `{ delaysByReason, pendingReasons, byModel: {kind,id,name,count,avgOfficeBusinessDays,avgClientBusinessDays,lateCount}[] }`.
+### GET `/dashboard/os?from=AAAA-MM-DD&to=AAAA-MM-DD` → `{ delaysByReason, pendingReasons, byModel: {kind,id,name,count,avgOfficeBusinessDays,avgClientBusinessDays,lateCount}[] }`. Gerente: só OS dos departamentos dele e processos com alguma tarefa deles.
 
 **Portal e solicitações**
 ### GET `/portal/services?clientId=` → `{ kind: 'OS'|'PROCESS', id, name, description, departmentId, requiresCompetence }[]` (OS avulsas e processos com `clientCanRequest` dos departamentos do usuário).

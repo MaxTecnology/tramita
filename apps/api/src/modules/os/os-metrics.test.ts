@@ -83,5 +83,15 @@ describe('indicadores de OS no Dashboard', () => {
     const res = JSON.parse((await app.inject({ method: 'GET', url: '/dashboard/os?from=2026-11-01&to=2026-11-30', headers: { authorization: await getAuthHeader(manager.email, 'Test@1234') } })).body)
     expect(res.byModel.map((m: { name: string }) => m.name)).toEqual(['Rescisão'])
     expect(res.pendingReasons).toBe(1)
+
+    // A whole process counts when it has work of their departments
+    const template = await prisma.processTemplate.create({ data: { organizationId: c.org.id, name: 'Abertura' } })
+    await prisma.board.update({ where: { id: board.id }, data: { processTemplateId: template.id, completedAt: at('2026-11-10'), delayReasonPending: true } })
+    const read = async () => JSON.parse((await app.inject({ method: 'GET', url: '/dashboard/os?from=2026-11-01&to=2026-11-30', headers: { authorization: await getAuthHeader(manager.email, 'Test@1234') } })).body)
+    const mixed = await read()
+    expect([mixed.byModel.some((m: { name: string }) => m.name === 'Abertura'), mixed.pendingReasons]).toEqual([true, 2])
+    await prisma.task.updateMany({ where: { departmentId: folha.id }, data: { departmentId: c.model.departmentId } })
+    const others = await read()
+    expect([others.byModel, others.pendingReasons]).toEqual([[], 0])
   })
 })
