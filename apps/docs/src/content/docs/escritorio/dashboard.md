@@ -16,7 +16,7 @@ Os números seguem [o que cada perfil vê](/comeco/perfis/):
 - **Em risco** — os processos vencidos ou perto de vencer, com o prazo de cada um.
 
 ## Produtividade
-O que a equipe concluiu num período: **7 dias**, **30 dias**, **90 dias**, **Mês atual** ou **Personalizado** (de/até). O Colaborador vê só os próprios números; o Admin e o Gerente filtram por **departamento** e **pessoa**. **Tipo** separa processos, OS avulsas e recorrentes.
+O que a equipe concluiu num período: **7 dias**, **30 dias**, **90 dias**, **Mês atual** ou **Personalizado** (de/até). O Colaborador vê só os próprios números; o Gerente, os dos departamentos dele; o Admin, os de todos. Os dois filtram por **departamento** e **pessoa**. **Tipo** separa processos, OS avulsas e recorrentes.
 
 A tabela pode ser vista por pessoa ou por departamento:
 

@@ -38,7 +38,7 @@ No quadro:
 Clicar numa tarefa abre a [gaveta da tarefa](/escritorio/tarefas/#a-gaveta-da-tarefa).
 
 ## OS que dependem de outras
-Uma OS que depende de outra nasce **aguardando** e só começa quando a anterior termina. No portal, o cliente já a vê no quadro do processo, mas o aviso só sai quando ela é liberada. O Gerente pode liberá-la antes ([Dependência](/escritorio/ordens-de-servico/#dependência)).
+Uma OS que depende de outra nasce **aguardando** e só começa quando a anterior termina. No portal, o cliente já a vê no quadro do processo como **Aguardando outra etapa**, e o aviso só sai quando ela é liberada. O Gerente pode liberá-la antes ([Dependência](/escritorio/ordens-de-servico/#dependência)).
 
 ## Prazo e atraso do processo
 O processo tem um prazo interno em dias úteis (do modelo). Concluído fora dele, o Tramita pede o **Motivo do atraso do processo** ([motivos de atraso](/configuracoes/motivos-de-atraso/)). Quem concluiu sem informar pode registrar depois: o processo fica marcado até o motivo ser escolhido.

@@ -10,6 +10,9 @@ Escrito para: TechBR (o Max repassa depois que a versão estiver no ar).
 - **Comprovante de protocolo:** todos os eventos aparecem em português, inclusive pagamento, correção e cancelamento.
 - **Mensagens:** avisos que vão só para a equipe, por e-mail, não mostram mais um texto de WhatsApp que nunca era enviado.
 - **Departamentos:** ao excluir um que ainda tem tarefa recorrente ou modelo de OS, o sistema explica o que falta trocar.
+- **Processos no portal:** a tarefa que só começa quando outra terminar aparece para o cliente como **Aguardando outra etapa**.
+- **Produtividade:** o Gerente vê os números e as pessoas dos departamentos dele. O Admin continua vendo todos.
+- **Trocar plano:** o sistema mostra o que muda no valor e pede confirmação. Um plano que não comporta os clientes ativos não pode ser escolhido.
 
 **Guia**
 

@@ -2,19 +2,19 @@
 
 O que depende do Max ou espera data está em `docs/pendencias.md`.
 
-## Plano e cobrança: trocar de plano não muda a cobrança (2026-12-30)
+## ~~Plano, Produtividade, OS que espera e abrir processo (2026-12-30)~~ (resolvido em 2026-12-30)
 
-Encontrado ao conferir o guia. **Trocar plano** muda o plano no Tramita, mas não muda o valor da assinatura no Asaas nem
-confere se os clientes ativos cabem no plano novo. Desde 2026-12-30 a troca fica registrada no histórico. Falta decidir:
-quando o valor novo passa a valer (na hora ou no próximo vencimento) e se um plano menor que o uso atual é recusado.
-Resolver antes de um escritório novo assinar pelo sistema.
+- **Trocar plano** muda a cobrança no Asaas e recusa um plano que não comporta os clientes ativos. O valor novo vale para as
+  próximas cobranças; as já emitidas não mudam. Se o Asaas recusa, o plano continua o mesmo.
+- **Produtividade:** o Gerente vê os números e as pessoas dos departamentos dele.
+- **OS que espera outra** aparece no portal e no aplicativo como **Aguardando outra etapa**, sem o nome da outra.
+- **Abrir processo:** `POST /boards` é do Admin e do Gerente; o Colaborador abre um só ao aprovar uma solicitação.
 
-## Decisões de produto em aberto (2026-12-30)
+## Plano no acordo direto: a troca não avisa a AutoHubs (2026-12-30)
 
-- **Produtividade não segue o departamento:** o Gerente vê os números e os nomes de todos os departamentos, enquanto no
-  resto do sistema ele só enxerga os dele (`GET /dashboard/productivity` e `/dashboard/team-members` não usam o escopo).
-- **OS que espera outra já aparece no portal,** sem dizer que está aguardando; só o aviso ao cliente espera a liberação.
-  Esconder até liberar, mostrar como "aguardando" ou deixar assim (o guia descreve o comportamento atual).
+No escritório cobrado por acordo direto (`billingMode = MANUAL`), o Admin troca de plano sozinho, inclusive para um maior: a tela
+diz que o valor é combinado com a AutoHubs e a troca fica no histórico, mas ninguém é avisado. Decidir se a troca passa a ser só
+pelo Master ou se basta um aviso.
 
 ## Notas de baixa prioridade (2026-12-30)
 

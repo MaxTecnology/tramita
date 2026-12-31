@@ -10,7 +10,7 @@ sidebar:
 ## Dentro de um processo
 O processo mostra as etapas e as tarefas visíveis ao cliente, com busca por título. Clicar numa tarefa abre os detalhes, com a situação, os prazos e quatro abas: **Comentários** (a conversa com o escritório), **Documentos** (o que enviar e o que chegou), **Anexos** (só para consulta) e **Histórico**.
 
-A situação de cada tarefa aparece como **Em andamento**, **Com pendência** (falta algo do cliente), **Concluído** ou **Cancelado**.
+A situação de cada tarefa aparece como **Em andamento**, **Com pendência** (falta algo do cliente), **Concluído** ou **Cancelado**. **Aguardando outra etapa** é a que só começa quando outra terminar.
 
 ## Aprovar um arquivo
 Quando o escritório precisa do "de acordo" do cliente (um contrato, uma minuta), a tarefa mostra **Aguardando sua aprovação** com o arquivo. Num processo, fica na aba **Documentos** da tarefa; nos pedidos do mês, em [Enviar](/portal/enviar-documentos/):
