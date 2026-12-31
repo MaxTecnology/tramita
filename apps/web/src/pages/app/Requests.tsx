@@ -134,6 +134,14 @@ export default function Requests() {
     setOsModelId(req.osModelId ?? '')
   }
 
+  // 409: someone else is evaluating it or already did; what is on screen is old
+  const evaluationFailed = (err: unknown, fallback: string, close: () => void) => {
+    toast.error(mensagemDeErro(err, fallback))
+    if ((err as { response?: { status?: number } }).response?.status !== 409) return
+    qc.invalidateQueries({ queryKey: ['requests'] })
+    close()
+  }
+
   const approveMutation = useMutation({
     mutationFn: () =>
       api.post(
@@ -149,7 +157,7 @@ export default function Requests() {
       setBoardId('')
       setColumnId('')
     },
-    onError: () => toast.error('Erro ao aprovar solicitação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao aprovar solicitação', () => setApproving(null)),
   })
 
   const rejectMutation = useMutation({
@@ -160,7 +168,7 @@ export default function Requests() {
       setRejecting(null)
       setRejectReason('')
     },
-    onError: () => toast.error('Erro ao rejeitar solicitação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao rejeitar solicitação', () => setRejecting(null)),
   })
 
   const needsInfoMutation = useMutation({
@@ -171,7 +179,7 @@ export default function Requests() {
       setNeedsInfoTarget(null)
       setNeedsInfoComment('')
     },
-    onError: () => toast.error('Erro ao pedir mais informação'),
+    onError: (err) => evaluationFailed(err, 'Erro ao pedir mais informação', () => setNeedsInfoTarget(null)),
   })
 
   const cancelApprovedMutation = useMutation({

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse, delay } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'sonner'
 import { beforeEach, expect, it } from 'vitest'
 import { server } from '@/test/server'
 import Requests from './Requests'
@@ -101,4 +102,21 @@ it('"Recebidas até" includes the whole last day, up to its last second', async 
   const until = screen.getByLabelText('Recebidas até')
   await userEvent.type(until, '2026-11-15')
   expect(screen.getByText('Pedido da meia-noite')).toBeInTheDocument()
+})
+
+it('someone else is already evaluating it: says so, closes and reads the list again', async () => {
+  renderPage({})
+  let reads = 0
+  const message = 'Esta solicitação está sendo avaliada ou já mudou de situação. Atualize a tela.'
+  server.use(
+    http.get(`${API}/requests`, () => { reads++; return HttpResponse.json([request({})]) }),
+    http.post(`${API}/requests/r1/approve`, () => HttpResponse.json({ message }, { status: 409 })),
+  )
+  render(<Toaster />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Aprovar' }))
+  const before = reads
+  await userEvent.click(screen.getAllByRole('button', { name: 'Aprovar' }).at(-1)!)
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  await waitFor(() => expect(reads).toBeGreaterThan(before))
+  expect(screen.getAllByRole('button', { name: 'Aprovar' })).toHaveLength(1)
 })
