@@ -1,9 +1,9 @@
 name: CI
 
+# Only by hand (Actions > CI > Run workflow): the free minutes of the month are few. Day to day, `pnpm ci:local` runs the
+# same checks on our machine; what changes here changes in scripts/ci-local.sh too
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
